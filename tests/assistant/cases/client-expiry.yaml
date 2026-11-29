@@ -37,7 +37,7 @@
       "client": "demo-expiring"
     }
   ],
-  "change_reason": "Require the exact credential ID, owner and UTC expiry in the authorized result and visible directory table. Accept an active-credential description only when both rows confirm active status, and accept a standalone administrative-client directory scope label. Reject conflicting or ambiguous claims.",
+  "change_reason": "Require the exact credential ID, owner and UTC expiry in the authorized result and visible directory table. Accept an active-credential description only when both rows confirm active status, and accept a standalone administrative-client directory scope label. Reject conflicting or ambiguous claims. Validate repeated UTC expiry claims against the exact credential ID and expiry cells in both the displayed answer and the scoped read.",
   "bugs": [
     "https://github.com/metrum-ai/router/issues/1263"
   ]
