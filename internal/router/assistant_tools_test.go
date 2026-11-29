@@ -52,7 +52,7 @@ func TestAssistantReadTools(t *testing.T) {
 		t.Fatal(err)
 	}
 	tokenChart := provider.(adminReportChart)
-	if tokenChart.ChartID != "provider_tokens" || len(tokenChart.Series) != 3 || len(tokenChart.Series[2].Points) != 1 || tokenChart.Series[2].Points[0].Y != 7 {
+	if len(tokenChart.AlternativePresets) != 0 || tokenChart.ChartID != "provider_tokens" || len(tokenChart.Series) != 3 || len(tokenChart.Series[2].Points) != 1 || tokenChart.Series[2].Points[0].Y != 7 {
 		t.Fatalf("unexpected scoped provider series: %+v", tokenChart.Series)
 	}
 	for _, tc := range []struct {
@@ -68,7 +68,7 @@ func TestAssistantReadTools(t *testing.T) {
 			t.Fatal(err)
 		}
 		chart := got.(adminReportChart)
-		if chart.ChartID != "requests" || chart.XAxis.Unit != "UTC hour" || len(chart.Series[0].Points) != tc.wantPoints {
+		if !reflect.DeepEqual(chart.AlternativePresets, []string{"Cost", "Latency And Duration"}) || chart.ChartID != "requests" || chart.XAxis.Unit != "UTC hour" || len(chart.Series[0].Points) != tc.wantPoints {
 			t.Fatalf("default chart for %s: %+v", tc.args, chart)
 		}
 	}
@@ -153,4 +153,15 @@ func TestAssistantMetricPresetCatalog(t *testing.T) {
 		return
 	}
 	t.Fatal("missing chart_metrics definition")
+}
+
+func TestAssistantChartAlternativesRespectReport(t *testing.T) {
+	charts := []adminReportChart{{ChartID: "requests", Title: "Requests"}, {ChartID: "unknown", Title: "Unpublished"}}
+	if got := assistantChartAlternatives(charts, "requests"); len(got) != 0 {
+		t.Fatal(got)
+	}
+	charts = append(charts, adminReportChart{ChartID: "provider_tokens", Title: "Provider Tokens"})
+	if got := assistantChartAlternatives(charts, "requests"); !reflect.DeepEqual(got, []string{"Provider Tokens"}) {
+		t.Fatal(got)
+	}
 }

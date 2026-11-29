@@ -81,7 +81,7 @@ const metrics = ["requests", "errors", "totalTokens", "totalCostUsd", "avgLatenc
 export type ReadResult =
   | { kind: "render_chart"; chart: AssistantChartData }
   | { kind: "metadata"; groupBy?: string; title: string; columns: typeof metadataColumns; rows: ReportRow[] }
-  | { kind: "chart"; chart: Chart; href: string }
+  | { kind: "chart"; chart: Chart; alternatives?: string[]; href: string }
   | { kind: "summary"; summary: ReportSummary; rows: ReportRow[]; providers: ReportRow[]; href: string };
 
 function reportLink(period: unknown) {
@@ -223,7 +223,13 @@ export function readResult(name: string, value: unknown): ReadResult | undefined
   }
   if (name === "chart_metrics") {
     const chart = readChart(value);
-    if (chart) return { kind: "chart", chart, href: reportLink(value) };
+    if (chart) {
+      const presets = value.alternative_presets;
+      const alternatives = chart.chart_id === "requests" && chart.x_axis?.unit === "UTC hour" &&
+        Array.isArray(presets) && presets.length > 0 && presets.length <= 2 &&
+        presets.every(v => shortText(v) && v.trim().length > 0) ? presets : undefined;
+      return { kind: "chart", chart, alternatives, href: reportLink(value) };
+    }
   }
   if (name !== "getAdminReportSummary" || !record(value.summary)) return;
   const summary: ReportSummary = {};
@@ -261,6 +267,7 @@ export function AssistantResult({ result }: { result: ReadResult }) {
       {result.rows.length > 0 && <DataTable rows={result.rows} columns={groupColumns} allowLocalCsv={false} />}
     </> : <>
       <ReportCharts charts={[result.chart]} />
+      {result.alternatives && <p className="text-sm">You can also chart {result.alternatives.join(" or ")}.</p>}
       <button type="button" aria-expanded={showData} className="block text-sm underline" onClick={() => setShowData(open => !open)}>{showData ? "Hide chart data" : "View chart data"}</button>
       {showData &&
         <DataTable rows={result.chart.series.flatMap(s => (s.points ?? []).map(p => ({ series: s.name, bucket: p.x, value: String(p.y) })))} columns={pointColumns} allowLocalCsv={false} />}

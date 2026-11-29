@@ -38,7 +38,7 @@ test("chat attaches scoped router visuals to their own turn and preserves the re
   page.on("request", request => requests.push(request.url()));
   await page.route("**/api/assistant/csrf", route => route.fulfill({ json: { csrf_token: "test-csrf" } }));
   const period = { from: "2026-11-28T00:00:00Z", to: "2026-11-29T00:00:00Z" };
-  const chart = { chart_id: "requests", title: "Requests by group", ...period, x_axis: { label: "Group", type: "category" }, y_axis: { label: "Requests", type: "number" }, series: [{ name: "Cost", unit: "usd", color_key: "blue", points: [{ x: "group-a", y: 0.00012345 }] }, { name: "Throughput", unit: "tokens_per_sec", color_key: "green", points: [{ x: "bucket-2", y: 12345.678901 }] }] };
+  const chart = { chart_id: "requests", title: "Hourly requests", alternative_presets: ["Cost", "Latency And Duration"], ...period, x_axis: { label: "Time", type: "time", unit: "UTC hour" }, y_axis: { label: "Requests", type: "number" }, series: [{ name: "Cost", unit: "usd", color_key: "blue", points: [{ x: "group-a", y: 0.00012345 }] }, { name: "Throughput", unit: "tokens_per_sec", color_key: "green", points: [{ x: "bucket-2", y: 12345.678901 }] }] };
   const summary = { summary: { requests: 7, totalTokens: 1234 }, byGroup: [{ key: "group-b", requests: 7 }], period, href: "https://example.invalid/export" };
   let run = 0;
   await page.route("**/api/assistant/agent/default/run", route => {
@@ -65,13 +65,17 @@ test("chat attaches scoped router visuals to their own turn and preserves the re
   await expect(page.getByRole("contentinfo")).toContainText("Commit fixturecommi");
   await page.getByRole("button", { name: "Chart request volume" }).click();
   const turns = page.getByRole("article", { name: "Conversation turn" });
-  await expect(turns.first()).toContainText("Requests by group");
+  await expect(turns.first()).toContainText("Hourly requests");
   await expect(turns.first()).toContainText('<img src="https://example.invalid/image">');
+  const offer = "You can also chart Cost or Latency And Duration.";
+  await expect(turns.first().getByRole("paragraph").filter({ hasText: offer })).toBeVisible();
+  await expect(turns.first().locator("canvas")).toHaveCount(1);
   await turns.first().getByRole("button", { name: "View chart data" }).click();
   await expect(turns.first().getByRole("table").getByRole("cell")).toHaveText(["Cost", "group-a", "0.00012345", "Throughput", "bucket-2", "12345.678901"]);
   await page.getByLabel("Message to assistant").fill("Summarize usage");
   await page.getByRole("button", { name: "Send", exact: true }).click();
   await expect(turns).toHaveCount(2);
+  await expect(turns.nth(1).getByText(offer)).toHaveCount(0);
   await expect(turns.nth(1).getByRole("table")).toContainText("group-b");
   await expect(turns.nth(1)).toContainText("1,234");
   await expect(turns.first()).not.toContainText("group-b");

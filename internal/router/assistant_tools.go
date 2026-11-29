@@ -155,8 +155,32 @@ func (s *Service) assistantReadTool(r *http.Request, subject adminAuthSubject, n
 	}
 	for _, chart := range report.Charts {
 		if chart.ChartID == metric {
+			if metric == "requests" && fields["step"] != "1d" {
+				chart.AlternativePresets = assistantChartAlternatives(report.Charts, metric)
+			}
 			return chart, nil
 		}
 	}
 	return nil, missingToolData
+}
+
+// Only offer presets the tool supports and this authorized report returned.
+func assistantChartAlternatives(charts []adminReportChart, current string) []string {
+	var titles []string
+	for _, preset := range assistantMetrics {
+		id, _ := assistantMetricChart(preset)
+		if id == current {
+			continue
+		}
+		for _, chart := range charts {
+			if chart.ChartID == id && chart.Title != "" {
+				titles = append(titles, chart.Title)
+				break
+			}
+		}
+		if len(titles) == 2 {
+			break
+		}
+	}
+	return titles
 }

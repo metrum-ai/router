@@ -732,15 +732,16 @@ type adminReportSeries struct {
 }
 
 type adminReportChart struct {
-	ChartID     string                   `json:"chart_id"`
-	Title       string                   `json:"title"`
-	XAxis       adminReportChartAxis     `json:"x_axis"`
-	YAxis       adminReportChartAxis     `json:"y_axis"`
-	Series      []adminReportChartSeries `json:"series"`
-	GeneratedAt string                   `json:"generated_at"`
-	From        string                   `json:"from"`
-	To          string                   `json:"to"`
-	Filters     adminReportFilterDTO     `json:"filters"`
+	AlternativePresets []string                 `json:"alternative_presets,omitempty"`
+	ChartID            string                   `json:"chart_id"`
+	Title              string                   `json:"title"`
+	XAxis              adminReportChartAxis     `json:"x_axis"`
+	YAxis              adminReportChartAxis     `json:"y_axis"`
+	Series             []adminReportChartSeries `json:"series"`
+	GeneratedAt        string                   `json:"generated_at"`
+	From               string                   `json:"from"`
+	To                 string                   `json:"to"`
+	Filters            adminReportFilterDTO     `json:"filters"`
 }
 
 type adminReportChartAxis struct {
