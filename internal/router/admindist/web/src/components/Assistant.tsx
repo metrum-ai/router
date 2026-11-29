@@ -91,6 +91,7 @@ function Chat() {
   const [restored, setRestored] = useState<WriteProposal[]>([]);
   const [forms,setForms] = useState<InputForm[]>([]);
   const [formTurns,setFormTurns] = useState<Map<string,string>>(new Map());
+  const [approvalRevision,setApprovalRevision] = useState(0);
   const [revision,setRevision] = useState(0);
   const refreshForms = useCallback(() => setRevision(n => n + 1), []);
   useEffect(() => {
@@ -124,7 +125,7 @@ function Chat() {
     }
     void restore().catch(() => { if (!controller.signal.aborted) setError("Could not load your saved proposals."); });
     return () => controller.abort();
-  }, []);
+  }, [approvalRevision]);
   const [results, setResults] = useState<{ turn: string; result: ReadResult }[]>([]);
   const { copilotkit } = useCopilotKit();
   const Renderer = copilotkit.renderActivityMessages.find(r => r.activityType === visualType)?.render;
@@ -135,6 +136,7 @@ function Chat() {
     if (follow.current && transcript.current) transcript.current.scrollTop = transcript.current.scrollHeight;
   }, [agent.messages, results, visuals, proposals, busy]);
   useEffect(() => {
+    let requestedInput = false;
     const subscription = agent.subscribe({
       onMessagesChanged({ messages }) {
         let turn = "";
@@ -150,6 +152,7 @@ function Chat() {
         if (turn && event.name === "request_input") {
           const id = event.value?.form_id;
           if (typeof id === "string" && id.length > 0 && id.length <= 256) {
+            requestedInput = true;
             setFormTurns(previous => new Map([...previous, [id,turn] as const].slice(-128)));
             refreshForms();
           }
@@ -165,6 +168,11 @@ function Chat() {
         if (turn && result) setResults(current => [...current.slice(-15), { turn, result }]);
       },
       onRunFinalized() {
+        if (requestedInput) {
+          requestedInput = false;
+          refreshForms();
+          setApprovalRevision(n => n + 1);
+        }
         setVisuals(current => current.map(v => v.message.content.generating === true ?
           { ...v, message: { ...v.message, content: { generating: false } } } : v));
       },

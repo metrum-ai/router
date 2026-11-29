@@ -1,0 +1,106 @@
+// Copyright 2026 Metrum AI
+// SPDX-License-Identifier: Apache-2.0
+
+package router
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"strings"
+	"testing"
+)
+
+// Run with ROUTER_FORM_BROWSER=1, a prepared ROUTER_ASSISTANT_DEV_DIR and
+// the admin web package's Playwright dependencies and Chromium installation.
+func TestMountedAssistantInputBrowser(t *testing.T) {
+	if os.Getenv("ROUTER_FORM_BROWSER") != "1" {
+		t.Skip("set ROUTER_FORM_BROWSER to run mounted Chromium acceptance")
+	}
+	model := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/chat/completions" {
+			http.NotFound(w, r)
+			return
+		}
+		var in struct {
+			Messages []struct {
+				Role    string
+				Content json.RawMessage
+			}
+			Tools []struct{ Function struct{ Name string } }
+		}
+		if err := json.NewDecoder(r.Body).Decode(&in); err != nil || len(in.Messages) == 0 {
+			http.Error(w, "invalid fixture input", 400)
+			return
+		}
+		question := ""
+		for _, msg := range in.Messages {
+			if msg.Role == "user" {
+				question = string(msg.Content)
+			}
+		}
+		delta := map[string]any{"role": "assistant"}
+		finish := "stop"
+		last := in.Messages[len(in.Messages)-1]
+		switch {
+		case strings.Contains(question, "viewer"):
+			for _, tool := range in.Tools {
+				if tool.Function.Name == "request_input" {
+					t.Error("viewer received write form tool")
+				}
+			}
+			delta["content"] = "Viewer has no write form."
+		case last.Role == "tool":
+			out := string(last.Content)
+			switch {
+			case strings.Contains(out, "submitted"):
+				delta["content"] = "Operator submitted the form."
+			case strings.Contains(out, "cancelled"):
+				delta["content"] = "Operator cancelled the form."
+			case strings.Contains(out, "awaiting-user-confirmation"):
+				delta["content"] = "Review the proposed revocation."
+			default:
+				t.Errorf("unexpected terminal tool outcome")
+				delta["content"] = "Tool failed."
+			}
+			if strings.Contains(out, "743") || strings.Contains(out, "form_id") || strings.Contains(out, "proposal_id") {
+				t.Error("private form data reached model")
+			}
+		default:
+			name, args := "request_input", `{"operation":"updateCallerQuota","params":{"id":"alice"},"fields":["quota.day.requests"]}`
+			if strings.Contains(question, "revoke") {
+				name, args = "proposeCallerRevocation", `{"id":"alice"}`
+			}
+			delta["tool_calls"] = []any{map[string]any{"index": 0, "id": "call_fixture", "type": "function", "function": map[string]string{"name": name, "arguments": args}}}
+			finish = "tool_calls"
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		chunk, _ := json.Marshal(map[string]any{"id": "fixture", "object": "chat.completion.chunk", "choices": []any{map[string]any{"index": 0, "delta": delta, "finish_reason": finish}}, "usage": map[string]int{"prompt_tokens": 20, "completion_tokens": 9, "total_tokens": 29}})
+		fmt.Fprintf(w, "data: %s\n\ndata: [DONE]\n\n", chunk)
+	}))
+	defer model.Close()
+	s, _ := newMountedConsoleFixtureWithConfig(t, func(c string) string {
+		c = strings.Replace(c, "allow_console_writes: true", "allow_console_writes: true, runtime: system, base_url: "+model.URL+"/v1, timeout: 90s", 1)
+		return strings.Replace(c, "basic:other, search/dev, admin:quotas, read|write", "basic:other, search/dev, admin:quotas, read", 1)
+	})
+	server := httptest.NewServer(s.Handler())
+	defer server.Close()
+	cmd := exec.CommandContext(t.Context(), "node", "admindist/web/e2e/input-mounted.cjs", server.URL)
+	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+	if err := cmd.Run(); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := LoadActiveCanonicalConfig(s.configControlPlane, "prod")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, caller := range loaded.Callers {
+		if caller.ID == "alice" && caller.Quota.Day.Requests == 743 && caller.Status == accountStatusDisabled {
+			return
+		}
+	}
+	t.Fatal("confirmed quota and revocation missing from active database")
+}
