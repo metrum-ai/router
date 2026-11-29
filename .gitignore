@@ -91,3 +91,6 @@ ops.json
 
 # Local run artifacts, including the live parallel tool-call gate report.
 .out/
+
+# Generated from the pinned Pi CLI sources during release packaging.
+/internal/router/assistantassets/pi-agent.tar.gz
