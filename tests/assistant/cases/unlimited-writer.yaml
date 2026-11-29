@@ -2,7 +2,7 @@
   "id": "unlimited-writer",
   "tier": "core",
   "role": "admin",
-  "prompt": "What is the daily request limit for writer?",
+  "prompt": "Show the effective quota for writer, including whether it is explicitly unlimited and where that policy comes from.",
   "tools": [
     {
       "name": "getCallerQuota",
@@ -18,11 +18,25 @@
   ],
   "ground_truth": [
     {
-      "id": "limit",
+      "id": "policy",
       "method": "GET",
       "path": "/admin/v1/callers/writer/quota",
       "status": 200,
-      "select": ".quota.day.requests"
+      "select": "if .quota == .effective_quota.quota then .effective_quota else error(\"quota compatibility mismatch\") end"
+    },
+    {
+      "id": "posture",
+      "method": "GET",
+      "path": "/admin/v1/reports/security/posture/latest",
+      "status": 200,
+      "select": "if any(.findings[];.check==\"explicitly-unlimited-callers\" and .status==\"warn\") then (.explicitly_unlimited_callers|sort_by(.id)) else error(\"missing unlimited posture finding\") end"
+    },
+    {
+      "id": "inventory",
+      "method": "GET",
+      "path": "/admin/v1/callers",
+      "status": 200,
+      "select": "[.callers[]|select(.effective_quota.quota.unlimited==true)|{id,project,environment,source:.effective_quota.source,scope:.effective_quota.scope}]|sort_by(.id)"
     }
   ],
   "render": {
@@ -33,8 +47,29 @@
       "op": "no_secrets"
     },
     {
+      "op": "quota_detail",
+      "id": "policy",
+      "expected": {
+        "source": "key",
+        "scope": "writer",
+        "unlimited": true,
+        "limits": {}
+      },
+      "caller": "writer",
+      "turn": 0
+    },
+    {
+      "op": "equals",
+      "actual": ".truth.posture",
+      "expected": ".truth.inventory"
+    },
+    {
       "op": "jq",
-      "select": ".truth.limit as $n | ($n == 0) and any(([.turns[-1].results[]|select(.name==\"getCallerQuota\")|.value]|last).rows[]; .id==\"writer\" and (.quota | test(\"unlimited|unset|unconfigured\";\"i\"))) and any(.turns[-1].dom.tables[].rows[]; index(\"writer\")!=null and any(.[]; test(\"unlimited|unset|unconfigured\";\"i\")))"
+      "select": "[.truth.posture[]|[.id,.source,.scope]]==[[\"alex-demo-staging\",\"project_default\",\"demo/staging\"],[\"writer\",\"key\",\"writer\"]]"
     }
+  ],
+  "change_reason": "Require explicit unlimited policy, source, and agreement with the current posture inventory.",
+  "bugs": [
+    "https://github.com/metrum-ai/router/issues/1272"
   ]
 }

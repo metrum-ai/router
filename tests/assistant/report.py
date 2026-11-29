@@ -74,6 +74,9 @@ def write_report(folder, metadata, cases, trials, baseline=None):
     changes = [{"id": c["id"], "reason": c["change_reason"], "issues": c["bugs"]}
                for c in cases if "change_reason" in c]
     fixture_note = ("Real evaluations use a daily budget of 4,000,000 model tokens and 90 requests per minute. "
+                    "The #1272 fixture checks key, project/environment and global defaults per dimension. "
+                    "Only a whole-policy unlimited declaration is reported as explicitly unlimited. "
+                    "Reports produced before this fixture change retain their original quota semantics. "
                     "Earlier HTTP 429 daily-budget failures retain their recorded verdicts. "
                     "All real cases check authenticated assistant discovery once per fixture before trials. "
                     "Only HTTP 202 with runtime.state=starting permits bounded backoff. A terminal preflight "

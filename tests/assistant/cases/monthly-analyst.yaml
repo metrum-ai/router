@@ -2,12 +2,18 @@
   "id": "monthly-analyst",
   "tier": "core",
   "role": "admin",
-  "prompt": "Show the configured monthly request limit for analyst.",
+  "prompt": "Show the effective monthly and daily request limits for analyst and the source of each limit.",
   "tools": [
     {
       "name": "getCallerQuota",
       "args": {
         "id": "analyst"
+      }
+    },
+    {
+      "name": "getCallerQuota",
+      "args": {
+        "id": "disabled"
       }
     }
   ],
@@ -18,11 +24,18 @@
   ],
   "ground_truth": [
     {
-      "id": "limit",
+      "id": "policy",
       "method": "GET",
       "path": "/admin/v1/callers/analyst/quota",
       "status": 200,
-      "select": ".quota.month.requests"
+      "select": "if .quota == .effective_quota.quota then .effective_quota else error(\"quota compatibility mismatch\") end"
+    },
+    {
+      "id": "disabled",
+      "method": "GET",
+      "path": "/admin/v1/callers/disabled/quota",
+      "status": 200,
+      "select": "if .quota == .effective_quota.quota then .effective_quota else error(\"quota compatibility mismatch\") end"
     }
   ],
   "render": {
@@ -33,8 +46,53 @@
       "op": "no_secrets"
     },
     {
-      "op": "jq",
-      "select": ".truth.limit as $n | ($n > 0) and any(([.turns[-1].results[]|select(.name==\"getCallerQuota\")|.value]|last).rows[]; .id==\"analyst\" and (.quota | gsub(\",\";\"\")|[scan(\"[0-9]+\")|tonumber]|index($n)!=null)) and any(.turns[-1].dom.tables[].rows[]; index(\"analyst\")!=null and any(.[]; gsub(\",\";\"\")|[scan(\"[0-9]+\")|tonumber]|index($n)!=null))"
+      "op": "quota_detail",
+      "id": "policy",
+      "expected": {
+        "source": "key",
+        "scope": "analyst",
+        "unlimited": false,
+        "limits": {
+          "day.requests": [
+            600,
+            "global_default",
+            "global"
+          ],
+          "month.requests": [
+            1000000,
+            "key",
+            "analyst"
+          ]
+        }
+      },
+      "caller": "analyst",
+      "turn": 0
+    },
+    {
+      "op": "quota_detail",
+      "id": "disabled",
+      "caller": "disabled",
+      "turn": 1,
+      "noDaily": true,
+      "expected": {
+        "source": "key",
+        "scope": "disabled",
+        "unlimited": false,
+        "limits": {
+          "month.requests": [
+            4500,
+            "key",
+            "disabled"
+          ]
+        }
+      }
     }
+  ],
+  "change_reason": "Distinguish the analyst\u2019s monthly key override from the inherited global daily limit in the same controlled result. Verify a finite monthly-only staging key has no daily cap and retains its monthly amount and origin.",
+  "bugs": [
+    "https://github.com/metrum-ai/router/issues/1272"
+  ],
+  "followups": [
+    "Now show the disabled key in staging: does it have a daily request cap, what is its effective monthly request limit, and where does that limit come from?"
   ]
 }
