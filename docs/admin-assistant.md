@@ -1,0 +1,23 @@
+<!-- Copyright 2026 Metrum AI -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
+# Console assistant HTTP runtime
+
+The serving listener can provide text turns over the AG-UI event stream. Enable browser reports and configure a dedicated chat-completions provider under `server.admin_reports.assistant`. The runtime is disabled by default. The Go binary makes the provider request directly.
+
+```yaml
+assistant:
+  enabled: true
+  provider: openai
+  model: gpt-6-luna
+  base_url: https://api.openai.com/v1
+  api_key_env: ROUTER_ASSISTANT_API_KEY
+  max_tokens: 2048
+  requests_per_minute: 12
+  daily_token_budget: 500000
+  timeout: 50s
+```
+
+The configured environment variable supplies the credential. OpenRouter is also supported. Use HTTPS for remote endpoints or HTTP on loopback. Rate and token budgets are shared across assistant requests in one router process. The router reserves input bytes plus the configured output allowance before each turn, and reconciles the reservation when the provider returns usage. A restart clears the in-memory counters.
+
+Enable admin authorization and grant the authenticated Basic or OIDC console subject `admin:assistant` / `use` in its domain. Under the configured console root, GET `api/assistant/info` discovers the runtime. GET `api/assistant/csrf` obtains the same-origin token and cookie. POST `api/assistant/agent/default/run` accepts JSON with threadId, runId and user/assistant text messages. Supply the Origin and X-CSRF-Token headers and the cookie. The stream terminates with RUN_FINISHED or a classified RUN_ERROR. Each request supplies its conversation history.

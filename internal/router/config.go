@@ -339,6 +339,7 @@ type AdminAuthorizationConfig struct {
 }
 
 type AdminReportsConfig struct {
+	Assistant      AssistantConfig             `yaml:"assistant" json:"assistant"`
 	Enabled        bool                        `yaml:"enabled" json:"enabled"`
 	PathPrefix     string                      `yaml:"path_prefix" json:"path_prefix"`
 	DefaultSince   string                      `yaml:"default_since" json:"default_since"`
@@ -1975,6 +1976,7 @@ func (c *Config) setDefaults() {
 	if c.Server.AdminReports.PathPrefix == "" {
 		c.Server.AdminReports.PathPrefix = "/admin"
 	}
+	c.Server.AdminReports.Assistant.defaults()
 	if c.Server.AdminReports.DefaultSince == "" {
 		c.Server.AdminReports.DefaultSince = "24h"
 	}
@@ -3608,6 +3610,9 @@ func validateConfigSourceValidationPolicy(status string) error {
 }
 
 func validateAdminReports(cfg AdminReportsConfig, auth AdminAuthConfig, usage UsageDBConfig) error {
+	if err := cfg.Assistant.validate(); err != nil {
+		return err
+	}
 	if strings.TrimSpace(cfg.PathPrefix) == "" {
 		cfg.PathPrefix = "/admin"
 	}

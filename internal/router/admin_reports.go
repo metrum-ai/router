@@ -1010,6 +1010,10 @@ func (s *Service) dispatchAdminReport(w http.ResponseWriter, r *http.Request, pr
 		s.recordAdminSecurityAccess(r, adminAuthSubject{}, http.StatusUnauthorized, "unauthorized", authzObjectAdminReports, authzActionRead)
 		return
 	}
+	if strings.HasPrefix(relPath, "/api/assistant/") {
+		s.handleAssistant(w, r, prefix, relPath, subject)
+		return
+	}
 	action := "read"
 	if r.Method == http.MethodPost && strings.HasSuffix(relPath, "/api/security/posture/latest") {
 		action = "write"
@@ -1130,7 +1134,7 @@ func (s *Service) dispatchAdminReport(w http.ResponseWriter, r *http.Request, pr
 		if !s.requireAdminSecurityReports(w) {
 			return
 		}
-		if !s.validAdminReportsCSRF(w, r, prefix) {
+		if !s.validAdminReportsCSRF(w, r, prefix+"/api/security/containment") {
 			return
 		}
 		s.handleAdminReportsContainment(w, r, subject)
@@ -1216,7 +1220,7 @@ func (s *Service) handleAdminSecurityCSRFToken(w http.ResponseWriter, r *http.Re
 	writeJSON(w, http.StatusOK, map[string]string{"csrf_token": token})
 }
 
-func (s *Service) validAdminReportsCSRF(w http.ResponseWriter, r *http.Request, prefix string) bool {
+func (s *Service) validAdminReportsCSRF(w http.ResponseWriter, r *http.Request, expectedPath string) bool {
 	cookie, err := r.Cookie(adminReportsCSRFCookie)
 	token := r.Header.Get("X-CSRF-Token")
 	origin, originErr := url.Parse(r.Header.Get("Origin"))
@@ -1224,7 +1228,7 @@ func (s *Service) validAdminReportsCSRF(w http.ResponseWriter, r *http.Request, 
 	if r.TLS != nil {
 		scheme = "https"
 	}
-	if cookie == nil || err != nil || token == "" || len(token) != len(cookie.Value) || subtle.ConstantTimeCompare([]byte(token), []byte(cookie.Value)) != 1 || originErr != nil || origin == nil || origin.Scheme != scheme || !strings.EqualFold(origin.Host, r.Host) || r.URL.Path != prefix+"/api/security/containment" {
+	if cookie == nil || err != nil || token == "" || len(token) != len(cookie.Value) || subtle.ConstantTimeCompare([]byte(token), []byte(cookie.Value)) != 1 || originErr != nil || origin == nil || origin.Scheme != scheme || !strings.EqualFold(origin.Host, r.Host) || r.URL.Path != expectedPath {
 		writeAdminSurfaceError(w, r, http.StatusForbidden, "csrf-invalid", "csrf-invalid")
 		return false
 	}
