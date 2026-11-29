@@ -7,24 +7,42 @@ from collections import Counter
 from pathlib import Path
 
 
-def summarize(cases, trials, mode):
-    required = 3 if mode == "real" else 1
+REAL_TRIALS = 5
+GATE_TRIALS = 3
+
+
+def wilson95(passes, n):
+    """Two-sided 95% Wilson score interval for the observed trial pass proportion."""
+    if not n:
+        return None
+    z = 1.959963984540054
+    p = passes / n
+    scale = 1 + z*z/n
+    center = (p + z*z/(2*n)) / scale
+    margin = z * ((p*(1-p) + z*z/(4*n))/n)**0.5 / scale
+    return [max(0.0, center-margin), min(1.0, center+margin)]
+
+
+def summarize(cases, trials, mode, real_trials=REAL_TRIALS):
+    required = real_trials if mode == "real" else 1
     results = []
     for case in cases:
         attempts = [t for t in trials if t["case"] == case["id"]]
         numbers = sorted(t["trial"] for t in attempts)
         complete = numbers == list(range(1, required + 1))
         passed = sum(t["passed"] for t in attempts)
-        threshold = 2 if mode == "real" and case["tier"] == "extended" else required
+        gate_passes = sum(t["passed"] for t in attempts if 1 <= t["trial"] <= GATE_TRIALS)
+        threshold = (2 if case["tier"] == "extended" else GATE_TRIALS) if mode == "real" else 1
         failures = Counter(f for t in attempts for f in t["failures"])
         if not complete:
             failures["incomplete-trials"] += 1
-        results.append(dict(id=case["id"], tier=case["tier"], passed=complete and passed >= threshold,
+        results.append(dict(id=case["id"], tier=case["tier"], passed=complete and gate_passes >= threshold,
+                            gate_passes=gate_passes, wilson95=wilson95(passed,len(attempts)),
                             passes=passed, trials=len(attempts), required=threshold, failures=dict(failures)))
     return results
 
 
-def complete_core(report):
+def complete_core(report, real_trials=REAL_TRIALS):
     if report.get("mode") != "real" or report.get("selection") not in ("core", "all"):
         return None
     cases, trials = report.get("cases", []), report.get("trials", [])
@@ -38,13 +56,13 @@ def complete_core(report):
         return None
     if report["selection"] == "core" and set(tiers.values()) != {"core"}:
         return None
-    expected = {(identity,n) for identity in tiers for n in (1,2,3)}
+    expected = {(identity,n) for identity in tiers for n in range(1,real_trials+1)}
     if len(trials) != len(expected) or {(t["case"],t["trial"]) for t in trials} != expected:
         return None
     if any(type(t["trial"]) is not int or type(t["failures"]) is not list or
            t["passed"] is not (not t["failures"]) for t in trials):
         return None
-    verdicts = summarize(cases,trials,"real")
+    verdicts = summarize(cases,trials,"real",real_trials)
     if any(actual["passed"] is not derived["passed"] for actual,derived in zip(cases,verdicts)):
         return None
     core = {identity for identity,tier in tiers.items() if tier == "core"}
@@ -54,7 +72,7 @@ def complete_core(report):
 def preview_gate(candidate, baseline):
     if baseline is None:
         return {"eligible": False, "reason": "Accepted baseline report required"}
-    before, after = complete_core(baseline), complete_core(candidate)
+    before, after = complete_core(baseline,GATE_TRIALS), complete_core(candidate)
     if before is None or after is None or len(before[0]) != 30 or not before[0] <= after[0]:
         return {"eligible": False, "reason": "Complete real trials covering all 30 original core IDs required"}
     original, prior = before
@@ -115,7 +133,7 @@ def write_report(folder, metadata, cases, trials, baseline=None):
                     "remains 2/3 (#1274, https://github.com/metrum-ai/router/issues/1274). "
                     "Scoped catalog assertions distinguish explicitly identified other groups and policy domains. "
                     "Earlier reports retain their recorded verdicts, including analysis-group-weights on f99783fe.")
-    document = {**metadata, "passed": ok, "counts": counts, "usage": usage,
+    document = {"decision_trial_indices": [1,2,3] if metadata["mode"]=="real" else [1], **metadata, "passed": ok, "counts": counts, "usage": usage,
                 "case_changes": changes, "fixture_note": fixture_note, "cases": results, "trials": trials}
     if metadata["mode"] == "real":
         document["readiness_cases"] = {
@@ -140,12 +158,14 @@ def write_report(folder, metadata, cases, trials, baseline=None):
           f"Passing core cases (baseline → candidate): {gate.get('baseline_passed', 'unavailable')} → {gate.get('candidate_passed', 'unavailable')}",
           f"Accepted baseline SHA-256: {metadata.get('baseline_sha256', 'absent')}",
           f"Prior passing cases lost: {', '.join(gate.get('lost', [])) or 'none identified'}", fixture_note, "",
-          "| Case | Tier | Successful trials | Outcome | Failed assertions |",
-          "|---|---|---:|---|---|"]
+          "| Case | Tier | All trial passes | First-three passes | Wilson 95% | Outcome | Failed assertions |",
+          "|---|---|---:|---:|---|---|---|"]
     for c in results:
         failed = ", ".join(f"{f} ({n})" for f, n in sorted(c["failures"].items()))
         outcome = "PASS" if c["passed"] else "FAIL"
-        md.append(f"| {c['id']} | {c['tier']} | {c['passes']}/{c['trials']} | {outcome} | {failed} |")
+        interval = c["wilson95"]
+        bounds = f"{interval[0]:.1%}–{interval[1]:.1%}" if interval else "unavailable"
+        md.append(f"| {c['id']} | {c['tier']} | {c['passes']}/{c['trials']} | {c['gate_passes']} | {bounds} | {outcome} | {failed} |")
     if "readiness_cases" in document:
         policy = document["readiness_cases"]
         md.extend(["", "## Fixture readiness", "", policy["reason"] + " " + policy["issue"],

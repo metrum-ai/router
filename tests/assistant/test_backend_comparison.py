@@ -19,7 +19,7 @@ class PairedCertificationTest(unittest.TestCase):
             case_sha256=cls.digest, heldout_commit=SEALED_COMMIT, unexpected_router_relay_requests=0,
             passed=True, usd_per_million_tokens={"input":1,"output":2})
         cls.template["trials"] = [dict(case=name,trial=n,passed=True,failures=[],model_requests=1,
-            router_relay_requests=1,operator_provider_requests=0) for name in cls.manifest for n in (1,2,3)]
+            router_relay_requests=1,operator_provider_requests=0) for name in cls.manifest for n in range(1,6)]
 
     def reports(self):
         left, right = copy.deepcopy(self.template), copy.deepcopy(self.template)
@@ -39,7 +39,7 @@ class PairedCertificationTest(unittest.TestCase):
         result = self.evaluate(left,right)
         self.assertTrue(result["passed"])
         for col in result["cohorts"]["heldout"].values():
-            self.assertEqual((col["cases"],col["trials"]), (20,60))
+            self.assertEqual((col["cases"],col["trials"]), (20,100))
         self.assertTrue(all(result["cases"][k]["tier"]=="heldout" for k in SEALED_IDS))
         for key in ("binary_sha256","case_manifest","case_sha256","build_commit","harness_commit","heldout_commit","operator_auth_check"):
             with self.subTest(key=key), self.assertRaises(ValueError):
@@ -76,9 +76,9 @@ class PairedCertificationTest(unittest.TestCase):
         original = [c for c in cases if c["tier"] == "core" and c["id"] != "remaining-quotas-by-user"]
         self.assertEqual(len(original),30)
         ids = {c["id"] for c in original}
-        trials = [dict(t) for t in left["trials"] if t["case"] in ids]
+        trials = [dict(t) for t in left["trials"] if t["case"] in ids and t["trial"]<=3]
         trials[0].update(passed=False,failures=["render"])
-        baseline = dict(mode="real",selection="core",cases=summarize(original,trials,"real"),trials=trials)
+        baseline = dict(mode="real",selection="core",cases=summarize(original,trials,"real",3),trials=trials)
         raw = json.dumps(baseline).encode()
         for arm in [left,right]:
             arm.update(cases=summarize(cases,arm["trials"],"real"),baseline_sha256=hashlib.sha256(raw).hexdigest())
@@ -101,3 +101,24 @@ class PairedCertificationTest(unittest.TestCase):
         right["baseline_sha256"]="0"*64
         with self.assertRaisesRegex(ValueError,"baseline mismatch"):
             paired()
+
+    def test_five_attempts_required_and_late_successes_cannot_rescue_either_arm(self):
+        for arm in (0,1):
+            reports = self.reports()
+            core = next(k for k,v in self.manifest.items() if v["tier"]=="core")
+            attempts = [t for t in reports[arm]["trials"] if t["case"]==core]
+            attempts[0].update(passed=False,failures=["render"])
+            reports[arm]["passed"] = False
+            result = self.evaluate(*reports)
+            self.assertFalse(result["passed"])
+            self.assertFalse(result["preview_eligible"])
+            case = result["cases"][core][reports[arm]["backend"]]
+            self.assertEqual((case["gate_passes"],sum(case["trials"])),(2,4))
+            self.assertGreater(case["wilson95"][1],0.9)
+            attempts[0].update(passed=True,failures=[])
+            attempts[4].update(passed=False,failures=["render"])
+            reports[arm]["passed"] = True
+            self.assertTrue(self.evaluate(*reports)["passed"])
+            reports[arm]["trials"].remove(attempts[3])
+            with self.assertRaisesRegex(ValueError,"trial index"):
+                self.evaluate(*reports)

@@ -13,7 +13,7 @@ class TrialReportTest(unittest.TestCase):
         return summarize([{"id": "example", "tier": tier}], attempts, "real")[0]
 
     def test_thresholds_and_missing_trials(self):
-        mixed = [(1, True), (2, False), (3, True)]
+        mixed = [(1, True), (2, False), (3, True), (4, True), (5, True)]
         self.assertFalse(self.summary("core", mixed)["passed"])
         self.assertTrue(self.summary("extended", mixed)["passed"])
         self.assertFalse(self.summary("extended", [(1, True), (2, True)])["passed"])
@@ -35,12 +35,13 @@ class TrialReportTest(unittest.TestCase):
         cases[0].update(change_reason="Verify the complete tuple.", bugs=["https://github.com/metrum-ai/router/issues/1263"])
         def trials(passing):
             return [dict(case=c["id"], trial=n, passed=i in passing, failures=[] if i in passing else ["render"])
-                    for i,c in enumerate(cases) for n in (1,2,3)]
+                    for i,c in enumerate(cases) for n in range(1,6)]
         metadata = dict(mode="real",selection="core",model="test",build_commit="test")
         with tempfile.TemporaryDirectory() as d:
             report = Path(d, "report.json")
             write_report(d,metadata,cases,trials({0}))
             baseline = json.loads(report.read_text())
+            baseline["trials"] = [t for t in baseline["trials"] if t["trial"]<=3]
             self.assertFalse(baseline["preview_eligible"])
             self.assertFalse(write_report(d,metadata,cases,trials({0,1}),baseline))
             candidate = json.loads(report.read_text())
@@ -97,3 +98,19 @@ class PairedMetricsTest(unittest.TestCase):
         self.assertIsNone(metrics["baseline"]["mean_latency_ms"])
         self.assertEqual(metrics["candidate"]["passed"], 0)
         self.assertEqual(metrics["candidate"]["output_tokens"], 7)
+
+class DecisionIntervalTest(unittest.TestCase):
+    def test_known_wilson_intervals(self):
+        from report import wilson95
+        self.assertIsNone(wilson95(0,0))
+        for k,bounds in [(0,(0,.43448)),(3,(.23072,.88238)),(5,(.56552,1))]:
+            for value,expected in zip(wilson95(k,5),bounds):
+                self.assertAlmostEqual(value,expected,places=4)
+
+    def test_real_subset_rejected_before_fixture_or_provider(self):
+        import subprocess, sys
+        from pathlib import Path
+        result=subprocess.run([sys.executable,str(Path(__file__).with_name("run.py")),"--select","core"],
+                              capture_output=True,text=True)
+        self.assertEqual(result.returncode,2)
+        self.assertIn("full case bank",result.stderr)

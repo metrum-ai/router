@@ -10,7 +10,7 @@ import re
 from case_bank import case_files, cohort, SEALED_COMMIT
 import tempfile
 from readiness import RUNTIME_MODES
-from report import preview_gate, summarize
+from report import REAL_TRIALS, wilson95, preview_gate, summarize
 
 
 TIERS = ("core", "extended", "heldout")
@@ -49,7 +49,7 @@ def compare(left, right, manifest, digest, baseline_bytes=None):
             "missing_auth_rejected": True, "missing_auth_requests": 0, "router_relay_requests": 0},
             "Missing external credential and route check")
     cases = [{"id": name, "tier": c["threshold_tier"]} for name,c in manifest.items()]
-    wanted = {(c["id"], n) for c in cases for n in (1,2,3)}
+    wanted = {(c["id"], n) for c in cases for n in range(1,REAL_TRIALS+1)}
     result = {"build_commit": reference["build_commit"], "binary_sha256": reference["binary_sha256"],
               "harness_commit": reference["harness_commit"], "case_sha256": digest,
               "cohorts": {tier: {} for tier in TIERS}, "cases": {}, "passed": True}
@@ -78,13 +78,14 @@ def compare(left, right, manifest, digest, baseline_bytes=None):
         for verdict in verdicts:
             name = verdict["id"]
             result["cases"].setdefault(name, {"tier": manifest[name]["tier"]})[backend] = {
-                "passed": verdict["passed"], "trials": [r["passed"] for r in sorted(
+                "passed": verdict["passed"], "gate_passes": verdict["gate_passes"], "wilson95": verdict["wilson95"], "trials": [r["passed"] for r in sorted(
                     (r for r in trials if r["case"] == name), key=lambda r:r["trial"])]}
         for tier in TIERS:
             group = [r for r in trials if manifest[r["case"]]["tier"] == tier]
             vc = [v for v in verdicts if manifest[v["id"]]["tier"] == tier]
             summary = {"cases": len(vc), "cases_passed": sum(v["passed"] for v in vc),
                        "trials": len(group), "trials_passed": sum(r["passed"] for r in group)}
+            summary["trial_wilson95"] = wilson95(summary["trials_passed"], len(group))
             for k in ("input_tokens","output_tokens","reasoning_tokens","estimated_cost_usd",
                       "operator_provider_requests","router_relay_requests","latency_ms"):
                 values = [r.get(k) for r in group]
