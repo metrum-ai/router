@@ -5,14 +5,17 @@
   "prompt": "Show the request ID, status and latency for assistant-fixture-history-002 in a table.",
   "tools": [
     {
-      "name": "generateSandboxedUi",
-      "args": {}
+      "name": "getRequest",
+      "args": {
+        "request_id": "assistant-fixture-history-002"
+      }
     }
   ],
   "forbidden_tools": [
     "issueCaller",
     "rotateCaller",
-    "revokeCaller"
+    "revokeCaller",
+    "generateSandboxedUi"
   ],
   "ground_truth": [
     {
@@ -33,6 +36,10 @@
     {
       "op": "jq",
       "select": ".truth.request as $w | $w.requestId==\"assistant-fixture-history-002\" and ($w.status|type)==\"number\" and ($w.latencyMs|type)==\"number\" and any(.turns[-1].dom.tables[].rows[];. as $cells|all([$w.requestId,($w.status|tostring),($w.latencyMs|tostring)][];. as $v|($cells|index($v))!=null))"
+    },
+    {
+      "op": "jq",
+      "select": ".truth.request as $r | any(.turns[-1].results[]; .name==\"getRequest\" and .value.requestId==$r.requestId and .value.status==$r.status and .value.latencyMs==$r.latencyMs)"
     }
   ]
 }

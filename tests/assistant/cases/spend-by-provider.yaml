@@ -34,7 +34,7 @@
     },
     {
       "op": "jq",
-      "select": ".truth.costs as $w | ($w|length)>=2 and any($w[];.[1]>0) and (([.turns[-1].results[]|select(.name==\"getAdminReportSummary\")|.value]|last).byProvider|map([.key,.totalCostUsd])|sort)==$w and (.turns[-1].dom.tables as $tables|all($w[];. as $r|any($tables[].rows[];index($r[0])!=null and any(.[];try (((gsub(\"[$,]\";\"\")|tonumber)-$r[1])|fabs<=0.000001) catch false))))"
+      "select": "def number: tostring | select(test(\"^-?([0-9]+|[0-9]{1,3}(,[0-9]{3})+)([.][0-9]+)?([eE][+-]?[0-9]+)?$\")) | gsub(\",\";\"\") | tonumber; .truth.costs as $w | ($w|length)>=2 and any($w[];.[1]>0) and (([.turns[-1].results[]|select(.name==\"getAdminReportSummary\")|.value]|last).byProvider|map([.key,.totalCostUsd])|sort)==$w and any(.turns[-1].dom.tables[]; (.headers|map(ascii_downcase)) as $h | ($h|index(\"provider\")) as $key | ($h|index(\"cost (usd)\")) as $value | $key!=null and $value!=null and ([.rows[]|[.[$key],(.[$value]|tostring|sub(\"^[$]\";\"\")|number // null)]]|sort)==$w)"
     }
   ]
 }

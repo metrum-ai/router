@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 import socket
 import subprocess
+import tarfile
 import tempfile
 import time
 from urllib.error import HTTPError, URLError
@@ -94,8 +95,12 @@ def browser_trial(path, mode, recording, env):
 
 
 def model_rates():
-    catalog = ROOT / "agent/node_modules/@earendil-works/pi-ai/dist/providers/data/openai.json"
-    model = json.loads(catalog.read_text())["openai-responses"]["chat:gpt-6-luna"]
+    archive = ROOT / "internal/router/assistantassets/pi-agent.tar.gz"
+    if not archive.is_file():
+        subprocess.run(["make", "assistant-release-pi"], cwd=ROOT, check=True)
+    with tarfile.open(archive, "r:gz") as payload:
+        catalog = payload.extractfile("node_modules/@earendil-works/pi-ai/dist/providers/data/openai.json")
+        model = json.load(catalog)["openai-responses"]["chat:gpt-6-luna"]
     return model["cost"]
 
 

@@ -38,7 +38,7 @@ test("chat attaches scoped router visuals to their own turn and preserves the re
   page.on("request", request => requests.push(request.url()));
   await page.route("**/api/assistant/csrf", route => route.fulfill({ json: { csrf_token: "test-csrf" } }));
   const period = { from: "2026-11-28T00:00:00Z", to: "2026-11-29T00:00:00Z" };
-  const chart = { chart_id: "requests", title: "Requests by group", ...period, x_axis: { label: "Group", type: "category" }, y_axis: { label: "Requests", type: "number" }, series: [{ name: "Requests", unit: "requests", color_key: "blue", points: [{ x: "group-a", y: 4 }] }] };
+  const chart = { chart_id: "requests", title: "Requests by group", ...period, x_axis: { label: "Group", type: "category" }, y_axis: { label: "Requests", type: "number" }, series: [{ name: "Cost", unit: "usd", color_key: "blue", points: [{ x: "group-a", y: 0.00012345 }] }, { name: "Throughput", unit: "tokens_per_sec", color_key: "green", points: [{ x: "bucket-2", y: 12345.678901 }] }] };
   const summary = { summary: { requests: 7, totalTokens: 1234 }, byGroup: [{ key: "group-b", requests: 7 }], period, href: "https://example.invalid/export" };
   let run = 0;
   await page.route("**/api/assistant/agent/default/run", route => {
@@ -67,7 +67,7 @@ test("chat attaches scoped router visuals to their own turn and preserves the re
   await expect(turns.first()).toContainText("Requests by group");
   await expect(turns.first()).toContainText('<img src="https://example.invalid/image">');
   await turns.first().getByRole("button", { name: "View chart data" }).click();
-  await expect(turns.first().getByRole("table")).toContainText("group-a");
+  await expect(turns.first().getByRole("table").getByRole("cell")).toHaveText(["Cost", "group-a", "0.00012345", "Throughput", "bucket-2", "12345.678901"]);
   await page.getByLabel("Message to assistant").fill("Summarize usage");
   await page.getByRole("button", { name: "Send", exact: true }).click();
   await expect(turns).toHaveCount(2);
@@ -300,4 +300,48 @@ test("key metadata tools render fixed, separate tables and reject malformed resu
   await expect(admins.last().getByText("No rows for the selected filters.",{exact:true})).toBeVisible();
   await expect(log.getByRole("button",{name:/CSV/})).toHaveCount(0);
   await expect(log.getByRole("link")).toHaveCount(0);
+});
+
+test("scoped results group caller quotas and render security drill-down and provider spend", async ({ page }) => {
+  const timeUtc = "2026-11-29T01:23:45Z";
+  const requestId = "fixture-request-7";
+  const quota = (user: string, callerKey: string, dailyRequestLimit: number | null, remainingRequests: number | null) =>
+    ({ user, callerKey, dailyRequestLimit, remainingRequests });
+  const quotas = [quota("Ada", "writer", null, null), quota("Pat", "reader", 20, 15), quota("Ada", "exhausted", 9, 0)];
+  const event = { timeUtc, status: 403, outcome: "forbidden", requestId };
+  const detail = { timeUtc, status: 403, requestId, latencyMs: 14, tokens: 9 };
+  const results = [
+    ["getCallerQuotaPivot", { rows: quotas }],
+    ["getSecurityEvents", { events: [event, { timeUtc, status: 200, outcome: "allowed" }] }],
+    ["getRequest", detail], ["listRequests", { requests: [detail] }],
+    ["getSecurityEvents", { events: [{ ...event, requestId: ".." }] }],
+    ["getCallerQuotaPivot", { rows: [{ ...quotas[0], token: "unexpected-field" }] }],
+    ["getAdminReportSummary", { summary: { requests: 2 }, byGroup: [{ key: "models", requests: 2 }],
+      byProvider: [{ key: "mock-secondary", requests: 2, totalCostUsd: 0.0045, secret: "unexpected-field" }] }],
+  ];
+  await page.route("**/api/assistant/csrf", route => route.fulfill({ json: { csrf_token: "fixture" } }));
+  await page.route("**/api/assistant/agent/default/run", route => {
+    const { threadId, runId } = route.request().postDataJSON();
+    const events = [{ type: "RUN_STARTED", threadId, runId }, ...results.map(([name, value]) => ({ type: "CUSTOM", name, value })),
+      { type: "RUN_FINISHED", threadId, runId }];
+    return route.fulfill({ contentType: "text/event-stream", body: events.map(e => "data: " + JSON.stringify(e) + "\n\n").join("") });
+  });
+  await page.goto(prefix + "/");
+  await page.getByLabel("Message to assistant").fill("Show quotas, incidents and provider spend");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  const pivot = page.getByRole("region", { name: "Caller quotas by user" });
+  const ada = pivot.locator('th[scope="rowgroup"]').filter({ hasText: "Ada" });
+  await expect(ada).toHaveAttribute("rowspan", "2");
+  await expect(pivot.locator("tbody").first().getByRole("cell")).toHaveText(["writer", "Unlimited", "Unlimited", "exhausted", "9", "0"]);
+  await pivot.getByRole("textbox").fill("exhausted");
+  await expect(ada).toHaveAttribute("rowspan", "1");
+  const events = page.getByRole("region", { name: "Security events", exact: true });
+  await expect(events.getByRole("cell")).toHaveText([timeUtc, "403", "forbidden", requestId, timeUtc, "200", "allowed", "-"]);
+  await expect(events.getByRole("link")).toHaveAttribute("href", new RegExp(prefix + "/requests/" + requestId + "$"));
+  await expect(page.getByRole("region", { name: "Request details" }).getByRole("cell")).toHaveText([requestId, timeUtc, "403", "14", "9"]);
+  const report = page.getByRole("region", { name: "Report summary" });
+  await expect(report.getByRole("table")).toHaveCount(2);
+  await expect(report.getByRole("table").filter({ hasText: "Provider" }).getByRole("cell")).toHaveText(["mock-secondary", "2", "-", "$0.0045"]);
+  await expect(report.getByRole("table").filter({ hasText: "Model group" })).toContainText("models");
+  await expect(page.getByRole("log")).not.toContainText("unexpected-field");
 });

@@ -369,6 +369,16 @@ func (s *Service) serveAssistantRun(w http.ResponseWriter, r *http.Request, sub 
 	if _, _, denied := s.reportsAuthorize(r, sub, authzObjectAdminReports, "read", false); !denied {
 		tools = append(assistantReadToolDefinitions(), assistantVisualDefinition())
 	}
+	if s.assistantQuotaPivotGrants(r, sub) {
+		tools = append(tools, assistantQuotaPivotDefinition())
+	}
+	for _, def := range assistantIncidentDefinitions() {
+		name := def["function"].(map[string]any)["name"].(string)
+		object, action, supported := sandboxPermission(name)
+		if supported && s.assistantReportGrant(r, sub, object, action) {
+			tools = append(tools, def)
+		}
+	}
 	if registry, err := AdminV1DefaultRegistry(); err == nil {
 		for _, definition := range assistantKeyDefinitions() {
 			fn := definition["function"].(map[string]any)
@@ -402,7 +412,7 @@ func (s *Service) serveAssistantRun(w http.ResponseWriter, r *http.Request, sub 
 		event("TEXT_MESSAGE_CONTENT", map[string]any{"messageId": textID, "delta": delta})
 	}
 	used, err := s.runAssistantPi(ctx, a, messages, tools, func(name string, args json.RawMessage) (any, error) {
-		if name != "getAdminReportSummary" && name != "chart_metrics" && name != "generateSandboxedUi" && !assistantKeyOperation(name) {
+		if name != "getAdminReportSummary" && name != "chart_metrics" && name != "generateSandboxedUi" && !assistantKeyOperation(name) && name != "getCallerQuotaPivot" && !assistantIncidentOperation(name) {
 			return nil, errors.New("unavailable tool")
 		}
 		sequence++
@@ -413,6 +423,10 @@ func (s *Service) serveAssistantRun(w http.ResponseWriter, r *http.Request, sub 
 		if name == "generateSandboxedUi" {
 			err = emitAssistantVisual(args, id+"-activity", event)
 			result = map[string]string{"status": "rendered"}
+		} else if name == "getCallerQuotaPivot" {
+			result, err = s.assistantQuotaPivot(r.WithContext(ctx), sub, args)
+		} else if assistantIncidentOperation(name) {
+			result, err = s.assistantIncidentRead(r.WithContext(ctx), sub, name, args)
 		} else if assistantKeyOperation(name) {
 			result, err = s.assistantKeyRead(r.WithContext(ctx), sub, name, args)
 		} else {
@@ -457,3 +471,8 @@ func (s *Service) serveAssistantRun(w http.ResponseWriter, r *http.Request, sub 
 }
 
 func (w *adminReportStatusWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
+func (s *Service) assistantReportGrant(r *http.Request, sub adminAuthSubject, object, action string) bool {
+	_, _, denied := s.reportsAuthorize(r, sub, object, action, false)
+	return !denied
+}

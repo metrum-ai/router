@@ -13,6 +13,7 @@ import { formatValue, numberFmt } from "@/lib/utils";
 type Props = {
   rows: ReportRow[];
   columns: ReportColumn[];
+  groupBy?: string;
   initialSortKey?: string;
   initialSortDir?: "asc" | "desc";
   limit?: string;
@@ -41,6 +42,7 @@ export function csvCell(value: unknown): string {
 export function DataTable({
   rows,
   columns,
+  groupBy,
   initialSortKey = "",
   initialSortDir = "desc",
   limit = "50",
@@ -80,6 +82,18 @@ export function DataTable({
     }
     return out;
   }, [quickFilter, rows, serverPaged, sortDir, sortKey]);
+
+  const rowGroups = useMemo(() => {
+    if (!groupBy) return [visibleRows];
+    const groups = new Map<string, ReportRow[]>();
+    for (const row of visibleRows) {
+      const key = String(row[groupBy]);
+      const group = groups.get(key);
+      if (group) group.push(row);
+      else groups.set(key, [row]);
+    }
+    return Array.from(groups.values());
+  }, [visibleRows, groupBy]);
 
   function sort(column: string) {
     if (serverPaged && supportedSortKeys && !supportedSortKeys.has(column)) return;
@@ -201,17 +215,21 @@ export function DataTable({
               ))}
             </tr>
           </thead>
-          <tbody>
-            {visibleRows.map((row, index) => (
+          {rowGroups.map((group, groupIndex) => <tbody key={groupIndex}>
+            {group.map((row, index) => (
               <tr key={index} className="border-t border-white/10 odd:bg-white/2.5">
-                {columns.map((column) => (
+                {columns.map((column) => column.key === groupBy ? (
+                  index === 0 && <th key={column.key} scope="rowgroup" rowSpan={group.length} className="px-3 py-2 align-top">
+                    {renderCell(row, column)}
+                  </th>
+                ) : (
                   <td key={column.key} className="max-w-[360px] truncate px-3 py-2 text-white/82" title={formatValue(row[column.key], column.key)}>
                     {renderCell(row, column)}
                   </td>
                 ))}
               </tr>
             ))}
-          </tbody>
+          </tbody>)}
         </table>
       </div>
       {visibleRows.length === 0 ? <p className="text-xs text-white/45">{emptyMessage(rows.length, visibleRows.length, quickFilter, serverPaged)}</p> : null}

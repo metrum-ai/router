@@ -16,6 +16,15 @@ function shortText(v: unknown): v is string {
   return typeof v === "string" && v.length <= 512;
 }
 
+function requestId(v: unknown) {
+  return shortText(v) && /^[a-zA-Z0-9_.:-]{1,128}$/.test(v) && v !== "." && v !== "..";
+}
+
+function timeAndStatus(row: Record<string, unknown>) {
+  return shortText(row.timeUtc) && Number.isFinite(Date.parse(row.timeUtc)) &&
+    typeof row.status === "number" && Number.isInteger(row.status) && row.status >= 100 && row.status <= 599;
+}
+
 function axis(v: unknown) {
   return record(v) && shortText(v.label) && shortText(v.type) && (v.unit === undefined || shortText(v.unit));
 }
@@ -36,6 +45,14 @@ function readChart(v: unknown): Chart | undefined {
 }
 
 const groupColumns = [{ key: "key", label: "Model group" }, { key: "requests", label: "Requests" }, { key: "totalTokens", label: "Tokens" }, { key: "totalCostUsd", label: "Cost (USD)" }];
+const providerColumns = [{ key: "key", label: "Provider" }, ...groupColumns.slice(1)];
+const pivotColumns = [
+  { key: "user", label: "User" }, { key: "callerKey", label: "Caller key" },
+  { key: "dailyRequestLimit", label: "Daily request limit" }, { key: "remainingRequests", label: "Remaining requests" },
+];
+const eventColumns = [
+  { key: "timeUtc", label: "Time (UTC)" }, { key: "status", label: "Status" }, { key: "outcome", label: "Outcome" },
+];
 const pointColumns = [{ key: "series", label: "Series" }, { key: "bucket", label: "Bucket" }, { key: "value", label: "Value" }];
 const metadataTitles = new Map([
   ["listCallers", "Caller API keys"],
@@ -59,9 +76,9 @@ const metadataKeys = new Set(metadataColumns.map(column => column.key));
 const metrics = ["requests", "errors", "totalTokens", "totalCostUsd", "avgLatencyMs", "fallbacks"];
 
 export type ReadResult =
-  | { kind: "metadata"; title: string; columns: typeof metadataColumns; rows: ReportRow[] }
+  | { kind: "metadata"; groupBy?: string; title: string; columns: typeof metadataColumns; rows: ReportRow[] }
   | { kind: "chart"; chart: Chart; href: string }
-  | { kind: "summary"; summary: ReportSummary; rows: ReportRow[]; href: string };
+  | { kind: "summary"; summary: ReportSummary; rows: ReportRow[]; providers: ReportRow[]; href: string };
 
 function reportLink(period: unknown) {
   const url = pageURL("overview", "");
@@ -79,6 +96,47 @@ function reportLink(period: unknown) {
 
 export function readResult(name: string, value: unknown): ReadResult | undefined {
   if (!record(value)) return;
+  if (name === "getCallerQuotaPivot") {
+    if (Object.keys(value).length !== 1 || !Array.isArray(value.rows) || value.rows.length > 250) return;
+    const count = (n: unknown) => n === null || (typeof n === "number" && Number.isSafeInteger(n) && n >= 0);
+    const rows: ReportRow[] = [];
+    for (const row of value.rows) {
+      if (!record(row) || Object.keys(row).some(k => !pivotColumns.some(c => c.key === k)) ||
+          !shortText(row.user) || !row.user.trim() || !shortText(row.callerKey) || !row.callerKey.trim() ||
+          !count(row.dailyRequestLimit) || !count(row.remainingRequests)) return;
+      rows.push({ user: row.user, callerKey: row.callerKey, dailyRequestLimit: row.dailyRequestLimit ?? "Unlimited",
+        remainingRequests: row.remainingRequests ?? "Unlimited" });
+    }
+    return { kind: "metadata", title: "Caller quotas by user", columns: pivotColumns, groupBy: "user", rows };
+  }
+  if (name === "getSecurityEvents") {
+    if (Object.keys(value).length !== 1 || !Array.isArray(value.events) || value.events.length > 100) return;
+    const rows: ReportRow[] = [];
+    for (const row of value.events) {
+      if (!record(row) || Object.keys(row).some(k => !["timeUtc", "status", "outcome", "requestId"].includes(k)) ||
+          !timeAndStatus(row) ||
+          !shortText(row.outcome) || !["allowed", "denied", "forbidden", "unauthorized", "error", "other"].includes(row.outcome)) return;
+      if (row.requestId !== undefined && !requestId(row.requestId)) return;
+      rows.push(row);
+    }
+    const columns = rows.some(row => row.requestId) ? [...eventColumns, { key: "requestId", label: "Request ID" }] : eventColumns;
+    return { kind: "metadata", title: "Security events", rows, columns };
+  }
+  if (name === "listRequests" || name === "getRequest") {
+    const items = name === "getRequest" ? [value] : Object.keys(value).length === 1 && value.requests;
+    if (!Array.isArray(items) || items.length > 100) return;
+    const rows: ReportRow[] = [];
+    for (const row of items) {
+      if (!record(row) || Object.keys(row).some(k => !["requestId", "status", "timeUtc", "latencyMs", "tokens"].includes(k)) ||
+          !timeAndStatus(row) || (row.requestId !== undefined && !requestId(row.requestId)) ||
+          typeof row.latencyMs !== "number" || !Number.isSafeInteger(row.latencyMs) || row.latencyMs < 0 ||
+          typeof row.tokens !== "number" || !Number.isSafeInteger(row.tokens) || row.tokens < 0) return;
+      rows.push({ requestId: row.requestId, status: row.status, timeUtc: row.timeUtc, duration: row.latencyMs, tokens: row.tokens });
+    }
+    const columns = [{ key: "requestId", label: "Request ID" }, ...eventColumns.slice(0, 2),
+      { key: "duration", label: "Latency (ms)" }, { key: "tokens", label: "Tokens" }];
+    return { kind: "metadata", title: name === "getRequest" ? "Request details" : "Requests", rows, columns };
+  }
   const title = metadataTitles.get(name);
   if (title) {
     if (Object.keys(value).length !== 1 || !Array.isArray(value.rows) || value.rows.length > 250) return;
@@ -108,34 +166,37 @@ export function readResult(name: string, value: unknown): ReadResult | undefined
     if (typeof n === "number" && Number.isFinite(n)) summary[key] = n;
   }
   if (!Object.keys(summary).length) return;
-  const rows: ReportRow[] = [];
-  if (Array.isArray(value.byGroup)) {
-    for (const group of value.byGroup.slice(0, 25)) {
-      if (!record(group) || !shortText(group.key)) continue;
-      const row: ReportRow = { key: group.key };
-      for (const { key } of groupColumns.slice(1)) if (Number.isFinite(group[key])) row[key] = group[key];
-      rows.push(row);
+  function breakdown(values: unknown): ReportRow[] {
+    if (!Array.isArray(values)) return [];
+    const rows: ReportRow[] = [];
+    for (const item of values.slice(0, 250)) {
+      if (!record(item) || !shortText(item.key) || !item.key.trim()) continue;
+      const row: ReportRow = { key: item.key };
+      for (const { key } of groupColumns.slice(1)) if (Number.isFinite(item[key])) row[key] = item[key];
+      if (Object.keys(row).length > 1) rows.push(row);
     }
+    return rows;
   }
-  return { kind: "summary", summary, rows, href: reportLink(value.period) };
+  return { kind: "summary", summary, rows: breakdown(value.byGroup), providers: breakdown(value.byProvider), href: reportLink(value.period) };
 }
 
 export function AssistantResult({ result }: { result: ReadResult }) {
   const [showData, setShowData] = useState(false);
   if (result.kind === "metadata") return <section aria-label={result.title} className="my-3 min-w-0 space-y-3 rounded-xl border border-white/15 bg-black/30 p-3 sm:p-4">
     <h3 className="font-display text-lg">{result.title}</h3>
-    <DataTable rows={result.rows} columns={result.columns} allowLocalCsv={false} />
+    <DataTable rows={result.rows} columns={result.columns} groupBy={result.groupBy} allowLocalCsv={false} />
   </section>;
   return <section aria-label={result.kind === "chart" ? "Chart result" : "Report summary"} className="my-3 min-w-0 space-y-3 rounded-xl border border-white/15 bg-black/30 p-3 sm:p-4">
     {result.kind === "summary" ? <>
       <h3 className="font-display text-lg">Usage summary</h3>
       <MetricGrid summary={result.summary} />
+      {result.providers.length > 0 && <DataTable rows={result.providers} columns={providerColumns} allowLocalCsv={false} />}
       {result.rows.length > 0 && <DataTable rows={result.rows} columns={groupColumns} allowLocalCsv={false} />}
     </> : <>
       <ReportCharts charts={[result.chart]} />
       <button type="button" aria-expanded={showData} className="block text-sm underline" onClick={() => setShowData(open => !open)}>{showData ? "Hide chart data" : "View chart data"}</button>
       {showData &&
-        <DataTable rows={result.chart.series.flatMap(s => (s.points ?? []).map(p => ({ series: s.name, bucket: p.x, value: p.y })))} columns={pointColumns} allowLocalCsv={false} />}
+        <DataTable rows={result.chart.series.flatMap(s => (s.points ?? []).map(p => ({ series: s.name, bucket: p.x, value: String(p.y) })))} columns={pointColumns} allowLocalCsv={false} />}
     </>}
     <a className="inline-block text-sm text-white underline underline-offset-4" href={result.href}>Open full report</a>
   </section>;

@@ -89,6 +89,8 @@ func probeEmbeddedAssistantRPC(ctx context.Context, cfg AssistantConfig) error {
 	// a provider relay, resolving a provider key, or sending a prompt.
 	run := assistantPiRun{Model: cfg.Model, BaseURL: "http://127.0.0.1:1/v1", Token: "probe-only",
 		MaxTokens: cfg.MaxTokens, Tools: append(append(assistantReadToolDefinitions(), assistantVisualDefinition()), assistantKeyDefinitions()...)}
+	run.Tools = append(run.Tools, assistantQuotaPivotDefinition())
+	run.Tools = append(run.Tools, assistantIncidentDefinitions()...)
 	return executeAssistantRPC(ctx, node, cli, extension, dir, run, nil, nil)
 }
 

@@ -34,7 +34,9 @@ def write_report(folder, metadata, cases, trials):
     for key in ("input_tokens", "output_tokens", "estimated_cost_usd"):
         values = [t.get(key) for t in trials]
         usage[key] = sum(values) if values and all(v is not None for v in values) else None
-    document = {**metadata, "passed": ok, "counts": counts, "usage": usage,
+    preview_eligible = (ok and metadata["mode"] == "real" and metadata["selection"] == "all"
+                        and counts["core"]["total"] >= 30)
+    document = {**metadata, "passed": ok, "preview_eligible": preview_eligible, "counts": counts, "usage": usage,
                 "cases": results, "trials": trials}
     def write(name, data):
         temp = Path(folder, name + ".tmp")
@@ -43,6 +45,7 @@ def write_report(folder, metadata, cases, trials):
     write("report.json", json.dumps(document, indent=2, allow_nan=False) + "\n")
     md = ["# Assistant evaluation", "", f"Build `{metadata['build_commit']}` · {metadata['mode']} · {metadata['model']}", "",
           " | ".join(f"{tier} {n['passed']}/{n['total']}" for tier, n in counts.items()), "",
+          f"Preview gate: {'PASS' if preview_eligible else 'NOT QUALIFIED'}", "",
           "| Case | Tier | Successful trials | Outcome | Failed assertions |",
           "|---|---|---:|---|---|"]
     for c in results:
