@@ -193,6 +193,10 @@ func TestV47AuthorizationFixtureMatrix(t *testing.T) {
 						}
 					}
 				}
+				// Exercise new demo identities above. The frozen v4.7 matrix predates the assistant example.
+				if filepath.ToSlash(path) == "../../examples/admin-assistant/config.yaml" {
+					continue
+				}
 				rows = append(rows, row{filepath.ToSlash(path), subject.source + ":" + subject.credentialID + ":" + subject.subject, domain, "cross-domain-policy", bits.String()})
 			}
 			for _, mode := range []string{"permission", "object", "public", "global", "basic-only"} {
@@ -230,6 +234,10 @@ func TestV47AuthorizationFixtureMatrix(t *testing.T) {
 					} else {
 						bits.WriteByte('0')
 					}
+				}
+				// Exercise new demo identities above. The frozen v4.7 matrix predates the assistant example.
+				if filepath.ToSlash(path) == "../../examples/admin-assistant/config.yaml" {
+					continue
 				}
 				rows = append(rows, row{filepath.ToSlash(path), subject.source + ":" + subject.credentialID + ":" + subject.subject, subject.domain, mode, bits.String()})
 			}

@@ -152,6 +152,9 @@ func assistantState(r *http.Request) *assistantRunState {
 // Observe the exact run paths outside routing and authentication. Discovery
 // polling never creates a run diagnostic.
 func (s *Service) observeAssistantRun(next http.Handler) http.Handler {
+	if s.cfg == nil {
+		return next
+	}
 	root := cleanAdminReportsPrefix(s.cfg.Server.AdminReports.PathPrefix)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !assistantRunPath(strings.TrimPrefix(r.URL.Path, root)) && !(root == "/admin" && assistantRunPath(strings.TrimPrefix(r.URL.Path, "/admin/reports"))) {

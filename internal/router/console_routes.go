@@ -12,6 +12,9 @@ import (
 
 // Classify browser paths before ServeMux can normalize them into a redirect.
 func (s *Service) consoleHandler(next http.Handler) http.Handler {
+	if s.cfg == nil {
+		return next
+	}
 	root := cleanAdminReportsPrefix(s.cfg.Server.AdminReports.PathPrefix)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p := r.URL.Path
@@ -112,7 +115,7 @@ func (s *Service) handleConsole(w http.ResponseWriter, r *http.Request, root str
 		case read:
 			switch legacy {
 			case "/":
-				route, redirect = "/", root+"/"
+				route, redirect = "/reports", root+"/reports"
 			case "/assistant":
 				if root == "/admin" {
 					route, redirect = "/", root+"/"

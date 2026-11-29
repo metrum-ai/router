@@ -1046,7 +1046,7 @@ func (s *Service) dispatchAdminReport(w http.ResponseWriter, r *http.Request, pr
 	if containmentWrite {
 		recorder := &adminReportStatusWriter{ResponseWriter: w}
 		w = recorder
-		defer func() {
+		defer func(r *http.Request) {
 			status := recorder.status
 			if status == 0 {
 				status = http.StatusOK
@@ -1056,7 +1056,7 @@ func (s *Service) dispatchAdminReport(w http.ResponseWriter, r *http.Request, pr
 				reason = "containment-write-failed"
 			}
 			s.recordAdminSecurityAccess(r, subject, status, reason, object, action)
-		}()
+		}(r)
 	}
 	s.setAdminReportHeaders(w, strings.HasPrefix(relPath, "/static/"))
 	if redirect != "" {

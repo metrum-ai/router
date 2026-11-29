@@ -122,12 +122,12 @@ func TestConsoleURLAllowList(t *testing.T) {
 func TestConsoleURLCompatibility(t *testing.T) {
 	svc := consoleURLTestService(t, true, "")
 	const query = "?since=24h&model_group=a%2Fb&model_group=c"
-	for _, bookmark := range []string{"/admin/reports/", "/admin/reports/assistant"} {
+	for bookmark, target := range map[string]string{"/admin/reports/": "/admin/reports", "/admin/reports/assistant": "/admin/"} {
 		consoleURLRequest(t, svc, "GET", bookmark+query, "", 401)
 		consoleURLRequest(t, svc, "GET", bookmark+query, "unprivileged", 403)
 		w := consoleURLRequest(t, svc, "GET", bookmark+query, "reader", 308)
-		if got := w.Header().Get("Location"); got != "/admin/"+query {
-			t.Errorf("%s Location = %q, want console root with filters", bookmark, got)
+		if got := w.Header().Get("Location"); got != target+query {
+			t.Errorf("%s Location = %q, want %q", bookmark, got, target+query)
 		}
 	}
 	consoleURLRequest(t, svc, "GET", "/admin/"+query, "reader", 200)
