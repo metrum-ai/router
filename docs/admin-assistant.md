@@ -135,11 +135,27 @@ The router saves the reviewed operation, canonical body, target domain, revision
 
 The same signed-in subject, identity source and domain can review and confirm the exact operation on another device for five minutes. Reload restores proposal cards and their server-recorded state. Canceling a pending proposal withdraws it across devices. The router rechecks current grants before showing the operation and before dispatch. Proposals remain visible for seven days after expiry. An hourly cleanup removes older records independently of administrative audit retention. Confirmation requires same-origin CSRF validation and dispatches through the mounted admin v1 chain with the operation's authorization, concurrency, rate controls, idempotency and audit. Audit identifies the console principal and session subject. A stale revision requires a new proposal. Machine clients continue to use their normal authenticated admin API.
 
-Console input forms use schema version 1 of the independent `assistant-inputs` migration. An authenticated browser retrieves its forms at `GET /admin/api/assistant/forms`. Submitting or cancelling uses a fresh same-origin CSRF token. Submission stores a proposal bound to the configuration revision at form creation. A separate browser confirmation applies it through the mounted admin operation. The owner, issuer, login mechanism, domain and runtime scope must match on restore. Forms expire after at most five minutes.
+Console input forms use schema version 2 of the independent `assistant-inputs` migration. An authenticated browser retrieves its forms at `GET /admin/api/assistant/forms`. Submitting or cancelling uses a fresh same-origin CSRF token. Submission stores a proposal bound to the configuration revision at form creation. A separate browser confirmation applies it through the mounted admin operation. The owner, issuer, login mechanism, domain and runtime scope must match on restore. Forms expire after at most five minutes.
 
 Provider credentials use an environment variable or secret reference provisioned on the router host. Secret controls are private browser inputs. Durable forms accept references only and never send secret values to the model.
 
-With global `admin:policy/read`, ask the assistant to validate a stored policy set by ID. The confirmation card identifies the candidate and policy revision. The browser receives the structural verdict. Activation eligibility requires a machine administrator. Candidate simulation also requires a machine principal and is unavailable through the console.
+### Console governance grants
+
+Set these policy lines under `server.admin_auth.authorization` for the authenticated console subject. This example uses a Basic-auth subject named `basic:operator`. For OIDC, substitute the subject bound to the operator's session.
+
+```yaml
+authorization:
+  enabled: true
+  policy:
+    - "p, basic:operator, *, admin:assistant, use"
+    - "p, basic:operator, *, admin:policy, read|write|activate|rollback"
+    - "g, basic:operator, security-admin, *"
+    - "p, basic:operator, *, admin:clients, list|get|review|create|update|enable|disable|delete|register|revoke"
+```
+
+The policy mutation guard requires both `security-admin` membership and the explicit policy action. Policy set, rule and membership edits use `write`. Activation and rollback use their respective actions. The guard checks the operator's authority to grant each candidate permission and preserves the last enabled normal machine policy administrator. Client and credential operations check the corresponding `admin:clients` action. Grant only the actions the operator should perform.
+
+Policy reads and simulation use `admin:policy/read`. Governance writes require `allow_console_writes`, a reviewed proposal and the operator's typed confirmation. The versioned admin handler records the signed-in actor with audit kind `console`.
 
 ### Confirm a control-plane backup
 

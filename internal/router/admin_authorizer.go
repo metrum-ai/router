@@ -149,7 +149,12 @@ func (s *Service) Authorize(ctx context.Context, principal Principal, domain, ob
 	if guardQuery {
 		subject.subject = managementGuardIdentity(subject.subject)
 	}
-	if !snapshot.enforce(subject, object, action) {
+	enforce := snapshot.enforce
+	browser := principal.Kind == "console" || (isLegacy && (legacy.source == "basic" || legacy.source == "oidc_session"))
+	if browser && (object == "admin:policy" || object == adminClientsObject) {
+		enforce = snapshot.enforceConsoleGovernance
+	}
+	if !enforce(subject, object, action) {
 		return ErrAdminForbidden
 	}
 	if !isLegacy && ctx.Value(adminPolicyMutationKey{}) == true {

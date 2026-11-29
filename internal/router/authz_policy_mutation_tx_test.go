@@ -193,3 +193,40 @@ func TestPolicyMutationTransactionSerializesSnapshots(t *testing.T) {
 		t.Fatalf("concurrent stale ETags must commit once: revision=%d", row.Revision)
 	}
 }
+
+func TestPolicyMutationConsoleGrant(t *testing.T) {
+	store, deps, _, lines := policyMutationFixture(t)
+	cfg := deps.PublishedConfig()
+	cfg.Server.AdminReports.Enabled = true
+	cfg.Server.AdminReports.Assistant.Enabled = true
+	cfg.Server.AdminReports.Assistant.AllowConsoleWrites = true
+	host := &Service{usage: store, cfg: cfg}
+	actor := Principal{Kind: "console", Subject: "basic:operator", CredentialID: "operator", Issuer: "basic", consoleDomain: "search/dev"}
+	ctx := WithPrincipal(context.Background(), actor)
+	bound := context.WithValue(ctx, consoleDispatchKey{}, consoleDispatch{svc: host, actor: actor, targetDomain: AdminGlobalDomain})
+	grants := append(append([]string{}, lines...), "p, broad, *, *, .*", "g, basic:operator, broad, *", "g, basic:operator, security-admin, *")
+	view := func(*gorm.DB, *Config) (*Service, error) {
+		a, err := newAuthorizer(AdminAuthorizationConfig{Enabled: true, Policy: grants}, nil, nil, AdminAuthConfig{})
+		return &Service{authorizer: a, usage: store}, err
+	}
+	deps.Current = view
+	writes, audits := 0, 0
+	mutation := policyMutation{Operation: "write", Candidate: view, Apply: func(*gorm.DB) error { writes++; return nil }, Audit: func(*gorm.DB, int64) error { audits++; return nil }}
+	check := func(c context.Context, want error) {
+		t.Helper()
+		_, err := store.withPolicyMutation(c, actor, deps, mutation)
+		if !errors.Is(err, want) {
+			t.Fatalf("got %v, want %v", err, want)
+		}
+	}
+	check(bound, ErrAdminForbidden)
+	grants = append(grants, "p, basic:operator, *, admin:policy, read|write")
+	check(ctx, ErrAdminForbidden)
+	cfg.Server.AdminReports.Assistant.AllowConsoleWrites = false
+	check(bound, ErrAdminForbidden)
+	cfg.Server.AdminReports.Assistant.AllowConsoleWrites = true
+	check(bound, nil)
+	if writes != 1 || audits != 1 {
+		t.Fatalf("writes %d, audits %d", writes, audits)
+	}
+}
