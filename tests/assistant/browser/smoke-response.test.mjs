@@ -20,14 +20,14 @@ test("a final answer must close and its complete content must be visible",()=>{
 
 test("reject non-hourly axes, filters and out-of-range or fractional request counts",()=>{
   const chart={chart_id:"requests",x_axis:{type:"time",unit:"UTC hour"},from:"2026-01-01T00:00Z",to:"2026-01-02T00:00Z"};
-  const turn={results:[{name:"chart_metrics",value:chart}]};
+  const turn={calls:[{name:"chart_metrics",args:{}}],results:[{name:"chart_metrics",value:chart}]};
   const point={x:chart.from,y:0},oracle={series:[{name:"Requests",unit:"count",points:[point]}]};
   assert.ok(nativeHourlyRequests(turn,oracle));
   for(const patch of [{y:0.5},{y:-1},{x:"2025-12-31T23:00Z"},{x:"2026-01-01T00:01Z"}]){
     assert.equal(nativeHourlyRequests(turn,{series:[{...oracle.series[0],points:[{...point,...patch}]}]}),false);
   }
   for(const patch of [{filters:{provider:"one"}},{to:chart.from},{x_axis:{type:"time",unit:"day"}}]){
-    assert.equal(nativeHourlyRequests({results:[{name:"chart_metrics",value:{...chart,...patch}}]},oracle),false);
+    assert.equal(nativeHourlyRequests({...turn,results:[{name:"chart_metrics",value:{...chart,...patch}}]},oracle),false);
   }
 });
 
@@ -53,11 +53,17 @@ test("default smoke requires a plotted chart now and a single-turn visible alter
         otherVisuals:1,controlledCharts:[],tables:[{source:"Chart result",headers:["Series","Bucket","Value"],
           rows:[["Requests",point.x,"2"]]}]}}]};
   assert.deepEqual(evaluate(spec,evidence),[]);
+  const implicit=structuredClone(evidence);
+  implicit.turns[0].calls[0].args={since:"24h",step:"1h"};
+  assert.deepEqual(evaluate(spec,implicit),[]);
   for(const mutate of [t=>t.dom.charts=[],t=>t.dom.tables[0].rows[0][2]="3",
+    t=>t.dom.tables[0].rows=[], t=>t.results[0].value.series[0].points=[],
+    t=>t.results[0].value.series[0].points[0].y=7,t=>t.results[0].value.chart_id="errors",
+    t=>t.calls[0].args.step="1d",t=>t.calls[0].args.since="7d",
     t=>t.dom.answer="Hourly requests are shown.",t=>t.completeReply="",
     t=>t.calls[0].args.metric="tokens",t=>t.terminal="RUN_ERROR",
     t=>{t.dom.answer=t.completeReply="The request chart is ready.";}]){
-    const changed=structuredClone(evidence);
+    const changed=structuredClone(implicit);
     mutate(changed.turns[0]);
     assert.ok(evaluate(spec,changed).length);
   }

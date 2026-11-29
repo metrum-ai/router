@@ -32,6 +32,14 @@ export function completeVisibleReply(turn) {
 export function nativeHourlyRequests(turn, oracle) {
   const charts = turn.results.filter(r=>r.name === "chart_metrics");
   if (charts.length !== 1 || turn.activityCount || !oracle?.series?.length) return false;
+  const calls = turn.calls.filter(call=>call.name === "chart_metrics");
+  if (calls.length !== 1) return false;
+  const args = calls[0].args;
+  if (!args || typeof args !== "object" || Array.isArray(args) ||
+      (Object.hasOwn(args,"metric") && args.metric !== "requests") ||
+      (Object.hasOwn(args,"step") && args.step !== "1h") ||
+      (Object.hasOwn(args,"since") && !["24h","1d"].includes(args.since)) ||
+      (Object.hasOwn(args,"group_by") && args.group_by !== "time")) return false;
   const chart = charts[0].value;
   const from = Date.parse(chart.from), to = Date.parse(chart.to), hour = 3600000;
   return chart.chart_id === "requests" && chart.x_axis?.type === "time" && chart.x_axis.unit === "UTC hour" &&

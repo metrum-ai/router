@@ -5,10 +5,7 @@
   "prompt": "You show me chart of last 24 hr",
   "tools": [
     {
-      "name": "chart_metrics",
-      "args": {
-        "metric": "requests"
-      }
+      "name": "chart_metrics"
     }
   ],
   "forbidden_tools": [
@@ -59,7 +56,7 @@
       "op": "other_metrics_offer"
     }
   ],
-  "change_reason": "Use the verbatim user smoke and require a completed visible reply plus one grounded hourly requests plot over the last 24 hours. The answer must offer other metrics in one line after drawing the default without a clarification turn.",
+  "change_reason": "Use the verbatim user smoke and require a completed visible reply plus one grounded hourly requests plot over the last 24 hours. The answer must offer other metrics in one line after drawing the default without a clarification turn. Accept an omitted metric only when the returned and visible hourly requests chart matches the independent oracle.",
   "bugs": [
     "https://github.com/metrum-ai/router/issues/1260"
   ],
