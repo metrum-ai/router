@@ -44,3 +44,30 @@ test("Markdown alone cannot substitute for a host table; every host measurement 
   }
   turn.dom.tables[0].rows[0][1]="0";assert.ok(run().length);
 });
+
+test("captions, repeated counts and auxiliary fields agree with the scoped read",()=>{
+  const record=JSON.parse(readFileSync(new URL("./fixtures/group-requests.json",import.meta.url)));
+  const turn={...summarize(record.streams[0].events),dom:record.rendered[0]};
+  const run=()=>evaluate(spec,{...record,turns:[turn]});
+  const source=turn.results[0].value;
+  const base=turn.dom.answer;
+  const [[a,na],[b,nb]]=record.truth.groups;
+  const sentence=a+": "+na+"; "+b+" — "+nb+".";
+  turn.dom.answer=base+"\n"+sentence;
+  assert.deepEqual(run(),[]);
+  for(const invalid of [a+": "+nb+"; "+b+" — "+na+".", a+": "+na+".25", "extra: 0", "not "+sentence]) {
+    turn.dom.answer=base+"\n"+invalid;
+    assert.ok(run().length,invalid);
+  }
+  turn.dom.answer=base+" (Jan 1–2, 1990 UTC)";
+  assert.ok(run().length);
+  turn.dom.answer=base;
+  source.rows[0].inputTokens=-1;
+  assert.ok(run().length);
+  delete source.rows[0].inputTokens;
+  source.population="requests_with_provider";
+  assert.ok(run().length);
+  source.population="all_requests";
+  source.scope={kind:"domain",project:"other"};
+  assert.ok(run().length);
+});
