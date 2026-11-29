@@ -13,6 +13,7 @@ import (
 
 	"github.com/metrum-ai/router/internal/buildinfo"
 	"github.com/metrum-ai/router/internal/router"
+	"github.com/metrum-ai/router/internal/smartrouterctl"
 )
 
 func main() {
@@ -21,7 +22,7 @@ func main() {
 		return
 	}
 	driver := flag.String("driver", "sqlite", "usage DB driver: sqlite or postgres")
-	dbPath := flag.String("db", "usage.sqlite", "path to usage SQLite database")
+	dbPath := flag.String("db", "", "path to usage SQLite database")
 	dsn := flag.String("dsn", "", "Postgres DSN when --driver=postgres")
 	usageDBConfigPath := flag.String("usage-db-config", "", "protected router config path from which to read usage DB settings")
 	migrationPolicy := flag.String("migration-policy", "", "usage DB migration policy; normally supplied by --usage-db-config")
@@ -55,8 +56,17 @@ func main() {
 	baselineOutputPrice := flag.Float64("baseline-output-price-per-million-usd", 0, "optional baseline output price in USD per million tokens")
 	retentionStatus := flag.Bool("retention-status", false, "record a dry-run retention status job from --config")
 	retentionRun := flag.Bool("retention-run", false, "run retention from --config; deletes one batch per supported table only when config dry_run=false")
-	configPath := flag.String("config", "", "router config path for --retention-status or --retention-run")
+	configPath := flag.String("config", "", "router config for reports and retention (or ROUTER_CONFIG)")
 	flag.Parse()
+	directDB := false
+	flag.Visit(func(f *flag.Flag) {
+		if f.Name == "db" || f.Name == "dsn" || f.Name == "driver" {
+			directDB = true
+		}
+	})
+	if directDB && (*configPath != "" || *usageDBConfigPath != "" || *retentionStatus || *retentionRun) {
+		die("choose a config or direct database coordinates")
+	}
 
 	to := time.Now().UTC()
 	var err error
@@ -86,9 +96,12 @@ func main() {
 	}
 	if *retentionStatus || *retentionRun {
 		if *configPath == "" {
+			*configPath = os.Getenv("ROUTER_CONFIG")
+		}
+		if *configPath == "" {
 			die("--retention-status or --retention-run requires --config")
 		}
-		cfg, err := router.LoadConfig(*configPath)
+		cfg, err := smartrouterctl.LoadInstanceUsageConfig(*configPath)
 		if err != nil {
 			die("load config: %v", err)
 		}
@@ -118,8 +131,17 @@ func main() {
 		}
 		return
 	}
+	if *configPath != "" && *usageDBConfigPath != "" {
+		die("choose one of --config or --usage-db-config")
+	}
+	if *configPath != "" {
+		*usageDBConfigPath = *configPath
+	}
+	if *usageDBConfigPath == "" && !directDB {
+		*usageDBConfigPath = os.Getenv("ROUTER_CONFIG")
+	}
 	if *usageDBConfigPath != "" {
-		cfg, err := router.LoadConfig(*usageDBConfigPath)
+		cfg, err := smartrouterctl.LoadInstanceUsageConfig(*usageDBConfigPath)
 		if err != nil {
 			die("load --usage-db-config: %v", err)
 		}
@@ -127,8 +149,12 @@ func main() {
 		*dbPath = cfg.Server.UsageDB.Path
 		*dsn = cfg.Server.UsageDB.DSN
 		*migrationPolicy = cfg.Server.UsageDB.MigrationPolicy
+		*logPath = smartrouterctl.InstanceFile(cfg, *logPath)
 	}
 
+	if *driver == "sqlite" && *dbPath == "" {
+		die("SQLite reporting requires --db, --config or ROUTER_CONFIG")
+	}
 	if *rollup {
 		result, err := router.GenerateUsageRollup(router.UsageRollupOptions{
 			Driver:                           *driver,

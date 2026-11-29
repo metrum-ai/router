@@ -79,6 +79,7 @@ type Config struct {
 	MCP                MCPGatewayConfig          `yaml:"mcp"`
 	StatePath          string                    `yaml:"state_path"`
 	baseDir            string
+	declaredStatePath  string // Integrity identity used by existing signed quota files.
 	// secretEnvRefs names the environment variables expanded into this
 	// config (${NAME} references and env.json keys) so later errors can be
 	// redacted by name. See secret_redaction.go.
@@ -188,7 +189,40 @@ type ToolFirewallSequenceRule struct {
 	Action         string `yaml:"action" json:"action"`
 }
 
+// ResolveInstanceBaseDir computes the same base for offline consumers of raw
+// configuration files without rewriting their relative settings.
+func ResolveInstanceBaseDir(configPath, dataDir string) (string, error) {
+	if configPath == "" {
+		return "", errors.New("config path is required")
+	}
+	dir, err := filepath.Abs(filepath.Dir(configPath))
+	if err != nil {
+		return "", fmt.Errorf("resolve config directory: %w", err)
+	}
+	return instanceBaseDir(dir, dataDir), nil
+}
+
+// InstanceBaseDir returns the absolute filesystem base of this instance.
+// For database configurations the bootstrap file owns the base across reloads.
+func (c *Config) InstanceBaseDir() string {
+	if c == nil {
+		return ""
+	}
+	return instanceBaseDir(c.baseDir, c.Server.DataDir)
+}
+
+func instanceBaseDir(configDir, dataDir string) string {
+	if filepath.IsAbs(dataDir) {
+		return filepath.Clean(dataDir)
+	}
+	if configDir == "" {
+		return ""
+	}
+	return filepath.Join(configDir, dataDir)
+}
+
 type ServerConfig struct {
+	DataDir         string                `yaml:"data_dir,omitempty" json:"data_dir,omitempty"`
 	Detectors       []DetectorConfig      `yaml:"detectors,omitempty" json:"detectors,omitempty"`
 	AutoContainment AutoContainmentConfig `yaml:"auto_containment,omitempty" json:"auto_containment,omitempty"`
 	Streaming       StreamingConfig       `yaml:"streaming" json:"streaming"`
@@ -1557,13 +1591,6 @@ func loadConfigFile(path string, redactor *secretRedactor) (*Config, error) {
 	if err != nil {
 		return nil, err
 	}
-	if filepath.Dir(path) != "." {
-		envJSONKeys, err := loadEnvJSONKeys("env.json")
-		envRefs = append(envRefs, envJSONKeys...)
-		if err != nil {
-			return nil, err
-		}
-	}
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
@@ -1594,7 +1621,11 @@ func loadConfigFile(path string, redactor *secretRedactor) (*Config, error) {
 		return nil, err
 	}
 	cfg.setDefaults()
-	cfg.baseDir = filepath.Dir(path)
+	cfg.baseDir, err = filepath.Abs(filepath.Dir(path))
+	if err != nil {
+		return nil, fmt.Errorf("resolve config directory: %w", err)
+	}
+	cfg.setTLSInstanceBase(cfg.InstanceBaseDir())
 	cfg.secretEnvRefs = envRefs
 	return &cfg, cfg.Validate()
 }
@@ -2322,7 +2353,7 @@ func (c *Config) validate(requireAdminKeyEnv bool) error {
 	if err := validateServerTrafficShape(c.Server.TrafficShape); err != nil {
 		return err
 	}
-	if err := validateAdminPlane(&c.Admin); err != nil {
+	if err := validateAdminPlanePaths(&c.Admin, true); err != nil {
 		return err
 	}
 	if err := validateExperimentProfiles(c.Server.ExperimentProfiles); err != nil {

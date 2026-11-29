@@ -846,6 +846,7 @@ func (s *Service) reloadActiveConfigFromDB() error {
 	// Preserve the bootstrap config_source block so runtime refresh keeps the
 	// same database coordinates without requiring them inside the document.
 	newCfg.Server.ConfigSource = s.cfg.Server.ConfigSource
+	newCfg.inheritBootstrapPaths(s.cfg)
 	if err := newCfg.Validate(); err != nil {
 		return fmt.Errorf("reload active config: validate: %w", err)
 	}

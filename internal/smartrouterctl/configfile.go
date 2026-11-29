@@ -72,6 +72,13 @@ func WriteConfigAtomic(path string, cfg *router.Config) (backupPath string, err 
 	if cfg == nil {
 		return "", fmt.Errorf("config value is required")
 	}
+	if strings.EqualFold(strings.TrimSpace(cfg.Server.ConfigSource.Mode), "database") {
+		return "", fmt.Errorf("database-owned configuration requires the configuration control plane")
+	}
+	base, err := router.ResolveRawInstanceBaseDir(path, cfg.Server.DataDir)
+	if err != nil {
+		return "", err
+	}
 	body, err := yaml.Marshal(cfg)
 	if err != nil {
 		return "", err
@@ -85,17 +92,16 @@ func WriteConfigAtomic(path string, cfg *router.Config) (backupPath string, err 
 		// read-only file (the reference tiers and the edge bundle do exactly that)
 		// has no writable sibling, and that must not stop a caller from being added.
 		// ROUTER_CONFIG_BACKUP_DIR moves backups off the mount entirely.
-		written, backupErr := writeConfigBackup(path, existing)
+		written, backupErr := writeConfigBackup(path, base, existing)
 		if backupErr != nil {
 			fmt.Fprintf(os.Stderr, "write config: no backup could be written: %v\n", backupErr)
 		}
 		backupPath = written
 	}
-	tmp := path + ".tmp." + time.Now().UTC().Format("20060102T150405Z")
-	if err := os.WriteFile(tmp, body, 0o600); err != nil {
-		return backupPath, fmt.Errorf(
-			"config directory %s is not writable (%w): run this step with the configuration mounted read-write "+
-				"(for the bundled deployments: ROUTER_CONFIG_MOUNT_MODE=rw)", filepath.Dir(path), err)
+	tmp, err := writeUniquePrivateFile(filepath.Dir(path), filepath.Base(path)+".tmp.*", body)
+	if err != nil {
+		return backupPath, fmt.Errorf("config directory %s is not writable (%w): run this step with the configuration mounted read-write "+
+			"(for the bundled deployments: ROUTER_CONFIG_MOUNT_MODE=rw)", filepath.Dir(path), err)
 	}
 	if err := os.Rename(tmp, path); err != nil {
 		_ = os.Remove(tmp)
@@ -110,36 +116,56 @@ func WriteConfigAtomic(path string, cfg *router.Config) (backupPath string, err 
 	return backupPath, nil
 }
 
-// writeConfigBackup writes a timestamped copy of the current configuration, beside
-// the file by default and in ROUTER_CONFIG_BACKUP_DIR when that is set. There is no
+// writeConfigBackup writes a timestamped copy under the instance base, using
+// ROUTER_CONFIG_BACKUP_DIR first when set. There is no
 // further fallback: a backup left in an ephemeral container's /tmp is useless, and
 // silently writing configuration copies to a shared temp directory is worse than the
 // warning the caller prints.
-func writeConfigBackup(path string, data []byte) (string, error) {
+func writeConfigBackup(path, base string, data []byte) (string, error) {
 	name := filepath.Base(path) + ".bak." + time.Now().UTC().Format("20060102T150405Z")
 	var tried []string
-	for _, dir := range configBackupDirs(path) {
+	for _, dir := range configBackupDirs(base) {
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			tried = append(tried, dir+": "+err.Error())
 			continue
 		}
-		candidate := filepath.Join(dir, name)
-		if err := os.WriteFile(candidate, data, 0o600); err == nil {
+		candidate, err := writeUniquePrivateFile(dir, name+".*", data)
+		if err == nil {
 			return candidate, nil
 		} else {
-			tried = append(tried, candidate+": "+err.Error())
+			tried = append(tried, dir+": "+err.Error())
 		}
 	}
 	return "", fmt.Errorf("no writable backup location (%s)", strings.Join(tried, "; "))
 }
 
+func writeUniquePrivateFile(dir, pattern string, data []byte) (string, error) {
+	file, err := os.CreateTemp(dir, pattern)
+	if err != nil {
+		return "", err
+	}
+	_, writeErr := file.Write(data)
+	closeErr := file.Close()
+	if writeErr != nil || closeErr != nil {
+		_ = os.Remove(file.Name())
+		if writeErr != nil {
+			return "", writeErr
+		}
+		return "", closeErr
+	}
+	return file.Name(), nil
+}
+
 // configBackupDirs lists the directories to try, in order.
-func configBackupDirs(path string) []string {
+func configBackupDirs(base string) []string {
 	dirs := make([]string, 0, 3)
 	if configured := strings.TrimSpace(os.Getenv("ROUTER_CONFIG_BACKUP_DIR")); configured != "" {
+		if !filepath.IsAbs(configured) {
+			configured = filepath.Join(base, configured)
+		}
 		dirs = append(dirs, configured)
 	}
-	dirs = append(dirs, filepath.Dir(path))
+	dirs = append(dirs, base)
 	return dirs
 }
 
