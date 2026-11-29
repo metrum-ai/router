@@ -75,3 +75,22 @@ func TestAssistantRPCProcessRecentHistory(t *testing.T) {
 		t.Fatal("run directory survived completion")
 	}
 }
+
+func TestAssistantCLIAgentDirectoryCapability(t *testing.T) {
+	for _, hasFlag := range []bool{false, true} {
+		dir := t.TempDir()
+		cli := filepath.Join(dir, "pi")
+		help := "--mode --tools --no-tools --no-builtin-tools --no-extensions --no-mcp --no-context-files --no-skills --no-prompt-templates --no-themes --no-approve --offline --provider --model --session --session-dir --extension --system-prompt PI_CODING_AGENT_DIR PI_CODING_AGENT_SESSION_DIR"
+		if hasFlag {
+			help += " --agent-dir"
+		}
+		script := "case \"$1\" in --version) echo 1.6.0;; --help) printf '%s\\n' " + help + ";; esac\n"
+		if err := os.WriteFile(cli, []byte(script), 0600); err != nil {
+			t.Fatal(err)
+		}
+		_, got, err := assistantCLIHandshake(t.Context(), "/bin/sh", cli, dir, []string{"PI_CODING_AGENT_DIR=" + dir, "PI_CODING_AGENT_SESSION_DIR=" + dir})
+		if err != nil || got != hasFlag {
+			t.Fatalf("help advertises --agent-dir=%t, detected %t: %v", hasFlag, got, err)
+		}
+	}
+}

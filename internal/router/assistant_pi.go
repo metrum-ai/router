@@ -161,7 +161,7 @@ func (b *assistantCLIOutput) Write(p []byte) (int, error) {
 	}
 	return b.buf.Write(p)
 }
-func assistantCLIHandshake(ctx context.Context, node, cli, work string, env []string) (string, error) {
+func assistantCLIHandshake(ctx context.Context, node, cli, work string, env []string) (string, bool, error) {
 	inspect := func(flag string) (string, error) {
 		cmd := exec.CommandContext(ctx, node, cli, flag)
 		cmd.Dir = work
@@ -175,14 +175,14 @@ func assistantCLIHandshake(ctx context.Context, node, cli, work string, env []st
 	}
 	version, err := inspect("--version")
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	if version != "1.6.0" {
-		return "", errRPCVersion
+		return "", false, errRPCVersion
 	}
 	help, err := inspect("--help")
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	flags := map[string]bool{}
 	for _, line := range strings.Split(help, "\n") {
@@ -191,12 +191,12 @@ func assistantCLIHandshake(ctx context.Context, node, cli, work string, env []st
 			flags[strings.TrimSuffix(fields[0], ",")] = true
 		}
 	}
-	for _, flag := range []string{"--mode", "--tools", "--no-tools", "--no-builtin-tools", "--no-extensions", "--no-mcp", "--no-context-files", "--no-skills", "--no-prompt-templates", "--no-themes", "--no-approve", "--offline", "--provider", "--model", "--session", "--session-dir", "--extension", "--system-prompt", "PI_CODING_AGENT_DIR"} {
+	for _, flag := range []string{"--mode", "--tools", "--no-tools", "--no-builtin-tools", "--no-extensions", "--no-mcp", "--no-context-files", "--no-skills", "--no-prompt-templates", "--no-themes", "--no-approve", "--offline", "--provider", "--model", "--session", "--session-dir", "--extension", "--system-prompt", "PI_CODING_AGENT_DIR", "PI_CODING_AGENT_SESSION_DIR"} {
 		if !flags[flag] {
-			return "", assistantFailure{class: "agent-missing-flag", reason: "Pi CLI help is missing " + flag + "."}
+			return "", false, assistantFailure{class: "agent-missing-flag", reason: "Pi CLI help is missing " + flag + "."}
 		}
 	}
-	return version, nil
+	return version, flags["--agent-dir"], nil
 }
 
 func executeAssistantRPC(ctx context.Context, node, cli, extension, dataDir string, run assistantPiRun, call func(string, json.RawMessage) (any, error), onText func(string)) (result error) {
@@ -222,7 +222,7 @@ func executeAssistantRPC(ctx context.Context, node, cli, extension, dataDir stri
 		return errPiUnavailable
 	}
 	env := []string{"HOME=" + filepath.Join(dir, "home"), "USERPROFILE=" + filepath.Join(dir, "home"), "TMPDIR=" + filepath.Join(dir, "tmp"), "TEMP=" + filepath.Join(dir, "tmp"), "TMP=" + filepath.Join(dir, "tmp"), "PI_CODING_AGENT_DIR=" + agent, "PI_CODING_AGENT_SESSION_DIR=" + sessions, "PI_OFFLINE=1", "NO_COLOR=1"}
-	version, err := assistantCLIHandshake(ctx, node, cli, work, env)
+	version, hasAgentDirFlag, err := assistantCLIHandshake(ctx, node, cli, work, env)
 	if err != nil {
 		return err
 	}
@@ -262,6 +262,9 @@ func executeAssistantRPC(ctx context.Context, node, cli, extension, dataDir stri
 		socket = "/proc/self/cwd/../rpc.sock"
 	}
 	args := []string{cli, "--mode", "rpc", "--offline", "--no-approve", "--no-builtin-tools", "--no-mcp", "--no-extensions", "--no-skills", "--no-context-files", "--no-themes", "--no-prompt-templates", "--extension", extension, "--provider", "router-relay", "--model", run.Model, "--session-dir", sessions, "--session", session, "--system-prompt", assistantRPCPrompt}
+	if hasAgentDirFlag {
+		args = append(args, "--agent-dir", agent)
+	}
 	if len(callback.names) > 0 {
 		args = append(args, "--tools", strings.Join(callback.names, ","))
 	} else {
