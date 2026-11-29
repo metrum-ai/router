@@ -77,6 +77,18 @@ func TestAssistantChartFilterSortAggregate(t *testing.T) {
 		t.Fatal(got.Rows)
 	}
 }
+func TestAssistantChartTemporalOrder(t *testing.T) {
+	const usage = `{"rows":[{"bucket":"2026-11-29T09:00:00Z","requests":1},{"bucket":"2026-11-29T08:00:00Z","requests":5}]}`
+	byTime := mustChart(t, "getUsageBreakdown", usage, map[string]any{"x": "bucket", "sort_by": "x", "sort": "asc"})
+	if byTime.Rows[0]["bucket"] != "2026-11-29T08:00:00Z" {
+		t.Fatal(byTime.Rows)
+	}
+	byCount := mustChart(t, "getUsageBreakdown", usage, map[string]any{"x": "bucket", "sort": "asc"})
+	if byCount.Rows[0]["bucket"] != "2026-11-29T09:00:00Z" {
+		t.Fatal(byCount.Rows)
+	}
+}
+
 func TestAssistantChartQuotaTruth(t *testing.T) {
 	const quota = `{"rows":[{"callerKey":"unlimited","unlimited":true,"dailyRequestLimit":0},{"callerKey":"monthly","dailyRequestLimit":null,"bounds":[{"dimension":"month.requests","amount":4500}]},{"callerKey":"spent","dailyRequestLimit":50,"remainingRequests":0,"status":"active"}]}`
 	chart := mustChart(t, "getCallerQuotaPivot", quota, map[string]any{"x": "callerKey", "y": "remainingRequests"})
@@ -93,7 +105,7 @@ func TestAssistantChartQuotaTruth(t *testing.T) {
 	}
 }
 func TestAssistantChartRejectsInvalidEncoding(t *testing.T) {
-	for _, patch := range []map[string]any{{"source_tool_call_id": ""}, {"x": "private"}, {"y": "provider"}, {"data": []int{1}}, {"kind": "html"}, {"aggregate": "eval"}, {"topN": 0}, {"kind": "heatmap"}, {"kind": "stacked_bar"}, {"kind": "scatter"}, {"series": "requests"}, {"filters": []any{map[string]any{"field": "private", "op": "eq", "value": "a"}}}} {
+	for _, patch := range []map[string]any{{"source_tool_call_id": ""}, {"x": "private"}, {"y": "provider"}, {"data": []int{1}}, {"kind": "html"}, {"aggregate": "eval"}, {"topN": 0}, {"sort_by": "private", "sort": "asc"}, {"sort_by": "x"}, {"kind": "heatmap"}, {"kind": "stacked_bar"}, {"kind": "scatter"}, {"series": "requests"}, {"filters": []any{map[string]any{"field": "private", "op": "eq", "value": "a"}}}} {
 		if _, err := renderAssistantChart("getUsageBreakdown", json.RawMessage(chartUsageFixture), chartArgs(t, patch)); err == nil {
 			t.Errorf("accepted %+v", patch)
 		}
