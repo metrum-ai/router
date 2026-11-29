@@ -188,7 +188,40 @@ type ToolFirewallSequenceRule struct {
 	Action         string `yaml:"action" json:"action"`
 }
 
+// ResolveInstanceBaseDir computes the same base for offline consumers of raw
+// configuration files without rewriting their relative settings.
+func ResolveInstanceBaseDir(configPath, dataDir string) (string, error) {
+	if configPath == "" {
+		return "", errors.New("config path is required")
+	}
+	dir, err := filepath.Abs(filepath.Dir(configPath))
+	if err != nil {
+		return "", fmt.Errorf("resolve config directory: %w", err)
+	}
+	return instanceBaseDir(dir, dataDir), nil
+}
+
+// InstanceBaseDir returns the absolute filesystem base of this instance.
+// For database configurations the bootstrap file owns the base across reloads.
+func (c *Config) InstanceBaseDir() string {
+	if c == nil {
+		return ""
+	}
+	return instanceBaseDir(c.baseDir, c.Server.DataDir)
+}
+
+func instanceBaseDir(configDir, dataDir string) string {
+	if filepath.IsAbs(dataDir) {
+		return filepath.Clean(dataDir)
+	}
+	if configDir == "" {
+		return ""
+	}
+	return filepath.Join(configDir, dataDir)
+}
+
 type ServerConfig struct {
+	DataDir         string                `yaml:"data_dir,omitempty" json:"data_dir,omitempty"`
 	Detectors       []DetectorConfig      `yaml:"detectors,omitempty" json:"detectors,omitempty"`
 	AutoContainment AutoContainmentConfig `yaml:"auto_containment,omitempty" json:"auto_containment,omitempty"`
 	Streaming       StreamingConfig       `yaml:"streaming" json:"streaming"`
@@ -1591,7 +1624,10 @@ func loadConfigFile(path string, redactor *secretRedactor) (*Config, error) {
 		return nil, err
 	}
 	cfg.setDefaults()
-	cfg.baseDir = filepath.Dir(path)
+	cfg.baseDir, err = ResolveInstanceBaseDir(path, "")
+	if err != nil {
+		return nil, err
+	}
 	cfg.secretEnvRefs = envRefs
 	return &cfg, cfg.Validate()
 }

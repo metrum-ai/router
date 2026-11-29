@@ -18,7 +18,7 @@ import (
 func TestAssistantRPCProcessRecentHistory(t *testing.T) {
 	requireAssistantIntegration(t)
 	dir := t.TempDir()
-	t.Setenv("DATA_DIR", dir)
+	t.Setenv("DATA_DIR", filepath.Join(t.TempDir(), "unused"))
 	const key = "private-provider-fixture"
 	t.Setenv("ASSISTANT_RPC_PROVIDER_KEY", key)
 	t.Setenv("NODE_OPTIONS", "--require=/nonexistent-inherited-module")
@@ -50,7 +50,7 @@ func TestAssistantRPCProcessRecentHistory(t *testing.T) {
 				t.Error("missing report instructions")
 			}
 		}
-		files, _ := filepath.Glob(filepath.Join(dir, "rpc-*", "agent", "models.json"))
+		files, _ := filepath.Glob(filepath.Join(dir, "agent", "rpc-*", "agent", "models.json"))
 		if len(files) != 1 {
 			t.Error("expected private model configuration")
 		} else {
@@ -60,17 +60,32 @@ func TestAssistantRPCProcessRecentHistory(t *testing.T) {
 				t.Error("unsafe model configuration")
 			}
 		}
+		if len(files) == 1 {
+			runDir := filepath.Dir(filepath.Dir(files[0]))
+			for _, name := range []string{".", "agent", "sessions", "home", "work", "tmp"} {
+				st, err := os.Lstat(filepath.Join(runDir, name))
+				if err != nil || !st.IsDir() || st.Mode().Perm() != 0700 {
+					t.Errorf("expected private run directory %s", name)
+				}
+			}
+			for _, name := range []string{"sessions/turn.jsonl", "rpc.sock"} {
+				st, err := os.Lstat(filepath.Join(runDir, name))
+				if err != nil || st.Mode().Perm() != 0600 {
+					t.Errorf("expected private %s", name)
+				}
+			}
+		}
 		w.Header().Set("Content-Type", "text/event-stream")
 		fmt.Fprint(w, "data: "+`{"id":"fixture","choices":[{"index":0,"delta":{"role":"assistant","content":"Answered"},"finish_reason":"stop"}],"usage":{"prompt_tokens":10,"completion_tokens":1,"total_tokens":11}}`+"\n\ndata: [DONE]\n\n")
 	}))
 	defer upstream.Close()
 	cfg := AssistantConfig{Enabled: true, BaseURL: upstream.URL, APIKeyEnv: "ASSISTANT_RPC_PROVIDER_KEY"}
 	var text strings.Builder
-	used, err := (&Service{httpClient: upstream.Client()}).runAssistantPi(context.Background(), cfg, history, nil, nil, func(delta string) { text.WriteString(delta) })
+	used, err := (&Service{httpClient: upstream.Client(), instanceBaseDir: dir}).runAssistantPi(context.Background(), cfg, history, nil, nil, func(delta string) { text.WriteString(delta) })
 	if err != nil || used != 11 || text.String() != "Answered" {
 		t.Fatalf("history turn usage=%d err=%v", used, err)
 	}
-	files, _ := filepath.Glob(filepath.Join(dir, "rpc-*"))
+	files, _ := filepath.Glob(filepath.Join(dir, "agent", "rpc-*"))
 	if len(files) != 0 {
 		t.Fatal("run directory survived completion")
 	}
