@@ -19,7 +19,7 @@ import (
 
 func TestConsoleWriteMountedApply(t *testing.T) {
 	dir := t.TempDir()
-	t.Setenv("DATA_DIR", dir)
+
 	t.Setenv("OPENAI_API_KEY", "test-provider")
 	t.Setenv("ALPHA_API_KEY", "test-alpha")
 	t.Setenv("BETA_API_KEY", "test-beta")
@@ -45,6 +45,7 @@ func TestConsoleWriteMountedApply(t *testing.T) {
 	// Preserve the caller's unrelated lifetime cap and inherited daily token origin.
 	canonical = strings.Replace(canonical, "quota_defaults: {unlimited: true}", "quota_defaults: {day: {tokens: 32}}", 1)
 	canonical = strings.Replace(canonical, "  - id: alice", "  - id: alice\n    quota: {lifetime_tokens: 9000}", 1)
+	canonical = "state_path: " + filepath.Join(dir, "state.json") + "\n" + strings.Replace(canonical, "server:", "server:\n  data_dir: "+dir, 1)
 	var fixture Config
 	if err := yamlUnmarshalForTest(canonical, &fixture); err != nil {
 		t.Fatal(err)

@@ -125,7 +125,15 @@ func TestAssistantConsoleTurn(t *testing.T) {
 	call("admin", "GET", "/admin/assistant", "", 404)
 	call("", "GET", api+"info", "", 401)
 	call("viewer", "GET", api+"info", "", 403)
-	call("admin", "GET", api+"info", "", 200)
+	// Discovery returns 202 until the capability probe completes. Exercise
+	// the ready contract before sending the first turn to the local provider.
+	health, err := svc.assistantRPCHealth.wait(t.Context())
+	if err != nil || !health.Ready {
+		t.Fatalf("assistant readiness: %+v, %v", health, err)
+	}
+	if info := call("admin", "GET", api+"info", "", 200); !strings.Contains(info, `"state":"ready"`) {
+		t.Fatal("ready discovery response missing state")
+	}
 	call("admin", "POST", api+"run", "", 403)
 	var csrf struct {
 		Token string `json:"csrf_token"`
