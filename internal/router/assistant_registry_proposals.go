@@ -14,7 +14,7 @@ import (
 
 const assistantRegistryProposalTool = "propose_change"
 
-// These registry operations have no request body. Their method, path,
+// These operations accept identifiers only from the model. Their body, method, path,
 // confirmation phrase and revision are all resolved by the router.
 func (s *Service) assistantRegistryProposals(r *http.Request, sub adminAuthSubject, reg *AdminV1Registry) []string {
 	if _, ok := s.consoleBinding(r, sub); !ok {
@@ -23,7 +23,7 @@ func (s *Service) assistantRegistryProposals(r *http.Request, sub adminAuthSubje
 	var ids []string
 	for _, op := range reg.Operations() {
 		if assistantOperationPolicies[op.ID].Class != assistantPropose || !adminOperationMutates(op) ||
-			op.Request != nil || op.Concurrency != AdminConcurrencyRevision || op.SensitiveResponse || strings.Contains(op.Path, "...}") {
+			op.ETagSource == AdminETagPolicy || (op.Request != nil && !fixedConsoleBody(op)) || op.Concurrency != AdminConcurrencyRevision || op.SensitiveResponse || (strings.Contains(op.Path, "...}") && op.ID != "removeConfigGroupTarget") {
 			continue
 		}
 		switch op.Domain {
@@ -61,7 +61,7 @@ func assistantRegistryProposalDefinition(ids []string, reg *AdminV1Registry) map
 	}
 	return map[string]any{"type": "function", "function": map[string]any{
 		"name":        assistantRegistryProposalTool,
-		"description": "Prepare an operation for console confirmation. Supply only the named resource identifiers in params. Available routes: " + strings.Join(routes, "; "),
+		"description": "Prepare an operation for console confirmation. Supply only the named resource identifiers in params. For removeConfigGroupTarget use group and target_id (provider/model reference). Available routes: " + strings.Join(routes, "; "),
 		"parameters": map[string]any{"type": "object", "required": []string{"operation", "params"}, "additionalProperties": false,
 			"properties": map[string]any{"operation": map[string]any{"type": "string", "enum": ids}, "params": map[string]any{"type": "object", "maxProperties": 8, "additionalProperties": map[string]any{"type": "string", "maxLength": 128}}}},
 	}}

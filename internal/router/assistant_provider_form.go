@@ -119,6 +119,12 @@ func patchProviderReference(raw []byte, name string, body adminProviderWriteRequ
 	if err := yaml.Unmarshal(raw, &doc); err != nil {
 		return nil, nil, err
 	}
+	if doc == nil {
+		return nil, nil, configAdminError(http.StatusUnprocessableEntity, "config-invalid", "the active configuration is invalid")
+	}
+	if doc["providers"] == nil {
+		doc["providers"] = map[string]any{}
+	}
 	providers, ok := doc["providers"].(map[string]any)
 	if !ok {
 		return nil, nil, configAdminError(http.StatusUnprocessableEntity, "config-invalid", "the active provider configuration is invalid")
@@ -140,9 +146,9 @@ func patchProviderReference(raw []byte, name string, body adminProviderWriteRequ
 	if err != nil {
 		return nil, nil, err
 	}
-	var cfg Config
-	if yaml.Unmarshal(patched, &cfg) != nil || cfg.validate(false) != nil {
+	cfg, err := validateAdminDocument(patched)
+	if err != nil {
 		return nil, nil, configAdminError(http.StatusUnprocessableEntity, "config-invalid", "the proposed provider is invalid")
 	}
-	return patched, &cfg, nil
+	return patched, cfg, nil
 }

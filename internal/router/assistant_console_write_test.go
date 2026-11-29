@@ -68,6 +68,11 @@ func newMountedConsoleFixtureWithConfig(t *testing.T, configure func(string) str
 	if err := fixture.validate(false); err != nil {
 		t.Fatal(err)
 	}
+	return mountTestConsoleDocument(t, dir, canonical)
+}
+
+func mountTestConsoleDocument(t *testing.T, dir, canonical string) (*Service, *Config) {
+	t.Helper()
 	db := configAdminTestDBWithYAML(t, canonical)
 	cfg, err := LoadActiveCanonicalConfig(db, "prod")
 	if err != nil {

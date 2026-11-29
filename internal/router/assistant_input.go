@@ -73,14 +73,14 @@ func (s *Service) inputTarget(r *http.Request, sub adminAuthSubject, in assistan
 
 	var domain string
 	switch op.Domain {
-	case AdminDomainCallerTarget, AdminDomainProject:
+	case AdminDomainCallerTarget, AdminDomainProject, AdminDomainProjectEnvironment:
 		domain, err = AdminV1CallerResourceDomain(s.configControlPlane, s.cfg.Server.ConfigSource.RuntimeScope, target)
 	case AdminDomainGlobal, AdminDomainGlobalWildcard:
 		domain = AdminGlobalDomain
 	default:
 		return "", "", forbiddenTool
 	}
-	if err != nil || domain == "" || ((op.Domain == AdminDomainCallerTarget || op.Domain == AdminDomainProject) && sub.domain != AdminGlobalDomain && sub.domain != domain) {
+	if err != nil || domain == "" || ((op.Domain == AdminDomainCallerTarget || op.Domain == AdminDomainProject || op.Domain == AdminDomainProjectEnvironment) && sub.domain != AdminGlobalDomain && sub.domain != domain) {
 		return "", "", forbiddenTool
 	}
 	sub.domain = domain

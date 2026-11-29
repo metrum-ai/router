@@ -116,7 +116,7 @@ func (s *Service) reviewApproval(r *http.Request, sub adminAuthSubject, row cons
 	}
 	op, ok := reg.Lookup(p.Operation)
 	policy := assistantOperationPolicies[p.Operation]
-	if !ok || policy.Class != assistantPropose || policy.Destructive != p.Destructive || !adminOperationMutates(op) || op.Concurrency != AdminConcurrencyRevision || (op.SensitiveResponse != (op.ID == "issueCaller")) || op.Method != p.Method {
+	if !ok || op.ETagSource == AdminETagPolicy || policy.Class != assistantPropose || policy.Destructive != p.Destructive || !adminOperationMutates(op) || op.Concurrency != AdminConcurrencyRevision || (op.SensitiveResponse != (op.ID == "issueCaller")) || op.Method != p.Method {
 		return p, false
 	}
 	if op.ID == "putProvider" {
@@ -124,7 +124,8 @@ func (s *Service) reviewApproval(r *http.Request, sub adminAuthSubject, row cons
 			return p, false
 		}
 	}
-	var pattern, actual = strings.Split(op.Path, "/"), strings.Split(p.Path, "/")
+	pattern := strings.Split(op.Path, "/")
+	actual := strings.SplitN(p.Path, "/", len(pattern))
 	if len(pattern) != len(actual) {
 		return p, false
 	}
@@ -132,15 +133,16 @@ func (s *Service) reviewApproval(r *http.Request, sub adminAuthSubject, row cons
 	if err != nil {
 		return p, false
 	}
+	params := map[string]string{}
 	for i, part := range pattern {
 		if strings.HasPrefix(part, "{") && strings.HasSuffix(part, "}") {
-			if !consoleResourceID.MatchString(actual[i]) {
-				return p, false
-			}
-			target.SetPathValue(part[1:len(part)-1], actual[i])
-		} else if part != actual[i] {
-			return p, false
+			name := strings.TrimSuffix(part[1:len(part)-1], "...")
+			params[name] = actual[i]
+			target.SetPathValue(name, actual[i])
 		}
+	}
+	if path, valid := consoleWritePath(op.Path, params); !valid || path != p.Path {
+		return p, false
 	}
 	switch op.Domain {
 	case AdminDomainCallerTarget, AdminDomainProject, AdminDomainProjectEnvironment:

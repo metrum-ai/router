@@ -85,10 +85,10 @@ func (s *Service) assistantInputSchema(r *http.Request, sub adminAuthSubject, op
 		return schema, unavailableTool
 	}
 	op, ok := reg.Lookup(operation)
-	if !ok || len(op.ExtraChecks) != 0 || assistantOperationPolicies[operation].Class != assistantPropose {
+	if !ok || (!targetFormOperation(operation) && len(op.ExtraChecks) != 0) || assistantOperationPolicies[operation].Class != assistantPropose {
 		return schema, forbiddenTool
 	}
-	if operation == "putProjectMembership" || operation == "putConfigGroup" {
+	if operation == "startConfigGroupShadow" || targetFormOperation(operation) || rollbackFormOperation(operation) || operation == "putProjectEnvironmentMembership" || operation == "putProjectMembership" || operation == "putConfigGroup" {
 		return s.matrixInputSchema(r, sub, reg, op, params, fields, suggestions)
 	}
 	if op.Domain != AdminDomainCallerTarget {
@@ -349,7 +349,7 @@ func (f assistantFormField) value(raw json.RawMessage) (any, string) {
 		if json.Unmarshal(raw, &v) != nil || v == "" || len(v) > 4096 {
 			return nil, "invalid"
 		}
-		if f.Name == "user_id" && !consoleResourceID.MatchString(v) {
+		if (f.Name == "user_id" || f.Name == "set_id") && !consoleResourceID.MatchString(v) {
 			return nil, "invalid"
 		}
 		if f.Name == "api_key_env" && (!validEnvName(v) || len(v) > 128 || jsonContainsSecretShape(v)) {
@@ -384,8 +384,22 @@ func (f assistantFormField) value(raw json.RawMessage) (any, string) {
 		if err != nil || safe != v {
 			return nil, "invalid"
 		}
+		if f.Name == "target" {
+			provider, ref, ok := strings.Cut(v, "/")
+			if !ok {
+				return nil, "invalid-choice"
+			}
+			return GroupTargetSpec{Provider: provider, ModelRef: ref}, ""
+		}
 		return v, ""
 	case "number":
+		if f.Name == "sample_rate" {
+			var v float64
+			if json.Unmarshal(raw, &v) != nil || v <= 0 || v > maxShadowSampleRate {
+				return nil, "invalid-number"
+			}
+			return v, ""
+		}
 		var n int64
 		if json.Unmarshal(raw, &n) != nil || f.Min != nil && n < *f.Min || f.Max != nil && n > *f.Max {
 			return nil, "invalid-number"
@@ -402,6 +416,22 @@ func (f assistantFormField) value(raw json.RawMessage) (any, string) {
 				return nil, "invalid-choice"
 			}
 			seen[v] = true
+		}
+		if f.Name == "changes" {
+			if len(values) > maxAdminGroupTargets {
+				return nil, "invalid-choice"
+			}
+			changes := make([]configAdminBulkTargetChange, 0, len(values))
+			for _, value := range values {
+				action, identity, _ := strings.Cut(value, " ")
+				provider, ref, _ := strings.Cut(identity, "/")
+				if seen[identity] {
+					return nil, "invalid-choice"
+				}
+				seen[identity] = true
+				changes = append(changes, configAdminBulkTargetChange{Action: action, Target: GroupTargetSpec{Provider: provider, ModelRef: ref}})
+			}
+			return changes, ""
 		}
 		if f.Name == "targets" {
 			if len(values) > maxAdminGroupTargets {
@@ -523,6 +553,15 @@ func (schema assistantFormSchema) validate(values map[string]json.RawMessage) (j
 				}
 			}
 		}
+	}
+	if schema.operation.ID == "startConfigGroupShadow" {
+		selected, ok := body["model_ref"].(string)
+		provider, ref, matched := strings.Cut(selected, "/")
+		if !ok || !matched {
+			return nil, map[string]string{"model_ref": "invalid-choice"}
+		}
+		body["provider"] = provider
+		body["model_ref"] = ref
 	}
 	raw, err := json.Marshal(body)
 	if err != nil {

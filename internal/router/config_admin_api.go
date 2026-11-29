@@ -909,7 +909,12 @@ func (h *configAdminHandler) handleGroupRollback(w http.ResponseWriter, r *http.
 		writeConfigAdminError(w, http.StatusServiceUnavailable, "audit-unavailable", "the audit store is unavailable")
 		return
 	}
-	result, err := RollbackGroup(h.deps.DB, h.deps.RuntimeScope, r.PathValue("group"), body.SetID, body.Reason, subject.subject, auditMeta, h.now())
+	expected, valid := parseIfMatch(r)
+	if !valid {
+		writeConfigAdminError(w, 400, "config-invalid-request", "invalid If-Match revision")
+		return
+	}
+	result, err := RollbackGroup(h.deps.DB, h.deps.RuntimeScope, r.PathValue("group"), body.SetID, body.Reason, subject.subject, auditMeta, expected, h.now())
 	if err != nil {
 		h.mapWriteError(w, err)
 		return

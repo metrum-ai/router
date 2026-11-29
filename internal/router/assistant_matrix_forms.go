@@ -22,7 +22,7 @@ func matrixFormBody(op Operation, raw json.RawMessage) (json.RawMessage, bool) {
 	d := json.NewDecoder(bytes.NewReader(raw))
 	d.DisallowUnknownFields()
 	var body any
-	if op.ID == "putProjectMembership" {
+	if op.ID == "putProjectMembership" || op.ID == "putProjectEnvironmentMembership" {
 		var m adminMembershipWriteRequest
 		if d.Decode(&m) != nil || !consoleResourceID.MatchString(m.UserID) || !knownProjectMembershipRole(m.Role) || (m.Status != "" && !validAccountStatus(m.Status)) {
 			return nil, false
@@ -66,43 +66,59 @@ func (s *Service) matrixInputSchema(r *http.Request, sub adminAuthSubject, reg *
 	var group ModelGroup
 	var exists, canReadGroup bool
 	var choices []string
-	if op.ID == "putConfigGroup" {
-		read := func(id string) bool {
-			resource, ok := reg.Lookup(id)
-			if !ok {
-				return false
-			}
-			_, _, denied := s.reportsAuthorize(r, sub, resource.Object, resource.Action, true)
-			return !denied
+	read := func(id string) bool {
+		resource, ok := reg.Lookup(id)
+		if !ok {
+			return false
 		}
+		_, _, denied := s.reportsAuthorize(r, sub, resource.Object, resource.Action, true)
+		return !denied
+	}
+	if op.ID == "putConfigGroup" || targetFormOperation(op.ID) || op.ID == "startConfigGroupShadow" {
 		canReadGroup = read("getConfigGroup")
 		cfg, _, err := s.assistantQuotaConfig(r)
 		if err != nil {
 			return schema, err
 		}
 		group, exists = cfg.Models[params["group"]]
-		if slices.Contains(fields, "targets") {
+		required := catalogFormFields[op.ID]
+		if len(required) > 0 {
+			if len(required) != len(fields) {
+				return schema, invalidToolArgs
+			}
+			for _, name := range required {
+				if !slices.Contains(fields, name) {
+					return schema, invalidToolArgs
+				}
+			}
+		}
+		if len(required) > 0 || slices.Contains(fields, "targets") {
 			if !read("listModelCatalog") {
 				return schema, forbiddenTool
 			}
-			for provider, p := range cfg.Provider {
-				for ref := range p.Models {
-					if consoleResourceID.MatchString(provider) && consoleResourceID.MatchString(ref) {
-						choice := provider + "/" + ref
-						if len(choice) > 256 {
-							continue
-						}
-						if len(choices) == 1024 {
-							return schema, unavailableTool
-						}
-						choices = append(choices, choice)
-					}
-				}
+			choices, err = catalogFormChoices(cfg, op.ID == "bulkConfigGroupTargets")
+			if err != nil {
+				return schema, err
 			}
-			slices.Sort(choices)
 		}
-		if canReadGroup {
+		if canReadGroup && op.ID == "putConfigGroup" {
 			schema.existingGroup = &exists
+		}
+	} else if rollbackFormOperation(op.ID) {
+		if !read("listConfigSets") {
+			return schema, forbiddenTool
+		}
+		if s.configControlPlane == nil {
+			return schema, unavailableTool
+		}
+		if err := s.configControlPlane.WithContext(r.Context()).Model(&configSetRow{}).Where("runtime_scope = ? AND validation_status = ?", s.cfg.Server.ConfigSource.RuntimeScope, "valid").Order("created_at DESC, id DESC").Limit(200).Pluck("id", &choices).Error; err != nil {
+			return schema, unavailableTool
+		}
+		if len(choices) == 0 {
+			return schema, unavailableTool
+		}
+		if !slices.Equal(fields, []string{"set_id"}) {
+			return schema, invalidToolArgs
 		}
 	} else if !slices.Contains(fields, "user_id") || !slices.Contains(fields, "role") {
 		return schema, invalidToolArgs
@@ -132,6 +148,12 @@ func (s *Service) matrixInputSchema(r *http.Request, sub adminAuthSubject, reg *
 					f.Prefill = group.Strategy
 				}
 			}
+		case "set_id":
+			if t.Kind() != reflect.String {
+				return schema, invalidToolArgs
+			}
+			f.Type = "single-choice"
+			f.Choices = choices
 		case "user_id":
 			if t.Kind() != reflect.String {
 				return schema, invalidToolArgs
@@ -149,6 +171,38 @@ func (s *Service) matrixInputSchema(r *http.Request, sub adminAuthSubject, reg *
 			if canReadGroup && exists {
 				f.Prefill = group.AttemptTimeoutMS
 			}
+		case "model_ref":
+			if t.Kind() != reflect.String || len(choices) == 0 {
+				return schema, invalidToolArgs
+			}
+			f.Type = "single-choice"
+			f.Label = "Catalog provider and model"
+			f.Choices = choices
+		case "sample_rate", "max_requests":
+			lo, hi := int64(1), int64(100000)
+			if name == "sample_rate" {
+				if t.Kind() != reflect.Float64 {
+					return schema, invalidToolArgs
+				}
+				lo, hi = 0, 1
+			} else if t.Kind() != reflect.Int64 {
+				return schema, invalidToolArgs
+			}
+			f.Type = "number"
+			f.Min = &lo
+			f.Max = &hi
+		case "target":
+			if t != reflect.TypeOf(GroupTargetSpec{}) || len(choices) == 0 {
+				return schema, invalidToolArgs
+			}
+			f.Type = "single-choice"
+			f.Choices = choices
+		case "changes":
+			if t != reflect.TypeOf([]configAdminBulkTargetChange{}) || len(choices) == 0 {
+				return schema, invalidToolArgs
+			}
+			f.Type = "multi-choice"
+			f.Choices = choices
 		case "targets":
 			if t != reflect.TypeOf([]GroupTargetSpec{}) || len(choices) == 0 {
 				return schema, invalidToolArgs
@@ -172,4 +226,41 @@ func (s *Service) matrixInputSchema(r *http.Request, sub adminAuthSubject, reg *
 		}
 	}
 	return schema, nil
+}
+
+// catalogFormFields defines the complete browser input for operations that
+// require a catalog selection. Field types are checked against op.Request.
+var catalogFormFields = map[string][]string{
+	"addConfigGroupTarget":      {"target"},
+	"replaceConfigGroupTargets": {"targets"},
+	"bulkConfigGroupTargets":    {"changes"},
+	"startConfigGroupShadow":    {"model_ref", "sample_rate", "max_requests"},
+}
+
+func catalogFormChoices(cfg *Config, bulk bool) ([]string, error) {
+	var choices []string
+	for provider, p := range cfg.Provider {
+		if !validConsoleSegment(provider) {
+			continue
+		}
+		for ref := range p.Models {
+			if !validConsoleSegment(ref) {
+				continue
+			}
+			choice := provider + "/" + ref
+			if bulk {
+				if len(choice) > 256-len("remove ") {
+					continue
+				}
+				choices = append(choices, "add "+choice, "remove "+choice)
+			} else if len(choice) <= 256 {
+				choices = append(choices, choice)
+			}
+			if len(choices) > 1024 {
+				return nil, unavailableTool
+			}
+		}
+	}
+	slices.Sort(choices)
+	return choices, nil
 }

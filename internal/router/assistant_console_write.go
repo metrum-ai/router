@@ -128,13 +128,28 @@ func consoleWritePath(template string, params map[string]string) (string, bool) 
 		}
 		name := strings.TrimSuffix(strings.TrimPrefix(part, "{"), "}")
 		id := params[name]
-		if !consoleResourceID.MatchString(id) || strings.HasPrefix(id, "rtr_") || strings.HasPrefix(id, "sk-") {
+		if name == "target_id..." {
+			id = params["target_id"]
+			segments := strings.Split(id, "/")
+			if i != len(parts)-1 || len(id) > 128 || len(segments) < 2 || len(segments) > 8 {
+				return "", false
+			}
+			for _, segment := range segments {
+				if !validConsoleSegment(segment) {
+					return "", false
+				}
+			}
+		} else if !validConsoleSegment(id) {
 			return "", false
 		}
 		used++
 		parts[i] = id
 	}
 	return strings.Join(parts, "/"), used == len(params)
+}
+
+func validConsoleSegment(id string) bool {
+	return consoleResourceID.MatchString(id) && !strings.HasPrefix(id, "rtr_") && !strings.HasPrefix(id, "sk-")
 }
 
 func validIssueSlug(v string) bool {
@@ -144,12 +159,14 @@ func validInputParams(op string, params map[string]string) bool {
 	if op == "putProvider" {
 		return len(params) == 1 && consoleResourceID.MatchString(params["provider"])
 	}
-	if op == "issueCaller" {
+	if op == "putProjectEnvironmentMembership" || op == "issueCaller" {
 		return len(params) == 2 && validIssueSlug(params["project"]) && validIssueSlug(params["environment"])
 	}
 	key := "id"
 	switch op {
-	case "putConfigGroup":
+	case "rollbackConfigSet":
+		return len(params) == 0
+	case "bulkConfigGroupTargets", "startConfigGroupShadow", "putConfigGroup", "addConfigGroupTarget", "replaceConfigGroupTargets", "rollbackConfigGroup":
 		key = "group"
 	case "putProjectMembership":
 		key = "project"
@@ -163,10 +180,16 @@ func formWritePath(op Operation, params map[string]string) (string, bool) {
 	return consoleWritePath(op.Path, params)
 }
 func consoleWriteBody(op Operation, raw json.RawMessage) (json.RawMessage, bool) {
+	if fixedConsoleBody(op) {
+		return json.RawMessage("{}"), len(raw) == 0 || string(raw) == "{}"
+	}
 	if op.Request == nil {
 		return nil, len(raw) == 0 || string(raw) == "null" || string(raw) == "{}"
 	}
-	if op.ID == "putConfigGroup" || op.ID == "putProjectMembership" {
+	if op.ID == "startConfigGroupShadow" || targetFormOperation(op.ID) || rollbackFormOperation(op.ID) {
+		return canonicalResourceBody(op, raw)
+	}
+	if op.ID == "putConfigGroup" || op.ID == "putProjectMembership" || op.ID == "putProjectEnvironmentMembership" {
 		return matrixFormBody(op, raw)
 	}
 	if op.ID == "putProvider" {
@@ -316,7 +339,7 @@ func (s *Service) prepareConsoleWrite(r *http.Request, sub adminAuthSubject, ope
 	}
 	op, ok := registry.Lookup(operationID)
 	policy := assistantOperationPolicies[operationID]
-	if !ok || policy.Class != assistantPropose || !adminOperationMutates(op) || op.Concurrency != AdminConcurrencyRevision || (op.SensitiveResponse != (op.ID == "issueCaller")) {
+	if !ok || op.ETagSource == AdminETagPolicy || policy.Class != assistantPropose || !adminOperationMutates(op) || op.Concurrency != AdminConcurrencyRevision || (op.SensitiveResponse != (op.ID == "issueCaller")) {
 		return empty, "", forbiddenTool
 	}
 	path, ok := formWritePath(op, params)
@@ -354,6 +377,15 @@ func (s *Service) prepareConsoleWrite(r *http.Request, sub adminAuthSubject, ope
 	}
 	if _, _, denied := s.reportsAuthorize(r, scoped, op.Object, op.Action, false); denied {
 		return empty, "", forbiddenTool
+	}
+	var flags map[string]any
+	if len(canonical) > 0 && json.Unmarshal(canonical, &flags) != nil {
+		return empty, "", invalidToolArgs
+	}
+	for _, check := range op.ChecksFor(flags) {
+		if _, _, denied := s.reportsAuthorize(r, scoped, check.Object, check.Action, false); denied {
+			return empty, "", forbiddenTool
+		}
 	}
 	etag, _, err := s.adminV1CurrentETag(target)
 	if err != nil || etag == "" {

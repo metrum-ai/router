@@ -8,6 +8,11 @@ import (
 	"encoding/json"
 	"net/http/httptest"
 	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+
+	"gopkg.in/yaml.v3"
 	"reflect"
 	"strings"
 	"testing"
@@ -130,4 +135,98 @@ func TestMountedProviderReferenceForm(t *testing.T) {
 		}
 	}
 
+}
+
+func TestMountedProviderReferenceGeneratedCatalog(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("preview generator uses Unix sockets and fcntl")
+	}
+	work := t.TempDir()
+	example, err := filepath.Abs("../../examples/admin-assistant")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Run the same two generators as preview.initialize. The generated caller
+	// credentials stay inside the generator process.
+	generate := exec.CommandContext(t.Context(), "python3", "-B", "-c", "from pathlib import Path; import preview, sys; preview.configure(Path(sys.argv[1]), 19080)", work)
+	generate.Dir = example
+	t.Setenv("ASSISTANT_EVAL", "0")
+	if err := generate.Run(); err != nil {
+		t.Fatal("generate preview", err)
+	}
+	file := filepath.Join(work, "preview.yaml")
+	catalog := exec.CommandContext(t.Context(), "go", "run", "./seed-client", "prepare-catalog", file, "catalog.yaml", filepath.Join(work, "admin.sock"))
+	catalog.Dir = example
+	if err := catalog.Run(); err != nil {
+		t.Fatal("prepare catalog", err)
+	}
+	data, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc map[string]any
+	if err := yaml.Unmarshal(data, &doc); err != nil {
+		t.Fatal(err)
+	}
+	server := doc["server"].(map[string]any)
+	server["data_dir"] = work
+	doc["state_path"] = filepath.Join(work, "state.json")
+	server["logging"].(map[string]any)["path"] = filepath.Join(work, "requests.jsonl")
+	server["usage_db"].(map[string]any)["path"] = filepath.Join(work, "usage.sqlite")
+	server["admin_reports"].(map[string]any)["assistant"].(map[string]any)["allow_console_writes"] = true
+	auth := server["admin_auth"].(map[string]any)["authorization"].(map[string]any)
+	auth["policy"] = append(auth["policy"].([]any), "p, basic:admin, *, admin:providers, write")
+	before, err := yaml.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("ROUTER_ADMIN_PASSWORD_HASH", mustBcryptHash(t, "fixture"))
+	t.Setenv("OPENAI_API_KEY", "test-provider")
+	s, _ := mountTestConsoleDocument(t, work, string(before))
+	r := httptest.NewRequest("POST", "http://localhost/admin/api/assistant/run", nil)
+	r.RemoteAddr = "127.0.0.1:1234"
+	r.SetBasicAuth("admin", "fixture")
+	sub, ok := s.authenticateAdminSubject(httptest.NewRecorder(), r)
+	if !ok {
+		t.Fatal("login")
+	}
+	id, err := s.openAssistantInputForm(r, sub, assistantInputRequest{Operation: "putProvider", Params: map[string]string{"provider": "anthropic"}, Fields: []string{"api_key_env"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	submit := mountedInputDevice(t, s, "admin", "POST", "forms/submit", `{"form_id":"`+id+`","values":{"api_key_env":"CATALOG_PROVIDER_KEY"}}`, true)
+	var reply struct{ Proposal consoleWriteProposal }
+	if submit.Code != 200 || json.Unmarshal(submit.Body.Bytes(), &reply) != nil || reply.Proposal.ID == "" {
+		t.Fatalf("submit status %d", submit.Code)
+	}
+	apply := mountedInputDevice(t, s, "admin", "POST", "apply", `{"proposal_id":"`+reply.Proposal.ID+`","confirmation":""}`, true)
+	if apply.Code != 200 {
+		t.Fatalf("confirm status %d", apply.Code)
+	}
+	actual, err := LoadActiveCanonicalYAML(s.configControlPlane, "prod")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got map[string]any
+	if err := yaml.Unmarshal(actual, &got); err != nil {
+		t.Fatal(err)
+	}
+	doc["providers"].(map[string]any)["anthropic"].(map[string]any)["api_key_env"] = "CATALOG_PROVIDER_KEY"
+	if !reflect.DeepEqual(doc, got) {
+		t.Fatal("confirmation changed fields outside the provider reference")
+	}
+}
+
+func TestProviderReferenceFirstProvider(t *testing.T) {
+	for _, providers := range []string{"", "providers: null\n", "providers: {}\n"} {
+		raw := "server: {identifiers: {mode: passthrough}}\n" + providers + "models: {demo: {strategy: static, targets: [{provider: first, model: demo}]}}\n"
+		patch, cfg, err := patchProviderReference([]byte(raw), "first", adminProviderWriteRequest{BaseURL: "https://first.example/v1", Dialect: "openai", APIKeyEnv: "FIRST_KEY"})
+		if err != nil || cfg.Provider["first"].APIKeyEnv != "FIRST_KEY" {
+			t.Fatalf("first provider: %v", err)
+		}
+		var doc map[string]any
+		if yaml.Unmarshal(patch, &doc) != nil || len(doc) != 3 {
+			t.Fatal("validation defaults persisted")
+		}
+	}
 }

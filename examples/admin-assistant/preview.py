@@ -83,6 +83,11 @@ def configure(work, mock_port):
         if os.getenv("ASSISTANT_EVAL_CONSOLE_WRITES") == "1":
             config = config.replace("      provider: openai", "      allow_console_writes: true\n      provider: openai")
             config = config.replace("basic:admin, *, admin:callers, list\n", "basic:admin, *, admin:callers, list|update|issue|rotate|revoke\n")
+            form_action = os.getenv("ASSISTANT_EVAL_FORM_ACTION")
+            if form_action == "provider":
+                config = config.replace("      policy:", "      policy:\n        - p, basic:admin, *, admin:providers, read|write")
+            if form_action in ("edit", "issue", "viewer"):
+                config = config.replace("      policy:", "      policy:\n        - p, basic:admin, *, admin:config, read")
             config = config.replace("basic:admin, *, admin:quotas, read", "basic:admin, *, admin:quotas, read|write")
         model_url = os.getenv("ASSISTANT_EVAL_MODEL_URL")
         if os.getenv("ASSISTANT_EVAL_BACKEND") == "external_process":
