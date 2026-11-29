@@ -218,3 +218,25 @@ func (e Event) Frame() []byte {
 	b.WriteByte('\n')
 	return b.Bytes()
 }
+
+// VisitBoundedEvents reads until the visitor accepts a terminal event. One
+// event may use up to maxEvent bytes and the whole response up to four times that.
+func VisitBoundedEvents(r io.Reader, maxEvent int, visit func([]byte) (bool, error)) error {
+	f := NewFramer(r, 4*int64(maxEvent), maxEvent)
+	for {
+		e, err := f.Next()
+		if errors.Is(err, io.EOF) {
+			return io.ErrUnexpectedEOF
+		}
+		if err != nil {
+			return err
+		}
+		if len(e.Data) > maxEvent {
+			return ErrFrameTooLarge
+		}
+		done, err := visit(e.Data)
+		if err != nil || done {
+			return err
+		}
+	}
+}

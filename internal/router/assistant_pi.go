@@ -80,20 +80,23 @@ func (s *Service) runAssistantTurn(ctx context.Context, cfg AssistantConfig, mes
 	if filtered[len(filtered)-1].Role != "user" {
 		return 0, errAssistantInput
 	}
-	if cfg.Backend.Mode == "" || cfg.Backend.Mode == "embedded" {
-		return s.runEmbeddedAssistant(ctx, cfg, filtered, tools, call, onText)
+	backend, err := s.assistantBackend(cfg.Backend.Mode)
+	if err != nil {
+		return 0, err
 	}
-	if cfg.Backend.Mode == "external_service" {
-		return 0, s.runAssistantService(ctx, cfg, filtered, tools, call, onText)
-	}
-	dataDir := s.instanceBaseDir
-	run := assistantPiRun{API: cfg.API, ReasoningEffort: cfg.ReasoningEffort, Model: cfg.Model, Messages: filtered, Tools: tools, MaxTokens: cfg.MaxTokens, MaxRounds: cfg.MaxRounds, MaxToolCalls: cfg.MaxToolCalls}
+	return backend.Run(ctx, assistantBackendTurn{cfg, filtered, tools, call, onText})
+}
+
+func (b processBackend) Run(ctx context.Context, t assistantBackendTurn) (int, error) {
+	cfg := t.Config
+	dataDir := b.service.instanceBaseDir
+	run := assistantPiRun{API: cfg.API, ReasoningEffort: cfg.ReasoningEffort, Model: cfg.Model, Messages: t.History, Tools: t.Tools, MaxTokens: cfg.MaxTokens, MaxRounds: cfg.MaxRounds, MaxToolCalls: cfg.MaxToolCalls}
 	if cfg.Backend.Mode != "external_process" || cfg.Backend.ExternalProcess == nil {
 		return 0, errPiUnavailable
 	}
 	used := 0
 	run.external, run.provider, run.usage = cfg.Backend.ExternalProcess, cfg.Provider, &used
-	err := executeAssistantRPC(ctx, dataDir, run, call, onText)
+	err := executeAssistantRPC(ctx, dataDir, run, t.Call, t.Text)
 	return used, err
 }
 

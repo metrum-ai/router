@@ -40,7 +40,7 @@ OpenAI defaults to `api: openai-responses`. The embedded backend uses the config
 
 The assistant can also create a custom report layout. The router validates the entire layout before the browser opens its sandbox. The frame accepts a small set of layout elements and predefined labels. Its data comes from session-authorized reads for metric series, summaries, requests, request details and security events. Each read checks the operation permission and domain, uses CSRF protection and records an audit event. The opaque frame blocks network connections and form submissions. Full report links open in the console outside the frame.
 
-For Anthropic Messages, set `provider: anthropic`, select an explicit model, and supply `ANTHROPIC_API_KEY`. The router keeps signed thinking blocks inside the provider conversation while sending answer text and controlled tool results to the browser.
+The embedded provider checks cover live OpenAI Responses with function tools and reasoning, and an OpenRouter-compatible streaming fixture. Eino is pinned to v0.9.23. Changes to that dependency require a reviewed pull request.
 
 ### Verify a live Responses turn
 

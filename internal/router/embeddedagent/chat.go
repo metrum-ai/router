@@ -1,7 +1,7 @@
 // Copyright 2026 Metrum AI
 // SPDX-License-Identifier: Apache-2.0
 
-package router
+package embeddedagent
 
 import (
 	"bufio"
@@ -49,7 +49,7 @@ func readLibraryChat(body io.Reader, out *schema.StreamWriter[*schema.Message]) 
 			if len(reasoning) > 0 {
 				raw, err := json.Marshal(reasoning)
 				if err != nil {
-					return errAssistantModel
+					return ErrModel
 				}
 				if out.Send(&schema.Message{Role: schema.Assistant, Extra: map[string]any{"router_reasoning_details": string(raw)}}, nil) {
 					return context.Canceled
@@ -70,14 +70,14 @@ func readLibraryChat(body io.Reader, out *schema.StreamWriter[*schema.Message]) 
 			Error json.RawMessage
 		}
 		if json.Unmarshal([]byte(data), &event) != nil || len(event.Error) > 0 {
-			return errAssistantModel
+			return ErrModel
 		}
 		for _, c := range event.Choices {
 			if c.Index != 0 {
-				return errAssistantModel
+				return ErrModel
 			}
 			if c.Finish == "length" {
-				return errAssistantTokens
+				return ErrTokens
 			}
 			reasoning = append(reasoning, c.Delta.Reasoning...)
 			if c.Delta.Content != "" || len(c.Delta.Tools) > 0 {
@@ -87,5 +87,5 @@ func readLibraryChat(body io.Reader, out *schema.StreamWriter[*schema.Message]) 
 			}
 		}
 	}
-	return errAssistantModel
+	return ErrModel
 }
