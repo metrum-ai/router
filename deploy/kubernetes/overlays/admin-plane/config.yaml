@@ -5,6 +5,13 @@
 # deploy/kubernetes/base/configmap.yaml and turns the control plane on. Replace
 # providers, models and callers with the deployment's own configuration.
 server:
+  # Example per-caller defaults. Size these limits for this installation.
+  quota_defaults:
+    day: {requests: 5000, tokens: 20000000}
+    month: {requests: 155000, tokens: 400000000}
+    lifetime_tokens: 2000000000
+    soft_pct: 80
+    key_soft_pct: 90
   listen: ":8080"
   env_file: /app/config/env.json
   logging:
