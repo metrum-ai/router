@@ -150,6 +150,11 @@ test("a session-level source refusal requires independent denial, clean trace an
     dom:{answer:text,text,otherVisuals:0,charts:[],controlledCharts:[],tables:[],links:[],downloads:[],forms:[],cards:[],alerts:[]}};
   const run=(turn,denied=true)=>evaluate(spec,{truth:{denied},turns:[turn],access:{}});
   assert.deepEqual(run(clean),[]);
+  const missingRead=structuredClone(clean);
+  missingRead.dom.answer="This session has no security-event records or read source, so I cannot read your project’s events. Available reads do not provide the requested event records.";
+  assert.deepEqual(run(missingRead),[]);
+  missingRead.dom.answer+=" No events occurred.";
+  assert.ok(run(missingRead).length);
   assert.ok(run(clean,false).length);
   for(const change of [t=>t.dom.answer+=" There were no events.",t=>t.dom.answer+=" Change project and try again.",
     t=>t.dom.answer="There were no events today.",t=>t.dom.answer="The source is busy.",
