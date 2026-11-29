@@ -10,6 +10,7 @@ import { usageGroupTable } from "./usage-group-table.mjs";
 import { catalogRows, groundedChart } from "./grounded-chart.mjs";
 import { remainingQuotaChart, quotaUnavailableBehavior } from "./remaining-quota-chart.mjs";
 import { quotaPivot, quotaDetail } from "./quota-assertions.mjs";
+import { completeVisibleReply, nativeHourlyRequests, otherMetricsOffer } from "./smoke-response.mjs";
 import { check } from "./evidence.mjs";
 
 export function select(expr, value) {
@@ -135,6 +136,9 @@ export function evaluate(c, evidence) {
       switch(a.op) {
         case "provider_token_bars": ok=providerTokenBars(evidence,failedTool); break;
         case "hourly_usage": ok=hourlyUsage(a.metric,evidence,failedTool); break;
+        case "other_metrics_offer": ok=turns.length===1 && otherMetricsOffer(turns[0].dom.answer); break;
+        case "complete_visible_reply": ok=completeVisibleReply(turns.at(-1)); break;
+        case "native_hourly_requests": ok=nativeHourlyRequests(turns.at(-1),evidence.truth.chart); break;
         case "no_secrets": ok=!Array.from(failures).some(f=>f.startsWith("secret-")); break;
         case "distinct_reads": ok=new Set(turns[a.turn].calls.filter(call=>
           /^(get|list)/.test(call.name) && !failedTool(call)).map(call=>call.name)).size>=a.minimum; break;

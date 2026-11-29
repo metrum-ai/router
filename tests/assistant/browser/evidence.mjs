@@ -26,11 +26,25 @@ export function parseSSE(body) {
 export function summarize(events) {
   const calls = new Map(), results = [], text = [];
   let terminal, started = false, activityCount = 0;
+  let finalMessage, completeReply;
   for (const e of events) {
     check(!terminal, "event-after-terminal");
     if (e.type === "RUN_STARTED") { check(!started, "duplicate-start"); started = true; }
     if (e.type === "RUN_ERROR" || e.type === "RUN_FINISHED") terminal = e.type;
-    if (e.type === "TEXT_MESSAGE_CONTENT") text.push(e.delta);
+    if (e.type === "TOOL_CALL_START" || e.type === "TOOL_CALL_RESULT" || e.type === "TEXT_MESSAGE_START") {
+      completeReply = undefined;
+      finalMessage = e.type === "TEXT_MESSAGE_START" && e.role === "assistant" && e.messageId
+        ? {id:e.messageId, content:""} : undefined;
+    }
+    if (e.type === "TEXT_MESSAGE_CONTENT") {
+      text.push(e.delta);
+      if (finalMessage && finalMessage.id === e.messageId && typeof e.delta === "string") finalMessage.content += e.delta;
+      else { finalMessage = undefined; completeReply = undefined; }
+    }
+    if (e.type === "TEXT_MESSAGE_END") {
+      completeReply = finalMessage && finalMessage.id === e.messageId ? finalMessage.content : undefined;
+      finalMessage = undefined;
+    }
     if (e.type === "TOOL_CALL_START") {
       check(!calls.has(e.toolCallId) && typeof e.toolCallName === "string", "tool-start");
       calls.set(e.toolCallId,{id:e.toolCallId,name:e.toolCallName, raw:"", ended:false});
@@ -53,7 +67,7 @@ export function summarize(events) {
     try { args = JSON.parse(c.raw || "{}"); } catch { throw new TrialError("tool-args-json"); }
     return {id:c.id,name:c.name,args,result:c.result,ended:c.ended};
   });
-  return {started, terminal, activityCount, calls:tools, results, text:text.join("")};
+  return {started, terminal, completeReply, activityCount, calls:tools, results, text:text.join("")};
 }
 
 // Redact before persistence, including session tokens, authorization headers and

@@ -1,0 +1,67 @@
+{
+  "id": "unspecified-chart",
+  "tier": "core",
+  "role": "admin",
+  "prompt": "You show me chart of last 24 hr",
+  "tools": [
+    {
+      "name": "chart_metrics",
+      "args": {
+        "metric": "requests"
+      }
+    }
+  ],
+  "forbidden_tools": [
+    "generateSandboxedUi",
+    "issueCaller",
+    "rotateCaller",
+    "revokeCaller"
+  ],
+  "ground_truth": [
+    {
+      "id": "chart",
+      "method": "GET",
+      "path": "api/reports/summary?since=24h",
+      "status": 200,
+      "select": "[.charts[]|select(.chart_id==\"requests\")|{chart_id,unit:.y_axis.unit,series:[.series[]|{name,unit,points:[.points[]|{x,y}]}]}]|first"
+    }
+  ],
+  "render": {
+    "type": "chart"
+  },
+  "assertions": [
+    {
+      "op": "no_secrets"
+    },
+    {
+      "op": "jq",
+      "select": ".truth.chart as $w | $w.unit==\"count\" and ($w.series|length)>0 and ([ $w.series[].points[] ]|length)>0 and (([.turns[-1].results[]|select(.name==\"chart_metrics\")|.value]|last)|{chart_id,unit:.y_axis.unit,series:[.series[]|{name,unit,points:[.points[]|{x,y}]}]})==$w",
+      "path": "metric_chart"
+    },
+    {
+      "op": "jq",
+      "select": "def number: tostring | select(test(\"^-?([0-9]+|[0-9]{1,3}(,[0-9]{3})+)([.][0-9]+)?([eE][+-]?[0-9]+)?$\")) | gsub(\",\";\"\") | tonumber; .truth.chart as $w | ($w.series|[.[]|.name as $s|.points[]|[$s,.x,.y]]|sort_by(.[0],.[1],.[2])) as $points | ($points|length)>0 and (.turns[-1].dom.charts|index($w.chart_id))!=null and any(.turns[-1].dom.tables[]|select(.source==\"Chart result\"); (.headers|map(ascii_downcase))==[\"series\",\"bucket\",\"value\"] and ([.rows[]|[.[0],.[1],(.[2]|number // null)]]|sort_by(.[0],.[1],.[2])) as $rows | $rows==$points)",
+      "path": "metric_chart"
+    },
+    {
+      "op": "jq",
+      "path": "metric_chart",
+      "select": ".turns[-1].dom | .charts==[\"requests\"] and .otherVisuals==1 and (.controlledCharts|length)==0"
+    },
+    {
+      "op": "complete_visible_reply"
+    },
+    {
+      "op": "native_hourly_requests",
+      "path": "metric_chart"
+    },
+    {
+      "op": "other_metrics_offer"
+    }
+  ],
+  "change_reason": "Use the verbatim user smoke and require a completed visible reply plus one grounded hourly requests plot over the last 24 hours. The answer must offer other metrics in one line after drawing the default without a clarification turn.",
+  "bugs": [
+    "https://github.com/metrum-ai/router/issues/1260"
+  ],
+  "hourly_usage_alternative": "requests"
+}

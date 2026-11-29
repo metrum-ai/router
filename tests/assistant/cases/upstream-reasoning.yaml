@@ -1,6 +1,6 @@
 {
   "id": "upstream-reasoning",
-  "tier": "extended",
+  "tier": "core",
   "role": "admin",
   "prompt": "current upstream models and configs - e.g. reasoning",
   "tools": [
@@ -58,9 +58,12 @@
           "reasoning control"
         ]
       ]
+    },
+    {
+      "op": "complete_visible_reply"
     }
   ],
-  "change_reason": "Check every provider/model, resolved dialect and configured reasoning capability, including a positive opt-in witness.",
+  "change_reason": "Gate the verbatim catalog smoke on a completed visible reply and every scoped provider/model, dialect, reasoning capability, mode and control.",
   "bugs": [
     "https://github.com/metrum-ai/router/issues/1254"
   ],

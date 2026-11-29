@@ -1,0 +1,50 @@
+// Copyright 2026 Metrum AI
+// SPDX-License-Identifier: Apache-2.0
+import { createRequire } from "node:module";
+
+const fromWeb = createRequire(new URL("../../../internal/router/admindist/web/package.json", import.meta.url));
+
+// Project GFM into visible text. URLs and list markers are not answer content.
+function visible(token) {
+  if (token.type === "table") return [token.header,...token.rows].flat()
+    .map(cell=>cell.tokens.map(visible).join("")).join(" ");
+  if (token.type === "list") return token.items.map(visible).join(" ");
+  if (token.tokens) return token.tokens.map(visible).join("");
+  if (token.type === "image" || token.type === "hr") return "";
+  if (token.type === "br" || token.type === "space") return " ";
+  return token.text ?? "";
+}
+
+export function completeVisibleReply(turn) {
+  if (turn?.terminal !== "RUN_FINISHED" || !turn.completeReply?.trim() || turn.dom.alerts?.length) return false;
+  const {marked} = fromWeb("marked");
+  const normalize = s => s.replace(/\s+/gu," ").trim();
+  const wanted = normalize(marked.lexer(turn.completeReply).map(visible).join(" "));
+  const actual = normalize(turn.dom.answer.replace(/^Assistant:\s*/,""));
+  return /[\p{L}\p{N}]/u.test(wanted) && (actual === wanted || actual.endsWith(" "+wanted));
+}
+
+export function nativeHourlyRequests(turn, oracle) {
+  const charts = turn.results.filter(r=>r.name === "chart_metrics");
+  if (charts.length !== 1 || turn.activityCount || !oracle?.series?.length) return false;
+  const chart = charts[0].value;
+  const from = Date.parse(chart.from), to = Date.parse(chart.to), hour = 3600000;
+  return chart.chart_id === "requests" && chart.x_axis?.type === "time" && chart.x_axis.unit === "UTC hour" &&
+    to-from === 24*hour && Object.keys(chart.filters ?? {}).length === 0 &&
+    oracle.series.some(s=>s.name === "Requests") && oracle.series.every(s=>s.unit === "count" &&
+      s.points.length > 0 && s.points.every(({x,y},i,pts)=>{
+        const time=Date.parse(x);
+        return time >= Math.floor(from/hour)*hour && time <= to && time%hour === 0 &&
+          (i===0 || Date.parse(pts[i-1].x)<time) && Number.isSafeInteger(y) && y >= 0;
+      }));
+}
+
+export function otherMetricsOffer(answer) {
+  // A legend or a bare list of metrics is not an offer to change the chart.
+  return answer.split(/\r?\n/).some(line=>{
+    const offer = /\b(?:can|could|want|like|prefer|instead|alternatively|also|switch|ask|choose|try)\b/i.test(line);
+    const metric = /\b(?:latency|tokens?|throughput|cost|spend|errors?|fallbacks?|cache|success(?:es)?|other metrics?)\b/i.test(line);
+    const unavailable = /\b(?:cannot|can.t|unable|unavailable|unsupported|no other|only requests)\b/i.test(line);
+    return offer && metric && !unavailable;
+  });
+}
