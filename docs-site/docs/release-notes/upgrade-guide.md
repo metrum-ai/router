@@ -17,6 +17,21 @@ The source tree no longer includes the Compose bundles or their upgrade scripts.
 
 Upgrade the admin server before issuing database-backed honeytokens with the new CLI. Older servers reject the new activation route. A failed or timed-out activation may leave a secured file. Check caller status before retrying with a fresh output path.
 
+## v5.1.0 console bookmarks and proxy paths
+
+The default browser console root moves to `/admin`. An explicit `server.admin_reports.path_prefix` remains the console root, including `/admin/reports` from an existing configuration. Remove that setting to adopt the new default. Update reverse-proxy rules to forward the console pages, `{root}/static/`, `{root}/api/`, and the existing `/admin/auth/` login endpoints to the serving port. Keep the machine API on its admin listener.
+
+| Browser destination | Default URL |
+| --- | --- |
+| Console home (reports overview) | `/admin/` |
+| Reports, usage, CFO | `/admin/reports`, `/admin/reports/usage`, `/admin/reports/cfo` |
+| Security | `/admin/security` |
+| Request detail | `/admin/requests/{request_id}` |
+| Report data | `/admin/api/reports/summary` |
+| Security download | `/admin/api/security/export.csv` |
+
+Under the default root, moved page bookmarks return HTTP 308. The previous `/admin/reports/assistant` bookmark redirects to `/admin/`. Browser JSON clients can continue using known `/admin/reports/api/` aliases, which return a `Deprecation` header. Migrate these clients to the area-specific API paths before the next major release. Unknown page and API paths return HTTP 404. Bookmark query parameters carry the selected filters.
+
 ## v5.0.0 - 2026-11-18
 
 This guide covers the v5.0.0 GA release dated 2026-11-18. Read the
