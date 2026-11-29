@@ -84,6 +84,7 @@ func (h *callerAdminHandler) callerAdminPatterns() []struct {
 		handler http.HandlerFunc
 	}{
 		{"GET /callers", "callers.list", h.handleList},
+		{"POST /honeytokens/issue", "honeytokens.issue", h.handlePreparedHoneytoken},
 		{"POST /callers/issue", "callers.issue", h.handleIssue},
 		{"POST /callers/{id}/rotate", "callers.rotate", h.handleRotate},
 		{"POST /callers/{id}/revoke", "callers.revoke", h.handleRevoke},
@@ -512,10 +513,32 @@ type callerAdminIssueResponse struct {
 }
 
 func (h *callerAdminHandler) handleIssue(w http.ResponseWriter, r *http.Request) {
+	h.issue(w, r, false)
+}
+
+func (h *callerAdminHandler) handlePreparedHoneytoken(w http.ResponseWriter, r *http.Request) {
+	h.issue(w, r, true)
+}
+
+type preparedHoneytokenRequest struct {
+	OwnerUser       string     `json:"owner_user"`
+	Project         string     `json:"project"`
+	Environment     string     `json:"environment"`
+	KeySlug         string     `json:"key_slug"`
+	Allow           []string   `json:"allow"`
+	MetricsAdmin    bool       `json:"metrics_admin"`
+	ContentAdmin    bool       `json:"content_admin"`
+	Rate            RateConfig `json:"rate"`
+	HoneytokenLabel string     `json:"honeytoken_label,omitempty"`
+	TokenHash       string     `json:"token_hash"`
+	TokenID         string     `json:"token_id"`
+}
+
+func (h *callerAdminHandler) issue(w http.ResponseWriter, r *http.Request, prepared bool) {
 	if !h.authorize(w, r, authzActionIssue) {
 		return
 	}
-	var req callerAdminIssueRequest
+	var req preparedHoneytokenRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeCallerAdminError(w, http.StatusBadRequest, "callers-invalid-request")
 		return
@@ -543,6 +566,16 @@ func (h *callerAdminHandler) handleIssue(w http.ResponseWriter, r *http.Request)
 	if err != nil {
 		writeCallerAdminError(w, http.StatusBadRequest, "callers-invalid-request")
 		return
+	}
+	if prepared {
+		verifier, err := parseCallerTokenHash(req.TokenHash)
+		if generated.Caller.Honeytoken == nil || req.TokenID != generated.TokenID ||
+			err != nil || verifier.iterations != CallerTokenHashDefaultIterations {
+			writeCallerAdminError(w, http.StatusBadRequest, "callers-invalid-request")
+			return
+		}
+		generated.Caller.TokenHash = req.TokenHash
+		generated.Token = ""
 	}
 	caller := generated.Caller
 	if caller.Honeytoken != nil {

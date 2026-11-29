@@ -448,6 +448,18 @@ var adminV1OperationSpecs = []Operation{
 		RateClass: AdminRateClassWrite, HandlerKey: "callers.issue",
 	},
 	{
+		ID: "issuePreparedHoneytoken", Method: "POST", Path: "/admin/v1/honeytokens/issue", LegacyPath: "/admin/honeytokens/issue",
+		Summary:     "Activate a locally secured honeytoken",
+		Description: "Registers a prepared verifier for a canary-only caller after the client secures its token.",
+		Object:      authzObjectAdminCallers, Action: authzActionIssue, Domain: AdminDomainCallerTarget,
+		Request:       preparedHoneytokenRequest{},
+		SuccessStatus: 201,
+		Response:      callerAdminIssueResponse{},
+		Errors:        []int{409, 422},
+		Concurrency:   AdminConcurrencyRevision, Idempotency: AdminIdempotencyStore, SensitiveResponse: true,
+		RateClass: AdminRateClassWrite, HandlerKey: "honeytokens.issue",
+	},
+	{
 		ID: "rotateCaller", Method: "POST", Path: "/admin/v1/callers/{id}/rotate", LegacyPath: "/admin/callers/{id}/rotate",
 		Summary: "Rotate a caller credential",
 		Object:  authzObjectAdminCallers, Action: authzActionRotate, Domain: AdminDomainCallerTarget,

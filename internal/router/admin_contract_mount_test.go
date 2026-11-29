@@ -454,7 +454,7 @@ func TestAdminV1SingleDecisionPoint(t *testing.T) {
 			case AdminDomainCallerTarget, AdminDomainProjectEnvironment, AdminDomainCapturedRow:
 				// These operations resolve a concrete stored domain.
 				switch op.ID {
-				case "issueCaller", "rotateCaller", "revokeCaller", "getCallerQuota", "updateCallerQuota", "deleteContentCapture":
+				case "issueCaller", "issuePreparedHoneytoken", "rotateCaller", "revokeCaller", "getCallerQuota", "updateCallerQuota", "deleteContentCapture":
 					domain = "example/prod"
 				case "listProjectEnvironmentMemberships", "putProjectEnvironmentMembership", "deleteProjectEnvironmentMembership", "deleteProjectEnvironment":
 					domain = authzDomainForProjectEnvironment("project-1", "env-1")

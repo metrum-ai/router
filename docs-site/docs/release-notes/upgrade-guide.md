@@ -9,6 +9,10 @@ doc_type: reference
 
 The source tree no longer includes the Compose bundles or their upgrade scripts. Before retiring an existing stack, record the configuration and database locations, drain traffic, and back up the configuration, credentials and usage database. Install the [release binary](/docs/installation/binary) and point it at the existing configuration and persistent storage. Complete the migration checks and verify readiness before switching traffic. Kubernetes deployments continue to supply their own router image.
 
+## Issuing honeytokens with v5.1.0
+
+Upgrade the admin server before issuing database-backed honeytokens with the new CLI. Older servers reject the new activation route. A failed or timed-out activation may leave a secured file. Check caller status before retrying with a fresh output path.
+
 ## v5.0.0 - 2026-11-18
 
 This guide covers the v5.0.0 GA release dated 2026-11-18. Read the

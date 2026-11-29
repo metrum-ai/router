@@ -10,6 +10,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Removed unsupported router Docker and Compose build, packaging, and deployment tooling (#1212). Hardware reference configurations, sizing notes, and historical results remain available.
 
+### Fixed
+
+- Secure honeytoken output before activating the caller in file or database configuration.
+
 ## [5.0.0] - 2026-11-18
 
 Security release. Review the [upgrade guide](docs-site/docs/release-notes/upgrade-guide.md)

@@ -40,29 +40,36 @@ func honeytokenCommand(args []string) {
 			die("honeytoken issue requires --label and --token-out")
 		}
 		groups := splitCSV(*canaryGroups)
+		generated, err := router.GenerateCallerToken(router.TokenGenerateOptions{
+			OwnerUser: *owner, Project: *project, Environment: *environment, KeySlug: *key,
+			Allow: groups, HoneytokenLabel: *label,
+		})
+		if err != nil {
+			die("generate honeytoken: %v", err)
+		}
 		api := &adminAPIFlags{routerURL: routerURL, adminKeyFile: adminKeyFile, ifMatch: ifMatch, idempotencyKey: idempotencyKey}
 		if strings.TrimSpace(*routerURL) != "" || strings.TrimSpace(os.Getenv("ROUTER_URL")) != "" {
 			if *writeConfig || strings.TrimSpace(*configPath) != "" {
 				die("database-backed honeytoken issuance cannot be combined with --config or --write")
 			}
 			client := mustAdminAPIClient(api)
-			body, _, err := client.Do(http.MethodPost, "/admin/v1/callers/issue", map[string]any{
+			headers := api.revisionMutationHeaders()
+			if err := writeNewPrivateFile(*tokenOut, []byte(generated.Token+"\n")); err != nil {
+				die("write honeytoken: %v", err)
+			}
+			body, _, err := client.Do(http.MethodPost, "/admin/v1/honeytokens/issue", map[string]any{
 				"owner_user": *owner, "project": *project, "environment": *environment, "key_slug": *key,
-				"allow": groups, "honeytoken_label": *label,
-			}, api.revisionMutationHeaders())
+				"allow": groups, "honeytoken_label": *label, "token_hash": generated.TokenHash, "token_id": generated.TokenID,
+			}, headers)
 			if err != nil {
 				dieAdmin(err)
 			}
 			var issued struct {
 				Caller  map[string]any `json:"caller"`
-				Token   string         `json:"token"`
 				TokenID string         `json:"token_id"`
 			}
-			if err := json.Unmarshal(body, &issued); err != nil || !strings.HasPrefix(issued.Token, "rtr_metrum_") {
+			if err := json.Unmarshal(body, &issued); err != nil || issued.TokenID != generated.TokenID {
 				die("caller issue API returned an invalid honeytoken response")
-			}
-			if err := writeNewPrivateFile(*tokenOut, []byte(issued.Token+"\n")); err != nil {
-				die("write honeytoken: %v", err)
 			}
 			writeJSON(map[string]any{"schema": "metrum.ai/router-honeytoken/v1", "caller_id": issued.Caller["id"], "caller_record": issued.Caller, "label": *label, "token_id": issued.TokenID, "token_file": filepath.Base(*tokenOut), "activation": "database-config-committed"})
 			return
@@ -73,13 +80,6 @@ func honeytokenCommand(args []string) {
 				die("--write requires --config")
 			}
 			cfg = loadConfigRaw(*configPath)
-		}
-		generated, err := router.GenerateCallerToken(router.TokenGenerateOptions{
-			OwnerUser: *owner, Project: *project, Environment: *environment, KeySlug: *key,
-			Allow: groups, HoneytokenLabel: *label,
-		})
-		if err != nil {
-			die("generate honeytoken: %v", err)
 		}
 		if *writeConfig {
 			for _, existing := range cfg.Callers {
@@ -101,13 +101,15 @@ func honeytokenCommand(args []string) {
 			if err := smartrouterctl.MergeCaller(cfg, generated.Caller); err != nil {
 				die("merge honeytoken caller: %v", err)
 			}
+		}
+		if err := writeNewPrivateFile(*tokenOut, []byte(generated.Token+"\n")); err != nil {
+			die("write honeytoken: %v", err)
+		}
+		if *writeConfig {
 			backup, err = smartrouterctl.WriteConfigAtomic(*configPath, cfg)
 			if err != nil {
 				die("write config: %v", err)
 			}
-		}
-		if err := writeNewPrivateFile(*tokenOut, []byte(generated.Token+"\n")); err != nil {
-			die("write honeytoken: %v", err)
 		}
 		out := map[string]any{
 			"schema":            "metrum.ai/router-honeytoken/v1",

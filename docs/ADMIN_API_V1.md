@@ -365,6 +365,7 @@ carry `Deprecation`/`Sunset` headers.
 | `GET /admin/config/diff` | `GET /admin/v1/config/diff` | `admin:config` / `read` |
 | `GET /admin/callers` | `GET /admin/v1/callers` | `admin:callers` / `list` |
 | `POST /admin/callers/issue` | `POST /admin/v1/callers/issue` | `admin:callers` / `issue` |
+| `POST /admin/honeytokens/issue` | `POST /admin/v1/honeytokens/issue` | `admin:callers` / `issue` |
 | `POST /admin/callers/{id}/rotate` | `POST /admin/v1/callers/{id}/rotate` | `admin:callers` / `rotate` |
 | `POST /admin/callers/{id}/revoke` | `POST /admin/v1/callers/{id}/revoke` | `admin:callers` / `revoke` |
 | `POST /admin/training/export` | `POST /admin/v1/training/export` | `content:training` / `export` (whole-plane domain) |

@@ -171,6 +171,35 @@ callers: []
 	}
 }
 
+func TestPreparedHoneytokenCommitsOnlyValidatedVerifier(t *testing.T) {
+	db := callerAdminTestDB(t)
+	mux := callerAdminTestMux(t, db, nil)
+	generated, err := GenerateCallerToken(TokenGenerateOptions{OwnerUser: "fixture", Project: "decoys", Environment: "dev", KeySlug: "canary", HoneytokenLabel: "fixture"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := map[string]any{"owner_user": "fixture", "project": "decoys", "environment": "dev", "key_slug": "canary", "honeytoken_label": "fixture", "token_id": generated.TokenID, "token_hash": "invalid"}
+	path := "/admin/v1/honeytokens/issue"
+	if rec := callerAdminRequest(t, mux, http.MethodPost, path, req, true); rec.Code != http.StatusBadRequest {
+		t.Fatalf("invalid verifier status %d", rec.Code)
+	}
+	req["token_hash"] = generated.TokenHash
+	if rec := callerAdminRequest(t, mux, http.MethodPost, path, req, false); rec.Code != http.StatusForbidden {
+		t.Fatalf("unauthorized status %d", rec.Code)
+	}
+	rec := callerAdminRequest(t, mux, http.MethodPost, path, req, true)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("activation status %d", rec.Code)
+	}
+	var verifier string
+	if err := db.Raw("SELECT token_sha256 FROM router_config_callers WHERE caller_id = ?", generated.Caller.ID).Row().Scan(&verifier); err != nil {
+		t.Fatal(err)
+	}
+	if !callerTokenHashVerifies(t, verifier, generated.Token) {
+		t.Fatal("stored verifier does not authenticate the delivered token")
+	}
+}
+
 func TestCallerContainmentRefusesHoneytokenCaller(t *testing.T) {
 	db := callerAdminTestDB(t)
 	mux := callerAdminTestMux(t, db, nil)
