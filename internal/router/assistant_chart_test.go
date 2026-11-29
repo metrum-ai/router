@@ -123,3 +123,25 @@ func TestAssistantChartRegistryProjection(t *testing.T) {
 		t.Fatal("accepted write source")
 	}
 }
+
+func TestRemainingQuotaChart(t *testing.T) {
+	const source = `{"rows":[{"user":"one","callerKey":"spent","remainingRequests":0},{"user":"one","callerKey":"available","remainingRequests":12},{"user":"one","callerKey":"open","unlimited":true},{"user":"two","callerKey":"other","unlimited":true},{"user":"two","callerKey":"monthly","remainingRequests":null}]}`
+	args := map[string]any{"x": "user", "y": "remainingRequests", "series": "callerKey", "kind": "grouped_bar"}
+	chart := mustChart(t, "getCallerQuotaPivot", source, args)
+	want := []string{"one / spent — 0 daily requests remaining", "one / open — Unlimited", "two / other — Unlimited", "two / monthly — No daily request limit"}
+	if !reflect.DeepEqual(chart.Notes, want) || len(chart.Rows) != 2 || chart.Rows[0]["remainingRequests"] != json.Number("0") || chart.Columns[2].Label != "Daily requests remaining" {
+		t.Fatal(chart)
+	}
+	delete(args, "series")
+	args["kind"] = "bar"
+	args["aggregate"] = "sum"
+	chart = mustChart(t, "getCallerQuotaPivot", source, args)
+	if !reflect.DeepEqual(chart.Notes, want) || len(chart.Rows) != 1 || chart.Rows[0]["remainingRequests"] != float64(12) || chart.Columns[1].Label != "Sum of finite daily requests remaining" {
+		t.Fatal(chart)
+	}
+	args["filters"] = []chartFilter{{Field: "user", Op: "eq", Value: "two"}}
+	chart = mustChart(t, "getCallerQuotaPivot", source, args)
+	if len(chart.Rows) != 0 || !reflect.DeepEqual(chart.Notes, want[2:]) {
+		t.Fatal(chart)
+	}
+}
