@@ -52,6 +52,7 @@ func TestServerTimeoutsHonorConfiguredValues(t *testing.T) {
 const startupSecretSentinel = "sk-metrum-sentinel-DO-NOT-LOG-5e1b77"
 
 const startupBaseConfig = `server:
+  quota_defaults: {day: {requests: 5000}}
   listen: 127.0.0.1:0
   identifiers:
     mode: passthrough

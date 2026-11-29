@@ -285,6 +285,7 @@ func TestCallerGenerateWriteMergesConfig(t *testing.T) {
 	cfgPath := filepath.Join(dir, "config.yaml")
 	body := `
 server:
+  quota_defaults: {day: {requests: 5000}}
   listen: ":8080"
   identifiers: {mode: passthrough}
   usage_db: {enabled: true, driver: sqlite, path: /tmp/x.sqlite, migration_policy: auto-safe}
@@ -606,6 +607,7 @@ func mustRead(t *testing.T, path string) []byte {
 const routerctlSecretSentinel = "sk-metrum-sentinel-DO-NOT-LOG-c41d02"
 
 const routerctlRedactionConfig = `server:
+  quota_defaults: {day: {requests: 5000}}
   identifiers:
     mode: passthrough
   usage_db:
@@ -875,6 +877,7 @@ func TestHoneytokenIssueDoesNotWriteTokenWhenConfigMergeFails(t *testing.T) {
 	}
 	configPath := filepath.Join(t.TempDir(), "router.yaml")
 	config := `server:
+  quota_defaults: {day: {requests: 5000}}
   listen: ':8080'
   default_model_group: default
 models:

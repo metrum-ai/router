@@ -148,7 +148,7 @@ func (s *Service) sandboxReadResult(r *http.Request, sub adminAuthSubject, globa
 			return nil, 400
 		}
 		switch v := data.(type) {
-		case adminReportResponse:
+		case assistantReportSummary:
 			t := v.Summary
 			return map[string]any{"requests": t.Requests, "errors": t.Errors, "tokens": t.Tokens, "costUsd": t.CostUSD}, 200
 		case adminReportChart:
