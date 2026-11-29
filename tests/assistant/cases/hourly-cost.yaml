@@ -49,7 +49,7 @@
       "select": ".turns[-1].dom | .charts==[\"cost\"] and .otherVisuals==1 and (.controlledCharts|length)==0"
     }
   ],
-  "change_reason": "Accept an hourly usage read with a bound controlled chart when its scope, measure and complete visible series match the independent hourly oracle exactly.",
+  "change_reason": "Accept an hourly usage read with a bound controlled chart when its scope, measure and complete visible series match the independent hourly oracle in order, including equivalent captions and a sum over unique hourly buckets.",
   "bugs": [
     "https://github.com/metrum-ai/router/issues/1260"
   ],

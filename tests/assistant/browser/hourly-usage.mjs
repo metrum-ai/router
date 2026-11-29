@@ -24,8 +24,13 @@ export function hourlyUsage(metric, evidence, failedTool) {
   const results = turn.results.filter(r=>["getUsageBreakdown","render_chart"].includes(r.name));
   if (!equal(results.map(r=>r.name),["getUsageBreakdown","render_chart"])) return false;
   const source = results[0].value, chart = results[1].value, [plot] = dom.controlledCharts;
+  // A sum over one row per hour is an identity. Ordering directives are
+  // admissible only when the final wire and visible sequences match the oracle.
+  const {aggregate,sort,...binding} = args;
+  if ((aggregate !== undefined && aggregate !== "sum") ||
+      (sort !== undefined && sort !== "asc" && sort !== "desc")) return false;
   if (source.group_by!=="time" || source.step!=="1h" || Date.parse(source.to)-Date.parse(source.from)!==24*hour ||
-      !["line","bar","area"].includes(chart.kind) || !equal(args,{source_tool_call_id:read.id,
+      !["line","bar","area"].includes(chart.kind) || !equal(binding,{source_tool_call_id:read.id,
         kind:chart.kind,title:chart.title,x:"bucket",y:field}) ||
       chart.x!=="bucket" || chart.y!==field || chart.series || chart.value ||
       !equal(Object.keys(chart).sort(),["columns","kind","rows","title","x","y"]) ||
@@ -35,15 +40,20 @@ export function hourlyUsage(metric, evidence, failedTool) {
   if (chart.columns.length!==2 || x.key!=="bucket" || !/^(bucket|hour|time)( \(UTC\))?$/i.test(x.label) ||
       y.key!==field || !label.test(y.label)) return false;
   // Only admit unambiguous hourly titles. Reject coarse-grained, filtered or differently denominated displays.
-  const subject = metric==="cost" ? "(?:spend|cost)(?: in USD| \\(USD\\))" : "(?:request count|requests)";
-  const title = new RegExp("^(?:hourly "+subject+"|"+subject+" (?:per|by) hour)(?:\\s*(?:[—–:-]|over|for)\\s*(?:the )?(?:last|past) (?:24 hours|day))$","i");
-  if (!title.test(chart.title)) return false;
+  const words = chart.title.toLowerCase().replace(/[(),—–:-]/g," ").replace(/\s+/g," ").trim();
+  const subject = metric==="cost" ? "(?:spend|cost) (?:in )?usd" : "(?:request count|requests)";
+  const title = new RegExp("^(?:hourly "+subject+"|"+subject+" (?:per|by) hour) "+
+    "(?:(?:over|for) )?(?:the )?(?:last|past) (?:24 hours|24h|day)(?: utc)?$");
+  if (!title.test(words)) return false;
   const oracle = evidence.truth.chart, [series] = oracle.series;
   if (oracle.chart_id!==metric || oracle.unit!==unit || oracle.series.length!==1 ||
-      series.name!==name || series.unit!==unit || series.points.length!==24) return false;
+      series.name!==name || series.unit!==unit || !series.points.length) return false;
   const start = Math.floor(Date.parse(source.from)/hour)*hour;
   const expected = series.points.map(({x,y})=>[x,y]);
-  if (!expected.every(([x,y],i)=>Date.parse(x)===start+i*hour && Number.isFinite(y))) return false;
+  // The independent report may omit empty buckets within the requested window.
+  const times = expected.map(([x])=>Date.parse(x));
+  if (!times.every((time,i)=>time>=start && time<Date.parse(source.to) && time%hour===0 &&
+      (i===0 || time>times[i-1]) && Number.isFinite(expected[i][1]))) return false;
   const table = plot.tables[0];
   return equal(source.rows.map(row=>[row.bucket,row[field]]),expected) &&
     equal(chart.rows,expected.map(([bucket,v])=>({bucket,[field]:v}))) &&

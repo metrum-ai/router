@@ -35,6 +35,7 @@ type chartEncoding struct {
 	Aggregate string        `json:"aggregate,omitempty"`
 	Filters   []chartFilter `json:"filters,omitempty"`
 	Sort      string        `json:"sort,omitempty"`
+	SortBy    string        `json:"sort_by,omitempty"`
 	TopN      *int          `json:"topN,omitempty"`
 	Columns   []string      `json:"columns,omitempty"`
 }
@@ -58,6 +59,7 @@ func assistantChartDefinition() map[string]any {
 	str := map[string]any{"type": "string", "minLength": 1, "maxLength": 128}
 	enum := func(values []string) any { return map[string]any{"type": "string", "enum": values} }
 	props := map[string]any{"source_tool_call_id": str, "kind": enum(assistantChartKinds), "title": str, "x": str, "y": str, "series": str, "value": str, "source_table": enum([]string{"byProvider", "byGroup"}), "aggregate": enum(chartAggregates), "sort": enum([]string{"asc", "desc"}), "topN": map[string]any{"type": "integer", "minimum": 1, "maximum": 500}, "columns": map[string]any{"type": "array", "items": str, "maxItems": 16, "uniqueItems": true}}
+	props["sort_by"] = enum([]string{"x", "measure"})
 	props["filters"] = map[string]any{"type": "array", "maxItems": 8, "items": map[string]any{"type": "object", "additionalProperties": false, "required": []string{"field", "op", "value"}, "properties": map[string]any{"field": str, "op": enum(chartComparisons), "value": map[string]any{"type": []string{"string", "number", "boolean"}}}}}
 	for field, description := range map[string]string{
 		"source_tool_call_id": "Reference returned by the successful source read in this run.",
@@ -67,6 +69,8 @@ func assistantChartDefinition() map[string]any {
 		"series":              "Optional category within the x grouping.",
 		"aggregate":           "Reduction within each x/series group. With none, each source record is one point.",
 		"source_table":        "Named row set when a report has multiple tables.",
+		"sort":                "Direction for ranking by numeric measure. Omit to preserve source order, including chronological usage buckets.",
+		"sort_by":             "Field to sort when a direction is supplied: x sorts horizontal categories or UTC buckets; measure ranks numeric values (default).",
 		"topN":                "Maximum number of output points after sorting. Omit for the whole population.",
 	} {
 		// Copy the schema: string fields share a template.
@@ -104,6 +108,9 @@ func renderAssistantChart(sourceName string, source any, args json.RawMessage) (
 	}
 	if e.TopN != nil && e.Sort == "" {
 		e.Sort = "desc"
+	}
+	if e.SortBy != "" && (e.Sort == "" || (e.SortBy != "measure" && e.SortBy != "x")) {
+		return nil, invalidToolArgs
 	}
 	measure := e.Y
 	dims := []string{e.X}
@@ -310,8 +317,12 @@ func renderAssistantChart(sourceName string, source any, args json.RawMessage) (
 		out.Rows[g.index][measure] = v
 	}
 	if e.Sort != "" {
+		field := measure
+		if e.SortBy == "x" {
+			field = e.X
+		}
 		sort.SliceStable(out.Rows, func(i, j int) bool {
-			a, b := out.Rows[i][measure], out.Rows[j][measure]
+			a, b := out.Rows[i][field], out.Rows[j][field]
 			if a == nil || b == nil {
 				return b == nil && a != nil
 			}
