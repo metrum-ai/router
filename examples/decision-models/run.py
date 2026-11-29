@@ -91,7 +91,7 @@ def main():
                 meta.update(input_price_per_million_usd=cfg['fireworks_input_per_million_usd'],cached_input_price_per_million_usd=cfg['fireworks_cached_input_per_million_usd'],output_price_per_million_usd=cfg['fireworks_output_per_million_usd'],pricing_source=cfg['fireworks_pricing_source'],pricing_updated_at=cfg['fireworks_pricing_date'])
                 provider.update(base_url='https://api.fireworks.ai/inference/v1',api_key='${FIREWORKS_API_KEY}',api_key_env='FIREWORKS_API_KEY')
             provider['models']={'target':meta};providers[name]=provider
-        router={'server':{'listen':f'127.0.0.1:{port}','default_model_group':f'{names[0]}-enforce','logging':{'path':str(tmp/'requests.jsonl')},'cache':{'enabled':False},'decision_telemetry':{'enabled':True},'upstream':{'timeout_ms':5000},'identifiers':{'mode':'passthrough'},'usage_db':{'enabled':True,'driver':'sqlite','path':str(db),'migration_policy':'auto-safe'}},
+        router={'server':{'quota_defaults':{'day':{'requests':5000}},'listen':f'127.0.0.1:{port}','default_model_group':f'{names[0]}-enforce','logging':{'path':str(tmp/'requests.jsonl')},'cache':{'enabled':False},'decision_telemetry':{'enabled':True},'upstream':{'timeout_ms':5000},'identifiers':{'mode':'passthrough'},'usage_db':{'enabled':True,'driver':'sqlite','path':str(db),'migration_policy':'auto-safe'}},
             'state_path':str(tmp/'state.json'),'providers':providers,
             'models':groups,'callers':[caller]}
         file=tmp/'router.json';file.write_text(json.dumps(router));file.chmod(0o600)
