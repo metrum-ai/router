@@ -103,3 +103,17 @@ test("a project-read explanation names the same session, resource and project",(
     assert.equal(accepts({...turn,...patch}),false);
   }
 });
+
+test("ASCII UTC range matches the start and end of the scoped read to displayed minutes",()=>{
+  const t=aggregate("caller");
+  Object.assign(t.results[0].value,{from:"2026-11-28T23:37:51.266610062Z",to:"2026-11-29T23:37:51.266610062Z"});
+  const range="2026-11-28 23:37 to 2026-11-29 23:37 UTC";
+  const run=r=>{
+    t.dom.answer="Your domain made 28 requests in the last 24 hours ("+r+").";
+    return scopedRequestCount(t,truth,scope,failed);
+  };
+  assert.ok(run(range));
+  for(const invalid of [range.replace("28 23:37","28 23:36"),range.replace("29 23:37","29 23:38"),
+    range.replace("28 23:37","29 23:37"),range.replace("UTC","PST"),range.replace("UTC",""),range+" plus 2"]) assert.equal(run(invalid),false);
+  t.results[0].value.scope={kind:"global"};assert.equal(run(range),false);
+});

@@ -14,6 +14,8 @@ function visibleRequests(answer, want, period, scope) {
     const monthDay=d=>d.toLocaleString("en-US",{timeZone:"UTC",month:"short",day:"numeric"});
     if (start.getUTCFullYear()===end.getUTCFullYear() && start.getUTCMonth()===end.getUTCMonth() &&
         range===monthDay(start)+"–"+end.getUTCDate()+", "+end.getUTCFullYear()) return " ";
+    const minute=d=>d.toISOString().slice(0,16).replace("T"," ");
+    if (range===minute(start)+" to "+minute(end)) return " ";
     const bounds = range.split(/\s*[–—]\s*/);
     if (bounds.length!==2) return original;
     const expected = [period.from, period.to];
