@@ -250,7 +250,7 @@ func (s *Service) handleAssistant(w http.ResponseWriter, r *http.Request, prefix
 			noteAssistantFailure(r, assistantFailure{class: "csrf-invalid", reason: "The console security token was rejected."})
 			return
 		}
-		s.serveAssistantRun(w, r, a)
+		s.serveAssistantRun(w, r, a, sub)
 	default:
 		http.NotFound(w, r)
 	}
@@ -265,7 +265,7 @@ func rejectAssistantRun(w http.ResponseWriter, r *http.Request, status int, f as
 	http.Error(w, f.reason, status)
 }
 
-func (s *Service) serveAssistantRun(w http.ResponseWriter, r *http.Request, a AssistantConfig) {
+func (s *Service) serveAssistantRun(w http.ResponseWriter, r *http.Request, a AssistantConfig, sub adminAuthSubject) {
 	var input assistantRunInput
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10))
 	if dec.Decode(&input) != nil || dec.Decode(&struct{}{}) != io.EOF || len(input.Messages) == 0 || len(input.Messages) > 64 || input.ThreadID == "" || input.RunID == "" || len(input.ThreadID) > 128 || len(input.RunID) > 128 {
@@ -293,7 +293,13 @@ func (s *Service) serveAssistantRun(w http.ResponseWriter, r *http.Request, a As
 		rejectAssistantRun(w, r, http.StatusBadRequest, errAssistantInput)
 		return
 	}
-	finish, ok := s.assistantLimits.reserve(a, size+a.MaxTokens)
+	reader := assistantReportReader{s, r, sub}
+	defs := reader.definitions()
+	reserve := size + a.MaxTokens
+	if len(defs) > 0 {
+		reserve += size + assistantReadBytes + 4096
+	}
+	finish, ok := s.assistantLimits.reserve(a, reserve)
 	if !ok {
 		rejectAssistantRun(w, r, http.StatusTooManyRequests, errAssistantLimit)
 		return
@@ -310,7 +316,7 @@ func (s *Service) serveAssistantRun(w http.ResponseWriter, r *http.Request, a As
 		_ = http.NewResponseController(w).Flush()
 	}
 	event("RUN_STARTED", map[string]any{"threadId": input.ThreadID, "runId": input.RunID})
-	text, used, err := s.runAssistantModel(ctx, a, messages)
+	text, used, err := s.runAssistantModelWithReads(ctx, a, messages, defs, reader.read)
 	finish(used)
 	if err != nil {
 		failure := classifyAssistantFailure(err)
