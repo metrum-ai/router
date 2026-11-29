@@ -55,7 +55,9 @@ export async function groundTruth(c, ctx, root, secrets, failures) {
 }
 
 export async function snapshot(turn) {
-  for (const button of await turn.getByRole("button",{name:"View chart data",exact:true}).all()) await button.click();
+  // Clicking renames the button, so each click removes one live locator match.
+  const closed = turn.getByRole("button", {name:"View chart data", exact:true});
+  for (let remaining = await closed.count(); remaining > 0; remaining--) await closed.first().click();
   return turn.evaluate(el=>{
     const nodes=s=>[...el.querySelectorAll(s)].filter(n=>n.getClientRects().length>0);
     const text=n=>n.innerText?.trim()??"";
