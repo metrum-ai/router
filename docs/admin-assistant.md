@@ -48,3 +48,29 @@ With Node 24 and the locked dependencies installed under `agent/`, run the follo
 ROUTER_ASSISTANT_DEV_DIR="$PWD/agent" ROUTER_TEST_LIVE_PI_RESPONSES=1 \
   go test ./internal/router -run '^TestAssistantResponsesLivePi$' -count=1 -v
 ```
+
+### External Pi process
+
+Set `server.admin_reports.assistant.backend.mode` to `external_process` to launch an operator-installed Pi 1.6.0 executable over RPC. Restart the router after changing the backend settings so its startup probe verifies the new executable and resources. The assistant's `provider` and `model` select entries in the operator's Pi configuration. Configure the upstream URL and credentials there. The router still authorizes every offered tool, enforces admission limits and tracks usage reported by Pi. Direct requests bypass the Go provider relay, so the operator's provider owns the upstream token cap.
+
+```yaml
+server:
+  admin_reports:
+    assistant:
+      enabled: true
+      provider: openai
+      model: gpt-6-luna
+      api: openai-responses
+      reasoning_effort: medium
+      backend:
+        mode: external_process
+        external_process:
+          executable: /opt/pi/bin/pi
+          pass_env: [PI_CODING_AGENT_DIR, PATH]
+          skill_dirs:
+            - /etc/router/pi-skills/reporting
+```
+
+An explicit absolute `agent_dir` takes precedence over an allow-listed `PI_CODING_AGENT_DIR`. Otherwise the run gets a private agent directory. The same precedence applies to `session_dir` and `PI_CODING_AGENT_SESSION_DIR`; a configured session parent must exist and receives a private, temporary child directory for each run. The router never writes a provider manifest into the operator's agent directory. Pass a provider credential name explicitly only when the operator's provider needs it. An executable whose shebang uses `env node` may need an explicit `PATH` containing Node 24.
+
+Each `skill_dirs` entry names one absolute directory containing a regular `SKILL.md`. The launcher passes both `--skill DIR` and `--append-system-prompt DIR/SKILL.md` in configuration order. Auto-discovery, filesystem tools, and MCP remain disabled. The router supplies its scoped RPC extension.
