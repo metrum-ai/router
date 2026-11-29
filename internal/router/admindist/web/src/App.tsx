@@ -1,13 +1,16 @@
 // Copyright 2026 Metrum AI
 // SPDX-License-Identifier: Apache-2.0
 
+import { consoleURL, currentPage, pageURL } from "@/lib/consoleRoutes";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { GlobalFilters } from "@/components/GlobalFilters";
 import { MobileNavDrawer } from "@/components/MobileNavDrawer";
+import { RequestDetail } from "@/components/RequestDetail";
 import { ReportPanel } from "@/components/ReportPanel";
 import { Sidebar } from "@/components/Sidebar";
 import { tabFilterFields } from "@/lib/filters";
 import { fetchReport, fetchVersion, filterFields, tabSpecs, type ReportFilters, type ReportPageAction, type ReportResponse, type TabSpec, type VersionResponse } from "@/lib/reports";
+
 
 function filtersFromUrl(): ReportFilters {
   const params = new URLSearchParams(window.location.search);
@@ -15,12 +18,16 @@ function filtersFromUrl(): ReportFilters {
   for (const [name, , defaultValue] of filterFields) {
     filters[name] = params.get(name) || defaultValue;
   }
+  if (params.has("from")) {
+    filters.from = params.get("from") || "";
+    if (!params.has("since")) filters.since = "";
+  }
+  if (params.has("to")) filters.to = params.get("to") || "";
   return filters;
 }
 
-function activeTabFromUrl() {
-  const tab = new URLSearchParams(window.location.search).get("tab");
-  return tabSpecs.some((spec) => spec.id === tab) ? tab || "groups" : "groups";
+function readPage() {
+  return currentPage(id => tabSpecs.some(tab => tab.id === id));
 }
 
 function resetPagination(filters: ReportFilters): ReportFilters {
@@ -44,7 +51,10 @@ type SecurityPostureSummary = {
 };
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState(activeTabFromUrl);
+  const [page, setPage] = useState(readPage);
+  const home = page.tab === "home";
+  const activeTab = home ? "overview" : page.tab;
+  const { requestId } = page;
   const [filters, setFilters] = useState<ReportFilters>(filtersFromUrl);
   const [draftFilters, setDraftFilters] = useState<ReportFilters>(filtersFromUrl);
   const [report, setReport] = useState<{ tab: string; report: ReportResponse }>();
@@ -87,15 +97,15 @@ export default function App() {
 
   useEffect(() => {
     if (activeTab !== "security-events") return;
-    void fetch("api/security/posture/latest", { credentials: "same-origin" })
+    void fetch(consoleURL("api/security/posture/latest"), { credentials: "same-origin" })
       .then(async (response) => response.ok ? response.json() as Promise<SecurityPostureSummary> : undefined)
       .then(setSecurityPosture)
       .catch(() => setSecurityPosture(undefined));
   }, [activeTab]);
 
   useEffect(() => {
-    const url = new URL(window.location.href);
-    url.searchParams.set("tab", activeTab);
+    if (requestId) return;
+    const url = pageURL(page.tab);
     for (const [key, value] of Object.entries(filters)) {
       if (value.trim()) url.searchParams.set(key, value.trim());
       else url.searchParams.delete(key);
@@ -103,7 +113,22 @@ export default function App() {
     history.replaceState(null, "", url);
     void load(tab, filters);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeTab, filters]);
+  }, [page.tab, requestId, filters]);
+
+  useEffect(() => {
+    const restore = () => {
+      ++loadSequence.current;
+      const next = filtersFromUrl();
+      setPage(readPage());
+      setFilters(next);
+      setDraftFilters(next);
+      setReport(undefined);
+      setError("");
+      setPageHistory({ previousCursors: [], pageIndex: next.cursor ? null : 0 });
+    };
+    window.addEventListener("popstate", restore);
+    return () => window.removeEventListener("popstate", restore);
+  }, []);
 
   function applyFilters(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -135,7 +160,8 @@ export default function App() {
     ++loadSequence.current;
     setReport(undefined);
     setError("");
-    setActiveTab(tabId);
+    if (activeTab !== tabId || requestId) history.pushState(null, "", pageURL(tabId));
+    setPage({ tab: tabId });
     setFilters((current) => resetPagination(current));
     setDraftFilters((current) => resetPagination(current));
     setPageHistory({ previousCursors: [], pageIndex: 0 });
@@ -173,12 +199,14 @@ export default function App() {
   const commitLabel = version?.commit && version.commit !== "unknown" ? version.commit.slice(0, 12) : "";
   const buildLabel = version?.build_date && version.build_date !== "unknown" ? version.build_date : "";
 
+  const footer = commitLabel && <footer className="font-mono text-xs text-white/66">Commit {commitLabel}</footer>;
+
   return (
     <div className="mx-auto w-full max-w-[1700px] space-y-5 px-4 py-5 lg:px-6">
       <header className="rounded-lg border border-white/10 bg-black p-4 shadow-2xl">
         <div className="grid gap-4">
           <div className="flex min-w-0 items-center gap-4" data-admin-header-brand>
-            <img className="w-44 max-w-[42vw]" src="static/metrum_logo_white_new.png" alt="Metrum AI" />
+            <a href={consoleURL("")} aria-label="Console home"><img className="w-44 max-w-[42vw]" src={consoleURL("static/metrum_logo_white_new.png")} alt="Metrum AI" /></a>
             <div className="min-w-0">
               <p className="font-mono text-xs uppercase text-white/58">Metrum AI Router</p>
               <h1 className="font-display text-3xl text-white">Admin Reports</h1>
@@ -186,7 +214,6 @@ export default function App() {
               {version && (
                 <div className="mt-2 flex flex-wrap gap-1.5 font-mono text-[0.68rem] uppercase text-white/66 xl:justify-end">
                   {versionLabel && <span className="rounded border border-white/14 bg-white/6 px-2 py-1 text-white">{versionLabel}</span>}
-                  {commitLabel && <span className="rounded border border-white/14 bg-white/[0.035] px-2 py-1">Commit {commitLabel}</span>}
                   {buildLabel && <span className="rounded border border-white/14 bg-white/[0.035] px-2 py-1">Built {buildLabel}</span>}
                   {version.license_compile_mode && <span className="rounded border border-metrum-purple/45 bg-metrum-purple/15 px-2 py-1 text-white/80">{version.license_compile_mode}</span>}
                 </div>
@@ -194,7 +221,9 @@ export default function App() {
             </div>
           </div>
           <div className="border-t border-white/10 pt-4" data-admin-header-filters>
-            <GlobalFilters
+            {requestId ? (
+              <button type="button" className="lg:hidden" aria-label="Open report navigation" onClick={() => setMobileNavOpen(true)}>Sections</button>
+            ) : <GlobalFilters
               activeTab={activeTab}
               draftFilters={draftFilters}
               filters={filters}
@@ -202,7 +231,7 @@ export default function App() {
               onClearTabFilters={clearTabFilters}
               onSubmit={applyFilters}
               onOpenMobileNav={() => setMobileNavOpen(true)}
-            />
+            />}
           </div>
         </div>
       </header>
@@ -225,7 +254,7 @@ export default function App() {
               </ul>
             </section>
           )}
-          <ReportPanel
+          {requestId ? <RequestDetail key={requestId} id={requestId} /> : <ReportPanel
             tab={tab}
             report={reportForTab(activeTab, report)}
             filters={filters}
@@ -236,9 +265,10 @@ export default function App() {
             onFiltersChange={updateFilters}
             onPageChange={changePage}
             onRefresh={() => void load(tab, filters)}
-          />
+          />}
         </div>
       </div>
+      {footer}
       <MobileNavDrawer open={mobileNavOpen} tabs={tabSpecs} activeTab={activeTab} onOpenChange={setMobileNavOpen} onTabChange={changeTab} />
     </div>
   );

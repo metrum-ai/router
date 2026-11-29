@@ -17,6 +17,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html"
 	"io"
 	"io/fs"
 	"math"
@@ -88,10 +89,6 @@ type adminScalarReportResponse struct {
 	Requests     []adminReportRequest     `json:"requests,omitempty"`
 	Pagination   adminReportPagination    `json:"pagination"`
 	GeneratedUTC string                   `json:"generatedUtc"`
-}
-
-func (s *Service) registerAdminReportsContainmentRoute() {
-	s.mux.HandleFunc("POST /admin/reports/api/security/containment", s.handleAdminReports)
 }
 
 type adminSecurityReportResponse struct {
@@ -994,6 +991,11 @@ func writeAdminSurfaceError(w http.ResponseWriter, r *http.Request, status int, 
 }
 
 func (s *Service) handleAdminReports(w http.ResponseWriter, r *http.Request) {
+	// The admin/v1 adapter supplies the fixed legacy operation path.
+	s.dispatchAdminReport(w, r, "/admin/reports", strings.TrimPrefix(r.URL.Path, "/admin/reports"), "")
+}
+
+func (s *Service) dispatchAdminReport(w http.ResponseWriter, r *http.Request, prefix, relPath, redirect string) {
 	if !s.cfg.Server.AdminReports.Enabled {
 		http.NotFound(w, r)
 		return
@@ -1001,13 +1003,7 @@ func (s *Service) handleAdminReports(w http.ResponseWriter, r *http.Request) {
 	if s.adminReportBearerForbidden(w, r) {
 		return
 	}
-	prefix := cleanAdminReportsPrefix(s.cfg.Server.AdminReports.PathPrefix)
-	if prefix == "" {
-		http.NotFound(w, r)
-		return
-	}
-	relPath := strings.TrimPrefix(r.URL.Path, prefix)
-	securityReport := strings.HasPrefix(relPath, "/api/security/") || strings.HasPrefix(relPath, "/security/")
+	securityReport := relPath == "/security" || strings.HasPrefix(relPath, "/api/security/") || strings.HasPrefix(relPath, "/security/")
 	subject, ok := s.reportsAdminSubject(w, r)
 	if !ok {
 		s.recordAdminSecurityAccess(r, adminAuthSubject{}, http.StatusUnauthorized, "unauthorized", authzObjectAdminReports, authzActionRead)
@@ -1017,10 +1013,10 @@ func (s *Service) handleAdminReports(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodPost && strings.HasSuffix(relPath, "/api/security/posture/latest") {
 		action = "write"
 	}
-	if strings.HasSuffix(r.URL.Path, "/export.md") || strings.HasSuffix(r.URL.Path, "/export.csv") || strings.HasSuffix(r.URL.Path, "/export.json") {
+	if strings.HasSuffix(relPath, "/export.md") || strings.HasSuffix(relPath, "/export.csv") || strings.HasSuffix(relPath, "/export.json") {
 		action = "export"
 	}
-	if strings.HasPrefix(relPath, "/api/request/") || relPath == "/api/request-evidence" {
+	if strings.HasPrefix(relPath, "/requests/") || strings.HasPrefix(relPath, "/api/request/") || relPath == "/api/request-evidence" {
 		action = authzActionDrilldown
 	}
 	containmentWrite := relPath == "/api/security/containment" && r.Method == http.MethodPost
@@ -1041,7 +1037,7 @@ func (s *Service) handleAdminReports(w http.ResponseWriter, r *http.Request) {
 	if containmentWrite {
 		recorder := &adminReportStatusWriter{ResponseWriter: w}
 		w = recorder
-		defer func() {
+		defer func(r *http.Request) {
 			status := recorder.status
 			if status == 0 {
 				status = http.StatusOK
@@ -1051,17 +1047,32 @@ func (s *Service) handleAdminReports(w http.ResponseWriter, r *http.Request) {
 				reason = "containment-write-failed"
 			}
 			s.recordAdminSecurityAccess(r, subject, status, reason, object, action)
-		}()
-	} else {
+		}(r)
+	}
+	s.setAdminReportHeaders(w, strings.HasPrefix(relPath, "/static/"))
+	if redirect != "" {
+		target := url.URL{Path: redirect, RawQuery: r.URL.RawQuery, ForceQuery: r.URL.ForceQuery}
+		status := http.StatusPermanentRedirect
+		if r.URL.Path == prefix {
+			status = http.StatusTemporaryRedirect
+		}
+		s.recordAdminSecurityAccess(r, subject, status, "", object, action)
+		http.Redirect(w, r, target.String(), status)
+		return
+	}
+	if !containmentWrite {
 		s.recordAdminSecurityAccess(r, subject, http.StatusOK, "", object, action)
 	}
-	s.setAdminReportHeaders(w, strings.HasPrefix(r.URL.Path, prefix+"/static/"))
-	scalarSpec, scalarOK := adminScalarEndpointSpecs(strings.TrimPrefix(r.URL.Path, prefix))
-	switch {
-	case r.URL.Path == prefix:
-		http.Redirect(w, r, prefix+"/", http.StatusTemporaryRedirect)
-	case r.URL.Path == prefix+"/" || r.URL.Path == prefix+"/usage":
+	if consolePage(relPath) {
 		s.serveAdminReportAsset(w, r, "index.html")
+		return
+	}
+	// Keep query parsing and the operation handlers on their existing internal paths.
+	r = r.Clone(r.Context())
+	r.URL.Path = prefix + relPath
+	r.URL.RawPath = ""
+	scalarSpec, scalarOK := adminScalarEndpointSpecs(relPath)
+	switch {
 	case strings.HasPrefix(r.URL.Path, prefix+"/static/"):
 		s.serveAdminReportAsset(w, r, strings.TrimPrefix(r.URL.Path, prefix+"/"))
 	case r.URL.Path == prefix+"/api/version":
@@ -1585,7 +1596,7 @@ func (s *Service) authorizeCallerInDomain(caller *callerRuntime, domain, object,
 
 func (s *Service) setAdminReportHeaders(w http.ResponseWriter, static bool) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'")
+	w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'")
 	if static {
 		w.Header().Set("Cache-Control", "private, max-age=3600")
 		return
@@ -1677,6 +1688,20 @@ func (s *Service) serveAdminReportAsset(w http.ResponseWriter, r *http.Request, 
 	sub, err := fs.Sub(embeddedAdminReports, "admindist")
 	if err != nil {
 		http.NotFound(w, r)
+		return
+	}
+	if strings.HasPrefix(name, "static/assets/admin-") {
+		w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
+	}
+	if name == "index.html" {
+		data, err := fs.ReadFile(sub, name)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		root := cleanAdminReportsPrefix(s.cfg.Server.AdminReports.PathPrefix)
+		data = bytes.Replace(data, []byte("<head>"), []byte(`<head><base href="`+html.EscapeString(root)+`/">`), 1)
+		http.ServeContent(w, r, name, time.Time{}, bytes.NewReader(data))
 		return
 	}
 	if !serveEmbeddedDoc(w, r, sub, path.Clean("/" + name)[1:]) {
@@ -2986,7 +3011,11 @@ func (s *Service) parseAdminReportFilters(w http.ResponseWriter, r *http.Request
 	if !global {
 		applyAdminDomainScope(&opts, subject.domain)
 	}
-	if err := configureRollupHistory(&opts, q, r.URL.Path, cleanAdminReportsPrefix(s.cfg.Server.AdminReports.PathPrefix)); err != nil {
+	prefix := cleanAdminReportsPrefix(s.cfg.Server.AdminReports.PathPrefix)
+	if subject.principal != nil {
+		prefix = "/admin/reports"
+	}
+	if err := configureRollupHistory(&opts, q, r.URL.Path, prefix); err != nil {
 		writeJSON(w, 400, map[string]any{"error": map[string]string{"type": "invalid-report-filter", "message": err.Error()}})
 		return adminReportFilters{}, false
 	}
