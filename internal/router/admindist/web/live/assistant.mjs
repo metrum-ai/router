@@ -23,7 +23,7 @@ try {
     await page.locator(`[data-chart-id="${chart}"] canvas`).waitFor({ timeout: 60000 });
     await page.getByRole("button", { name: "Send", exact: true }).waitFor({ timeout: 60000 });
     assert.equal(await page.getByRole("alert").count(), 0);
-    const reply = page.getByRole("log").locator("p.whitespace-pre-wrap");
+    const reply = page.getByRole("log").locator("[data-assistant-answer]");
     assert.ok((await reply.last().innerText()).replace(/^Assistant:\s*/, "").trim().length);
     console.log(`Passed ${chart} chart and assistant reply`);
   }

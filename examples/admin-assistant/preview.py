@@ -107,7 +107,7 @@ def main():
             if proc.poll() is None:
                 proc.terminate()
                 try:
-                    proc.wait(timeout=5)
+                    proc.wait(timeout=70)
                 except subprocess.TimeoutExpired:
                     proc.kill()
                     proc.wait()

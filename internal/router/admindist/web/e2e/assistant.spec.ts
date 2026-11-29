@@ -225,3 +225,32 @@ test("native activity renderer reads through an opaque frame using session CSRF"
   expect(reads).toEqual(bindings);
   expect(urls.every(url => new URL(url).origin === baseURL)).toBe(true);
 });
+
+test("renders safe GFM and keeps interrupted output through retry", async ({page}) => {
+  await page.route("**/api/assistant/csrf", route => route.fulfill({json:{csrf_token:"test"}}));
+  let runs = 0;
+  await page.route("**/api/assistant/agent/default/run", route => {
+    const {threadId,runId,messages} = route.request().postDataJSON();
+    expect(messages.at(-1).content).toBe("Chart request volume");
+    const first = ++runs === 1;
+    const text = first ? "| Label | Value |\n|---|---|\n| **One** | `Two` |\n\n- Item\n\n[unsafe](javascript:alert(1)) ![image](https://invalid.example/model.png) <img src=x onerror=alert(1)>" : "Finished after retry.";
+    const messageId = runId+"-text";
+    const events = [{type:"RUN_STARTED",threadId,runId},{type:"TEXT_MESSAGE_START",messageId,role:"assistant"},
+      {type:"TEXT_MESSAGE_CONTENT",messageId,delta:text},{type:"TEXT_MESSAGE_END",messageId},
+      first ? {type:"RUN_ERROR",code:"router-restarting",message:"restart"} : {type:"RUN_FINISHED",threadId,runId}];
+    return route.fulfill({contentType:"text/event-stream",body:events.map(e=>"data: "+JSON.stringify(e)+"\n\n").join("")});
+  });
+  await page.goto(prefix+"/");
+  await page.getByRole("button",{name:"Chart request volume"}).click();
+  const log = page.getByRole("log");
+  await expect(log.getByRole("cell",{name:"One"})).toBeVisible();
+  await expect(log.locator("td strong")).toHaveText("One");
+  await expect(log.locator("td code")).toHaveText("Two");
+  await expect(log.getByRole("listitem")).toHaveText("Item");
+  await expect(log.locator("img, script, a[href], [onerror]")).toHaveCount(0);
+  await expect(page.getByRole("alert")).toHaveText("The router restarted while answering. Ask again.");
+  await expect(log.getByText("Incomplete answer")).toBeVisible();
+  await log.getByRole("button",{name:"Retry"}).click();
+  await expect(log.getByText("Finished after retry.")).toBeVisible();
+  expect(runs).toBe(2);
+});

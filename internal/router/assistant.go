@@ -19,6 +19,7 @@ import (
 )
 
 type AssistantConfig struct {
+	ShutdownGrace      string `yaml:"shutdown_grace,omitempty" json:"shutdown_grace,omitempty"`
 	Runtime            string `yaml:"runtime,omitempty" json:"runtime,omitempty"`
 	Enabled            bool   `yaml:"enabled" json:"enabled"`
 	Provider           string `yaml:"provider" json:"provider"`
@@ -35,6 +36,9 @@ type AssistantConfig struct {
 }
 
 func (a *AssistantConfig) defaults() {
+	if a.ShutdownGrace == "" {
+		a.ShutdownGrace = "60s"
+	}
 	if a.MaxRounds == 0 {
 		a.MaxRounds = 12
 	}
@@ -82,6 +86,9 @@ func (a *AssistantConfig) defaults() {
 func (a AssistantConfig) validate() error {
 	if !a.Enabled {
 		return nil
+	}
+	if grace, err := time.ParseDuration(a.ShutdownGrace); err != nil || grace <= 0 || grace > 5*time.Minute {
+		return errors.New("assistant.shutdown_grace must be positive and at most 5m")
 	}
 	switch a.Runtime {
 	case "", "auto", "embedded", "system":
@@ -337,13 +344,19 @@ func (s *Service) serveAssistantRun(w http.ResponseWriter, r *http.Request, sub 
 		rejectAssistantRun(w, r, http.StatusBadRequest, errAssistantInput)
 		return
 	}
+	runCtx, release, accepted := s.assistantDrain.begin(r.Context())
+	if !accepted {
+		rejectAssistantRun(w, r, http.StatusServiceUnavailable, errRouterRestarting)
+		return
+	}
+	defer release()
 	finish, admission := s.assistantLimits.reserve(a, size+a.MaxTokens)
 	if admission.class != "" {
 		rejectAssistantRun(w, r, http.StatusTooManyRequests, admission)
 		return
 	}
 	timeout, _ := time.ParseDuration(a.Timeout)
-	ctx, cancel := context.WithTimeout(r.Context(), timeout)
+	ctx, cancel := context.WithTimeout(runCtx, timeout)
 	defer cancel()
 	tools := []map[string]any{}
 	if _, _, denied := s.reportsAuthorize(r, sub, authzObjectAdminReports, "read", false); !denied {
@@ -409,6 +422,9 @@ func (s *Service) serveAssistantRun(w http.ResponseWriter, r *http.Request, sub 
 		event("TEXT_MESSAGE_END", map[string]any{"messageId": textID})
 	}
 	finish(used)
+	if errors.Is(context.Cause(runCtx), errRouterRestarting) {
+		err = errRouterRestarting
+	}
 	if err != nil {
 		failure := classifyAssistantFailure(err)
 		noteAssistantFailure(r, failure)

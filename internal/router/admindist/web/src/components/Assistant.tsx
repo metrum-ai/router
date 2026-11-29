@@ -5,6 +5,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { HttpAgent, randomUUID } from "@ag-ui/client";
 import { CopilotKitCoreReact, useAgent, useCopilotKit } from "@copilotkit/react-core/v2/headless";
 import { CopilotKitContext, EMPTY_SET } from "@copilotkit/react-core/v2/context";
+import { AssistantMarkdown } from "./AssistantMarkdown";
 import { AssistantResult, readResult, type ReadResult } from "./AssistantResult";
 import { consoleURL } from "@/lib/consoleRoutes";
 
@@ -16,6 +17,7 @@ import { withAssistantCSRF, AssistantStatusError } from "@/sandbox/read";
 const Visual = lazy(() => import("@/sandbox/Visual"));
 const genericFailure = "Assistant request failed. Try again.";
 const runErrors = new Map<string, string>([
+  ["router-restarting", "The router restarted while answering. Ask again."],
   ["assistant-run-failed", "The assistant could not complete this run."],
   ["provider-response", "The model provider returned an invalid response."],
   ["provider-model", "The configured model is unavailable."],
@@ -76,6 +78,12 @@ function Chat() {
   const { agent } = useAgent({ agentId: "default" });
   const [prompt, setPrompt] = useState("");
   const [error, setError] = useState("");
+  const [incomplete, setIncomplete] = useState<Record<string, string>>({});
+  const active = useRef({ id: "", text: "" });
+  function markIncomplete() {
+    const { id, text } = active.current;
+    if (id) setIncomplete(previous => ({ ...previous, [id]: text }));
+  }
   const [busy, setBusy] = useState(false);
   const [results, setResults] = useState<{ turn: string; result: ReadResult }[]>([]);
   const { copilotkit } = useCopilotKit();
@@ -106,7 +114,9 @@ function Chat() {
         setVisuals(current => current.map(v => v.message.content.generating === true ?
           { ...v, message: { ...v.message, content: { generating: false } } } : v));
       },
+      onTextMessageContentEvent({ event }) { active.current.text += event.delta; },
       onRunErrorEvent({ event }) {
+        if (event.code === "router-restarting") { markIncomplete(); setError(runErrors.get(event.code)!); return; }
         const reason = runErrors.get(event.code ?? "");
         setError(reason ? `${reason} (${event.code})` : genericFailure);
       },
@@ -132,10 +142,12 @@ function Chat() {
         history.unshift(item);
       }
       agent.setMessages(history);
-      agent.addMessage({ id: randomUUID(), role: "user", content: text.trim() });
+      active.current = { id: randomUUID(), text: "" };
+      agent.addMessage({ id: active.current.id, role: "user", content: text.trim() });
       setPrompt("");
       await agent.runAgent();
     } catch (cause) {
+      if (active.current.text) markIncomplete();
       setError(current => current || (cause instanceof AssistantHTTPError ? cause.message : genericFailure));
     } finally { setBusy(false); }
   }
@@ -154,7 +166,12 @@ function Chat() {
       </div>}
       {turns.map(turn => <article key={turn.id} aria-label="Conversation turn" className="mb-8 space-y-3">
         <p className="ml-auto w-fit max-w-[90%] whitespace-pre-wrap wrap-anywhere rounded-2xl bg-white/10 px-4 py-3"><span className="sr-only">You: </span>{turn.question}</p>
-        {turn.answers.map((answer, i) => <p key={i} className="whitespace-pre-wrap wrap-anywhere"><span className="sr-only">Assistant: </span>{answer}</p>)}
+        {turn.answers.map((answer, i) => <AssistantMarkdown key={i} text={answer} />)}
+        {Object.hasOwn(incomplete, turn.id) && <>
+          {!turn.answers.length && incomplete[turn.id] && <AssistantMarkdown text={incomplete[turn.id]} />}
+          <p className="text-sm">Incomplete answer</p>
+          <button type="button" disabled={busy} onClick={() => void send(turn.question)}>Retry</button>
+        </>}
         {Renderer && visuals.filter(v => v.turn === turn.id).map(v => <Suspense key={v.message.id} fallback={<p>Loading visual…</p>}>
           <Renderer activityType={visualType} content={v.message.content} message={v.message} agent={agent} />
         </Suspense>)}

@@ -53,9 +53,11 @@ func main() {
 	}
 
 	timeouts := serverTimeoutsFor(cfg)
+	inferenceCtx, stopInference := context.WithCancel(context.Background())
+	defer stopInference()
 	srv := &http.Server{
 		Addr:    cfg.Server.Listen,
-		Handler: svc.Handler(),
+		Handler: svc.ServingHandlerUntil(inferenceCtx),
 	}
 	applyServerTimeouts(srv, timeouts)
 
@@ -100,6 +102,7 @@ func main() {
 	// Serving and admin drain independently: a stuck admin drain must never
 	// change serving shutdown, and an admin outage never changes serving
 	// readiness (ACP-006).
+	assistantDone := svc.BeginAssistantShutdown()
 	adminDone := make(chan struct{})
 	go func() {
 		shutdownAdminPlane(adminPlane)
@@ -108,7 +111,14 @@ func main() {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	servingErr := srv.Shutdown(ctx)
+	if servingErr != nil {
+		if !svc.HasOrdinaryServingRequests() {
+			servingErr = nil
+		}
+		stopInference()
+	}
 	<-adminDone
+	<-assistantDone
 	if servingErr != nil {
 		fmt.Fprintf(os.Stderr, "shutdown: %v\n", servingErr)
 		os.Exit(1)
