@@ -1,0 +1,48 @@
+# Copyright 2026 Metrum AI
+# SPDX-License-Identifier: Apache-2.0
+name: Router instance isolation
+on:
+  pull_request:
+    paths:
+      - "cmd/**"
+      - "internal/**"
+      - "pkg/**"
+      - "agent/**"
+      - "tests/multi_instance/**"
+      - "tests/assistant/**"
+      - "examples/admin-assistant/**"
+      - ".github/workflows/multi-instance.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: multi-instance-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  instance-paths:
+    runs-on: ${{ vars.ROUTER_LIGHT_RUNNER || 'router-arc-small' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: python3 tests/multi_instance/static_paths.py
+
+  two-users:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      - name: Build the embedded router
+        run: go build -o "$RUNNER_TEMP/router" ./cmd/metrum-ai-router
+      - name: Create two isolated test users
+        run: |
+          sudo useradd --system --no-create-home router-test-a
+          sudo useradd --system --no-create-home router-test-b
+      - name: Verify relative and absolute instance files
+        run: |
+          sudo python3 -B tests/multi_instance/two_users.py "$RUNNER_TEMP/router" router-test-a router-test-b relative
+          sudo python3 -B tests/multi_instance/two_users.py "$RUNNER_TEMP/router" router-test-a router-test-b absolute

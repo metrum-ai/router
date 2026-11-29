@@ -189,19 +189,36 @@ type ToolFirewallSequenceRule struct {
 	Action         string `yaml:"action" json:"action"`
 }
 
+// ResolveInstanceBaseDir computes the same base for offline consumers of raw
+// configuration files without rewriting their relative settings.
+func ResolveInstanceBaseDir(configPath, dataDir string) (string, error) {
+	if configPath == "" {
+		return "", errors.New("config path is required")
+	}
+	dir, err := filepath.Abs(filepath.Dir(configPath))
+	if err != nil {
+		return "", fmt.Errorf("resolve config directory: %w", err)
+	}
+	return instanceBaseDir(dir, dataDir), nil
+}
+
 // InstanceBaseDir returns the absolute filesystem base of this instance.
 // For database configurations the bootstrap file owns the base across reloads.
 func (c *Config) InstanceBaseDir() string {
 	if c == nil {
 		return ""
 	}
-	if filepath.IsAbs(c.Server.DataDir) {
-		return filepath.Clean(c.Server.DataDir)
+	return instanceBaseDir(c.baseDir, c.Server.DataDir)
+}
+
+func instanceBaseDir(configDir, dataDir string) string {
+	if filepath.IsAbs(dataDir) {
+		return filepath.Clean(dataDir)
 	}
-	if c.baseDir == "" {
+	if configDir == "" {
 		return ""
 	}
-	return filepath.Join(c.baseDir, c.Server.DataDir)
+	return filepath.Join(configDir, dataDir)
 }
 
 type ServerConfig struct {
@@ -1579,13 +1596,6 @@ func loadConfigFile(path string, redactor *secretRedactor) (*Config, error) {
 	envRefs = append(envRefs, envJSONKeys...)
 	if err != nil {
 		return nil, err
-	}
-	if filepath.Dir(path) != "." {
-		envJSONKeys, err := loadEnvJSONKeys("env.json")
-		envRefs = append(envRefs, envJSONKeys...)
-		if err != nil {
-			return nil, err
-		}
 	}
 	raw, err := os.ReadFile(path)
 	if err != nil {
