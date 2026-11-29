@@ -602,3 +602,13 @@ func TestLegacyACMECacheFindings(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestDoctorUnlimitedQuotaFindingIncludesInactiveAndInheritedKeys(t *testing.T) {
+	cfg := &router.Config{Server: router.ServerConfig{QuotaDefaults: &router.QuotaConfig{Unlimited: true}}, Callers: []router.CallerConfig{
+		{ID: "retired", Status: "disabled"}, {ID: "finite", Quota: router.QuotaConfig{Day: router.BudgetConfig{Tokens: 100}}}, {ID: "override", Quota: router.QuotaConfig{Unlimited: true}},
+	}}
+	f := unlimitedQuotaFinding(cfg)
+	if f.Status != "warn" || len(f.UnlimitedCallers) != 2 || f.UnlimitedCallers[0].ID != "override" || f.UnlimitedCallers[0].Source != "key" || f.UnlimitedCallers[1].ID != "retired" || f.UnlimitedCallers[1].Source != "global_default" {
+		t.Fatalf("unexpected doctor findings: %+v", f)
+	}
+}

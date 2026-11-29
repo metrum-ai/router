@@ -26,11 +26,12 @@ import (
 )
 
 type securityDoctorFinding struct {
-	Check    string `json:"check"`
-	Status   string `json:"status"`
-	Severity string `json:"severity"`
-	Detail   string `json:"detail"`
-	Fix      string `json:"fix,omitempty"`
+	Check            string                   `json:"check"`
+	Status           string                   `json:"status"`
+	Severity         string                   `json:"severity"`
+	Detail           string                   `json:"detail"`
+	Fix              string                   `json:"fix,omitempty"`
+	UnlimitedCallers []router.UnlimitedCaller `json:"explicitly_unlimited_callers,omitempty"`
 }
 
 type securityDoctorReport struct {
@@ -76,6 +77,15 @@ func securityDoctorCommand(args []string, stdout, stderr io.Writer) int {
 	report := securityDoctorReport{Schema: "metrum.ai/router-security-posture/v1", Generated: time.Now().UTC().Format(time.RFC3339), Target: safeTarget(*target)}
 	report.Findings = securityDoctorConfigFindings(cfg)
 	report.Findings = append(report.Findings, legacyACMECacheFindings(cfg, "/var/lib/metrum-ai-router/tls")...)
+	quotaConfig := cfg
+	if strings.EqualFold(cfg.Server.ConfigSource.Mode, "database") {
+		quotaConfig, err = router.LoadConfigForServe(*configPath)
+	}
+	if err != nil {
+		report.Findings = append(report.Findings, doctorNotChecked("explicitly-unlimited-callers", "The active quota configuration could not be read.", "Run doctor with access to the active configuration database."))
+	} else {
+		report.Findings = append(report.Findings, unlimitedQuotaFinding(quotaConfig))
+	}
 	report.Findings = append(report.Findings, engineAdvisoryFinding(*configPath, *advisories))
 	if strings.TrimSpace(*target) != "" {
 		report.Findings = append(report.Findings, probeSecurityTarget(*target)...)
@@ -97,6 +107,9 @@ func securityDoctorCommand(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stdout, "Security posture (%s)\n", report.Generated)
 		for _, f := range report.Findings {
 			fmt.Fprintf(stdout, "%-5s %-28s %s", strings.ToUpper(f.Status), f.Check, f.Detail)
+			for _, key := range f.UnlimitedCallers {
+				fmt.Fprintf(stdout, "\n  %s (%s/%s, %s: %s)", key.ID, key.Project, key.Environment, key.Source, key.Scope)
+			}
 			if f.Fix != "" {
 				fmt.Fprintf(stdout, " Fix: %s", f.Fix)
 			}
@@ -121,6 +134,9 @@ func submitSecurityDoctorReport(routerURL, adminKeyFile, socketPath string, repo
 		Outcome: "pass", Findings: make([]router.SecurityPostureReportCheck, 0, len(report.Findings)),
 	}
 	for _, finding := range report.Findings {
+		if finding.Check == "explicitly-unlimited-callers" {
+			continue // The server projects its current authorized keys on GET.
+		}
 		latest.Findings = append(latest.Findings, router.SecurityPostureReportCheck{Check: finding.Check, Status: finding.Status, Severity: finding.Severity})
 		if finding.Status == "fail" {
 			latest.Outcome = "fail"
@@ -361,6 +377,19 @@ func legacyACMECacheFindings(cfg *router.Config, oldPath string) []securityDocto
 	return findings
 }
 
+func unlimitedQuotaFinding(cfg *router.Config) securityDoctorFinding {
+	keys, err := cfg.ExplicitlyUnlimitedCallers()
+	if err != nil {
+		return doctorFinding("explicitly-unlimited-callers", "fail", "A caller has no valid effective quota.", "Validate the configuration and run config migrate --quota-defaults on a copy.")
+	}
+	if len(keys) == 0 {
+		return doctorPass("explicitly-unlimited-callers", "No caller has an explicitly unlimited quota.")
+	}
+	finding := doctorFinding("explicitly-unlimited-callers", "warn", fmt.Sprintf("%d caller(s) have explicitly unlimited quotas.", len(keys)), "Review these callers and configure finite quotas where appropriate.")
+	finding.UnlimitedCallers = keys
+	return finding
+}
+
 func securityDoctorConfigFindings(cfg *router.Config) []securityDoctorFinding {
 	var out []securityDoctorFinding
 	if strings.TrimSpace(cfg.Server.Listen) != "" && !router.AdminListenIsLoopback(cfg.Server.Listen) && !cfg.Server.TLS.Enabled() {
@@ -416,7 +445,8 @@ func securityDoctorConfigFindings(cfg *router.Config) []securityDoctorFinding {
 		if !activeDoctorCaller(caller) {
 			continue
 		}
-		if caller.Rate.RPM <= 0 && caller.Rate.TPM <= 0 && caller.Rate.Concurrent <= 0 && caller.Quota.Day.Requests <= 0 && caller.Quota.Day.Tokens <= 0 && caller.Quota.Month.Requests <= 0 && caller.Quota.Month.Tokens <= 0 {
+		_, quotaErr := cfg.ResolveCallerQuota(caller)
+		if caller.Rate.RPM <= 0 && caller.Rate.TPM <= 0 && caller.Rate.Concurrent <= 0 && quotaErr != nil {
 			unbounded++
 		}
 	}

@@ -587,7 +587,7 @@ var adminV1OperationSpecs = []Operation{
 		ID: "getAdminSecurityPostureReport", Method: "GET", Path: "/admin/v1/reports/security/posture/latest", LegacyPath: "/admin/reports/api/security/posture/latest",
 		Summary: "Get the latest security posture self-test summary",
 		Object:  authzObjectSecurityReports, Action: authzActionRead, Domain: AdminDomainHandler,
-		Response: adminOpenObject{Members: []string{"schema", "generated_at", "outcome", "findings"}}, Errors: []int{404, 503},
+		Response: adminOpenObject{Members: []string{"schema", "generated_at", "outcome", "findings", "explicitly_unlimited_callers"}}, Errors: []int{404, 503},
 		Adapter: "reports", RateClass: AdminRateClassRead, HandlerKey: "reports.security_posture.latest.read",
 	},
 	{
