@@ -1046,4 +1046,4 @@ assistant-eval:
 	python3 tests/assistant/run.py --backend "$(BACKEND)" $(ASSISTANT_EVAL_ARGS)
 
 assistant-eval-compare:
-	python3 tests/assistant/compare_backends.py --embedded "$(EMBEDDED_REPORT)" --external "$(EXTERNAL_REPORT)" --output "$(COMPARISON_DIR)"
+	python3 tests/assistant/compare_backends.py --embedded "$(EMBEDDED_REPORT)" --external "$(EXTERNAL_REPORT)" --output "$(COMPARISON_DIR)" $(if $(ACCEPTED_BASELINE),--accepted-baseline "$(ACCEPTED_BASELINE)")
