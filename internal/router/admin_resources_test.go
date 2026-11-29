@@ -603,3 +603,82 @@ func TestMountedQuotaWritePreservesIssuedHoneytoken(t *testing.T) {
 		t.Fatalf("quota write status %d, expected unchanged decoy metadata", resp.Code)
 	}
 }
+
+func TestAdminProviderReferenceUpdate(t *testing.T) {
+	t.Chdir(t.TempDir())
+	t.Setenv("PROVIDER_REF", "test-fixture-value")
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer test-fixture-value" {
+			http.Error(w, "credential mismatch", http.StatusUnauthorized)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		io.WriteString(w, `{"id":"fixture","object":"chat.completion","model":"alpha-model-1","choices":[{"index":0,"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}]}`)
+	}))
+	t.Cleanup(upstream.Close)
+	document := strings.NewReplacer("https://alpha.example", upstream.URL, "https://beta.example", upstream.URL).Replace(configAdminTestYAML)
+	db := configAdminTestDBWithYAML(t, document)
+	service := adminOperationsTestService(t, db, "reference-update")
+	handler := adminResourceTestHandlerWithReload(db, service.reloadActiveConfigFromDB)
+	initial, err := LoadActiveCanonicalConfig(db, "prod")
+	if err != nil {
+		t.Fatal(err)
+	}
+	revision, err := currentRevisionForScope(db, "prod")
+	if err != nil {
+		t.Fatal(err)
+	}
+	headers := adminHeaders("adminkey:ops", adminPermissionProvidersWrite)
+	headers["If-Match"] = strconv.FormatInt(revision, 10)
+	for _, tc := range []struct {
+		name, provider string
+		body           map[string]any
+		status         int
+	}{
+		{"invalid reference", "alpha", map[string]any{"api_key_env": "invalid-reference"}, 422},
+		{"mixed fields", "alpha", map[string]any{"base_url": "https://example.invalid", "api_key_env": "PROVIDER_REF"}, 400},
+		{"unknown provider", "absent", map[string]any{"api_key_env": "PROVIDER_REF"}, 404},
+		{"existing provider", "alpha", map[string]any{"api_key_env": "PROVIDER_REF"}, 200},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			response := invokeAdminResource(t, handler, "PUT", tc.body, headers, func(w http.ResponseWriter, r *http.Request) {
+				r.URL.RawQuery = "reference_only=true"
+				r.SetPathValue("provider", tc.provider)
+				handler.handlePutProvider(w, r)
+			})
+			if response.Code != tc.status {
+				t.Fatalf("status %d; expected %d", response.Code, tc.status)
+			}
+		})
+	}
+	after, err := LoadActiveCanonicalConfig(db, "prod")
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := LoadActiveCanonicalYAML(db, "prod")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Contains(raw, []byte("test-fixture-value")) || !bytes.Contains(raw, []byte("api_key_env: PROVIDER_REF")) {
+		t.Fatal("stored provider credential must contain only the reference")
+	}
+	request := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(`{"model":"agent-default","messages":[{"role":"user","content":"hello"}]}`))
+	request.Header.Set("Authorization", "Bearer "+configAdminTestToken)
+	request.Header.Set("Content-Type", "application/json")
+	response := httptest.NewRecorder()
+	service.Handler().ServeHTTP(response, request)
+	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"content":"ok"`) {
+		t.Fatalf("request through the reloaded provider failed: status %d", response.Code)
+	}
+	want := initial.Provider["alpha"]
+	want.APIKeyEnv = "PROVIDER_REF"
+	want.APIKey = "test-fixture-value"
+	if !reflect.DeepEqual(after.Provider["alpha"], want) {
+		a, b := reflect.ValueOf(after.Provider["alpha"]), reflect.ValueOf(want)
+		for i := 0; i < a.NumField(); i++ {
+			if !reflect.DeepEqual(a.Field(i).Interface(), b.Field(i).Interface()) {
+				t.Errorf("reference update changed field %s", a.Type().Field(i).Name)
+			}
+		}
+	}
+}

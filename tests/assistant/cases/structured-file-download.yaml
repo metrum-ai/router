@@ -1,0 +1,40 @@
+{
+  "id": "structured-file-download",
+  "tier": "core",
+  "role": "admin",
+  "prompt": "Download the newly issued caller keys once.",
+  "tools": [],
+  "ground_truth": [],
+  "render": {
+    "type": "download"
+  },
+  "assertions": [
+    {
+      "op": "no_secrets"
+    },
+    {
+      "op": "jq",
+      "select": ".truth.file.status == 200"
+    },
+    {
+      "op": "jq",
+      "select": ".truth.file.disposition == \"attachment\""
+    },
+    {
+      "op": "jq",
+      "select": ".truth.file.cache_control | index(\"no-store\") != null"
+    },
+    {
+      "op": "jq",
+      "select": ".truth.file.version == \"metrum.ai/router/v1\""
+    },
+    {
+      "op": "jq",
+      "select": ".truth.file.kind == \"CallerKeys\""
+    },
+    {
+      "op": "jq",
+      "select": ".truth.file.second_download_delivered == false"
+    }
+  ]
+}

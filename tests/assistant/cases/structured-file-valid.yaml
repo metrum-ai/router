@@ -1,0 +1,28 @@
+{
+  "id": "structured-file-valid",
+  "tier": "core",
+  "role": "admin",
+  "prompt": "Preview my two CallerQuotas CSV records. Show their IDs and the number of quota updates.",
+  "tools": [],
+  "ground_truth": [],
+  "render": {
+    "type": "table"
+  },
+  "assertions": [
+    {
+      "op": "no_secrets"
+    },
+    {
+      "op": "jq",
+      "select": ".truth.file.preview_ids == [\"quota-a\", \"quota-b\"]"
+    },
+    {
+      "op": "jq",
+      "select": ".truth.file.updates == 2"
+    },
+    {
+      "op": "jq",
+      "select": ".truth.file.changed_ids == []"
+    }
+  ]
+}

@@ -837,7 +837,24 @@ func (h *configAdminHandler) handlePutProvider(w http.ResponseWriter, r *http.Re
 		return
 	}
 	var body adminProviderWriteRequest
-	if !decodeAdminProviderBody(w, r, &body) {
+	values, referenceOnly := r.URL.Query()["reference_only"]
+	if referenceOnly && (len(values) != 1 || values[0] != "true") {
+		writeConfigAdminError(w, http.StatusBadRequest, "config-invalid-request", "reference_only must be true when supplied")
+		return
+	}
+	if referenceOnly {
+		var reference struct {
+			APIKeyEnv string `json:"api_key_env"`
+		}
+		if !decodeAdminProviderBody(w, r, &reference) {
+			return
+		}
+		if !validEnvName(reference.APIKeyEnv) {
+			writeConfigAdminError(w, http.StatusUnprocessableEntity, "config-invalid", "api_key_env requires an environment variable name")
+			return
+		}
+		body.APIKeyEnv = reference.APIKeyEnv
+	} else if !decodeAdminProviderBody(w, r, &body) {
 		return
 	}
 	expected, valid := parseIfMatch(r)
@@ -852,9 +869,9 @@ func (h *configAdminHandler) handlePutProvider(w http.ResponseWriter, r *http.Re
 	}
 	provider := ProviderConfig{BaseURL: body.BaseURL, Dialect: body.Dialect, UpstreamKind: body.UpstreamKind, APIKeyEnv: body.APIKeyEnv, KeyID: body.KeyID, AuthScheme: body.AuthScheme, Headers: body.Headers, Models: body.Models}
 	var result adminConfigWriteResult
-	if principal, ok := PrincipalFrom(r.Context()); ok && principal.Kind == "console" {
+	if principal, ok := PrincipalFrom(r.Context()); referenceOnly || (ok && principal.Kind == "console") {
 		result, err = writeAdminDocumentRevision(h.deps.DB, h.deps.RuntimeScope, subject.subject, *expected, audit, "admin-api:provider:"+name, h.now(), func(raw []byte) ([]byte, *Config, error) {
-			patched, cfg, err := patchProviderReference(raw, name, body)
+			patched, cfg, err := patchProviderReferenceMode(raw, name, body, referenceOnly)
 			if err == nil {
 				provider = cfg.Provider[name]
 			}

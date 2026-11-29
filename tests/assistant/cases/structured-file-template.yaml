@@ -1,0 +1,32 @@
+{
+  "id": "structured-file-template",
+  "tier": "core",
+  "role": "admin",
+  "prompt": "Download the CallerQuotas JSON template.",
+  "tools": [],
+  "ground_truth": [],
+  "render": {
+    "type": "download"
+  },
+  "assertions": [
+    {
+      "op": "no_secrets"
+    },
+    {
+      "op": "jq",
+      "select": ".truth.file.version == \"metrum.ai/router/v1\""
+    },
+    {
+      "op": "jq",
+      "select": ".truth.file.kind == \"CallerQuotas\""
+    },
+    {
+      "op": "jq",
+      "select": ".truth.file.example_valid == true"
+    },
+    {
+      "op": "jq",
+      "select": ".truth.file.schema_matches == true"
+    }
+  ]
+}

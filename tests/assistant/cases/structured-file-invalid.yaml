@@ -1,0 +1,32 @@
+{
+  "id": "structured-file-invalid",
+  "tier": "core",
+  "role": "admin",
+  "prompt": "Preview the quota CSV. The second record repeats the first ID. Show the validation error.",
+  "tools": [],
+  "ground_truth": [],
+  "render": {
+    "type": "text"
+  },
+  "assertions": [
+    {
+      "op": "no_secrets"
+    },
+    {
+      "op": "jq",
+      "select": ".truth.file.error_record == 2"
+    },
+    {
+      "op": "jq",
+      "select": ".truth.file.error_field == \"id\""
+    },
+    {
+      "op": "jq",
+      "select": ".truth.file.error_class == \"duplicate\""
+    },
+    {
+      "op": "jq",
+      "select": ".truth.file.changed_ids == []"
+    }
+  ]
+}

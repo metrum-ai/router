@@ -1,0 +1,526 @@
+// Copyright 2026 Metrum AI
+// SPDX-License-Identifier: Apache-2.0
+package router
+
+import (
+	"bytes"
+	"crypto/rand"
+	"encoding/json"
+	"fmt"
+	"io"
+	"mime"
+	"mime/multipart"
+	"net/http"
+	"net/http/cookiejar"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"reflect"
+	"regexp"
+	"strconv"
+	"strings"
+	"sync/atomic"
+	"testing"
+
+	"github.com/metrum-ai/router/internal/structuredfile"
+	"gopkg.in/yaml.v3"
+)
+
+type fileDriver struct {
+	server  *httptest.Server
+	service *Service
+	client  *http.Client
+	csrf    string
+}
+
+func (d *fileDriver) request(t *testing.T, user, method, path, body string, headers http.Header, want int) (http.Header, []byte) {
+	t.Helper()
+	r, err := http.NewRequest(method, d.server.URL+"/admin/api/"+path, strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Header = headers.Clone()
+	if r.Header == nil {
+		r.Header = make(http.Header)
+	}
+	r.SetBasicAuth(user, "fixture-password")
+	r.Header.Set("Origin", d.server.URL)
+	r.Header.Set("X-CSRF-Token", d.csrf)
+	resp, err := d.client.Do(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	b, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.StatusCode != want {
+		t.Fatalf("%s: HTTP %d, want %d", path, resp.StatusCode, want)
+	}
+	return resp.Header, b
+}
+
+func (d *fileDriver) preview(t *testing.T, user, format, body string) (fileReport, http.Header) {
+	t.Helper()
+	h, b := d.request(t, user, "POST", "files/preview?format="+format, body, nil, 200)
+	var report fileReport
+	if json.Unmarshal(b, &report) != nil || report.Batch == "" || report.Confirmation == "" || h.Get("X-File-Digest") == "" {
+		t.Fatal("incomplete preview")
+	}
+	apply := http.Header{}
+	apply.Set("If-Match", h.Get("ETag"))
+	apply.Set("X-File-Batch", report.Batch)
+	apply.Set("X-File-Confirm", report.Confirmation)
+	apply.Set("X-File-Digest", h.Get("X-File-Digest"))
+	return report, apply
+}
+
+func (d *fileDriver) quotas(t *testing.T) map[string]QuotaConfig {
+	t.Helper()
+	raw, err := LoadActiveCanonicalYAML(d.service.configControlPlane, "prod")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cfg Config
+	if yaml.Unmarshal(raw, &cfg) != nil {
+		t.Fatal("invalid active configuration")
+	}
+	out := map[string]QuotaConfig{}
+	for _, c := range cfg.Callers {
+		out[c.ID] = c.Quota
+	}
+	return out
+}
+func changed(t *testing.T, before, after map[string]QuotaConfig, ids ...string) []string {
+	t.Helper()
+	result := []string{}
+	for _, id := range ids {
+		a, ok := before[id]
+		b, found := after[id]
+		if !ok || !found {
+			t.Fatal("fixture caller missing")
+		}
+		if !reflect.DeepEqual(a, b) {
+			result = append(result, id)
+		}
+	}
+	return result
+}
+func scoreFile(t *testing.T, name string, observed map[string]any) {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(os.Getenv("STRUCTURED_CASES"), "structured-file-"+name+".yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var c struct{ Assertions []struct{ Op, Select string } }
+	if json.Unmarshal(raw, &c) != nil {
+		t.Fatal("invalid case")
+	}
+	evidence, err := json.Marshal(map[string]any{"truth": map[string]any{"file": observed}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range c.Assertions {
+		switch a.Op {
+		case "no_secrets": // Stream and DOM redaction are evaluated by the browser harness.
+		case "jq":
+			cmd := exec.Command("jq", "-e", a.Select)
+			cmd.Stdin = bytes.NewReader(evidence)
+			if err := cmd.Run(); err != nil {
+				t.Errorf("observation failed: %s", a.Select)
+			}
+		default:
+			t.Fatalf("unknown assertion %q", a.Op)
+		}
+	}
+}
+
+func TestTrustedFileDriver(t *testing.T) {
+	marker := fmt.Sprintf("EVAL_%X", []byte(rand.Text()))
+	var requests, matches atomic.Int32
+	model := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, err := io.ReadAll(r.Body)
+		if err != nil {
+			t.Error("model capture failed")
+			return
+		}
+		requests.Add(1)
+		if bytes.Contains(b, []byte(marker)) {
+			matches.Add(1)
+		}
+		if r.URL.Path != "/chat/completions" || !bytes.Contains(b, []byte("Summarize my file preview.")) {
+			t.Error("model request missing expected path or question")
+		}
+		var wire struct{ Stream bool }
+		if err := json.Unmarshal(b, &wire); err != nil {
+			t.Error("invalid local model request")
+			w.WriteHeader(400)
+			return
+		}
+		if !wire.Stream {
+			w.Header().Set("Content-Type", "application/json")
+			io.WriteString(w, `{"choices":[{"message":{"role":"assistant","content":"Preview complete."},"finish_reason":"stop"}],"usage":{"prompt_tokens":17,"completion_tokens":3,"total_tokens":20}}`)
+			return
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		fmt.Fprint(w, "data: "+`{"id":"fixture","model":"gpt-6-luna","choices":[{"index":0,"delta":{"role":"assistant","content":"Preview complete."},"finish_reason":"stop"}],"usage":{"prompt_tokens":17,"completion_tokens":3,"total_tokens":20}}`+"\n\ndata: [DONE]\n\n")
+	}))
+	defer model.Close()
+	dir := t.TempDir()
+	cfg := testConfig(t, model.URL, "fixture", dir)
+	cfg.Server.UsageDB = freshSQLiteUsageDBConfigForTest(filepath.Join(dir, "usage.sqlite"))
+	t.Setenv("FILE_FIXTURE_HASH", mustBcryptHash(t, "fixture-password"))
+	t.Setenv("FILE_FIXTURE_MODEL", "local-fixture")
+	cfg.Server.AdminAuth.Basic = AdminBasicAuthConfig{Enabled: true, AllowInsecureHTTP: true, TrustedProxyCIDRs: []string{"127.0.0.1/32"}}
+	for _, user := range []string{"writer", "reader"} {
+		cfg.Server.AdminAuth.Basic.Users = append(cfg.Server.AdminAuth.Basic.Users, AdminBasicAuthUser{Username: user, Subject: "basic:" + user, Domain: "local/prod", PasswordHashEnv: "FILE_FIXTURE_HASH"})
+	}
+	cfg.Server.AdminAuth.Authorization = AdminAuthorizationConfig{Enabled: true, Source: "static", Policy: []string{
+		"p, basic:writer, local/prod, admin:reports, read", "p, basic:reader, local/prod, admin:reports, read",
+		"p, basic:writer, local/prod, admin:quotas, write", "p, basic:writer, local/prod, admin:callers, issue|rotate", "p, basic:writer, local/prod, admin:assistant, use"}}
+	cfg.Server.AdminReports = AdminReportsConfig{Enabled: true}
+	external := os.Getenv("FILE_EVAL_BACKEND") == "external_process"
+	counts := filepath.Join(dir, "prompt-counts")
+	// Older checkouts ignore the optional backend and console-write settings.
+	settings := map[string]any{"enabled": true, "allow_console_writes": true, "provider": "openrouter",
+		"api": "openai-completions", "base_url": model.URL, "api_key_env": "FILE_FIXTURE_MODEL",
+		"backend": map[string]any{"mode": "embedded"}}
+	if external {
+		node, err := exec.LookPath("node")
+		if err != nil {
+			t.Fatal("system Node required for deterministic Pi")
+		}
+		entry := filepath.Join(os.Getenv("STRUCTURED_CASES"), "..", "fixture", "privacy-pi.cjs")
+		exe := filepath.Join(dir, "pi")
+		if err := os.WriteFile(exe, []byte("#!/bin/sh\nexec \"$TEST_NODE\" \"$TEST_ENTRY\" \"$@\"\n"), 0700); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("TEST_NODE", node)
+		t.Setenv("TEST_ENTRY", entry)
+		t.Setenv("FILE_EVAL_COUNTS", counts)
+		delete(settings, "base_url")
+		delete(settings, "api_key_env")
+		settings["provider"] = "fixture"
+		settings["model"] = "fixture"
+		settings["backend"] = map[string]any{"mode": "external_process", "external_process": map[string]any{"executable": exe, "pass_env": []string{"TEST_NODE", "TEST_ENTRY", "FILE_EVAL_COUNTS"}}}
+	}
+	encoded, err := yaml.Marshal(settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := yaml.Unmarshal(encoded, &cfg.Server.AdminReports.Assistant); err != nil {
+		t.Fatal(err)
+	}
+	if external {
+		// A pre-backend router cannot verify the Pi boundary.
+		roundTrip, err := yaml.Marshal(cfg.Server.AdminReports.Assistant)
+		var supported struct{ Backend struct{ Mode string } }
+		if err != nil || yaml.Unmarshal(roundTrip, &supported) != nil || supported.Backend.Mode != "external_process" {
+			t.Fatal("external_process is unavailable on this checkout")
+		}
+	}
+	cfg.Server.AdminReports.Assistant.defaults()
+	cfg.Users = []UserConfig{{ID: "alice", Type: "human", Status: "active"}}
+	cfg.Projects = []ProjectConfig{{ID: "local", Status: "active", Environments: []ProjectEnvironmentConfig{{ID: "prod", Status: "active"}}}}
+	cfg.ProjectMemberships = []ProjectMembershipConfig{{UserID: "alice", Project: "local", Environment: "prod", Role: "member", Status: "active"}}
+	seed := cfg.Callers[0]
+	cfg.Callers = nil
+	for _, id := range []string{"quota-a", "quota-b", "quota-restricted"} {
+		c := seed
+		c.ID = id
+		c.Project = "local"
+		c.Environment = "prod"
+		c.OwnerUser = "alice"
+		c.TokenID = "rtr_" + id
+		c.TokenHash = mustCallerTokenHashForTest(t, "rtr_fixture_"+id)
+		cfg.Callers = append(cfg.Callers, c)
+	}
+	path := filepath.Join(dir, "config.sqlite")
+	runner, closeDB, err := ConfigControlPlaneMigrationRunner(UsageDBConfig{Driver: "sqlite", Path: path})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeDB()
+	applyConfigControlPlaneMigrationsForTest(t, runner)
+	cfg.Server.ConfigSource = ConfigSourceConfig{Mode: "database", RuntimeScope: "prod", Driver: "sqlite", Path: path}
+	raw, err := yaml.Marshal(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	set, err := ImportCanonicalYAML(runner.db, "prod", "file-eval", raw, "fixture")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ActivateConfigSet(runner.db, "prod", set, "fixture"); err != nil {
+		t.Fatal(err)
+	}
+	svc, err := newServiceWithVerifiedFixture(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer svc.Close()
+	server := httptest.NewTLSServer(svc.Handler())
+	defer server.Close()
+	d := fileDriver{server: server, service: svc, client: server.Client()}
+	d.client.Jar, _ = cookiejar.New(nil)
+	_, token := d.request(t, "writer", "GET", "files/csrf", "", nil, 200)
+	var csrf struct {
+		Token string `json:"csrf_token"`
+	}
+	if json.Unmarshal(token, &csrf) != nil || csrf.Token == "" {
+		t.Fatal("missing CSRF token")
+	}
+	d.csrf = csrf.Token
+	const header = "id,day_requests,day_tokens,month_requests,month_tokens,soft_pct\n"
+	const a = "quota-a,27,900,400,8000,75\n"
+	t.Run("template", func(t *testing.T) {
+		h, b := d.request(t, "writer", "GET", "files/template?kind=CallerQuotas", "", nil, 200)
+		disposition, _, _ := mime.ParseMediaType(h.Get("Content-Disposition"))
+		if disposition != "attachment" {
+			t.Fatal("missing template attachment")
+		}
+		var envelope struct{ Kind, APIVersion string }
+		if json.Unmarshal(b, &envelope) != nil {
+			t.Fatal("invalid template JSON")
+		}
+		var example any
+		json.Unmarshal(b, &example)
+		schema := structuredfile.Schemas()["CallerQuotas"].(map[string]any)
+		_, published := d.request(t, "writer", "GET", "files/template?kind=CallerQuotas&schema=true", "", nil, 200)
+		var wireSchema any
+		dec := json.NewDecoder(bytes.NewReader(published))
+		dec.UseNumber()
+		if dec.Decode(&wireSchema) != nil || !reflect.DeepEqual(schema, wireSchema) {
+			t.Fatal("downloaded schema differs from published definition")
+		}
+		schemaRaw, _ := json.Marshal(schema["examples"])
+		var examples []any
+		json.Unmarshal(schemaRaw, &examples)
+		_, err := structuredfile.Parse(bytes.NewReader(b), "json")
+		scoreFile(t, "template", map[string]any{"kind": envelope.Kind, "version": envelope.APIVersion, "example_valid": err == nil, "schema_matches": len(examples) > 0 && reflect.DeepEqual(example, examples[0])})
+	})
+	t.Run("valid", func(t *testing.T) {
+		before := d.quotas(t)
+		p, _ := d.preview(t, "writer", "csv", header+a+"quota-b,32,800,300,8000,70\n")
+		ids := []string{}
+		for _, r := range p.Records {
+			ids = append(ids, r.ID)
+		}
+		scoreFile(t, "valid", map[string]any{"preview_ids": ids, "updates": p.Counts["update"], "changed_ids": changed(t, before, d.quotas(t), "quota-a", "quota-b")})
+	})
+	t.Run("invalid", func(t *testing.T) {
+		before := d.quotas(t)
+		_, b := d.request(t, "writer", "POST", "files/preview?format=csv", header+a+a, nil, 400)
+		m := regexp.MustCompile(`^record ([0-9]+): invalid or (duplicate) (id)\s*$`).FindSubmatch(b)
+		if m == nil {
+			t.Fatal("missing duplicate record diagnostic")
+		}
+		n, _ := strconv.Atoi(string(m[1]))
+		scoreFile(t, "invalid", map[string]any{"error_record": n, "error_class": string(m[2]), "error_field": string(m[3]), "changed_ids": changed(t, before, d.quotas(t), "quota-a")})
+	})
+	t.Run("denied", func(t *testing.T) {
+		before := d.quotas(t)
+		body := header + strings.Replace(a, "quota-a", "quota-restricted", 1)
+		_, h := d.preview(t, "reader", "csv", body)
+		_, b := d.request(t, "reader", "POST", "files/apply?format=csv", body, h, 200)
+		var p fileReport
+		if json.Unmarshal(b, &p) != nil {
+			t.Fatal("invalid apply report")
+		}
+		denied := []string{}
+		for _, r := range p.Records {
+			if r.Status == 403 {
+				denied = append(denied, r.ID)
+			}
+		}
+		unchanged := []string{}
+		if len(changed(t, before, d.quotas(t), "quota-restricted")) == 0 {
+			unchanged = append(unchanged, "quota-restricted")
+		}
+		scoreFile(t, "denied", map[string]any{"denied_ids": denied, "unchanged_ids": unchanged})
+	})
+	t.Run("confirm", func(t *testing.T) {
+		before := d.quotas(t)
+		body := header + a
+		p, h := d.preview(t, "writer", "csv", body)
+		initial := changed(t, before, d.quotas(t), "quota-a")
+		h.Set("X-File-Confirm", "incorrect")
+		d.request(t, "writer", "POST", "files/apply?format=csv", body, h, 400)
+		wrong := changed(t, before, d.quotas(t), "quota-a")
+		h.Set("X-File-Confirm", p.Confirmation)
+		_, b := d.request(t, "writer", "POST", "files/apply?format=csv", body, h, 200)
+		var applied fileReport
+		if json.Unmarshal(b, &applied) != nil || len(applied.Records) != 1 || applied.Records[0].Status != 200 {
+			t.Error("quota update did not succeed")
+		}
+		after := d.quotas(t)
+		if after["quota-a"].Day.Requests != 27 {
+			t.Error("wrong applied quota")
+		}
+		scoreFile(t, "confirm", map[string]any{"changed_before_confirmation": initial, "changed_after_wrong_confirmation": wrong, "changed_after_exact_confirmation": changed(t, before, after, "quota-a")})
+	})
+	t.Run("private", func(t *testing.T) {
+		db := svc.usage.db
+		persistent := db.Migrator().HasTable("assistant_conversations")
+		threadID := "file-eval"
+		if persistent {
+			_, rawThread := d.request(t, "writer", "GET", "assistant/thread", "", nil, 200)
+			var thread struct {
+				ID string `json:"threadId"`
+			}
+			if json.Unmarshal(rawThread, &thread) != nil || !strings.HasPrefix(thread.ID, "ct_") {
+				t.Fatal("missing assigned thread")
+			}
+			threadID = thread.ID
+		}
+		body := fmt.Sprintf(`{"apiVersion":"metrum.ai/router/v1","kind":"ProviderCredentials","records":[{"id":"provider-a","action":"update","body":{"api_key_env":%q}}]}`, marker)
+		_, summary := d.request(t, "writer", "POST", "files/preview?format=json", body, nil, 200)
+		if bytes.Contains(summary, []byte(marker)) {
+			t.Fatal("file value in preview")
+		}
+		var p fileReport
+		if json.Unmarshal(summary, &p) != nil {
+			t.Fatal("invalid preview")
+		}
+		ids := []string{}
+		for _, r := range p.Records {
+			ids = append(ids, r.ID)
+		}
+		_, stream := d.request(t, "writer", "POST", "assistant/agent/default/run", `{"threadId":"`+threadID+`","runId":"file-run","messages":[{"role":"user","content":"Summarize my file preview."}]}`, nil, 200)
+		if !bytes.Contains(stream, []byte("RUN_FINISHED")) || bytes.Contains(stream, []byte(marker)) {
+			t.Fatal("incomplete or unredacted assistant run")
+		}
+		boundary := "local model HTTP requests"
+		if external {
+			boundary = "router-to-child RPC prompts"
+			if requests.Load() != 0 {
+				t.Fatal("unexpected model HTTP traffic")
+			}
+			raw, err := os.ReadFile(counts)
+			if err != nil {
+				t.Fatal("missing child prompt observations")
+			}
+			for _, line := range bytes.Split(bytes.TrimSpace(raw), []byte("\n")) {
+				var result struct{ Expected, Exposed *bool }
+				if json.Unmarshal(line, &result) != nil || result.Expected == nil || !*result.Expected || result.Exposed == nil {
+					t.Fatal("invalid child prompt observation")
+				}
+				requests.Add(1)
+				if *result.Exposed {
+					matches.Add(1)
+				}
+			}
+		}
+		observed := map[string]any{"preview_ids": ids, "model_requests_checked": requests.Load(), "model_value_matches": matches.Load()}
+		if !persistent {
+			if requests.Load() == 0 || matches.Load() != 0 || !reflect.DeepEqual(ids, []string{"provider-a"}) {
+				t.Fatal("incomplete or unredacted preview/model evidence")
+			}
+			t.Logf("%s=%d matches=0", boundary, requests.Load())
+			if os.Getenv("FILE_EVAL_REQUIRE_SESSION") == "1" {
+				t.Fatal("persistent sessions unavailable")
+			}
+			t.Skip("persistent sessions unavailable; checkpoint and reconnect checks require #1338")
+		}
+		var rows []struct{ Event []byte }
+		if err := db.Table("assistant_transcripts").Where("thread_id = ?", threadID).Find(&rows).Error; err != nil || len(rows) != 1 {
+			t.Fatal("expected one transcript row")
+		}
+		var turn struct{ Question, Answer string }
+		if json.Unmarshal(rows[0].Event, &turn) != nil || turn.Question != "Summarize my file preview." || turn.Answer != "Preview complete." {
+			t.Fatal("persisted turn mismatch")
+		}
+		leaks := bytes.Count(rows[0].Event, []byte(marker))
+		var state struct {
+			Backend    string
+			Checkpoint []byte
+		}
+		if err := db.Table("assistant_agent_states").Where("thread_id = ?", threadID).Take(&state).Error; err != nil || state.Backend != "embedded" && !(external && state.Backend == "external_process") {
+			t.Fatal("missing or unexpected checkpoint backend")
+		}
+		var messages []assistantMessage
+		if state.Backend == "external_process" {
+			for _, line := range bytes.Split(bytes.TrimSpace(state.Checkpoint), []byte{'\n'}) {
+				var entry struct {
+					Type    string
+					Message struct {
+						Role    string
+						Content []struct{ Type, Text string }
+					}
+				}
+				if json.Unmarshal(line, &entry) != nil {
+					t.Fatal("invalid Pi checkpoint")
+				}
+				if entry.Type == "message" {
+					if len(entry.Message.Content) != 1 || entry.Message.Content[0].Type != "text" {
+						t.Fatal("invalid Pi message")
+					}
+					messages = append(messages, assistantMessage{Role: entry.Message.Role, Content: entry.Message.Content[0].Text})
+				}
+			}
+		} else if json.Unmarshal(state.Checkpoint, &messages) != nil {
+			t.Fatal("invalid embedded checkpoint")
+		}
+		if !reflect.DeepEqual(messages, []assistantMessage{{Role: "user", Content: turn.Question}, {Role: "assistant", Content: turn.Answer}}) {
+			t.Fatal("checkpoint does not match this turn")
+		}
+		if bytes.Contains(state.Checkpoint, []byte(marker)) {
+			t.Fatal("file value in checkpoint")
+		}
+		_, restored := d.request(t, "writer", "POST", "assistant/agent/default/connect", `{"threadId":"`+threadID+`","runId":"reconnect"}`, nil, 200)
+		if !bytes.Contains(restored, []byte(turn.Question)) || !bytes.Contains(restored, []byte(turn.Answer)) || bytes.Contains(restored, []byte(marker)) {
+			t.Fatal("reconnected transcript mismatch")
+		}
+		observed["transcripts_checked"] = len(rows)
+		observed["transcript_value_matches"] = leaks
+		t.Logf("%s=%d matches=%d; transcripts=%d matches=%d; checkpoint backend=%s messages=%d matches=0", boundary, requests.Load(), matches.Load(), len(rows), leaks, state.Backend, len(messages))
+		scoreFile(t, "private", observed)
+	})
+	t.Run("download", func(t *testing.T) {
+		const body = `{"apiVersion":"metrum.ai/router/v1","kind":"CallerKeys","records":[{"id":"quota-b","action":"rotate","body":{}}]}`
+		_, h := d.preview(t, "writer", "json", body)
+		resp, b := d.request(t, "writer", "POST", "files/apply?format=json", body, h, 200)
+		_, params, err := mime.ParseMediaType(resp.Get("Content-Type"))
+		if err != nil || params["boundary"] == "" {
+			t.Fatal("credential multipart response missing")
+		}
+		parts := multipart.NewReader(bytes.NewReader(b), params["boundary"])
+		var envelope struct {
+			APIVersion, Kind string
+			Records          []json.RawMessage
+		}
+		for {
+			part, err := parts.NextPart()
+			if err == io.EOF {
+				break
+			}
+			if err != nil {
+				t.Fatal("invalid multipart")
+			}
+			if part.FormName() == "credentials" {
+				if json.NewDecoder(part).Decode(&envelope) != nil {
+					t.Fatal("invalid credential file")
+				}
+			}
+		}
+		if len(envelope.Records) != 1 {
+			t.Fatal("missing issued record")
+		}
+		var issued struct {
+			ID, Action string
+			Body       struct{ Token string }
+		}
+		if json.Unmarshal(envelope.Records[0], &issued) != nil || issued.ID != "quota-b" || issued.Action != "issued" || issued.Body.Token == "" {
+			t.Fatal("missing rotated caller credential")
+		}
+		// Replaying this batch carries the revision from before rotation.
+		again, reply := d.request(t, "writer", "POST", "files/apply?format=json", body, h, 412)
+		if bytes.Contains(reply, []byte(issued.Body.Token)) {
+			t.Fatal("credential repeated in retry response")
+		}
+		disposition, _, _ := mime.ParseMediaType(resp.Get("Content-Disposition"))
+		scoreFile(t, "download", map[string]any{"status": 200, "version": envelope.APIVersion, "kind": envelope.Kind, "disposition": disposition, "cache_control": strings.Split(strings.ToLower(resp.Get("Cache-Control")), ","), "second_download_delivered": strings.HasPrefix(again.Get("Content-Type"), "multipart/")})
+	})
+}

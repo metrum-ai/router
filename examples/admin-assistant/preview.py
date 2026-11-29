@@ -116,7 +116,11 @@ def configure(work, mock_port):
             config = config.replace("      provider: openai", "      provider: openai\n      base_url: " + json.dumps(model_url))
     config += "\ncallers:\n"
     tokens = []
-    for name, owner, project, environment, status, extra in CALLERS:
+    callers = list(CALLERS)
+    if os.getenv("ASSISTANT_EVAL") == "1" and os.getenv("ASSISTANT_EVAL_FILES") == "1":
+        for name in ("quota-a", "quota-b", "quota-restricted"):
+            callers.append((name, "demo-user", "demo", "prod", "active", "quota: {day: {requests: 100}}"))
+    for name, owner, project, environment, status, extra in callers:
         token_id = "rtr_demo_" + name.replace("-", "_")
         token = token_id + "_" + secrets.token_urlsafe(32)
         salt = secrets.token_bytes(32)

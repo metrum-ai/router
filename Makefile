@@ -774,7 +774,7 @@ docs-qa: docs-diag-schema-check docs-brand-policy-test docs-origin-test
 	python3 scripts/tool_compat_matrix.py --check
 	go run ./cmd/docs-config-example-check
 
-docs-build: docs-qa
+docs-build: docs-qa docs-structured-file-schemas
 	cd "$(DOCS_SITE_DIR)" && npm ci && DOCS_ROUTER_VERSION="$${VERSION}" DOCS_ROUTER_BUILD_DATE="$${BUILD_DATE}" npm run build
 	python3 scripts/normalize_docs_404.py "$(DOCS_SITE_DIR)/build/404.html"
 	find "$(DOCS_EMBED_DIR)" -mindepth 1 ! -name .keep -exec rm -rf {} +
@@ -1024,3 +1024,8 @@ assistant-eval-compare:
 .PHONY: test-embedded-network
 test-embedded-network:
 	python3 scripts/check_embedded_network.py
+
+.PHONY: docs-structured-file-schemas
+docs-structured-file-schemas:
+	mkdir -p docs-site/static/schemas/admin-structured-files
+	cp internal/structuredfile/schemas/*.json docs-site/static/schemas/admin-structured-files/

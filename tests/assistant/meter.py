@@ -140,6 +140,17 @@ class _Handler(BaseHTTPRequestHandler):
             if len(body) != size:
                 self.send_error(400)
                 return
+            if getattr(observation, "file_check", None):
+                marker, path = observation.file_check
+                with meter._condition:
+                    observation.file_counts[0] += 1
+                    observation.file_counts[1] += int(marker in body)
+                    pending = path.with_suffix(".pending")
+                    pending.write_text(json.dumps(observation.file_counts))
+                    pending.replace(path)
+                if marker in body:
+                    self.send_error(422)
+                    return
             # Direct TLS with system certificate verification. No environment
             # proxies, user-supplied destinations, redirects, or copied headers.
             if self.path == RESPONSES_PATH:
@@ -219,8 +230,10 @@ class Meter:
         self._key = None
 
     @contextmanager
-    def trial(self):
+    def trial(self, file_marker=None, counts_path=None):
         observation = Observation()
+        observation.file_check = (file_marker.encode(), counts_path) if file_marker is not None else None
+        observation.file_counts = [0, 0]
         with self._condition:
             if self._active is not None or self._ending:
                 raise RuntimeError("A trial is already active on this meter")

@@ -182,3 +182,7 @@ confirmation returns HTTP 412. Request a new proposal to review the current
 selection. Replaying a successful approval returns the recorded outcome.
 Capture bodies and header values stay out of proposal queries, approvals,
 and model input.
+
+## Structured files
+
+See the [structured admin files guide](admin-structured-files.md) for templates, uploads, confirmation, credential downloads and CLI examples.
