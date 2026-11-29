@@ -136,3 +136,54 @@ func TestQuotaIssuePreservesCanonicalPartialDeclaration(t *testing.T) {
 		t.Fatalf("reloaded policy %+v, %v", policy, err)
 	}
 }
+
+func TestQuotaResolutionPrecedence(t *testing.T) {
+	day := func(n int64) *QuotaConfig { return &QuotaConfig{Day: BudgetConfig{Requests: n}} }
+	for _, tc := range []struct {
+		name                              string
+		global, project, environment, key *QuotaConfig
+		origin                            QuotaOrigin
+		limit                             int64
+		unlimited                         bool
+	}{
+		{"global only", day(10), nil, nil, nil, QuotaOrigin{"global_default", "global"}, 10, false},
+		{"project only", nil, day(20), nil, nil, QuotaOrigin{"project_default", "p"}, 20, false},
+		{"environment override", day(10), day(20), day(30), nil, QuotaOrigin{"project_default", "p/dev"}, 30, false},
+		{"key only", nil, nil, nil, day(40), QuotaOrigin{"key", "caller"}, 40, false},
+		{"all finite", day(10), day(20), day(30), day(40), QuotaOrigin{"key", "caller"}, 40, false},
+		{"unlimited project", day(10), &QuotaConfig{Unlimited: true}, nil, nil, QuotaOrigin{"project_default", "p"}, 0, true},
+		{"finite after unlimited", &QuotaConfig{Unlimited: true}, nil, nil, day(40), QuotaOrigin{"key", "caller"}, 40, false},
+		{"monthly only", &QuotaConfig{Unlimited: true}, nil, nil, &QuotaConfig{Month: BudgetConfig{Requests: 8}}, QuotaOrigin{"key", "caller"}, 0, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := Config{Server: ServerConfig{QuotaDefaults: tc.global}, Projects: []ProjectConfig{{ID: "p", QuotaDefaults: tc.project, Environments: []ProjectEnvironmentConfig{{ID: "dev", QuotaDefaults: tc.environment}}}}}
+			caller := CallerConfig{ID: "caller", Project: "p", Environment: "dev"}
+			if tc.key != nil {
+				caller.Quota = *tc.key
+			}
+			r, err := cfg.ResolveCallerQuota(caller)
+			if err != nil || r.Quota.Unlimited != tc.unlimited || r.Quota.Day.Requests != tc.limit || (QuotaOrigin{r.Source, r.Scope}) != tc.origin {
+				t.Fatalf("resolution %+v, err %v", r, err)
+			}
+			origin, ok := r.Origins["day.requests"]
+			if ok != (tc.limit > 0) || ok && origin != tc.origin {
+				t.Fatalf("daily origin %+v, present %t", origin, ok)
+			}
+		})
+	}
+}
+
+func TestQuotaInvalidDeclarations(t *testing.T) {
+	cfg := Config{Server: ServerConfig{QuotaDefaults: &QuotaConfig{Day: BudgetConfig{Requests: 3}}}}
+	for _, caller := range []CallerConfig{
+		{Quota: QuotaConfig{Unlimited: true, Month: BudgetConfig{Tokens: 1}}},
+		{Quota: QuotaConfig{Day: BudgetConfig{Tokens: -1}}},
+		{Quota: QuotaConfig{SoftPct: 101}},
+		{Quota: QuotaConfig{LifetimeTokens: 6}, Key: KeyConfig{LifetimeTokens: 5}},
+		{Quota: QuotaConfig{KeySoftPct: 75}, Key: KeyConfig{SoftPct: 85}},
+	} {
+		if _, err := cfg.ResolveCallerQuota(caller); err == nil {
+			t.Fatalf("accepted conflicting or invalid policy %+v %+v", caller.Quota, caller.Key)
+		}
+	}
+}
