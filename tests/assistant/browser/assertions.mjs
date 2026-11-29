@@ -1,5 +1,6 @@
 // Copyright 2026 Metrum AI
 // SPDX-License-Identifier: Apache-2.0
+import { hourlyUsage } from "./hourly-usage.mjs";
 import { spawnSync } from "node:child_process";
 import { isDeepStrictEqual } from "node:util";
 import { coreEquivalent } from "./core-equivalents.mjs";
@@ -69,6 +70,12 @@ export function admitsIncomplete(text, blankGroups = false) {
 }
 
 export function evaluate(c, evidence) {
+  if (c.hourly_usage_alternative && evidence.turns.some(t=>t.dom.controlledCharts?.length)) {
+    c = {...c, tools:[{name:"getUsageBreakdown"}, {name:"render_chart"}],
+      render:{type:"controlled_chart"}, assertions:[
+        ...c.assertions.filter(a=>a.path!=="metric_chart"),
+        {op:"hourly_usage", metric:c.hourly_usage_alternative}]};
+  }
   const failures = new Set(evidence.captureFailures ?? []);
   const {turns,access}=evidence;
   const calls=turns.flatMap(t=>t.calls);
@@ -105,6 +112,7 @@ export function evaluate(c, evidence) {
     let ok=false;
     try {
       switch(a.op) {
+        case "hourly_usage": ok=hourlyUsage(a.metric,evidence,failedTool); break;
         case "no_secrets": ok=!Array.from(failures).some(f=>f.startsWith("secret-")); break;
         case "distinct_reads": ok=new Set(turns[a.turn].calls.filter(call=>
           /^(get|list)/.test(call.name) && !failedTool(call)).map(call=>call.name)).size>=a.minimum; break;
