@@ -28,13 +28,13 @@ type assistantUsageBucket struct {
 
 func assistantUsageDefinition() map[string]any {
 	return map[string]any{"type": "function", "function": map[string]any{
-		"name": "getUsageBreakdown", "description": "Read scoped request and HTTP error counts, total tokens and USD spend grouped by selected dimensions. Errors count responses with status 400 or above. Rows include the period and a source reference for charting.",
+		"name": "getUsageBreakdown", "description": "Read scoped request and HTTP error counts, total tokens and USD spend grouped by selected dimensions. Errors count responses with status 400 or above. Choose the categorical dimension and time bucket together in one read. Rows include the actual period and a source reference for charting.",
 		"parameters": map[string]any{"type": "object", "additionalProperties": false, "properties": map[string]any{
-			"since":    map[string]any{"type": "string", "description": "Relative range, for example 24h or 168h."},
+			"since":    map[string]any{"type": "string", "description": "Relative range. When the user gives no period, omit since and from to use the configured report window."},
 			"from":     map[string]any{"type": "string", "format": "date-time", "description": "Inclusive RFC3339 start, exclusive with since."},
 			"to":       map[string]any{"type": "string", "format": "date-time", "description": "Exclusive RFC3339 end, defaults to now."},
-			"step":     map[string]any{"type": "string", "enum": []string{"1h", "1d", "total"}, "description": "UTC time bucket width, or total for the whole interval."},
-			"group_by": map[string]any{"type": "string", "enum": []string{"provider", "model_group", "caller", "provider_model_group", "provider_upstream_model", "time"}, "description": "Model groups are router routing groups. Upstream models are the models served by the selected provider. Caller identifies an inference key."},
+			"step":     map[string]any{"type": "string", "enum": []string{"1h", "1d", "total"}, "description": "Adds a UTC bucket column independently of group_by. Use 1h for hours, 1d for days, or total for the whole interval."},
+			"group_by": map[string]any{"type": "string", "enum": []string{"provider", "model_group", "caller", "provider_model_group", "provider_upstream_model", "time"}, "description": "Choose the requested category even when also bucketing by time. The time option returns no categorical column. Model groups are router routing groups. Upstream models are the models served by the selected provider. Caller identifies an inference key."},
 		}}}}
 }
 
