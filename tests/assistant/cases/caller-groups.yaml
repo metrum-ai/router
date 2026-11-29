@@ -32,7 +32,11 @@
     },
     {
       "op": "jq",
-      "select": ".truth.rows as $want | (([.turns[-1].results[]|select(.name==\"listCallers\")|.value]|last).rows | [.[]|[.id,.groups]]) as $actual | .turns[-1].dom.tables as $tables | ($want|length)>0 and all($want[];. as $row | ($actual|index($row))!=null and any($tables[].rows[];. as $cells | all($row[];. as $cell | ($cells|index($cell|tostring))!=null)))"
+      "select": "def groups: if .==\"\" or .==\"-\" then [] else split(\",\")|map(gsub(\"^ +| +$\";\"\"))|sort end; (.truth.rows|map([.[0],(.[1]|groups)])|sort) as $want | ([.turns[-1].results[]|select(.name==\"listCallers\")|.value.rows|map([.id,(.groups|groups)])|sort]|last) as $actual | ($want|length)>0 and $actual==$want and any(.turns[-1].dom.tables[]|select(.source==\"Caller API keys\"); (.headers|map(ascii_downcase)) as $h | ($h|index(\"id\")) as $i | ($h|index(\"groups\")) as $g | $i!=null and $g!=null and ([.rows[]|[.[$i],(.[$g]|groups)]]|sort)==$want)"
     }
+  ],
+  "change_reason": "Match each caller to its unordered allowed groups and recognize the empty-list display.",
+  "bugs": [
+    "https://github.com/metrum-ai/router/issues/1263"
   ]
 }

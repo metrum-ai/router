@@ -34,7 +34,11 @@
     },
     {
       "op": "jq",
-      "select": ".truth.rows as $want | (([.turns[-1].results[]|select(.name==\"getAdminClient\")|.value]|last).rows | [.[]|select(.kind==\"credential\")|[.id,.expiry]]) as $actual | .turns[-1].dom.tables as $tables | ($want|length)>0 and all($want[];. as $row | ($actual|index($row))!=null and any($tables[].rows[];. as $cells | all($row[];. as $cell | ($cells|index($cell|tostring))!=null)))"
+      "select": "(.truth.rows|sort) as $want | ($want|length)>0 and (([.turns[-1].results[]|select(.name==\"getAdminClient\")|.value.rows]|last)|[.[]|select(.kind==\"credential\")|[.id,.expiry]]|sort)==$want and any(.turns[-1].dom.tables[]|select(.source==\"Admin clients and credentials\"); (.headers|map(ascii_downcase)) as $h | ($h|index(\"kind\")) as $kind | ([\"id\", \"expiry\"]|map(. as $label|$h|index($label))) as $ix | all($ix[];.!=null) and ([.rows[]|select($kind==null or .[$kind]==\"credential\")|. as $cells|[$ix[]|$cells[.]]]|sort)==$want)"
     }
+  ],
+  "change_reason": "Match each credential ID to its UTC expiry from the named client detail read.",
+  "bugs": [
+    "https://github.com/metrum-ai/router/issues/1263"
   ]
 }
