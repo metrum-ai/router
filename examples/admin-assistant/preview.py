@@ -61,6 +61,8 @@ CALLERS = [
 def configure(work, mock_port):
     config = Path(__file__).with_name("config.yaml").read_text().replace("MOCK_PORT", str(mock_port))
     if os.getenv("ASSISTANT_EVAL") == "1":
+        config = config.replace("      model: gpt-6-luna", "      model: gpt-6-luna\n"
+                                "      daily_token_budget: 4000000\n      requests_per_minute: 90", 1)
         socket_path = str(Path(os.environ["DATA_DIR"]).resolve() / "oracle.sock")
         config = config.replace("  enabled: false", "  enabled: true\n  unix_socket: {path: " +
                                 json.dumps(socket_path) + ', mode: "0600"}', 1)

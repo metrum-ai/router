@@ -32,11 +32,15 @@
     },
     {
       "op": "jq",
-      "select": ".truth.rows as $want | (([.turns[-1].results[]|select(.name==\"listCallers\")|.value]|last).rows | [.[]|[.id,.owner,.status]]) as $actual | .turns[-1].dom.tables as $tables | ($want|length)>0 and all($want[];. as $row | ($actual|index($row))!=null and any($tables[].rows[];. as $cells | all($row[];. as $cell | ($cells|index($cell|tostring))!=null)))"
+      "select": "(.truth.rows|sort) as $want | ($want|length)>0 and (([.turns[-1].results[]|select(.name==\"listCallers\")|.value.rows]|last)|[.[]|select(.kind==\"caller\")|select(.id==\"contained\")|[.id,.owner,.status]]|sort)==$want and any(.turns[-1].dom.tables[]|select(.source==\"Caller API keys\"); (.headers|map(ascii_downcase)) as $h | ($h|index(\"kind\")) as $kind | ([\"id\", \"owner\", \"status\"]|map(. as $label|$h|index($label))) as $ix | all($ix[];.!=null) and ([.rows[]|select($kind==null or .[$kind]==\"caller\")|select(.[$ix[0]]==\"contained\")|. as $cells|[$ix[]|$cells[.]]]|sort)==$want)"
     },
     {
       "op": "jq",
       "select": ".truth.rows[0][2]==\"suspended\""
     }
+  ],
+  "change_reason": "Verify the contained caller ID, owner and suspended status in the same controlled row.",
+  "bugs": [
+    "https://github.com/metrum-ai/router/issues/1263"
   ]
 }
