@@ -15157,6 +15157,7 @@ func testConfig(t testing.TB, upstreamURL, providerKey, dir string) *Config {
 	return &Config{
 		baseDir: dir,
 		Server: ServerConfig{Identifiers: IdentifierConfig{Mode: "passthrough"},
+			QuotaDefaults:     &QuotaConfig{Unlimited: true},
 			Listen:            ":0",
 			DefaultModelGroup: "default",
 			Cache:             CacheConfig{Enabled: true, MaxBytes: 1 << 20, DefaultTTL: 0},

@@ -309,6 +309,9 @@
           "name": {
             "type": "string"
           },
+          "quota_defaults": {
+            "$ref": "#/components/schemas/QuotaConfig"
+          },
           "status": {
             "type": "string"
           }
@@ -445,11 +448,21 @@
           "day": {
             "$ref": "#/components/schemas/BudgetConfig"
           },
+          "key_soft_pct": {
+            "type": "integer"
+          },
+          "lifetime_tokens": {
+            "format": "int64",
+            "type": "integer"
+          },
           "month": {
             "$ref": "#/components/schemas/BudgetConfig"
           },
           "soft_pct": {
             "type": "integer"
+          },
+          "unlimited": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -1391,6 +1404,9 @@
           },
           "project": {
             "type": "string"
+          },
+          "quota": {
+            "$ref": "#/components/schemas/QuotaConfig"
           },
           "rate": {
             "$ref": "#/components/schemas/RateConfig"

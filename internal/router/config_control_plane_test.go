@@ -165,6 +165,9 @@ func TestLoadActiveConfigFromDBReadsValidatedCoreProjection(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	if err := db.Exec("INSERT INTO router_config_documents (config_set_id, canonical_yaml, content_sha256, updated_at) VALUES (?,?,?,?)", "set-1", "server: {quota_defaults: {day: {requests: 5000}}}", "test", now).Error; err != nil {
+		t.Fatal(err)
+	}
 	honey, err := GenerateCallerToken(TokenGenerateOptions{OwnerUser: "security", Project: "decoys", Environment: "prod", KeySlug: "honey", HoneytokenLabel: "database reload test", Now: time.Date(2026, 11, 16, 0, 0, 0, 0, time.UTC)})
 	if err != nil {
 		t.Fatal(err)

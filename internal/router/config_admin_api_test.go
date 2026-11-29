@@ -27,6 +27,7 @@ const configAdminTestToken = "rtr_admin_api_test_harness_token"
 // configAdminTestYAML is the canonical document seeded for Admin API tests.
 // Two providers with disjoint catalogs exercise cross-provider swaps.
 var configAdminTestYAML = `server:
+  quota_defaults: {unlimited: true}
   listen: ':8080'
   identifiers:
     mode: passthrough
@@ -962,6 +963,7 @@ func TestVirtualModelVectorRefreshAndThresholdChangeAreCopyOnWrite(t *testing.T)
 	t.Cleanup(func() { _ = closeDB() })
 	applyConfigControlPlaneMigrationsForTest(t, runner)
 	seed := `server:
+  quota_defaults: {unlimited: true}
   listen: ':8080'
   identifiers:
     mode: passthrough

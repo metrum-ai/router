@@ -531,15 +531,16 @@ func (h *callerAdminHandler) listCallers(allowDomain func(string) bool, omitVeri
 }
 
 type callerAdminIssueRequest struct {
-	OwnerUser       string     `json:"owner_user"`
-	Project         string     `json:"project"`
-	Environment     string     `json:"environment"`
-	KeySlug         string     `json:"key_slug"`
-	Allow           []string   `json:"allow"`
-	MetricsAdmin    bool       `json:"metrics_admin"`
-	ContentAdmin    bool       `json:"content_admin"`
-	Rate            RateConfig `json:"rate"`
-	HoneytokenLabel string     `json:"honeytoken_label,omitempty"`
+	Quota           *QuotaConfig `json:"quota,omitempty"`
+	OwnerUser       string       `json:"owner_user"`
+	Project         string       `json:"project"`
+	Environment     string       `json:"environment"`
+	KeySlug         string       `json:"key_slug"`
+	Allow           []string     `json:"allow"`
+	MetricsAdmin    bool         `json:"metrics_admin"`
+	ContentAdmin    bool         `json:"content_admin"`
+	Rate            RateConfig   `json:"rate"`
+	HoneytokenLabel string       `json:"honeytoken_label,omitempty"`
 }
 
 type callerAdminIssueResponse struct {
@@ -630,7 +631,10 @@ func (h *callerAdminHandler) issue(w http.ResponseWriter, r *http.Request, prepa
 		generated.Token = ""
 	}
 	caller := generated.Caller
-	if caller.Honeytoken != nil {
+	if req.Quota != nil {
+		caller.Quota = *req.Quota
+	}
+	{
 		var document configControlPlaneDocumentRow
 		if err := h.deps.DB.Where("config_set_id = ?", set.ID).First(&document).Error; err != nil {
 			writeCallerAdminError(w, http.StatusServiceUnavailable, "callers-config-set-unavailable")
@@ -688,6 +692,7 @@ func (h *callerAdminHandler) issue(w http.ResponseWriter, r *http.Request, prepa
 		// Sync the canonical document with the new caller.
 		if err := h.syncCanonicalDocument(tx, set.ID, func(callers []CallerConfig) ([]CallerConfig, error) {
 			newCaller := CallerConfig{
+				Quota:              caller.Quota,
 				ID:                 row.CallerID,
 				OwnerUser:          row.OwnerUser,
 				Project:            row.Project,
@@ -1100,6 +1105,9 @@ func PatchCanonicalCallersYAML(raw []byte, mutate func(callers []CallerConfig) (
 	out, err := yaml.Marshal(doc)
 	if err != nil {
 		return nil, fmt.Errorf("marshal canonical config YAML: %w", err)
+	}
+	if err := validateDocumentQuotaPolicies(out); err != nil {
+		return nil, err
 	}
 	return out, nil
 }
