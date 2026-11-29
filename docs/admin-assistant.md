@@ -24,7 +24,7 @@ server:
       timeout: 50s
 ```
 
-The default embedded backend runs in the router process. It uses the configured model provider and credential. To run Pi over RPC, configure the external process backend described below. Router releases ship without Node or Pi.
+The default embedded backend uses Eino’s Go agent runner inside the router process. Both backends use the same scoped tool contract. The in-process agent reads the six bundled administration skills as Markdown. To reuse a configured provider, set the assistant’s provider and model alias and omit the assistant endpoint and credential reference. The router resolves both from the same provider. An explicitly configured assistant endpoint requires its own credential reference. To run Pi over RPC, configure the external process backend described below. Router releases ship without Node or Pi.
 
 For OpenRouter, set `provider: openrouter`, `api_key_env: OPENROUTER_API_KEY`, and a model ID supported by your OpenRouter account. The default OpenRouter base URL is `https://openrouter.ai/api/v1`. Supply credentials through the router process environment. An unavailable key disables the assistant.
 
@@ -39,6 +39,8 @@ Request and token counters apply per router process. The minute counter uses UTC
 OpenAI defaults to `api: openai-responses`. The embedded backend uses the configured upstream reasoning effort. Supported levels are `low`, `medium` (default), and `high`. Reasoning tokens count toward the output limit and are included once in provider usage. Each request uses inline conversation and function results with `store: false`. Hosted tools, item references, and previous-response or conversation IDs are rejected. OpenRouter defaults to `api: openai-completions`. For a compatible endpoint, configure a dedicated credential environment variable. The built-in OpenAI and OpenRouter credential names are bound to their respective HTTPS origins. On failure, the console shows a reason such as provider rejection, timeout or rate limit. Look for `assistant_run_failed` in the router log. Its fields include the failure class, upstream HTTP status when available, and recognized provider error codes or parameter names. Prompt text, model output and provider error messages are excluded.
 
 The assistant can also create a custom report layout. The router validates the entire layout before the browser opens its sandbox. The frame accepts a small set of layout elements and predefined labels. Its data comes from session-authorized reads for metric series, summaries, requests, request details and security events. Each read checks the operation permission and domain, uses CSRF protection and records an audit event. The opaque frame blocks network connections and form submissions. Full report links open in the console outside the frame.
+
+For Anthropic Messages, set `provider: anthropic`, select an explicit model, and supply `ANTHROPIC_API_KEY`. The router keeps signed thinking blocks inside the provider conversation while sending answer text and controlled tool results to the browser.
 
 ### Verify a live Responses turn
 

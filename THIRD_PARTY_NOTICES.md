@@ -6,16 +6,31 @@ Metrum AI Router includes, builds with, or refers to the dependencies below. The
 
 | Ecosystem | Unique pinned records | Distribution role |
 | --- | ---: | --- |
-| Go | 86 | Imported by repository Go builds and compiled into shipped binaries |
+| Go | 101 | Imported by repository Go builds and compiled into shipped binaries |
 | npm | 1462 | Documentation/admin build inputs and browser artifacts; dashboard operator/development tooling |
 | Python | 39 | Tests and evaluation tooling; not shipped in the router binary |
 | Vendored JavaScript | 2 | Checked-in browser assets shipped with documentation |
-| **Total** | **1589** | Deduplicated by ecosystem, name, version, license, and homepage |
+| **Total** | **1604** | Deduplicated by ecosystem, name, version, license, and homepage |
 
 ## Dependency records
 
 | Ecosystem | Name | Version | License | Homepage | Scope / surface |
 | --- | --- | --- | --- | --- | --- |
+| Go | github.com/bahlo/generic-list-go | v0.2.0 | BSD-3-Clause | [project](https://github.com/bahlo/generic-list-go) | shipped binary; embedded console agent |
+| Go | github.com/buger/jsonparser | v1.1.1 | MIT | [project](https://github.com/buger/jsonparser) | shipped binary; embedded console agent |
+| Go | github.com/bytedance/gopkg | v0.1.3 | Apache-2.0 | [project](https://github.com/bytedance/gopkg) | shipped binary; embedded console agent |
+| Go | github.com/bytedance/sonic | v1.15.0 | Apache-2.0 | [project](https://github.com/bytedance/sonic) | shipped binary; embedded console agent |
+| Go | github.com/cloudwego/eino | v0.9.23 | Apache-2.0 | [project](https://github.com/cloudwego/eino) | shipped binary; embedded console agent |
+| Go | github.com/eino-contrib/jsonschema | v1.0.3 | MIT | [project](https://github.com/eino-contrib/jsonschema) | shipped binary; embedded console agent |
+| Go | github.com/goph/emperror | v0.17.2 | MIT | [project](https://github.com/goph/emperror) | shipped binary; embedded console agent |
+| Go | github.com/nikolalohinski/gonja | v1.5.3 | MIT | [project](https://github.com/nikolalohinski/gonja) | shipped binary; embedded console agent |
+| Go | github.com/pelletier/go-toml/v2 | v2.0.9 | MIT | [project](https://github.com/pelletier/go-toml) | shipped binary; embedded console agent |
+| Go | github.com/pkg/errors | v0.9.1 | BSD-2-Clause | [project](https://github.com/pkg/errors) | shipped binary; embedded console agent |
+| Go | github.com/sirupsen/logrus | v1.9.3 | MIT | [project](https://github.com/sirupsen/logrus) | shipped binary; embedded console agent |
+| Go | github.com/slongfield/pyfmt | v0.0.0-20220222012616-ea85ff4c361f | BSD-3-Clause | [project](https://github.com/slongfield/pyfmt) | shipped binary; embedded console agent |
+| Go | github.com/wk8/go-ordered-map/v2 | v2.1.8 | Apache-2.0 | [project](https://github.com/wk8/go-ordered-map) | shipped binary; embedded console agent |
+| Go | github.com/yargevad/filepathx | v1.0.0 | MIT | [project](https://github.com/yargevad/filepathx) | shipped binary; embedded console agent |
+| Go | golang.org/x/exp | v0.0.0-20230713183714-613f0c0eb8a1 | BSD-3-Clause | [project](https://golang.org/x/exp) | shipped binary; embedded console agent |
 | Go | github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream | v1.7.24 | Apache-2.0 | [project](https://github.com/aws/aws-sdk-go-v2) | shipped binary; Bedrock streaming |
 | Go | github.com/aws/aws-sdk-go-v2/internal/v4a | v1.5.7 | Apache-2.0 | [project](https://github.com/aws/aws-sdk-go-v2) | shipped binary; AWS signing |
 | Go | github.com/aws/aws-sdk-go-v2/service/bedrockruntime | v1.63.7 | Apache-2.0 | [project](https://github.com/aws/aws-sdk-go-v2) | shipped binary; Bedrock Converse adapter |
