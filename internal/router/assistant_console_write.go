@@ -33,6 +33,7 @@ type consoleWriteBinding struct {
 type consoleWriteRuntime struct {
 	mux          *http.ServeMux
 	secretFields map[string]map[string]bool
+	inputReady   bool
 }
 type consoleDispatchKey struct{}
 type consoleDispatch struct {
@@ -83,7 +84,7 @@ func (s *Service) mountConsoleWrites() error {
 		return err
 	}
 	s.consoleWrites.mux = mux
-	return nil
+	return s.mountInputForms()
 }
 func (s *Service) consoleWriteEnabled() bool {
 	cfg := s.cfg

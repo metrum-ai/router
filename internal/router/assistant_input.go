@@ -24,7 +24,7 @@ type assistantBrowserForm struct {
 
 func (s *Service) inputOwner(r *http.Request, sub adminAuthSubject) (consoleWriteBinding, error) {
 	owner, ok := s.consoleBinding(r, sub)
-	if !ok || s.usage == nil || s.consoleWrites.mux == nil {
+	if !ok || s.usage == nil || s.consoleWrites.mux == nil || !s.consoleWrites.inputReady {
 		return owner, forbiddenTool
 	}
 	if _, _, denied := s.reportsAuthorize(r, sub, "admin:assistant", "use", false); denied {

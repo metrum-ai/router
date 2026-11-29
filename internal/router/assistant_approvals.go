@@ -46,7 +46,7 @@ func newApprovalRunner(db *gorm.DB) (*migrationRunner, error) {
 		ExecutionMode:    "transactional", LockClass: "online", TimeoutClass: "bounded",
 		Apply: createApprovalTable, Verify: verifyApprovalTable,
 	})
-	return NewMigrationRunner(db, scope, MigrationCompatibility{MinSchema: 0, MaxSchema: 2}, []MigrationDefinition{d, inputFormMigration()})
+	return NewMigrationRunner(db, scope, MigrationCompatibility{MinSchema: 0, MaxSchema: 1}, []MigrationDefinition{d})
 }
 func createApprovalTable(db *gorm.DB) error { return db.Migrator().CreateTable(&consoleApproval{}) }
 func verifyApprovalTable(db *gorm.DB) error {

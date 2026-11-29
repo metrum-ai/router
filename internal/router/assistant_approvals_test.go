@@ -66,11 +66,11 @@ func TestConsoleApprovalStore(t *testing.T) {
 			if db.Migrator().HasTable(&consoleApproval{}) {
 				t.Fatal("expected an empty test database")
 			}
-			runner, err := newApprovalRunner(db)
+			previous, err := newApprovalRunner(db)
 			if err != nil {
 				t.Fatal(err)
 			}
-			previous, err := NewMigrationRunner(db, runner.scope, MigrationCompatibility{MinSchema: 0, MaxSchema: 1}, runner.definitions[:1])
+			runner, err := newInputFormRunner(db)
 			if err != nil {
 				t.Fatal(err)
 			}

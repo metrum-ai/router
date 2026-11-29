@@ -31,11 +31,31 @@ type assistantInputRecord struct {
 
 func (assistantInputRecord) TableName() string { return "router_assistant_inputs" }
 
+func AssistantInputMigrationRunner(cfg UsageDBConfig) (*migrationRunner, func() error, error) {
+	return openUsageMigrationRunner(cfg, newInputFormRunner)
+}
+func newInputFormRunner(db *gorm.DB) (*migrationRunner, error) {
+	return NewMigrationRunner(db, "assistant-inputs", MigrationCompatibility{MinSchema: 0, MaxSchema: 1}, []MigrationDefinition{inputFormMigration()})
+}
+func (s *Service) mountInputForms() error {
+	runner, err := newInputFormRunner(s.usage.db)
+	if err != nil {
+		return err
+	}
+	if s.cfg.Server.UsageDB.MigrationPolicy == usageDBMigrationPolicyAutoSafe {
+		if err := runner.ApplyPending("router-startup"); err != nil {
+			return err
+		}
+	}
+	status, err := runner.StatusReadOnly()
+	s.consoleWrites.inputReady = err == nil && status.State == "current" && status.Compatible && verifyInputTable(s.usage.db) == nil
+	return nil
+}
 func inputFormMigration() MigrationDefinition {
 	return FinalizeMigrationDefinition(MigrationDefinition{
-		ID: 2026112902, Scope: "assistant-approvals", Name: "durable console input forms", Release: "2026.11", Checksum: MigrationChecksum("assistant-inputs.v1"), SchemaVersion: 2, Transactional: true, MaintenanceMode: "online", RollbackClass: "restore-required",
+		ID: 2026112902, Scope: "assistant-inputs", Name: "durable console input forms", Release: "2026.11", Checksum: MigrationChecksum("assistant-inputs.v1"), SchemaVersion: 1, Transactional: true, MaintenanceMode: "online", RollbackClass: "restore-required",
 		HandlerKey: "input.apply.v1@createInputTable", PostconditionKey: "input.schema.v1@verifyInputTable", ExecutionMode: "transactional", LockClass: "online", TimeoutClass: "bounded",
-		Dependencies: []int{2026112901}, Apply: createInputTable, Verify: verifyInputTable,
+		Apply: createInputTable, Verify: verifyInputTable,
 	})
 }
 func createInputTable(db *gorm.DB) error { return db.Migrator().CreateTable(&assistantInputRecord{}) }
