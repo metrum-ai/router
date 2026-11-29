@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"strings"
 	"testing"
+	"time"
 )
 
 // Run with ROUTER_FORM_BROWSER=1 and
@@ -76,6 +77,8 @@ func TestMountedAssistantInputBrowser(t *testing.T) {
 				delta["content"] = "Validation succeeded."
 			case strings.Contains(out, "submitted"):
 				delta["content"] = "Operator submitted the form."
+			case strings.Contains(out, "expired"):
+				delta["content"] = "The form expired."
 			case strings.Contains(out, "cancelled"):
 				delta["content"] = "Operator cancelled the form."
 			case strings.Contains(out, "awaiting-user-confirmation"):
@@ -126,7 +129,21 @@ func TestMountedAssistantInputBrowser(t *testing.T) {
 		c = strings.Replace(c, "update|revoke", "update|revoke|issue|rotate\"\n        - \"p, basic:admin, *, admin:config, read|write\"\n        - \"p, basic:admin, *, admin:catalog, read", 1)
 		return strings.Replace(c, "basic:other, search/dev, admin:quotas, read|write", "basic:other, search/dev, admin:quotas, read", 1)
 	})
-	server := httptest.NewServer(s.Handler())
+	// Advance only the isolated fixture records so Chromium can observe expiry
+	// without waiting for the operator's normal review window.
+	mux := http.NewServeMux()
+	mux.Handle("/", s.Handler())
+	mux.HandleFunc("POST /fixture/expire-pending", func(w http.ResponseWriter, r *http.Request) {
+		for _, model := range []any{&assistantInputRecord{}, &consoleApproval{}} {
+			if err := s.usage.db.Model(model).Where("state = ?", "pending").Update("expires", time.Now().Add(-time.Second).UnixMilli()).Error; err != nil {
+				t.Error(err)
+				w.WriteHeader(500)
+				return
+			}
+		}
+		w.WriteHeader(204)
+	})
+	server := httptest.NewServer(mux)
 	defer server.Close()
 	cmd := exec.CommandContext(t.Context(), "node", "admindist/web/e2e/input-mounted.cjs", server.URL)
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr

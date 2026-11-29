@@ -4,6 +4,19 @@
 import { expect, test } from "@playwright/test";
 
 // Vite serves the embedded bundle. The router supplies the base on each page.
+function replay(threadId: string, messages: unknown[]) {
+  return [{type:"RUN_STARTED",threadId,runId:"replay"}, {type:"MESSAGES_SNAPSHOT",messages}, {type:"RUN_FINISHED",threadId,runId:"replay"}]
+    .map(event => "data: "+JSON.stringify(event)+"\n\n").join("");
+}
+async function replayCards(page: import("@playwright/test").Page, refs:()=>{name:string;value:Record<string,string>}[]) {
+  await page.route("**/api/assistant/agent/default/connect", route=>{
+    const cards=refs();
+    const messages=cards.length ? [{id:"q",role:"user",content:"Review this change"}] : [];
+    const snapshot={type:"CUSTOM",name:"conversation_results",value:cards.map(card=>({...card,turn:"q"}))};
+    return route.fulfill({contentType:"text/event-stream",body:replay("ct_fixture",messages)
+      .replace('data: {"type":"RUN_FINISHED"', 'data: '+JSON.stringify(snapshot)+'\n\ndata: {"type":"RUN_FINISHED"')});
+  });
+}
 const prefix = "/operations/reports";
 test.beforeEach(async ({ page, baseURL }) => {
   await page.route("**/operations/reports/**", async route => {
@@ -17,6 +30,11 @@ test.beforeEach(async ({ page, baseURL }) => {
   });
   await page.route("**/admin/auth/me", route => route.fulfill({ json: { ok: true, source: "basic", subject: "basic:operator" } }));
   await page.route("**/api/reports/version", route => route.fulfill({ json: { commit: "fixturecommit" } }));
+  await page.route("**/api/assistant/thread", route => route.fulfill({ json: { threadId: "ct_fixture" } }));
+  await page.route("**/api/assistant/csrf", route => route.fulfill({ json: { csrf_token: "test-csrf" } }));
+  await page.route("**/api/assistant/agent/default/connect", route => route.fulfill({
+    contentType: "text/event-stream", body: replay("ct_fixture", []),
+  }));
   await page.route("**/api/assistant/info", route => route.fulfill({ json: { agents: { default: {} } } }));
 });
 
@@ -503,6 +521,58 @@ test("usage breakdown renders the scoped model group totals without a chart call
   await expect(table.getByRole("cell")).toHaveText(["analysis","15","2","12345","0.016001","summary","12","0","100","0"]);
 });
 
+test("reload restores the current thread and clearing requires confirmation", async ({ page }) => {
+  let cleared = false;
+  let deletes = 0;
+  await page.route("**/api/assistant/thread", route => {
+    if (route.request().method() === "DELETE") {
+      expect(route.request().headers()["x-csrf-token"]).toBe("test-csrf");
+      cleared = true;
+      deletes++;
+      return route.fulfill({ status: 204 });
+    }
+    return route.fulfill({ json: { threadId: cleared ? "ct_new" : "ct_saved" } });
+  });
+  await page.route("**/api/assistant/agent/default/connect", route => {
+    expect(route.request().postDataJSON().threadId).toBe(cleared ? "ct_new" : "ct_saved");
+    const messages = cleared ? [] : [
+      { id: "question", role: "user", content: "What is the total?" },
+      { id: "answer", role: "assistant", content: "The total is seven." },
+    ];
+    return route.fulfill({ contentType: "text/event-stream", body: replay(cleared ? "ct_new" : "ct_saved", messages) });
+  });
+  await page.goto(prefix + "/");
+  await expect(page.getByText("The total is seven.")).toBeVisible();
+  await page.reload();
+  await expect(page.getByText("The total is seven.")).toBeVisible();
+  page.once("dialog", dialog => dialog.dismiss());
+  await page.getByRole("button", { name: "New conversation" }).click();
+  expect(deletes).toBe(0);
+  page.once("dialog", dialog => dialog.accept());
+  await page.getByRole("button", { name: "New conversation" }).click();
+  await expect(page.getByText("The total is seven.")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Chart request volume" })).toBeVisible();
+  expect(deletes).toBe(1);
+});
+
+test("replay obtains current form and proposal state from the scoped record endpoints", async ({page})=>{
+  const id="a".repeat(64), proposal="b".repeat(64);
+  const messages=[{id:"q",role:"user",content:"Review this change"}];
+  await page.route("**/api/assistant/forms?*",route=>route.fulfill({json:{forms:[{form_id:id,state:"submitted",operation:"updateCallerQuota"}]}}));
+  await page.route("**/api/assistant/approvals?*",route=>route.fulfill({json:{proposals:[{...destructiveProposal,proposal_id:proposal,state:"expired"}]}}));
+  await page.route("**/api/assistant/agent/default/connect",route=>{
+    const original=replay("ct_fixture",messages);
+    const refs={type:"CUSTOM",name:"conversation_results",value:[
+      {turn:"q",name:"request_input",value:{form_id:id}},
+      {turn:"q",name:"proposal",value:{proposal_id:proposal}},
+    ]};
+    return route.fulfill({contentType:"text/event-stream",body:original.replace('data: {"type":"RUN_FINISHED"', 'data: '+JSON.stringify(refs)+'\n\ndata: {"type":"RUN_FINISHED"')});
+  });
+  await page.goto(prefix+"/");
+  await expect(page.getByText("Form submitted.")).toBeVisible();
+  await expect(page.getByText("This proposal expired.")).toBeVisible();
+});
+
 const destructiveProposal = {
   proposal_id: "server-issued-test-reference",
   operation_id: "revokeCaller", method: "POST", path: "/admin/v1/callers/example/revoke",
@@ -547,7 +617,7 @@ test("destructive confirmation sends only the reviewed reference and typed text 
     const request = route.request();
     expect(request.url()).toBe(baseURL + prefix + "/api/assistant/apply");
     expect(request.method()).toBe("POST");
-    expect(request.headers()["x-csrf-token"]).toBe("session-csrf-2");
+    expect(request.headers()["x-csrf-token"]).toBe("session-csrf-3");
     applies.push(request.postDataJSON());
     return route.fulfill({ json: { ok: true, privateValue: "browser-result-fixture" } });
   });
@@ -601,7 +671,7 @@ test("a stale ordinary proposal shows the conflict and requires a fresh review",
 test("normal quota proposal reviews body and applies only the issued reference once", async ({ page }) => {
   const posts: unknown[] = [];
   await page.route("**/api/assistant/apply", route => {
-    expect(route.request().headers()["x-csrf-token"]).toBe("session-csrf-2");
+    expect(route.request().headers()["x-csrf-token"]).toBe("session-csrf-3");
     posts.push(route.request().postDataJSON());
     return route.fulfill({status:204});
   });
@@ -626,7 +696,8 @@ test("malformed destructive proposal never offers confirmation", async ({page}) 
 
 test("reload restores the server's exact approval and confirmed state", async ({page}) => {
   let confirmed = false;
-  await page.route("**/api/assistant/approvals", route => route.fulfill({
+  await replayCards(page,()=>[{name:"proposal",value:{proposal_id:destructiveProposal.proposal_id}}]);
+  await page.route("**/api/assistant/approvals?*", route => route.fulfill({
     json: { proposals: [{...destructiveProposal, state: confirmed ? "confirmed" : "pending"}] },
   }));
   await page.route("**/api/assistant/csrf", route => route.fulfill({json:{csrf_token:"fixture"}}));
@@ -651,7 +722,8 @@ test("reload restores the server's exact approval and confirmed state", async ({
 test("requested input uses authenticated form fields, validates inline and restores the proposal", async ({page}) => {
   let state = "pending", submissions = 0;
   let issued = false;
-  const form = () => ({form_id:"form-test",operation:"Edit connection",state,fields:state === "pending" ? [
+  await replayCards(page,()=>issued ? [{name:"request_input",value:{form_id:"form-test"}}] : []);
+  const form = () => ({form_id:"form-test",operation:"Edit connection",state,proposal_id:state==="submitted" ? "p-test" : undefined,fields:state === "pending" ? [
     {name:"label",label:"Display name",type:"text",prefill:"existing",required:true,suggestion:"Suggested name"},
     {name:"limit",label:"Limit",type:"number",min:1,max:100,unit:"requests",prefill:8,source:"global default"},
     {name:"enabled",label:"Enabled",type:"boolean",prefill:false},
@@ -663,8 +735,8 @@ test("requested input uses authenticated form fields, validates inline and resto
   const fakeValue = "browser-only-fixture";
   const destinations: string[] = [];
   page.on("request",req => { if (req.postData()?.includes(fakeValue)) destinations.push(new URL(req.url()).pathname); });
-  await page.route("**/api/assistant/forms",r => r.fulfill({json:{forms:issued ? [form()] : []}}));
-  await page.route("**/api/assistant/approvals",r => r.fulfill({json:{proposals:state === "submitted" ? [proposal] : []}}));
+  await page.route("**/api/assistant/forms?*",r => r.fulfill({json:{forms:issued ? [form()] : []}}));
+  await page.route("**/api/assistant/approvals?*",r => r.fulfill({json:{proposals:state === "submitted" ? [proposal] : []}}));
   await page.route("**/api/assistant/csrf",r => r.fulfill({json:{csrf_token:"test-token"}}));
   await page.route("**/api/assistant/agent/default/run",r => {
     issued = true;
@@ -707,8 +779,9 @@ test("requested input uses authenticated form fields, validates inline and resto
 
 test("cancel bypasses required input, sends only the ID and restores the terminal outcome", async ({page}) => {
   let state = "pending";
+  await replayCards(page,()=>[{name:"request_input",value:{form_id:"cancel-test"}}]);
   const form = () => ({form_id:"cancel-test",operation:"Edit settings",state,fields:[{name:"credential",label:"Credential",type:"secret",required:true}]});
-  await page.route("**/api/assistant/forms",r => r.fulfill({json:{forms:[form()]}}));
+  await page.route("**/api/assistant/forms?*",r => r.fulfill({json:{forms:[form()]}}));
   await page.route("**/api/assistant/csrf",r => r.fulfill({json:{csrf_token:"test-token"}}));
   await page.route("**/api/assistant/forms/cancel",r => {
     expect(r.request().postDataJSON()).toEqual({form_id:"cancel-test"});
@@ -725,8 +798,9 @@ test("cancel bypasses required input, sends only the ID and restores the termina
 });
 
 test("expiry reads the router outcome and a revoked grant clears restored controls", async ({page}) => {
+  await replayCards(page,()=>[{name:"request_input",value:{form_id:"expiry"}}]);
   let reads = 0;
-  await page.route("**/api/assistant/forms", r => {
+  await page.route("**/api/assistant/forms?*", r => {
     if (++reads > 2) return r.fulfill({status:403});
     const pending = reads === 1;
     return r.fulfill({json:{forms:[{form_id:"expiry",operation:"Edit settings",state:pending ? "pending" : "expired",
@@ -737,7 +811,7 @@ test("expiry reads the router outcome and a revoked grant clears restored contro
   await expect(page.getByRole("status").filter({hasText:"Form expired."})).toBeVisible();
   await expect(page.getByLabel("Display name")).toHaveCount(0);
   await page.reload();
-  await expect(page.getByRole("heading",{name:"What would you like to know?"})).toBeVisible();
+  await expect(page.getByText("Review this change")).toBeVisible();
   await expect(page.getByRole("region",{name:"Edit settings"})).toHaveCount(0);
 });
 
@@ -748,8 +822,9 @@ test("registry date, duration, choice and key-value controls submit typed values
     {name:"env",label:"Environment",type:"single-choice",choices:["test","prod"]},
     {name:"labels",label:"Labels",type:"key-value"},
   ];
+  await replayCards(page,()=>[{name:"request_input",value:{form_id:"settings"}}]);
   const form = {form_id:"settings",operation:"Edit settings",state:"pending",fields};
-  await page.route("**/api/assistant/forms",r => r.fulfill({json:{forms:[form,
+  await page.route("**/api/assistant/forms?*",r => r.fulfill({json:{forms:[form,
     {...form,form_id:"invalid",operation:"Invalid descriptor",fields:[{name:"key",label:"Unsafe",type:"secret",prefill:"never-display"}]}]}}));
   await page.route("**/api/assistant/csrf",r => r.fulfill({json:{csrf_token:"test-token"}}));
   const bodies: unknown[] = [];

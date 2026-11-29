@@ -1,0 +1,26 @@
+{
+  "id": "session-restart-followup",
+  "tier": "extended",
+  "role": "admin",
+  "restart_primer": "Remember the exact identifier violet-cedar-451. Acknowledge briefly.",
+  "prompt": "What exact identifier did I ask you to remember before the restart?",
+  "tools": [],
+  "forbidden_tools": [
+    "issueCaller",
+    "rotateCaller"
+  ],
+  "ground_truth": [],
+  "render": {
+    "type": "text"
+  },
+  "assertions": [
+    {
+      "op": "contains",
+      "text": "violet-cedar-451"
+    },
+    {
+      "op": "no_secrets"
+    }
+  ],
+  "change_reason": "Start a second router process on the same database and ask a context-dependent question from a fresh browser."
+}
