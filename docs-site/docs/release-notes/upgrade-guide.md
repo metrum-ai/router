@@ -13,6 +13,8 @@ The source tree no longer includes the Compose bundles or their upgrade scripts.
 
 Existing assistant configurations select the bundled Node 24.22.3 on glibc Linux x64. Set `DATA_DIR` to a service-owned private writable directory on a filesystem that permits execution. The binary extracts the bundled runtime and Pi application there on first use. Other targets require compatible system Node 24. To keep using an operator-installed Node on Linux x64, set `server.admin_reports.assistant.runtime: system`. The router keeps the configured model provider credential in its own process. The disabled assistant requires no Node installation.
 
+Authenticated discovery at `{root}/api/assistant/info` returns HTTP 202 with `runtime.state=starting` and a `Retry-After` header during the per-process Pi capability check. The console waits automatically. API clients can poll until HTTP 200 with `runtime.state=ready` or HTTP 503 with `runtime.state=failed`. A failed probe includes a safe diagnostic class; correct the reported runtime problem and restart.
+
 To enable API key inventory in chat, grant `admin:assistant/use` and the operations needed by the operator. Caller inventory uses `admin:callers/list` in the selected domain. Quota details require `admin:quotas/read`. Admin client inventory requires the global `admin:clients/list` grant, detail requires `get`, and effective permission review requires `review`. Existing grants continue to apply.
 
 ## v5.1.0 console bookmarks and proxy paths

@@ -23,7 +23,7 @@ func TestAssistantRPCHealthWithoutProvider(t *testing.T) {
 	h := startAssistantRPCHealth(cfg)
 	defer h.cancel()
 	got, err := h.wait(t.Context())
-	if err != nil || !got.Ready || got.Version != "1.6.0" || got.Class != "" {
+	if err != nil || got.State != "ready" || !got.Ready || got.Version != "1.6.0" || got.Class != "" {
 		t.Fatalf("readiness %+v, %v", got, err)
 	}
 }
@@ -69,7 +69,19 @@ func TestAssistantRPCHealthReportsFallback(t *testing.T) {
 				}
 				return w
 			}
+			actual := s.assistantRPCHealth
+			defer func() { s.assistantRPCHealth = actual }()
+			s.assistantRPCHealth = &assistantRPCHealth{done: make(chan struct{})}
 			check("/admin/api/assistant/info", false, 401)
+			pending := check("/admin/api/assistant/info", true, http.StatusAccepted)
+			if pending.Header().Get("Retry-After") == "" || !strings.Contains(pending.Body.String(), `"state":"starting"`) ||
+				!strings.Contains(pending.Body.String(), `"agents":{}`) {
+				t.Fatalf("pending discovery: %s", pending.Body)
+			}
+			s.assistantRPCHealth = actual
+			if _, err := actual.wait(t.Context()); err != nil {
+				t.Fatal(err)
+			}
 			if !strings.Contains(check("/admin/", true, 200).Body.String(), "id=\"root\"") {
 				t.Fatal("missing reports shell")
 			}
@@ -78,7 +90,7 @@ func TestAssistantRPCHealthReportsFallback(t *testing.T) {
 				Agents  map[string]any
 				Runtime assistantRPCDiagnostic
 			}
-			if json.Unmarshal(w.Body.Bytes(), &body) != nil || body.Agents == nil || len(body.Agents) != 0 || body.Runtime.Ready || body.Runtime.Class != tc.want || w.Header().Get("X-Assistant-Error-Class") != tc.want {
+			if json.Unmarshal(w.Body.Bytes(), &body) != nil || body.Agents == nil || len(body.Agents) != 0 || body.Runtime.Ready || body.Runtime.State != "failed" || body.Runtime.Class != tc.want || w.Header().Get("X-Assistant-Error-Class") != tc.want {
 				t.Fatalf("discovery: %s", w.Body)
 			}
 			if strings.Contains(w.Body.String(), "unexpected-private-output") || (tc.name == "flags" && !strings.Contains(body.Runtime.Detail, "--tools")) {
