@@ -19,11 +19,10 @@ func TestAssistantStartupConcurrentAdminSocket(t *testing.T) {
 	}
 	defer os.RemoveAll(parent)
 	data := filepath.Join(parent, "data")
-	t.Setenv("DATA_DIR", data)
 	cfg := AssistantConfig{Enabled: true}
 	cfg.defaults()
 	for i := 0; i < 100; i++ {
-		h := startAssistantRPCHealth(cfg)
+		h := startAssistantRPCHealth(data, cfg)
 		socket, err := listenAdminUnixSocket(filepath.Join(parent, "admin.sock"))
 		got, waitErr := h.wait(t.Context())
 		h.cancel()
