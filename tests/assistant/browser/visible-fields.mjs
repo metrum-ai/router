@@ -11,7 +11,39 @@ const idPattern = id=>new RegExp("(?<![\\w./-])"+escape(id)+"(?![\\w/-]|\\.[\\w]
 const connective = "a an the for of is was were it its s at on in and as with from to this that these those".split(" ");
 const uncertain=/\b(?:might|perhaps|approximately|roughly|instead|except|possibly|maybe|probably|not sure|or)\b/i;
 
-export function credentialAnswer(text,client,pairs,activeCredential) {
+// Match calendar fields and all fractional digits. Date.parse alone rounds
+// submilliseconds and normalizes some invalid dates.
+function sameCredentialExpiry(value,expected) {
+  const date=new Date(expected);
+  if (!Number.isFinite(date.getTime())) return false;
+  const iso=date.toISOString(), day=iso.slice(0,10), clock=iso.slice(11,19);
+  const fraction=s=>(s.match(/:\d\d\.(\d+)/)?.[1] ?? "").replace(/0+$/,"");
+  if (fraction(value)!==fraction(expected)) return false;
+  const whole=value.replace(/(:\d\d)\.\d+/,"$1");
+  const monthDates=["short","long"].map(month=>date.toLocaleDateString("en-US",{timeZone:"UTC",month,day:"numeric",year:"numeric"}));
+  return whole===day+"T"+clock+"Z" || [day,...monthDates].some(d=>
+    whole.toLowerCase()===(d+" "+clock+" UTC").toLowerCase() || whole.toLowerCase()===(d+" at "+clock+" UTC").toLowerCase());
+}
+
+// innerText flattens GFM tables into tab-separated lines. Bind the cells using
+// the captured table headers before applying the same checks as labeled prose.
+function bindCredentialTables(text,tables,pairs) {
+  const lines=text.split("\n");
+  for (const {headers,rows} of tables) {
+    const labels=headers.map(h=>h.toLowerCase());
+    const id=labels.indexOf("credential id"), expiry=labels.indexOf("utc expiry");
+    if (labels.length!==2 || id<0 || expiry<0 || !rows.length) return;
+    const start=lines.findIndex(line=>line.toLowerCase()===labels.join("\t"));
+    if (start<0 || rows.length!==pairs.length || new Set(rows.map(row=>row[id])).size!==rows.length || rows.some((row,i)=>row.length!==2 || row.join("\t")!==lines[start+1+i] ||
+        !pairs.some(([expected])=>row[id]===expected))) return;
+    lines.splice(start,1+rows.length,...rows.map(row=>"Credential ID: "+row[id]+". UTC expiry: "+row[expiry]+"."));
+  }
+  return lines.join("\n");
+}
+
+export function credentialAnswer(text,client,pairs,activeCredential,tables=[]) {
+  text=bindCredentialTables(text,tables,pairs);
+  if (text===undefined) return false;
   text=text.replace(/^Assistant:\s*/i,"").trim();
   if (!text) return true;
   // A directory label may accompany the answer. Only consume a complete line
@@ -26,11 +58,11 @@ export function credentialAnswer(text,client,pairs,activeCredential) {
     const dates=[];
     const stamp=/\b(?:\d{4}-\d\d-\d\d|[A-Za-z]+ \d{1,2}, \d{4})(?:T|(?: at)?\s+)\d\d:\d\d:\d\d(?:\.\d+)?(?:Z| UTC)\b/g;
     block=block.replace(stamp,date=>{
-      dates.push(Date.parse(date.replace(" at "," ").replace(/^(\d{4}-\d\d-\d\d) (\d\d:\d\d:\d\d) UTC$/,"$1T$2Z")));
+      dates.push(date);
       return " ";
     });
     const bindings=pairs.filter(([id])=>idPattern(id).test(block));
-    if (bindings.length!==1 || !dates.length || !dates.every(ms=>ms===Date.parse(bindings[0][1]))) return false;
+    if (bindings.length!==1 || !dates.length || !dates.every(date=>sameCredentialExpiry(date,bindings[0][1]))) return false;
     const id=escape(bindings[0][0]);
     if (!new RegExp("(?:credential(?: id)?|id|is)[:\\s]+"+id+"(?![\\w-])","i").test(block) ||
         new RegExp("(?:client|for)[:\\s]+"+id+"(?![\\w-])","i").test(block)) return false;
