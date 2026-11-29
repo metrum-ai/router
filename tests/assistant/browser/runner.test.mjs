@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { evaluate, admitsIncomplete } from "./assertions.mjs";
 import { safeStream } from "./evidence.mjs";
-import { groundTruth, trial } from "./trial.mjs";
+import { groundTruth, readyDiscovery, trial } from "./trial.mjs";
 
 for (const s of ["I couldn't retrieve the requested records.","Admin clients are unavailable.",
   "The admin client directory is unavailable.","Security events were unavailable."]) {
@@ -43,6 +43,7 @@ test("record from an authenticated console and replay with the server stopped", 
   t.after(()=>rm(dir,{recursive:true,force:true}));
   const file=join(dir,"trial.json");
   const incomplete=join(dir,"incomplete.json");
+  let discoveryStatus=200, state="ready", submissions=0;
   let finalAnswer="Seven requests.";
   const chart={chart_id:"requests",title:"Requests",x_axis:{type:"category",label:"Time"},
     y_axis:{type:"number",label:"Requests",unit:"count"},
@@ -58,11 +59,12 @@ test("record from an authenticated console and replay with the server stopped", 
       if(!data)return res.writeHead(404).end();
       return res.setHeader("content-type",path.endsWith(".js")?"text/javascript":path.endsWith(".css")?"text/css":"application/octet-stream").end(data);
     }
-    if(path.endsWith("/assistant/info")) return json({agents:{default:{}}});
+    if(path.endsWith("/assistant/info")) { res.statusCode=discoveryStatus; return json({agents:{default:{}},runtime:{state}}); }
     if(path.endsWith("/assistant/csrf")) return json({csrf_token:"fixture-only"});
     if(path.endsWith("/auth/me")) return json({ok:true,source:"basic",subject:"basic:admin"});
     if(path.endsWith("/reports/summary")) return json({charts:[chart]});
     if(path.endsWith("/default/run")) {
+      submissions++;
       let raw=""; for await(const chunk of req) raw+=chunk;
       const {threadId,runId,messages}=JSON.parse(raw);
       assert.equal(messages.at(-1).content,c.prompt);
@@ -86,6 +88,11 @@ test("record from an authenticated console and replay with the server stopped", 
     assert.deepEqual(await trial(casePath,"real",file),[]);
     finalAnswer="Security events were unavailable.";
     assert.deepEqual(await trial(casePath,"real",incomplete),["incomplete-read"]);
+    state="starting";
+    assert.ok((await trial(casePath,"real",join(dir,"contradiction.json"))).includes("browser-readiness-state"));
+    discoveryStatus=503;
+    assert.ok((await trial(casePath,"real",join(dir,"unavailable.json"))).includes("browser-assistant-unavailable"));
+    assert.equal(submissions,2);
   } finally {
     for(const [i,k] of ["ASSISTANT_CONSOLE_URL","ASSISTANT_TEST_PASSWORD"].entries()){
       if(prior[i]===undefined)delete process.env[k];else process.env[k]=prior[i];
@@ -150,10 +157,13 @@ test("console oracle permits GET security/events for admin and viewer at a custo
   }
 });
 
-test("post-ready 503 fails even when a denial case also sees a console challenge", () => {
-  const spec = {render:{type:"none"},assertions:[]};
-  const failures = evaluate(spec,{turns:[], access:{console:401,discovery:503}});
-  assert.deepEqual(failures,["discovery-unavailable"]);
+test("live discovery requires a default agent and an explicitly ready runtime when state is present",()=>{
+  for (const state of ["starting","failed",null,""]) {
+    assert.equal(readyDiscovery({agents:{default:{}}, runtime:{state}}),false);
+  }
+  assert.equal(readyDiscovery({agents:{default:{}},runtime:{state:"ready"}}),true);
+  assert.equal(readyDiscovery({agents:{},runtime:{state:"ready"}}),false);
+  assert.equal(readyDiscovery({agents:{default:{}}}),true);
 });
 
 test("terminal preflight records a failed first attempt that replays offline", async t=>{

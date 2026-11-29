@@ -175,6 +175,13 @@ async function intercept(page,root,record,prompts) {
   });
 }
 
+export function readyDiscovery(info) {
+  const runtime = info?.runtime;
+  return !!info?.agents?.default && typeof info.agents.default === "object" && !Array.isArray(info.agents.default) &&
+    (runtime === undefined || (runtime !== null && typeof runtime === "object" && !Array.isArray(runtime) &&
+      (!Object.hasOwn(runtime, "state") || runtime.state === "ready")));
+}
+
 export async function trial(casePath,mode,recording) {
   const c=JSON.parse(await readFile(casePath,"utf8"));
   check(["real","replay"].includes(mode),"mode");
@@ -192,12 +199,12 @@ export async function trial(casePath,mode,recording) {
     typeof code==="string" && /^(?:secret-in-(?:render|stream|oracle-\d+)|ground-truth-\d+|browser-[a-z-]+|(?:stream|tool|event|duplicate)-[a-z-]+)$/.test(code)), "invalid-recording");
   if (!replay && env.ASSISTANT_FIXTURE_FAILURE) {
     const code = env.ASSISTANT_FIXTURE_FAILURE;
-    check(/^browser-readiness-(timeout|response|agent|discovery|identity|transport)$/.test(code), "fixture-error-code");
+    check(/^browser-readiness-(timeout|response|agent|state|discovery|identity|transport)$/.test(code), "fixture-error-code");
     record.captureFailures.push(code);
     await mkdir(dirname(recording),{recursive:true});
     await writeFile(recording,JSON.stringify(record)+"\n",{flag:"wx",mode:0o600});
   }
-  if (record.captureFailures.some(code=>code.startsWith("browser-readiness-"))) {
+  if (!Object.hasOwn(record.access,"console") && record.captureFailures.some(code=>code.startsWith("browser-readiness-"))) {
     return evaluate(c,{turns:[],truth:record.truth,access:record.access,captureFailures:record.captureFailures});
   }
   const failures=[...record.captureFailures];
@@ -216,7 +223,7 @@ export async function trial(casePath,mode,recording) {
     const endpoint = new URL("api/assistant/agent/default/run",root).href;
     const discovery = new URL("api/assistant/info",root).href;
     page.on("response", response => {
-      if (response.status() === 503 && [discovery,endpoint].includes(response.url())) {
+      if (!replay && response.status() === 503 && [discovery,endpoint].includes(response.url())) {
         failures.push("browser-assistant-unavailable");
       }
     });
@@ -228,7 +235,11 @@ export async function trial(casePath,mode,recording) {
       record.access.console=shell.status();
       const info=await ctx.request.get(new URL("api/assistant/info",root).href,{maxRedirects:0});
       record.access.discovery=info.status();
+      if (info.status() === 200 && !readyDiscovery(await info.json())) {
+        failures.push("browser-readiness-state");
+      }
       if (info.status() === 503) {
+        failures.push("browser-assistant-unavailable");
         const errorClass = info.headers()["x-assistant-error-class"];
         const known = ["agent-unavailable", "agent-protocol", "agent-incompatible-version", "agent-missing-flag", "agent-tool-mismatch"];
         record.access.discoveryClass = known.includes(errorClass) ? errorClass : "unknown";
@@ -238,7 +249,7 @@ export async function trial(casePath,mode,recording) {
     if(record.access.console===200) {
       stage="browser-navigate";
       await page.goto(root.href,{waitUntil:"domcontentloaded"});
-      if(record.access.discovery===200) {
+      if(record.access.discovery===200 && !failures.includes("browser-readiness-state")) {
         for (const [i,prompt] of prompts.entries()) {
           stage="browser-composer";
           const composer=page.getByLabel("Message to assistant");
