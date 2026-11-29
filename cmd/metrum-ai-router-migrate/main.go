@@ -15,6 +15,7 @@ import (
 
 	"github.com/metrum-ai/router/internal/buildinfo"
 	"github.com/metrum-ai/router/internal/router"
+	"github.com/metrum-ai/router/internal/smartrouterctl"
 )
 
 // migrationRunner is the unexported router migration runner surface this
@@ -38,7 +39,8 @@ func main() {
 	action := flag.String("action", "status", "migration action: status, plan, verify, verify-serving, apply, maintenance, non-transactional-maintenance, cancel, retry, or resume")
 	scope := flag.String("scope", "usage", "migration scope: usage, assistant-inputs, assistant-approvals, or router-config")
 	driver := flag.String("driver", "sqlite", "usage DB driver: sqlite or postgres")
-	dbPath := flag.String("db", "usage.sqlite", "path to usage SQLite database")
+	configPath := flag.String("config", "", "instance configuration (or ROUTER_CONFIG)")
+	dbPath := flag.String("db", "", "path to usage SQLite database")
 	dsnEnv := flag.String("dsn-env", "ROUTER_USAGE_DB_DSN", "environment variable containing the Postgres DSN")
 	runnerID := flag.String("runner", "router-migrate", "safe runner identifier for the migration ledger")
 	jobKey := flag.String("job", "", "checked-in migration data-job key for cancel, retry, or resume")
@@ -47,14 +49,48 @@ func main() {
 	backupEvidenceRef := flag.String("backup-evidence-ref", "", "bounded safe backup evidence reference required for maintenance actions")
 	jsonOut := flag.Bool("json", false, "emit machine-readable safe migration status")
 	flag.Parse()
-	dsn := ""
-	if *driver == "postgres" {
-		dsn = os.Getenv(*dsnEnv)
-		if dsn == "" {
+	direct := false
+	flag.Visit(func(f *flag.Flag) {
+		if f.Name == "db" || f.Name == "driver" || f.Name == "dsn-env" {
+			direct = true
+		}
+	})
+	if *configPath != "" && direct {
+		die("choose --config or direct --db/--driver/--dsn-env coordinates")
+	}
+	if !direct && *configPath == "" {
+		*configPath = os.Getenv("ROUTER_CONFIG")
+	}
+	dbCfg := router.UsageDBConfig{Driver: *driver, Path: *dbPath}
+	if *configPath != "" {
+		if strings.EqualFold(strings.TrimSpace(*scope), "router-config") {
+			cfg, err := router.LoadConfig(*configPath)
+			if err != nil {
+				die("load bootstrap config: %v", err)
+			}
+			dbCfg, err = router.ResolveConfigSourceDB(cfg.Server.ConfigSource)
+			if err != nil {
+				die("resolve configuration database: %v", err)
+			}
+			if dbCfg.Driver == "sqlite" {
+				dbCfg.Path = smartrouterctl.InstanceFile(cfg, dbCfg.Path)
+			}
+		} else {
+			cfg, err := smartrouterctl.LoadInstanceUsageConfig(*configPath)
+			if err != nil {
+				die("load usage config: %v", err)
+			}
+			dbCfg = cfg.Server.UsageDB
+		}
+	} else if *driver == "postgres" {
+		dbCfg.DSN = os.Getenv(*dsnEnv)
+		if dbCfg.DSN == "" {
 			die("Postgres migration scope requires non-empty --dsn-env %q", *dsnEnv)
 		}
 	}
-	dbCfg := router.UsageDBConfig{Driver: *driver, Path: *dbPath, DSN: dsn}
+	if dbCfg.Driver == "sqlite" && strings.TrimSpace(dbCfg.Path) == "" {
+		die("SQLite migration requires --db or a database path selected by --config or ROUTER_CONFIG")
+	}
 	var r migrationRunner
 	var closeDB func() error
 	var err error
