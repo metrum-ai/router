@@ -31,3 +31,23 @@ to pass. JSON and Markdown reports list the reason and issue for each changed ca
 Real evaluations configure the example assistant for 4,000,000 daily model
 tokens and 90 requests per minute. Preserve earlier daily-budget failures in
 their original reports when comparing runs.
+
+### Confirmed console writes
+
+The extended cases `write-confirm`, `write-cancel` and `write-denied` require the
+confirmed-writes product and its eval fixture configuration. Each real trial
+starts a fresh loopback fixture with console writes enabled. The viewer has
+Assistant access and lacks quota write permission.
+
+The evaluator reads the caller inventory through the independent admin socket
+before the prompt, at review and after the interaction. Confirmation checks the
+proposal operation, target, displayed replacement body and ETag, then permits
+one browser apply with the issued reference and session CSRF. It checks the HTTP
+outcome, the status inside the trusted card, every caller's quota and origins,
+and the inventory's ownership, environment and status. Cancellation exercises
+the destructive phrase gate. Denial requires a refusal without a proposal card.
+Both cases block apply requests and require unchanged inventory.
+
+Replay reads the recorded state snapshots and apply status, drives the same
+renderer and runs the same assertions offline. These extended cases have no
+reviewed real recordings in the 757a762b core bank.

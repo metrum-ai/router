@@ -182,7 +182,8 @@ def main():
                     trial_env = shared_env
                     if meter and case.get("fixture") == "fresh-per-trial":
                         directory = trial.enter_context(tempfile.TemporaryDirectory(dir=private))
-                        trial_env = trial.enter_context(fixture(binary, Path(directory), meter, env))
+                        trial_env = trial.enter_context(fixture(binary, Path(directory), meter,
+                            dict(env, ASSISTANT_EVAL_CONSOLE_WRITES="1") if case.get("write_action") else env))
                     observation = trial.enter_context(meter.trial()) if meter else None
                     result = browser_trial(path, args.mode, destination, trial_env)
                 if observation:
