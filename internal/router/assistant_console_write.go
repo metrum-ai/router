@@ -31,15 +31,14 @@ type consoleWriteBinding struct {
 	subject, source, issuer, domain, credential string
 }
 type consoleWriteRuntime struct {
-	mux          *http.ServeMux
-	secretFields map[string]map[string]bool
-	inputReady   bool
+	mux        *http.ServeMux
+	inputReady bool
 }
 type consoleDispatchKey struct{}
 type consoleDispatch struct {
-	svc                                    *Service
-	actor                                  Principal
-	method, path, targetDomain, proposalID string
+	svc                        *Service
+	actor                      Principal
+	method, path, targetDomain string
 }
 type consoleWriteAuthenticator struct{ s *Service }
 
@@ -416,7 +415,7 @@ func (s *Service) handleConsoleWriteApply(w http.ResponseWriter, r *http.Request
 		return
 	}
 	actor := Principal{Kind: "console", Subject: owner.subject, Issuer: owner.source, CredentialID: owner.credential, consoleDomain: owner.domain}
-	ctx := context.WithValue(r.Context(), consoleDispatchKey{}, consoleDispatch{s, actor, p.Method, p.Path, entry.TargetDomain, entry.ID})
+	ctx := context.WithValue(r.Context(), consoleDispatchKey{}, consoleDispatch{s, actor, p.Method, p.Path, entry.TargetDomain})
 	internal, err := http.NewRequestWithContext(ctx, p.Method, p.Path, bytes.NewReader(p.Body))
 	if err != nil {
 		w.WriteHeader(500)
