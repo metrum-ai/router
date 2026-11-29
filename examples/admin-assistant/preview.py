@@ -12,6 +12,7 @@ from pathlib import Path
 import secrets
 import shutil
 import signal
+import sqlite3
 import subprocess
 import tempfile
 import threading
@@ -194,6 +195,48 @@ def initialize(work, state, binary, mock_port):
         directory.rename(state)
 
 
+def upgrade_existing(state, binary):
+    if state.is_symlink() or (state / "bootstrap.yaml").is_symlink():
+        return
+    seed = helper(binary, "seed-client")
+    needed = run_step([seed, "needs-quota-upgrade"], state, "active configuration check").strip()
+    if needed == "false":
+        return
+    if needed != "true":
+        raise SystemExit("unexpected preview configuration check")
+    ctl = helper(binary, "metrum-ai-routerctl")
+    options = ["--offline", "--db", "config.sqlite", "--driver", "sqlite",
+               "--scope", "prod", "--actor", "preview"]
+    with tempfile.TemporaryDirectory(dir=state) as temp:
+        staged = Path(temp) / "candidate.yaml"
+        run_step([ctl, "config", "export", *options, "--out", staged], state, "active export")
+        run_step([seed, "prepare-legacy-demo-policies", staged], state, "legacy demo policy preparation")
+        migration = [ctl, "config", "migrate", "--quota-defaults", "--canonical-export", "--config", staged,
+                     "--day-requests", "600", "--day-tokens", "300000", "--month-requests", "20000",
+                     "--month-tokens", "9000000", "--lifetime-tokens", "12000000",
+                     "--soft-pct", "85", "--key-soft-pct", "80"]
+        run_step([*migration, "--dry-run"], state, "quota migration validation")
+        run_step([*migration, "--write"], state, "quota migration")
+        # Import and activation are separate supported operations. Reuse an
+        # identical draft from an interrupted startup before importing another.
+        digest = hashlib.sha256(staged.read_bytes()).hexdigest()
+        with sqlite3.connect((state / "config.sqlite").as_uri() + "?mode=ro", uri=True) as db:
+            draft = db.execute("""
+                SELECT s.id FROM router_config_sets s JOIN router_config_documents d ON d.config_set_id=s.id
+                WHERE s.runtime_scope='prod' AND s.name='preview-quota-upgrade' AND s.created_by='preview'
+                    AND s.status='draft' AND s.validation_status='valid' AND d.content_sha256=?
+                ORDER BY s.created_at DESC LIMIT 1
+            """, (digest,)).fetchone()
+        if draft:
+            set_id = draft[0]
+        else:
+            result = run_step([ctl, "config", "import", *options, "--yaml", staged,
+                               "--name", "preview-quota-upgrade"], state, "quota configuration import")
+            set_id = json.loads(result)["set_id"]
+        run_step([ctl, "config", "activate", *options, "--set-id", set_id],
+                 state, "quota configuration activation")
+
+
 def main():
     os.umask(0o077)
     binary = Path(os.environ["ROUTER_BIN"]).resolve(strict=True)
@@ -214,11 +257,14 @@ def main():
         raise SystemExit("eval and normal previews require separate DATA_DIRs")
     mock_port = json.loads((state / "traffic.json").read_text())["port"] if state.exists() else 0
     with HTTPServer(("127.0.0.1", mock_port), Mock) as mock:
-        if not state.exists():
+        existing = state.exists()
+        if not existing:
             initialize(work, state, binary, mock.server_port)
         tokens = json.loads((state / "traffic.json").read_text())["tokens"]
         if os.getenv("ASSISTANT_EVAL") == "1":
             os.environ["PREVIEW_ORACLE_HASH"] = (state / "oracle.hash").read_text()
+        if existing:
+            upgrade_existing(state, binary)
         thread = threading.Thread(target=mock.serve_forever, daemon=True)
         thread.start()
         proc = subprocess.Popen([binary, "-config", "bootstrap.yaml", "-listen", f"127.0.0.1:{port}"], cwd=state)

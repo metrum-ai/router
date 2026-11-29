@@ -32,3 +32,34 @@ The independent read-only oracle serves `/admin/v1` on the Unix socket `DATA_DIR
 For the real-model browser check, install the console Playwright dependencies, set `ASSISTANT_CONSOLE_URL` and `ASSISTANT_TEST_PASSWORD`, and run `node internal/router/admindist/web/live/assistant.mjs` from the checkout root.
 
 On SIGTERM the router gives active assistant runs up to `server.admin_reports.assistant.shutdown_grace` (default `60s`, maximum `5m`). For this supervised example, use systemd `KillMode=mixed` and `TimeoutStopSec=80s` so the supervisor can signal the router and Pi can finish before systemd terminates the control group.
+
+### Upgrading an existing preview database
+
+Stop the previous preview and any other database writers. Start the new example
+with the same `DATA_DIR`. While holding the preview lock, its launcher checks
+the active configuration. If startup would refuse unresolved caller quotas, it
+exports the active `prod` revision into a private temporary directory, runs
+`routerctl config migrate --quota-defaults --canonical-export` in dry-run and
+write modes, imports the validated copy, and activates it. A retry can reuse
+the validated draft after an interruption. A valid active configuration skips
+the migration.
+
+The upgrade uses the example’s finite global defaults. It marks only the
+recognized legacy writer and synthetic staging honeytoken explicitly unlimited,
+and only when they lack a key, environment, project or global quota declaration.
+Legacy keys retain their existing ownership, environment and operator policies.
+This avoids introducing a new unlimited environment policy for other existing
+keys. The previous active revision, usage database, caller credentials, and
+traffic data remain in place. For an external configuration, follow the
+production migration procedure.
+
+To exercise the upgrade, build the old and new releases with matching
+`metrum-ai-routerctl`, `metrum-ai-router-migrate` and `seed-client` helpers
+alongside each router. Run the following from the candidate checkout.
+
+```sh
+python3 examples/admin-assistant/tests/upgrade_quota.py \
+  --previous-example /path/to/old-checkout/examples/admin-assistant \
+  --previous-bin /path/to/old-bin/metrum-ai-router \
+  --candidate-bin /path/to/new-bin/metrum-ai-router
+```
