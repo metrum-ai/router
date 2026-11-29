@@ -7,7 +7,7 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
-      - "internal/router/admindist/web/**"
+      - "internal/router/admindist/**"
       - "internal/router/assistant*.go"
       - "agent/**"
       - "examples/admin-assistant/**"
@@ -58,3 +58,4 @@ jobs:
           # The browser suite records a fixture and replays it with the server stopped.
           node --test tests/assistant/browser/*.test.mjs
           python3 -m unittest discover -s tests/assistant
+          node tests/assistant/replay-reviewed.mjs

@@ -29,3 +29,18 @@ to pass. JSON and Markdown reports list the reason and issue for each changed ca
 Real evaluations configure the example assistant for 4,000,000 daily model
 tokens and 90 requests per minute. Preserve earlier daily-budget failures in
 their original reports when comparing runs.
+
+### Reviewed replay fixtures in CI
+
+Run `node tests/assistant/replay-reviewed.mjs` after installing the web dependencies
+and Playwright Chromium. CI checks the designated first recording for every case,
+including failed trials. The manifest pins each recording by SHA-256 and preserves
+the real first trial’s failure codes. The browser replays the recorded stream
+against the current embedded UI and compares the exact assertion codes. An
+unexpected pass also signals drift and requires review. The real runner’s
+`no-model-request` check depends on provider metering and is excluded from
+the browser comparison.
+
+A green replay job means the reviewed browser outcomes reproduced. Product
+pass counts and preview eligibility come from the complete three-trial real
+evaluation identified by the manifest’s source report digest.
