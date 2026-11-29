@@ -47,3 +47,30 @@ func TestAssistantRememberRead(t *testing.T) {
 		t.Fatal("cached read must be an immutable snapshot with the emitted tool call id")
 	}
 }
+
+func TestAssistantReadConsoleView(t *testing.T) {
+	for _, tc := range []struct{ name, view string }{
+		{"getCallerQuotaPivot", "table"}, {"listCallers", "table"}, {"getRequest", "table"},
+		{"getAdminReportOverview", "table"}, {"chart_metrics", "chart"},
+		{"getAdminReportSummary", "summary"}, {"getUsageBreakdown", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cache := map[string]assistantChartRead{}
+			source := map[string]any{"rows": []string{"scoped value"}}
+			fields, err := rememberAssistantRead(cache, "id", tc.name, source)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var view string
+			if raw, ok := fields["console_view"]; ok {
+				if err := json.Unmarshal(raw, &view); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if view != tc.view || string(fields["rows"]) != `["scoped value"]` ||
+				string(cache["id"].data) != `{"rows":["scoped value"]}` || len(source) != 1 {
+				t.Fatal("incorrect model presentation or changed source data")
+			}
+		})
+	}
+}
