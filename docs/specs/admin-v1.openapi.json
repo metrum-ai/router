@@ -472,6 +472,74 @@
         ],
         "type": "object"
       },
+      "QuotaMigrationPlan": {
+        "properties": {
+          "changed": {
+            "type": "boolean"
+          },
+          "defaults": {
+            "$ref": "#/components/schemas/QuotaConfig"
+          },
+          "description": {
+            "type": "string"
+          },
+          "headroom_percent": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "p99": {
+            "$ref": "#/components/schemas/BudgetConfig"
+          },
+          "sample_days": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "defaults",
+          "description",
+          "changed"
+        ],
+        "type": "object"
+      },
+      "QuotaMigrationRequest": {
+        "properties": {
+          "defaults": {
+            "$ref": "#/components/schemas/QuotaConfig"
+          },
+          "headroom_percent": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "usage": {
+            "items": {
+              "$ref": "#/components/schemas/QuotaUsageDay"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "QuotaUsageDay": {
+        "properties": {
+          "day": {
+            "type": "string"
+          },
+          "requests": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "tokens": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "day",
+          "requests",
+          "tokens"
+        ],
+        "type": "object"
+      },
       "RateConfig": {
         "properties": {
           "concurrent": {
@@ -2081,6 +2149,30 @@
           "valid",
           "can_activate",
           "revision"
+        ],
+        "type": "object"
+      },
+      "quotaMigrationResponse": {
+        "properties": {
+          "etag": {
+            "type": "string"
+          },
+          "plan": {
+            "$ref": "#/components/schemas/QuotaMigrationPlan"
+          },
+          "revision": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "set_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "plan",
+          "revision",
+          "etag",
+          "set_id"
         ],
         "type": "object"
       },
@@ -4648,6 +4740,153 @@
           "configuration"
         ],
         "x-admin-action": "write",
+        "x-admin-concurrency": "none",
+        "x-admin-domain": "global",
+        "x-admin-idempotency": "none",
+        "x-admin-object": "admin:config",
+        "x-admin-side-effects": "none"
+      }
+    },
+    "/admin/v1/config/quota-defaults": {
+      "put": {
+        "operationId": "applyQuotaDefaultsMigration",
+        "parameters": [
+          {
+            "description": "Strong ETag of the resource's current state. Required: 428 when missing, 412 when stale.",
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Replay-safe request key, scoped to principal, domain and operation, retained 24 h.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "schema": {
+              "maxLength": 128,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuotaMigrationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/quotaMigrationResponse"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "412": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "428": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Apply validated global quota defaults to the selected revision",
+        "tags": [
+          "configuration"
+        ],
+        "x-admin-action": "activate",
+        "x-admin-concurrency": "revision",
+        "x-admin-domain": "global",
+        "x-admin-idempotency": "store",
+        "x-admin-object": "admin:config"
+      }
+    },
+    "/admin/v1/config/quota-defaults/plan": {
+      "post": {
+        "operationId": "planQuotaDefaultsMigration",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuotaMigrationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/quotaMigrationResponse"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Validate a global quota-defaults proposal against the current canonical document",
+        "tags": [
+          "configuration"
+        ],
+        "x-admin-action": "read",
         "x-admin-concurrency": "none",
         "x-admin-domain": "global",
         "x-admin-idempotency": "none",
