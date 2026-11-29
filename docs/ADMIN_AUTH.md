@@ -40,11 +40,13 @@ access automatically. `routerctl contain --caller-id ID --reason edr-alert
 [--ttl 4h]` and `routerctl release --caller-id ID --reason resumed` use the same
 endpoint.
 
-The authenticated reports console exposes only containment (suspension), through
-its same-origin reports API, with a CSRF token and an audit reason. Release remains
-an admin-control-plane operation; when a caller is suspended by containment, the
-console shows `routerctl release --caller-id ID --reason REASON` and the
-`POST /admin/v1/containment` request shape. The CSV export route also accepts
+The Security Console’s same-origin reports API accepts suspension with a CSRF token
+and an audit reason. When a caller is suspended by containment, the console shows `routerctl release --caller-id ID --reason REASON` and the
+`POST /admin/v1/containment` request shape. When assistant console writes are enabled, an authorized operator
+can also confirm a versioned resume proposal by typing `RESUME <caller-id>`.
+Resume requires containment permission globally and in the stored caller domain.
+For a suspension whose source is anything other than containment, the operator
+also needs caller issue, rotate and revoke in that domain. The CSV export route also accepts
 `format=json` with `request_id` to download one incident as a JSON evidence bundle.
 
 The signed webhook requires `admin.enabled: true` and

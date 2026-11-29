@@ -38,6 +38,9 @@ func TestMountedAssistantInputBrowser(t *testing.T) {
 			return
 		}
 		for _, msg := range in.Messages {
+			if strings.Contains(string(msg.Content), "2026-01-02T03:04:05Z") {
+				t.Error("posture report reached model")
+			}
 			if strings.Contains(string(msg.Content), "BROWSER_PROVIDER_KEY") || strings.Contains(string(msg.Content), "sk-fixture-browser") {
 				t.Error("provider form values reached model")
 			}
@@ -86,6 +89,9 @@ func TestMountedAssistantInputBrowser(t *testing.T) {
 			}
 		default:
 			name, args := "request_input", `{"operation":"updateCallerQuota","params":{"id":"alice"},"fields":["quota.day.requests"]}`
+			if strings.Contains(question, "posture summary") {
+				args = `{"operation":"saveAdminSecurityPostureReport","params":{},"fields":["report"]}`
+			}
 			if strings.Contains(question, "validate targets") {
 				args = `{"operation":"validateConfigGroupTargets","params":{"group":"agent-default"},"fields":["targets"]}`
 			}
@@ -114,6 +120,8 @@ func TestMountedAssistantInputBrowser(t *testing.T) {
 	defer model.Close()
 	s, _ := newMountedConsoleFixtureWithConfig(t, func(c string) string {
 		c = providerFormGrants(c)
+		c = strings.Replace(c, "    path_prefix: /admin", "    path_prefix: /admin\n    security: {enabled: true}", 1)
+		c = strings.Replace(c, "  identifiers:", "        - \"p, basic:admin, search/dev, admin:security_reports, write\"\n  identifiers:", 1)
 		c = strings.Replace(c, "allow_console_writes: true", "allow_console_writes: true, backend: {mode: embedded}, provider: fixture, api: openai-completions, api_key_env: FORM_FIXTURE_KEY, base_url: "+model.URL+"/v1, timeout: 90s", 1)
 		c = strings.Replace(c, "update|revoke", "update|revoke|issue|rotate\"\n        - \"p, basic:admin, *, admin:config, read|write\"\n        - \"p, basic:admin, *, admin:catalog, read", 1)
 		return strings.Replace(c, "basic:other, search/dev, admin:quotas, read|write", "basic:other, search/dev, admin:quotas, read", 1)

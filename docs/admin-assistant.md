@@ -153,7 +153,7 @@ authorization:
     - "p, basic:operator, *, admin:clients, list|get|review|create|update|enable|disable|delete|register|revoke"
 ```
 
-The policy mutation guard requires both `security-admin` membership and the explicit policy action. Policy set, rule and membership edits use `write`. Activation and rollback use their respective actions. The guard checks the operator's authority to grant each candidate permission and preserves the last enabled normal machine policy administrator. Client and credential operations check the corresponding `admin:clients` action. Grant only the actions the operator should perform.
+The policy mutation guard requires both `security-admin` membership and the explicit policy action. Policy set, rule and membership edits use `write`. Activation and rollback use their respective actions. The guard checks the operator's authority to grant each candidate permission and preserves the last enabled normal machine policy administrator. Client and credential writes require security-admin membership, explicit admin:policy write, admin:clients get, and the corresponding admin:clients action. Grant only the actions the operator should perform.
 
 Policy reads and simulation use `admin:policy/read`. Governance writes require `allow_console_writes`, a reviewed proposal and the operator's typed confirmation. The versioned admin handler records the signed-in actor with audit kind `console`.
 
@@ -182,3 +182,17 @@ confirmation returns HTTP 412. Request a new proposal to review the current
 selection. Replaying a successful approval returns the recorded outcome.
 Capture bodies and header values stay out of proposal queries, approvals,
 and model input.
+
+### Submit a security posture summary
+
+To replace the latest security posture summary, ask for the posture report form. Copy the generation time and observed check statuses from your doctor run. Leave unmeasured checks blank. The router derives severity and overall outcome and shows the summary for confirmation. The reports handler requires `admin:security_reports/write` in your console domain. If confirmation is interrupted, verify the latest report before preparing another submission.
+
+### Label a retained training capture
+
+With console writes and security reports enabled, an operator with the global
+`content:training/label` grant can request a training outcome form for a request
+ID. Enter the task SHA-256, success and schema-valid flags, and quality from 0
+through 1 in the private form. The form also supports an integer seed and a
+single expected answer from A through J. Chat receives the submission status.
+Confirmation rechecks the original encrypted, complete, retained request capture
+and its deletion state. Competing confirmations can record only one outcome.

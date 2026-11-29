@@ -15,8 +15,12 @@ import (
 )
 
 func TestMountedConsoleContainmentScopedCaller(t *testing.T) {
+	t.Chdir(t.TempDir())
 	s, _ := newMountedConsoleFixtureWithConfig(t, func(doc string) string {
-		return strings.Replace(doc, "  identifiers:", `        - "p, basic:admin, *, admin:containment, contain"
+		doc = strings.Replace(doc, "    status: active", "    status: suspended\n    containment_source: admin", 1)
+		return strings.Replace(doc, "  identifiers:", `        - "p, basic:other, *, admin:containment, contain"
+        - "p, basic:other, search/dev, admin:callers, issue|rotate|revoke"
+        - "p, basic:admin, *, admin:containment, contain"
         - "p, basic:admin, search/dev, admin:containment, contain"
   identifiers:`, 1)
 	})
@@ -33,6 +37,7 @@ func TestMountedConsoleContainmentScopedCaller(t *testing.T) {
 		{"current suspend", "suspend", etag, "", http.StatusForbidden},
 		{"wrong reviewed domain", "suspend", etag, "search/prod", http.StatusForbidden},
 		{"current resume", "resume", etag, "", http.StatusForbidden},
+		{"admin-owned resume without caller grants", "resume", etag, "search/dev", http.StatusConflict},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			const path = "/admin/v1/containment"
@@ -54,6 +59,38 @@ func TestMountedConsoleContainmentScopedCaller(t *testing.T) {
 			}
 		})
 	}
+	reg, err := s.adminV1ProductionRegistry()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, user := range []string{"admin", "other"} {
+		r := httptest.NewRequest(http.MethodPost, "http://localhost/admin/api/assistant/run", nil)
+		r.RemoteAddr = "127.0.0.1:1234"
+		r.SetBasicAuth(user, "fixture")
+		sub, ok := s.authenticateAdminSubject(httptest.NewRecorder(), r)
+		if !ok {
+			t.Fatal("fixture login")
+		}
+		p, err := s.prepareRegistryProposal(r, sub, s.assistantRegistryProposals(r, sub, reg), json.RawMessage(`{"operation":"containCaller","params":{"id":"alice","action":"resume"}}`))
+		if user == "admin" {
+			if err == nil {
+				t.Fatal("prepared admin-owned resume without full caller grants")
+			}
+			continue
+		}
+		if err != nil || !p.ResumeRequiresCallerWrite || p.Phrase != "RESUME alice" {
+			t.Fatal("admin-owned resume proposal", err)
+		}
+		body, _ := json.Marshal(map[string]string{"proposal_id": p.ID, "confirmation": p.Phrase})
+		w := mountedInputDevice(t, s, user, "POST", "apply", string(body), true)
+		if w.Code != http.StatusOK {
+			t.Fatalf("mounted admin-owned resume status %d: %s", w.Code, w.Body.String())
+		}
+		cfg, err := LoadActiveCanonicalConfig(s.configControlPlane, "prod")
+		if err != nil || len(cfg.Callers) != 1 || cfg.Callers[0].Status != accountStatusActive || cfg.Callers[0].ContainmentSource != "" {
+			t.Fatal("versioned resume did not clear suspension", err)
+		}
+	}
 }
 
 func TestMountedAssistantSuspendCaller(t *testing.T) {
@@ -68,7 +105,7 @@ func TestMountedAssistantSuspendCaller(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	propose := func(user, id string) (consoleWriteProposal, error) {
+	propose := func(user, id string, actions ...string) (consoleWriteProposal, error) {
 		r := httptest.NewRequest("POST", "http://localhost/admin/api/assistant/run", nil)
 		r.RemoteAddr = "127.0.0.1:1234"
 		r.SetBasicAuth(user, "fixture")
@@ -80,7 +117,11 @@ func TestMountedAssistantSuspendCaller(t *testing.T) {
 		if user == "admin" && !slices.Contains(ops, "containCaller") {
 			t.Fatal("missing containment proposal tool")
 		}
-		raw, err := json.Marshal(map[string]any{"operation": "containCaller", "params": map[string]string{"id": id}})
+		params := map[string]string{"id": id}
+		if len(actions) > 0 {
+			params["action"] = actions[0]
+		}
+		raw, err := json.Marshal(map[string]any{"operation": "containCaller", "params": params})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -105,7 +146,7 @@ func TestMountedAssistantSuspendCaller(t *testing.T) {
 	for _, raw := range []string{
 		`{"caller_id":"alice","action":"resume","reason":"operator-reviewed"}`,
 		`{"caller_id":"alice","action":"suspend","reason":"operator-reviewed","force":true}`,
-		string(suspensionBody("missing")),
+		string(containmentBody("missing", "suspend")),
 	} {
 		changed := proposal
 		changed.Body = json.RawMessage(raw)
@@ -148,4 +189,24 @@ func TestMountedAssistantSuspendCaller(t *testing.T) {
 		t.Fatal("suspension did not preserve caller fields")
 	}
 	apply(stale, stale.Phrase, 412)
+	release, err := propose("admin", "alice", "resume")
+	if err != nil || release.Phrase != "RESUME alice" || release.ResumeRequiresCallerWrite {
+		t.Fatal("containment-owned resume proposal", err)
+	}
+	staleRelease, err := propose("admin", "alice", "resume")
+	if err != nil {
+		t.Fatal(err)
+	}
+	apply(release, proposal.Phrase, 400)
+	apply(release, release.Phrase, 200)
+	apply(release, release.Phrase, 200)
+	apply(staleRelease, staleRelease.Phrase, 412)
+	before.Status = accountStatusActive
+	before.ContainmentSource = ""
+	if !reflect.DeepEqual(before, loadCaller()) {
+		t.Fatal("resume did not restore caller")
+	}
+	if _, err := propose("admin", "alice", "resume"); err == nil {
+		t.Fatal("resume proposed for active caller")
+	}
 }

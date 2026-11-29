@@ -18,18 +18,19 @@ import (
 )
 
 type consoleWriteProposal struct {
-	CaptureCount int                   `json:"capture_count,omitempty"`
-	Valid        *bool                 `json:"valid,omitempty"`
-	State        string                `json:"state,omitempty"`
-	ID           string                `json:"proposal_id"`
-	Operation    string                `json:"operation_id"`
-	Method       string                `json:"method"`
-	Path         string                `json:"path"`
-	Body         json.RawMessage       `json:"body,omitempty"`
-	ETag         string                `json:"etag,omitempty"`
-	Backup       *consoleBackupReceipt `json:"backup,omitempty"`
-	Destructive  bool                  `json:"destructive"`
-	Phrase       string                `json:"confirmation_text"`
+	ResumeRequiresCallerWrite bool                  `json:"resume_requires_caller_write,omitempty"`
+	CaptureCount              int                   `json:"capture_count,omitempty"`
+	Valid                     *bool                 `json:"valid,omitempty"`
+	State                     string                `json:"state,omitempty"`
+	ID                        string                `json:"proposal_id"`
+	Operation                 string                `json:"operation_id"`
+	Method                    string                `json:"method"`
+	Path                      string                `json:"path"`
+	Body                      json.RawMessage       `json:"body,omitempty"`
+	ETag                      string                `json:"etag,omitempty"`
+	Backup                    *consoleBackupReceipt `json:"backup,omitempty"`
+	Destructive               bool                  `json:"destructive"`
+	Phrase                    string                `json:"confirmation_text"`
 }
 
 type consoleWriteBinding struct {
@@ -49,7 +50,7 @@ type consoleWriteAuthenticator struct{ s *Service }
 
 func (a consoleWriteAuthenticator) Authenticate(ctx context.Context, r *http.Request) (Principal, error) {
 	d, ok := ctx.Value(consoleDispatchKey{}).(consoleDispatch)
-	if !ok || d.svc != a.s || d.method != r.Method || d.path != r.URL.Path || d.actor.Kind != "console" || d.actor.consoleDomain == "" {
+	if !ok || d.svc != a.s || d.method != r.Method || d.path != r.URL.EscapedPath() || d.actor.Kind != "console" || d.actor.consoleDomain == "" {
 		return Principal{}, ErrNoCredential
 	}
 	// Only these two canonical routes admit a console dispatch with writes disabled.
@@ -170,6 +171,9 @@ func validInputParams(op string, params map[string]string) bool {
 	if policyWriteOperation(op) {
 		return validPolicyParams(op, params)
 	}
+	if consoleClientForm(op) {
+		return len(params) == 1 && validAdminClientID(params["client"]) && validConsoleSegment(params["client"])
+	}
 	if op == "putProvider" || op == "validateProvider" {
 		return len(params) == 1 && consoleResourceID.MatchString(params["provider"])
 	}
@@ -178,7 +182,9 @@ func validInputParams(op string, params map[string]string) bool {
 	}
 	key := "id"
 	switch op {
-	case "putRetentionPolicy", "rollbackConfigSet":
+	case "labelTrainingOutcome":
+		key = "request_id"
+	case savePostureReport, "putRetentionPolicy", "rollbackConfigSet":
 		return len(params) == 0
 	case "validateConfigGroupTargets", "bulkConfigGroupTargets", "startConfigGroupShadow", "putConfigGroup", "addConfigGroupTarget", "replaceConfigGroupTargets", "rollbackConfigGroup":
 		key = "group"
@@ -188,7 +194,10 @@ func validInputParams(op string, params map[string]string) bool {
 	return len(params) == 1 && consoleResourceID.MatchString(params[key])
 }
 func formWritePath(op Operation, params map[string]string) (string, bool) {
-	if op.ID == "issueCaller" {
+	if op.ID == "revokeAdminClientCredential" {
+		return clientRevokePath(op, params)
+	}
+	if op.ID == "createAdminClient" || op.ID == "issueCaller" {
 		return op.Path, validInputParams(op.ID, params)
 	}
 	return consoleWritePath(op.Path, params)
@@ -197,8 +206,20 @@ func consoleWriteBody(op Operation, raw json.RawMessage) (json.RawMessage, bool)
 	if _, ok := policyFormFields[op.ID]; ok {
 		return canonicalPolicyBody(op, raw)
 	}
+	if op.ID == "registerAdminClientCredential" {
+		return credentialRegistrationBody(raw)
+	}
+	if clientNameForm(op.ID) {
+		return clientFormBody(op, raw)
+	}
+	if op.ID == "labelTrainingOutcome" {
+		return trainingFormBody(raw)
+	}
 	if partialConfigOperation(op.ID) {
 		return partialRequestBody(op, raw)
+	}
+	if op.ID == savePostureReport {
+		return canonicalPostureBody(raw)
 	}
 	if fixedConsoleBody(op) {
 		return json.RawMessage("{}"), len(raw) == 0 || string(raw) == "{}"
@@ -330,7 +351,7 @@ func (s *Service) proposeConsoleWrite(r *http.Request, sub adminAuthSubject, ope
 	if _, form := policyFormFields[operationID]; form {
 		return consoleWriteProposal{}, forbiddenTool
 	}
-	if operationID == "issueCaller" || operationID == "putProvider" || partialConfigOperation(operationID) || consoleValidation(operationID) {
+	if operationID == "labelTrainingOutcome" || operationID == savePostureReport || consoleClientForm(operationID) || operationID == "issueCaller" || operationID == "putProvider" || partialConfigOperation(operationID) || consoleValidation(operationID) {
 		return consoleWriteProposal{}, forbiddenTool
 	}
 	if policyWriteOperation(operationID) || operationID == "rotateCaller" || operationID == "containCaller" {
@@ -369,7 +390,7 @@ func (s *Service) prepareConsoleWrite(r *http.Request, sub adminAuthSubject, ope
 	}
 	op, ok := registry.Lookup(operationID)
 	policy := assistantOperationPolicies[operationID]
-	if policyWriteOperation(operationID) && (!validPolicyParams(operationID, params) || !s.policyProposalAllowed(r, sub, op)) {
+	if policyWriteOperation(operationID) && (!validPolicyParams(operationID, params) || !s.policyProposalAllowed(r, sub, op)) || (consoleClientOperation(operationID) && !s.consoleClientAllowed(sub, op)) {
 		return empty, "", forbiddenTool
 	}
 	if partialConfigOperation(operationID) && (!s.partialReadAllowed(r, sub, registry, operationID) || !partialProjectDomain(sub, operationID, params["project"])) {
@@ -379,18 +400,34 @@ func (s *Service) prepareConsoleWrite(r *http.Request, sub adminAuthSubject, ope
 		return empty, "", forbiddenTool
 	}
 	if op.ID == "containCaller" {
-		if len(params) != 1 || len(body) != 0 {
+		action := "suspend"
+		if value, explicit := params["action"]; explicit {
+			if len(params) != 2 || (value != "resume" && value != "suspend") {
+				return empty, "", invalidToolArgs
+			}
+			action = value
+		} else if len(params) != 1 {
+			return empty, "", invalidToolArgs
+		}
+		if len(body) != 0 {
 			return empty, "", invalidToolArgs
 		}
 		etag, _, err := s.adminV1CurrentETag(r)
 		if err != nil || etag == "" {
 			return empty, "", unavailableTool
 		}
-		domain, permitted := s.suspensionDomain(r, sub, op, params["id"])
+		domain, permitted := s.containmentDomain(r, sub, op, params["id"])
 		if !permitted {
 			return empty, "", forbiddenTool
 		}
-		return consoleWriteProposal{ID: consoleRandomID(), Operation: op.ID, Path: op.Path, Method: op.Method, Body: suspensionBody(params["id"]), ETag: etag, Destructive: true, Phrase: "SUSPEND " + params["id"]}, domain, nil
+		p := consoleWriteProposal{ID: consoleRandomID(), Operation: op.ID, Path: op.Path, Method: op.Method, Body: containmentBody(params["id"], action), ETag: etag, Destructive: true, Phrase: strings.ToUpper(action) + " " + params["id"]}
+		if action == "resume" {
+			p.ResumeRequiresCallerWrite, permitted = s.authorizeResume(r, sub, domain, params["id"], false, true)
+			if !permitted {
+				return empty, "", forbiddenTool
+			}
+		}
+		return p, domain, nil
 	}
 	path, ok := formWritePath(op, params)
 	if !ok {
@@ -399,6 +436,12 @@ func (s *Service) prepareConsoleWrite(r *http.Request, sub adminAuthSubject, ope
 	canonical, ok := consoleWriteBody(op, body)
 	if !ok {
 		return empty, "", invalidToolArgs
+	}
+	if operationID == "createAdminClient" {
+		var b adminClientCreateBody
+		if json.Unmarshal(canonical, &b) != nil || b.ID != params["client"] {
+			return empty, "", invalidToolArgs
+		}
 	}
 	target, err := http.NewRequestWithContext(r.Context(), op.Method, path, bytes.NewReader(canonical))
 	if err != nil {
@@ -430,6 +473,10 @@ func (s *Service) prepareConsoleWrite(r *http.Request, sub adminAuthSubject, ope
 			return empty, "", forbiddenTool
 		}
 		// scoped already carries the authenticated console credential domain.
+	case AdminDomainHandler:
+		if op.ID != savePostureReport || !s.cfg.Server.AdminReports.Security.Enabled {
+			return empty, "", forbiddenTool
+		}
 	case AdminDomainGlobal, AdminDomainGlobalWildcard:
 		scoped.domain = AdminGlobalDomain
 	case AdminDomainCapturedRow:
@@ -470,7 +517,7 @@ func (s *Service) prepareConsoleWrite(r *http.Request, sub adminAuthSubject, ope
 	} else if captureMaintenance(op.ID) {
 		etag = captureSet.tag()
 	} else if op.ID != consoleStartBackup {
-		etag, _, err = s.consoleProposalETag(op.ID, target)
+		etag, err = s.consoleTargetETag(target, op, params)
 	}
 	if op.ID != consoleStartBackup && (err != nil || etag == "") {
 		return empty, "", unavailableTool
@@ -618,6 +665,9 @@ func (s *Service) handleConsoleWriteApply(w http.ResponseWriter, r *http.Request
 		primaryDomain = AdminGlobalDomain
 	}
 	ctx = context.WithValue(ctx, consoleDispatchKey{}, consoleDispatch{s, actor, p.Method, p.Path, primaryDomain})
+	if consoleClientOperation(p.Operation) {
+		ctx = context.WithValue(ctx, clientApprovalGuardKey{}, p.ETag)
+	}
 	internal, err := http.NewRequestWithContext(ctx, p.Method, p.Path, bytes.NewReader(p.Body))
 	if err != nil {
 		w.WriteHeader(500)
@@ -625,7 +675,7 @@ func (s *Service) handleConsoleWriteApply(w http.ResponseWriter, r *http.Request
 	}
 	internal.RemoteAddr = r.RemoteAddr
 	internal.Header.Set("Content-Type", "application/json")
-	if !consoleValidation(p.Operation) {
+	if !consoleValidation(p.Operation) && p.Operation != savePostureReport {
 		if p.ETag != "" {
 			internal.Header.Set("If-Match", p.ETag)
 		}
@@ -636,7 +686,7 @@ func (s *Service) handleConsoleWriteApply(w http.ResponseWriter, r *http.Request
 		result.issued = new(bytes.Buffer)
 		defer func() { clear(result.issued.Bytes()) }()
 	}
-	if consoleValidation(p.Operation) {
+	if consoleValidation(p.Operation) || p.Operation == savePostureReport {
 		current, _, err := s.adminV1CurrentETag(internal)
 		if err != nil {
 			w.WriteHeader(503)
@@ -710,6 +760,14 @@ func consoleValidation(id string) bool {
 	return id == "validateProvider" || id == "validateConfigGroupTargets"
 }
 func (s *Service) consoleProposalETag(id string, r *http.Request) (string, int64, error) {
+	if id == "labelTrainingOutcome" {
+		if s.usage == nil || !s.securityReportsEnabled() {
+			return "", 0, unavailableTool
+		}
+		var capture contentCaptureRecord
+		err := eligibleTrainingCapture(s.usage.db.WithContext(r.Context()), r.PathValue("request_id")).Select("id").First(&capture).Error
+		return trainingCaptureETag(capture.ID), 0, err
+	}
 	if policyWriteOperation(id) {
 		return s.policyCurrentETag(r)
 	}
@@ -725,12 +783,25 @@ func consoleProposalContract(op Operation) bool {
 	if captureMaintenance(op.ID) {
 		return op.Idempotency == AdminIdempotencyStore && op.Concurrency == AdminConcurrencyNone && !op.SensitiveResponse
 	}
+	if consoleClientOperation(op.ID) {
+		return adminOperationMutates(op) && op.Object == adminClientsObject && op.Domain == AdminDomainGlobal && op.Concurrency == AdminConcurrencyNone && !op.SensitiveResponse
+	}
+	if op.ID == savePostureReport {
+		return op.Domain == AdminDomainHandler && op.Method == http.MethodPost && op.Concurrency == AdminConcurrencyNone && op.Idempotency == AdminIdempotencyNone && op.Object == authzObjectSecurityReports && op.Action == "write" && !op.SensitiveResponse
+	}
+	if op.ID == "labelTrainingOutcome" {
+		return op.Method == http.MethodPost && op.Concurrency == AdminConcurrencyNone && op.Idempotency == AdminIdempotencyStore && adminOperationMutates(op)
+	}
 	if consoleValidation(op.ID) {
 		return op.Method == http.MethodPost && op.NoSideEffect && op.Concurrency == AdminConcurrencyNone && !op.SensitiveResponse
 	}
 	return adminOperationMutates(op) && consoleProposalConcurrency(op)
 }
 func writeConsoleStatus(w http.ResponseWriter, id string, status int) {
+	if consoleClientOperation(id) && status >= 200 && status < 300 {
+		writeJSON(w, status, map[string]string{"status": "applied"})
+		return
+	}
 	if consoleValidation(id) && (status == 200 || status == 422) {
 		writeJSON(w, status, map[string]bool{"valid": status == 200})
 		return

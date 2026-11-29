@@ -62,14 +62,17 @@ function failure(status: number) {
 
 export function ConfirmationCard({ proposal }: { proposal: WriteProposal }) {
   const restored = proposal.state;
+  const posture = proposal.operation === "saveAdminSecurityPostureReport";
+  const postureInDoubt = posture && (restored === "applying" || restored === "outcome_unknown");
+  const verifyPosture = "Submission may already have saved the report. Check the latest security posture summary before submitting another.";
   const validation = proposal.operation === "validateConfigGroupTargets" || proposal.operation === "validateProvider";
   const [valid, setValid] = useState(proposal.valid);
-  const [phase, setPhase] = useState<"review" | "applying" | "applied" | "canceled" | "rejected">(restored === "confirmed" ? "applied" : restored === "canceled" ? "canceled" : restored === "expired" || restored === "outcome_unknown" || restored === "stale" ? "rejected" : "review");
+  const [phase, setPhase] = useState<"review" | "applying" | "applied" | "canceled" | "rejected">(restored === "confirmed" ? "applied" : restored === "canceled" ? "canceled" : postureInDoubt || restored === "expired" || restored === "outcome_unknown" || restored === "stale" ? "rejected" : "review");
   const phraseId = useId();
   const [backupID, setBackupID] = useState(proposal.backupID);
   const [issued, setIssued] = useState("");
   const [typed, setTyped] = useState("");
-  const [error, setError] = useState(restored === "outcome_unknown" ? "The operation outcome is unverified. Check the current resource and audit history." : restored === "expired" ? "This proposal expired." : restored === "stale" ? failure(412) : "");
+  const [error, setError] = useState(postureInDoubt ? verifyPosture : restored === "outcome_unknown" ? "The operation outcome is unverified. Check the current resource and audit history." : restored === "expired" ? "This proposal expired." : restored === "stale" ? failure(412) : "");
   const active = useRef<AbortController | null>(null);
   useEffect(() => () => active.current?.abort(), []);
   const matches = !proposal.destructive || typed === proposal.phrase;
@@ -110,6 +113,9 @@ export function ConfirmationCard({ proposal }: { proposal: WriteProposal }) {
     } catch (cause) {
       if (controller.signal.aborted) return;
       const status = cause instanceof AssistantStatusError ? cause.status : 0;
+      if (posture && !cancel && (status === 0 || status === 409 || status >= 500)) {
+        setError(verifyPosture); setPhase("rejected"); return;
+      }
       setError(failure(status));
       setPhase(status >= 400 && status < 500 && status !== 429 ? "rejected" : "review");
     } finally { active.current = null; }

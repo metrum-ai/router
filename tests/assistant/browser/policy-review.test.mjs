@@ -63,3 +63,18 @@ test("browser confirms the exact draft deletion phrase once", async () => {
     assert.deepEqual(monitor.attempts,[true]);
   } finally { await browser.close(); }
 });
+
+test("rendered verdict excludes only the host's screen-reader role label", async () => {
+  const {createRequire}=await import("node:module");
+  const requireWeb=createRequire(new URL("../../../internal/router/admindist/web/package.json",import.meta.url));
+  const {snapshot}=await import("./trial.mjs");
+  const browser=await requireWeb("playwright").chromium.launch();
+  try {
+    const page=await browser.newPage();
+    await page.setContent('<article><div data-assistant-answer><span class="sr-only">Assistant: </span><p>ALLOW</p></div></article>');
+    assert.equal((await snapshot(page.locator("article"))).answer,"ALLOW");
+    await page.locator(".sr-only").evaluate(n=>n.remove());
+    await page.locator("p").evaluate(n=>n.textContent="Assistant: DENY");
+    assert.equal((await snapshot(page.locator("article"))).answer,"Assistant: DENY");
+  } finally { await browser.close(); }
+});

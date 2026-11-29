@@ -181,7 +181,7 @@ func AdminV1CallerAdminDeps(base CallerAdminDeps, principalOf func(*http.Request
 		if !allowed {
 			return false
 		}
-		for _, action := range []string{authzActionIssue, authzActionRotate, authzActionRevoke} {
+		for _, action := range containmentCallerWriteActions {
 			if authorize(ctx, principal, domain, authzObjectAdminCallers, action) != nil {
 				return false
 			}
@@ -190,6 +190,8 @@ func AdminV1CallerAdminDeps(base CallerAdminDeps, principalOf func(*http.Request
 	}
 	return out
 }
+
+var containmentCallerWriteActions = [...]string{authzActionIssue, authzActionRotate, authzActionRevoke}
 
 // adminCredentialDomain returns the authorization domain a machine principal is
 // configured for: an admin key's configured domain, otherwise the plane-global domain.

@@ -6936,7 +6936,11 @@ func (s *Service) monitorAdminClientCredentials() {
 }
 
 func (s *Service) adminClientLifecycleRecorder(tx *gorm.DB, event adminClientLifecycleEvent) error {
-	return insertAdminCredentialEventTx(tx, AdminCredentialEvent{Kind: "client", Lifecycle: event.Action, ClientID: event.ClientID, CredentialID: event.CredentialID, Subject: adminAuditFieldValue(event.Subject), Actor: adminAuditFieldValue(event.Actor), RequestID: event.RequestID, Issuer: "local", Outcome: "success"})
+	kind := "client"
+	if actor, ok := PrincipalFrom(tx.Statement.Context); ok && actor.Kind == "console" {
+		kind = "console"
+	}
+	return insertAdminCredentialEventTx(tx, AdminCredentialEvent{Kind: kind, Lifecycle: event.Action, ClientID: event.ClientID, CredentialID: event.CredentialID, Subject: adminAuditFieldValue(event.Subject), Actor: adminAuditFieldValue(event.Actor), RequestID: event.RequestID, Issuer: "local", Outcome: "success"})
 }
 
 // adminKeyLifecycleRecorder is the production #869 adapter for API-issued key

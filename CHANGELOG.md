@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Operators can submit observed security posture check outcomes through a reviewed console form.
+
 - Operators with global backup write access can confirm an asynchronous control-plane backup in the console and retrieve the same operation ID on retry.
 
 - Console operators can confirm deletion of the oldest retained usage audit event in their credential domain with the audit delete grant.

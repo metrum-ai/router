@@ -126,6 +126,14 @@ async function run() {
       await expect(review.getByRole("status")).toHaveText("Validation passed.");
       await expect(first.getByText("Validation succeeded.",{exact:true})).toHaveCount(index + 1,{timeout:30000});
     }
+    await ask(first,"Save my posture summary");
+    await pending.getByLabel("Report generation time").fill("2026-01-02T03:04:05Z");
+    await pending.getByLabel("admin-listener",{exact:true}).selectOption("warn");
+    await pending.getByRole("button",{name:"Review change"}).click();
+    const posture = first.getByRole("region",{name:"Proposed change"}).filter({hasText:"saveAdminSecurityPostureReport"});
+    await expect(posture).toContainText("medium");
+    await posture.getByRole("button",{name:"Confirm change"}).click();
+    await expect(posture.getByRole("status")).toHaveText("Change applied.");
   } finally { await browser.close(); }
 }
 run().catch(error=>{console.error(error);process.exitCode=1;});
