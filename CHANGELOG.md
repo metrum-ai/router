@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Fix default retention jobs failing when counting legal holds for MCP tool audit events.
 - Secure honeytoken output before activating the caller in file or database configuration.
 
 ### Changed

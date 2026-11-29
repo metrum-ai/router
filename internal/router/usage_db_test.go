@@ -4,6 +4,7 @@
 package router
 
 import (
+	"fmt"
 	"math"
 	"os"
 	"path/filepath"
@@ -1654,6 +1655,39 @@ func TestUsageDBSchemaIsRelationalOnly(t *testing.T) {
 				t.Fatalf("non-relational column %s.%s type %s", table, c.Name, c.Type)
 			}
 		}
+	}
+}
+
+func TestDefaultRetentionCountsMCPAuditHolds(t *testing.T) {
+	cfg := UsageDBConfig{Driver: "sqlite", Path: filepath.Join(t.TempDir(), "usage.sqlite"), MigrationPolicy: usageDBMigrationPolicyAutoSafe}
+	if err := cloneUsageFixture(cfg.Path, true); err != nil {
+		t.Fatal(err)
+	}
+	store, err := openVerifiedUsageFixture(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	now := time.Date(2026, 11, 1, 12, 0, 0, 0, time.UTC)
+	old := now.AddDate(0, -4, 0)
+	for i, ts := range []time.Time{old, old.Add(time.Hour), now} {
+		event := mcpToolAuditEventRecord{ID: fmt.Sprintf("mcp-%d", i), TS: formatUsageTime(ts)}
+		if err := store.db.Create(&event).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	hold := legalHoldRecord{HoldID: "mcp-hold", DataClass: retentionDataClassSecurityAccess, Active: true,
+		StartTS: formatUsageTime(old), EndTS: formatUsageTime(old.Add(time.Hour))}
+	if err := store.db.Create(&hold).Error; err != nil {
+		t.Fatal(err)
+	}
+	result, err := store.runRetentionJob(RetentionStatusOptions{Config: RetentionConfig{DryRun: boolPtr(false)}, Now: now, RequestedBy: "test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	table := tableResultFor(t, result, mcpToolAuditTable)
+	if table.CandidateRows != 2 || table.HeldRows != 1 || table.DeletedRows != 0 || table.Status != "blocked_not_implemented" {
+		t.Fatalf("unexpected MCP audit retention result: %+v", table)
 	}
 }
 

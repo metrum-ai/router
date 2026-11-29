@@ -4484,7 +4484,8 @@ func countHeldRowsBefore(tx *gorm.DB, table retentionTableSpec, cutoff string) (
 		err := tx.Raw(query, cutoff, true, table.DataClass).Scan(&count).Error
 		return count, err
 	}
-	if table.TableName == "response_affinity" {
+	if table.TableName == "response_affinity" || table.TableName == mcpToolAuditTable {
+		// MCP audit events also lack request IDs. Conservatively match holds by class and time.
 		// Stored-response affinity rows are owned by a caller token, not by a
 		// request id, so a hold matches by data class and its time range only.
 		query := fmt.Sprintf(`SELECT COUNT(*) FROM %s r

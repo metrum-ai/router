@@ -5,6 +5,10 @@ doc_type: reference
 
 # Upgrade Guide
 
+## MCP audit retention
+
+After upgrading, rerun any retention job that failed on a missing request ID column for MCP tool audit events. The fix requires no schema migration.
+
 ## Caller metadata and scoped edits
 
 Existing callers load with empty descriptive labels. To delegate caller edits, grant the operator `admin:callers` action `update` on the intended project/environment and, for scoped API keys, enable `admin:callers:update`. Existing credentials continue to work. No database migration is required.
