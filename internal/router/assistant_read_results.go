@@ -3,7 +3,11 @@
 
 package router
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"maps"
+	"slices"
+)
 
 type assistantChartRead struct {
 	name string
@@ -38,8 +42,47 @@ func rememberAssistantRead(results map[string]assistantChartRead, id, name strin
 		fields["console_view"] = json.RawMessage(`"chart"`)
 	case name == "getCallerQuotaPivot" || assistantKeyOperation(name) || assistantIncidentOperation(name) || assistantRegistryReadOperation(name):
 		fields["console_view"] = json.RawMessage(`"table"`)
+		compactAssistantTable(fields)
 	}
 	fields["source_tool_call_id"] = ref
 	results[id] = assistantChartRead{name, json.RawMessage(safe)}
 	return fields, nil
+}
+
+// Encode consecutive rows with identical keys as a header and positional cells.
+// Separate blocks preserve absent fields, explicit nulls, and source row order.
+func compactAssistantTable(fields map[string]json.RawMessage) {
+	raw := fields["rows"]
+	if len(raw) < 1024 || fields["table_blocks"] != nil {
+		return
+	}
+	var rows []map[string]json.RawMessage
+	if json.Unmarshal(raw, &rows) != nil {
+		return
+	}
+	type block struct {
+		Columns []string            `json:"columns"`
+		Rows    [][]json.RawMessage `json:"rows"`
+	}
+	var blocks []block
+	for _, row := range rows {
+		if row == nil {
+			return
+		}
+		columns := slices.Sorted(maps.Keys(row))
+		if len(blocks) == 0 || !slices.Equal(blocks[len(blocks)-1].Columns, columns) {
+			blocks = append(blocks, block{Columns: columns})
+		}
+		cells := make([]json.RawMessage, len(columns))
+		for i, key := range columns {
+			cells[i] = row[key]
+		}
+		b := &blocks[len(blocks)-1]
+		b.Rows = append(b.Rows, cells)
+	}
+	encoded, err := json.Marshal(blocks)
+	if err == nil && len(encoded)+len("table_blocks") < len(raw)+len("rows") {
+		delete(fields, "rows")
+		fields["table_blocks"] = encoded
+	}
 }

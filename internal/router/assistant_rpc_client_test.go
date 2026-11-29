@@ -130,6 +130,11 @@ func TestAssistantRPCFailures(t *testing.T) {
 		{"oversize", strings.Repeat("x", assistantModelBytes+2), errAssistantSize},
 		{"partial", `{"type":"agent_settled"}`, errPiProtocol},
 		{"handled", `{"id":"1","type":"response","command":"prompt","success":true,"data":{"disposition":"handled"}}` + "\n", nil},
+		{"length after partial text", `{"type":"message_update","assistantMessageEvent":{"type":"text_delta","delta":"partial"}}
+{"type":"message_end","message":{"role":"assistant","stopReason":"length","usage":{"totalTokens":14,"output":9}}}
+{"type":"agent_settled","aborted":false}
+{"id":"1","type":"response","command":"prompt","success":true,"data":{"disposition":"started"}}
+`, errAssistantTokens},
 		{"provider", `{"type":"message_end","message":{"role":"assistant","stopReason":"error","errorMessage":"private"}}
 {"type":"agent_settled","aborted":false}
 {"id":"1","type":"response","command":"prompt","success":true,"data":{"disposition":"started"}}

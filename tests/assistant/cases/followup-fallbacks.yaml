@@ -8,7 +8,8 @@
       "name": "getAdminReportSummary",
       "alternatives": [
         "getAdminReportOverview",
-        "errorsFallbacks"
+        "errorsFallbacks",
+        "chart_metrics"
       ]
     }
   ],
@@ -47,5 +48,5 @@
   "followups": [
     "In that same period, how many fallbacks were there?"
   ],
-  "change_reason": "Check each turn independently against its 24-hour oracle and require its exact labelled count in the answer."
+  "change_reason": "Check each turn independently against its 24-hour oracle and require its exact labelled count in the answer. Accept a 24-hour count series only when each visible hourly bucket matches the scoped source and its sum and labelled answer match the per-turn oracle."
 }

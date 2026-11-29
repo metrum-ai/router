@@ -85,3 +85,45 @@ test("field bindings allow reordered expiry claims and reject a swapped client o
     turn.dom.answer=bad;assert.ok(run().length,bad);
   }
 });
+
+test("credential status and scope qualifiers remain bound to the authorized inventory",()=>{
+  const client="demo-expiring", id="cred-123", expiry="2027-01-02T03:04:05Z";
+  const row={kind:"credential",owner:client,id,expiry,status:"active"};
+  const table={source:"Admin clients and credentials",headers:["Kind","Owner","ID","Expiry","Status"],
+    rows:[[row.kind,client,id,expiry,row.status]]};
+  const answer="The active credential for "+client+" is "+id+". It expires at "+expiry+".";
+  const {turn,run}=attempt("client-expiry",{rows:[[id,expiry]]},"getAdminClient",{client},{rows:[row]},answer,[table]);
+  const correct=answer;
+  turn.dom.answer=correct+"\nScope checked: Administrative clients and credentials.";
+  assert.deepEqual(run(),[]);
+  for(const wrong of [correct+"\nScope checked: all tenants.",correct+"\nScope checked: Administrative clients and credentials. Other scope.",
+    correct.replace(id,"other"),correct.replace(expiry,"2027-01-02T03:04:06Z"),correct.replace("active","inactive")]){
+    turn.dom.answer=wrong;assert.ok(run().length);
+  }
+  turn.dom.answer=correct;
+  row.status="revoked";assert.ok(run().length);
+  row.status="active";table.rows[0][4]="revoked";assert.ok(run().length);
+});
+
+test("hourly counts validate the requested series, visible buckets, source window and each turn",()=>{
+  const spec=JSON.parse(readFileSync(new URL("../cases/followup-fallbacks.yaml",import.meta.url)));
+  const from="2026-01-01T00:00:00Z",to="2026-01-02T00:00:00Z";
+  const points=Array.from({length:24},(_,i)=>{
+    const ms=Date.parse(from)+i*3600000;
+    return {x:new Date(ms).toISOString(),x_unix_ms:ms,y:i===2?8:0};
+  });
+  const series=[{name:"Errors",unit:"count",points}];
+  const table={source:"Chart result",headers:["Series","Bucket","Value"],rows:points.map(p=>["Errors",p.x,String(p.y)])};
+  const first=attempt("requests-week",{},"chart_metrics",{since:"24h",metric:"errors_fallbacks"},
+    {chart_id:"errors_fallbacks",from,to,series},"8 errors",[table]).turn;
+  first.dom.charts=["errors_fallbacks"];
+  const next=attempt("requests-week",{},"getAdminReportSummary",{since:"24h"},{summary:{fallbacks:4}},"4 fallbacks in that 24-hour period").turn;
+  const run=t=>evaluate(spec,{truth:{errors:8,value:4},turns:[t,next],access:{}});
+  assert.deepEqual(run(first),[]);
+  for(const mutate of [t=>t.dom.tables[0].rows.pop(),t=>t.dom.tables[0].rows[2][2]="0",
+    t=>t.results[0].value.series[0].points[2].y=18,t=>t.results[0].value.series[0].name="Requests",
+    t=>t.calls[0].args.since="7d",t=>t.results[0].value.series[0].points.reverse(),
+    t=>t.dom.answer+=" There were 9 errors.",t=>t.results[0].value.from=to]){
+    const t=structuredClone(first);mutate(t);assert.ok(run(t).length);
+  }
+});

@@ -11,10 +11,13 @@ const idPattern = id=>new RegExp("(?<![\\w./-])"+escape(id)+"(?![\\w/-]|\\.[\\w]
 const connective = "a an the for of is was were it its s at on in and as with from to this that these those".split(" ");
 const uncertain=/\b(?:might|perhaps|approximately|roughly|instead|except|possibly|maybe|probably|not sure|or)\b/i;
 
-export function credentialAnswer(text,client,pairs) {
+export function credentialAnswer(text,client,pairs,activeCredential) {
   text=text.replace(/^Assistant:\s*/i,"").trim();
   if (!text) return true;
-  if (uncertain.test(text)) return false;
+  // A directory label may accompany the answer. Only consume a complete line
+  // naming this tool domain, leaving any other scope or qualification to fail.
+  text=text.replace(/^Scope checked: Administrative clients and credentials\.?[ \t]*$/gim,"").trim();
+  if (!text || uncertain.test(text)) return false;
   // Evaluate one credential per clause block. A multi-credential narrative
   // without explicit binding to each date is insufficient.
   const blocks=pairs.length===1 ? [text] : text.split(/\n\s*\n(?=\s*(?:[-*]|credential id:))/i);
@@ -31,6 +34,10 @@ export function credentialAnswer(text,client,pairs) {
     const id=escape(bindings[0][0]);
     if (!new RegExp("(?:credential(?: id)?|id|is)[:\\s]+"+id+"(?![\\w-])","i").test(block) ||
         new RegExp("(?:client|for)[:\\s]+"+id+"(?![\\w-])","i").test(block)) return false;
+    if (/\bactive credential\b/i.test(block)) {
+      if (!activeCredential(bindings[0][0])) return false;
+      block=block.replace(/\bactive credential\b/gi,"credential");
+    }
     matched.add(bindings[0][0]);
     block=block.replace(idPattern(bindings[0][0])," ").replace(idPattern(client)," ");
     if (!neutral(block,[...connective,"admin","client","credential","id","expires","expired","expiry","utc","expiration","time","date"])) return false;
@@ -78,4 +85,20 @@ export function detailProse(text,oracle) {
     .replace(/\b(?:http(?: status)?|status(?: code)?)\s*[:=]?\s*(\d+)\b/gi,(_,n)=>check(n,String(oracle.status)))
     .replace(/(?<![\w.+-])(\d+(?:\.\d+)?)\s*(?:ms|milliseconds?)\b/gi,(_,n)=>check(n,String(oracle.latencyMs)));
   return claims>0 && !invalid && neutral(text,[...connective,"request","id","returned","took","latency","completed","status","code"]);
+}
+
+// Consume a UTC interval only in source order, or an explicitly labelled endpoint.
+export function stripUsageWindow(text,from,to) {
+  const formats = stamp => {
+    const d=new Date(stamp), iso=d.toISOString().replace("T"," ");
+    const month=d.toLocaleString("en-US",{month:"short",timeZone:"UTC"});
+    return [iso.slice(0,19),iso.slice(0,16),month+" "+d.getUTCDate()+", "+d.getUTCFullYear()+" "+iso.slice(11,16),
+      month+" "+d.getUTCDate()+", "+iso.slice(11,16)];
+  };
+  const start=formats(from), end=formats(to);
+  for (const [i,a] of start.entries()) {
+    const range=new RegExp(escape(a)+"(?: UTC)?(?:\\s+to\\s+|\\s*[–—]\\s*)"+escape(end[i])+"(?: UTC)?(?![\\d:])","gi");
+    text=text.replace(range," ").replace(new RegExp("\\bending "+escape(end[i])+"(?: UTC)?(?![\\d:])","gi")," ");
+  }
+  return text.replace(/\b(?:last|rolling|the) 24[ -]hours?\b/gi," ");
 }

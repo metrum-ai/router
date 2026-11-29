@@ -482,3 +482,22 @@ for (const summed of [false, true]) {
       ["mixed","finite","12","spent","empty","0"]);
   });
 }
+
+test("usage breakdown renders the scoped model group totals without a chart call", async ({page})=>{
+  await page.route("**/api/assistant/csrf", r=>r.fulfill({json:{csrf_token:"fixture"}}));
+  await page.route("**/api/assistant/agent/default/run",route=>{
+    const {threadId,runId}=route.request().postDataJSON();
+    const value={from:"2026-01-01T00:00:00Z",to:"2026-01-02T00:00:00Z",step:"total",group_by:"model_group",
+      rows:[{modelGroup:"analysis",requests:15,errors:2,tokens:12345,spendUsd:0.016001},
+            {modelGroup:"summary",requests:12,errors:0,tokens:100,spendUsd:0}]};
+    const events=[{type:"RUN_STARTED",threadId,runId},{type:"CUSTOM",name:"getUsageBreakdown",value},
+      {type:"RUN_FINISHED",threadId,runId}];
+    return route.fulfill({contentType:"text/event-stream",body:events.map(e=>"data: "+JSON.stringify(e)+"\n\n").join("")});
+  });
+  await page.goto(prefix+"/");
+  await page.getByLabel("Message to assistant").fill("Show model group totals");
+  await page.getByRole("button",{name:"Send",exact:true}).click();
+  const table=page.getByRole("region",{name:"Usage by model group",exact:true}).getByRole("table");
+  await expect(table.getByRole("columnheader")).toHaveText(["Model group","Requests","Errors","Tokens","Spend (USD)"]);
+  await expect(table.getByRole("cell")).toHaveText(["analysis","15","2","12345","0.016001","summary","12","0","100","0"]);
+});

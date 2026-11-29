@@ -138,7 +138,7 @@ func TestLibraryResponsesReservedFinal(t *testing.T) {
 			if mode == "prior-read" {
 				expectedCalls++
 			}
-			if requests.Load() != expectedCalls || strings.Count(text.String(), "partial text") != 1 || !strings.Contains(text.String(), "cut short") {
+			if requests.Load() != expectedCalls || strings.Count(text.String(), "partial text") != 1 || !strings.Contains(text.String(), "cut short") || strings.Contains(text.String(), "Final summary from completed reads:") {
 				t.Fatalf("requests=%d text=%q err=%v", requests.Load(), text.String(), err)
 			}
 			switch mode {

@@ -118,6 +118,22 @@ export function readResult(name: string, value: unknown): ReadResult | undefined
       { key: "duration", label: "Latency (ms)" }, { key: "tokens", label: "Tokens" }];
     return { kind: "metadata", title: detail ? "Request details" : "Requests", rows, columns };
   }
+  if (name === "getUsageBreakdown" && value.group_by === "model_group" && value.step === "total") {
+    if (Object.keys(value).some(k => !["group_by","step","from","to","rows"].includes(k)) ||
+        !shortText(value.from) || !shortText(value.to) || !(Date.parse(value.from) < Date.parse(value.to)) ||
+        !Array.isArray(value.rows) || value.rows.length > 100) return;
+    const columns = [{key:"modelGroup",label:"Model group"},{key:"requests",label:"Requests"},
+      {key:"errors",label:"Errors"},{key:"tokens",label:"Tokens"},{key:"spendUsd",label:"Spend (USD)"}];
+    const rows: ReportRow[] = [];
+    for (const row of value.rows) {
+      if (!record(row) || Object.keys(row).some(k => !columns.some(c => c.key === k)) ||
+          !shortText(row.modelGroup) || !row.modelGroup.trim() ||
+          ![row.requests,row.errors,row.tokens].every(n => typeof n === "number" && Number.isSafeInteger(n) && n >= 0) ||
+          typeof row.spendUsd !== "number" || !Number.isFinite(row.spendUsd) || row.spendUsd < 0) return;
+      rows.push(Object.fromEntries(columns.map(c => [c.key,String(row[c.key])])));
+    }
+    return {kind:"metadata",title:"Usage by model group",columns,rows};
+  }
   if (isRegistryRead(name)) {
     try {
       const table = registryReadTable(name, value);

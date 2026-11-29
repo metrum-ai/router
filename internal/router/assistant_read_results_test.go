@@ -74,3 +74,46 @@ func TestAssistantReadConsoleView(t *testing.T) {
 		})
 	}
 }
+
+func TestAssistantCompactTableLossless(t *testing.T) {
+	var rows []map[string]json.RawMessage
+	for i := 0; i < 75; i++ {
+		row := map[string]json.RawMessage{"inputPricePerMillionUsd": json.RawMessage("0.000001"), "largeInteger": json.RawMessage("9007199254740993")}
+		if i >= 25 && i < 50 {
+			row["optional"] = json.RawMessage("null")
+		}
+		rows = append(rows, row)
+	}
+	cache := map[string]assistantChartRead{}
+	source := map[string]any{"rows": rows, "truncated": true}
+	fields, err := rememberAssistantRead(cache, "id", "listModelCatalog", source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := json.Marshal(source)
+	if string(raw) != string(cache["id"].data) || fields["rows"] != nil || string(fields["truncated"]) != "true" {
+		t.Fatal("changed full source or lost truncation metadata")
+	}
+	var blocks []struct {
+		Columns []string
+		Rows    [][]json.RawMessage
+	}
+	if err := json.Unmarshal(fields["table_blocks"], &blocks); err != nil {
+		t.Fatal(err)
+	}
+	var restored []map[string]json.RawMessage
+	for _, block := range blocks {
+		for _, cells := range block.Rows {
+			row := map[string]json.RawMessage{}
+			for i, key := range block.Columns {
+				row[key] = cells[i]
+			}
+			restored = append(restored, row)
+		}
+	}
+	got, _ := json.Marshal(restored)
+	want, _ := json.Marshal(rows)
+	if string(got) != string(want) {
+		t.Fatal("table did not round trip")
+	}
+}
