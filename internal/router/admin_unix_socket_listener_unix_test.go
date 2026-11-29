@@ -6,6 +6,7 @@
 package router
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,11 +14,15 @@ import (
 )
 
 func TestAdminUnixSocketListenerRejectsUnsafeParent(t *testing.T) {
-	dir := t.TempDir()
-	if err := os.Chmod(dir, 0777); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := listenAdminUnixSocket(filepath.Join(dir, "admin.sock")); err == nil || !strings.Contains(err.Error(), "writable by other users") {
-		t.Fatalf("listener in world-writable non-sticky parent error=%v", err)
+	for _, mode := range []os.FileMode{0755, 0770, 0777, os.ModeSticky | 0777} {
+		t.Run(fmt.Sprintf("%o", mode), func(t *testing.T) {
+			dir := t.TempDir()
+			if err := os.Chmod(dir, mode); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := listenAdminUnixSocket(filepath.Join(dir, "admin.sock")); err == nil || !strings.Contains(err.Error(), "0700") {
+				t.Fatalf("listener in parent with mode %o: %v", mode, err)
+			}
+		})
 	}
 }

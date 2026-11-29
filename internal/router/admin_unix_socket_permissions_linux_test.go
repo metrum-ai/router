@@ -39,9 +39,6 @@ func TestAdminUnixSocketModeBlocksOtherUID(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer os.RemoveAll(dir)
-	if err := os.Chmod(dir, 0755); err != nil {
-		t.Fatal(err)
-	}
 	path := filepath.Join(dir, "admin.sock")
 	pl, err := NewAdminPlane(&AdminPlaneConfig{Enabled: true, UnixSocket: AdminUnixSocketConfig{Path: path, Mode: "0600"}}, http.NotFoundHandler())
 	if err != nil {
@@ -51,6 +48,10 @@ func TestAdminUnixSocketModeBlocksOtherUID(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = pl.Shutdown(t.Context()) })
+	// Permit traversal after startup to test the configured socket mode itself.
+	if err := os.Chmod(dir, 0755); err != nil {
+		t.Fatal(err)
+	}
 	cmd := exec.Command(os.Args[0], "-test.run=^TestAdminUnixSocketPermissionHelper$")
 	cmd.Env = append(os.Environ(), "ROUTER_TEST_UNIX_SOCKET_PERMISSION_PATH="+path)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Credential: &syscall.Credential{Uid: 65534, Gid: 65534, NoSetGroups: true}}

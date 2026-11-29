@@ -93,9 +93,14 @@ curl -fsS http://127.0.0.1:8081/healthz
 **Unix socket.** Add `admin.unix_socket.path` to expose the same authenticated control plane locally.
 When it is the only listener configured, the admin plane starts without a TCP listener; set
 `admin.listen` as well to retain TCP access.
-The default socket mode is `0600`; set `owner` to a numeric UID when the router must hand the socket
-to a local service account, and set `mode` to an octal permission string when needed. Filesystem
-permissions gate connection, while the same machine credential and authorization checks still gate
+Before startup, create the socket's immediate parent as a real directory owned by the router's
+effective UID with mode `0700`. For example, a provisioning step running as the router user can
+run `install -d -m 0700 /run/metrum`. The router checks this precondition on fresh and stale binds.
+It applies the configured socket `mode` (default `0600`) and optional numeric `owner` before serving.
+A client also needs search permission on every parent directory. Setting `owner` on the socket
+alone cannot grant another UID traversal through the private parent. Run the local client as the
+router UID or configure an authenticated TCP listener for other service accounts.
+The same machine credential and authorization checks still gate
 each request. Use `metrum-ai-routerctl ... --socket /run/metrum/admin.sock --admin-key-file <file>`
 instead of `--router-url` for API-backed commands. Existing non-socket paths and permission errors
 fail startup; shutdown removes the socket created by that process.

@@ -125,7 +125,7 @@ func TestAdminUnixSocketServesSameAuthenticatedHandlerAndCleansUp(t *testing.T) 
 	if runtime.GOOS == "windows" {
 		t.Skip("Unix sockets are unavailable on Windows")
 	}
-	path := filepath.Join(t.TempDir(), "admin.sock")
+	path := filepath.Join(privateSocketTestDir(t), "admin.sock")
 	fixture := newAdminTestFixture(t, func(cfg *Config) {
 		cfg.Admin.Listen = ""
 		cfg.Admin.UnixSocket = AdminUnixSocketConfig{Path: path, Mode: "0600"}
@@ -164,7 +164,7 @@ func TestAdminUnixSocketDoesNotBypassAuthentication(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("Unix sockets are unavailable on Windows")
 	}
-	path := filepath.Join(t.TempDir(), "admin.sock")
+	path := filepath.Join(privateSocketTestDir(t), "admin.sock")
 	fixture := newAdminTestFixtureWithAuth(t, nil, func(cfg *Config) {
 		cfg.Admin.Listen = ""
 		cfg.Admin.UnixSocket = AdminUnixSocketConfig{Path: path, Mode: "0600"}
