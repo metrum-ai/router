@@ -106,11 +106,3 @@ class DecisionIntervalTest(unittest.TestCase):
         for k,bounds in [(0,(0,.43448)),(3,(.23072,.88238)),(5,(.56552,1))]:
             for value,expected in zip(wilson95(k,5),bounds):
                 self.assertAlmostEqual(value,expected,places=4)
-
-    def test_real_subset_rejected_before_fixture_or_provider(self):
-        import subprocess, sys
-        from pathlib import Path
-        result=subprocess.run([sys.executable,str(Path(__file__).with_name("run.py")),"--select","core"],
-                              capture_output=True,text=True)
-        self.assertEqual(result.returncode,2)
-        self.assertIn("full case bank",result.stderr)

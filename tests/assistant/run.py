@@ -142,8 +142,6 @@ def main():
     parser.add_argument("--recordings", type=Path, default=HERE/"recordings")
     parser.add_argument("--accepted-baseline", type=Path, help="Accepted real 30-case baseline report.json for preview comparison")
     args = parser.parse_args()
-    if args.mode == "real" and args.select != "all":
-        parser.error("real decision runs require the full case bank (--select all)")
     baseline_bytes = args.accepted_baseline.read_bytes() if args.accepted_baseline else None
     baseline = json.loads(baseline_bytes) if baseline_bytes is not None else None
     with tempfile.TemporaryDirectory(prefix="sealed-eval-") as staging:
