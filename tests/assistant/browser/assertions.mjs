@@ -1,5 +1,6 @@
 // Copyright 2026 Metrum AI
 // SPDX-License-Identifier: Apache-2.0
+import {inventoryWeights} from "./group-inventory.mjs";
 import {weeklyTopCaller} from "./weekly-top-caller.mjs";
 import {scopedRequestCount, unavailableResource} from "./scoped-reads.mjs";
 import { hourlyUsage } from "./hourly-usage.mjs";
@@ -108,6 +109,11 @@ export function evaluate(c, evidence) {
       !evidence.turns[pivotDetail.turn].calls.some(call=>call.name==="getCallerQuota")) {
     c = {...c, tools:c.tools.map(t=>t.name==="getCallerQuota" ? {name:"getCallerQuotaPivot",args:{}} : t),
       assertions:c.assertions.map(a=>a===pivotDetail ? {...a,op:"quota_pivot_detail"} : a)};
+  }
+  const groupRule = c.assertions?.find(a=>a.alternative==="weighted_group_inventory");
+  if (groupRule && evidence.turns.length===1 &&
+      inventoryWeights(evidence.turns[0],groupRule,evidence.truth[groupRule.oracle])) {
+    c = {...c,tools:c.tools.map(t=>t.name==="getConfigGroup" ? {name:"listConfigGroups",args:{}} : t)};
   }
   const failures = new Set(evidence.captureFailures ?? []);
   const {turns,access}=evidence;

@@ -35,6 +35,7 @@
     },
     {
       "op": "catalog_rows",
+      "alternative": "weighted_group_inventory",
       "oracle": "rows",
       "columns": [
         [
@@ -63,7 +64,7 @@
       }
     }
   ],
-  "change_reason": "Match the two distinct configured weights to their exact provider/model pairs. An inventory may include other identified groups. Check every analysis tuple and every unscoped answer tuple.",
+  "change_reason": "Match the two distinct configured weights to their exact provider/model pairs. An inventory may include other identified groups. Check every analysis tuple and every unscoped answer tuple. Accept an inventory-only read when its controlled table and complete visible two-target explanation independently match the detail oracle, including cardinality, group, weights and ordered ratio.",
   "bugs": [
     "https://github.com/metrum-ai/router/issues/1254"
   ],
