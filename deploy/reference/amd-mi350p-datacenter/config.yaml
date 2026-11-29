@@ -11,6 +11,13 @@
 #   LOCAL_VLLM_API_KEY, REFERENCE_ADMIN_PASSWORD_HASH, ROUTER_ID_TRANSFORM_KEY,
 #   OPENAI_API_KEY (only for the `escalate` group).
 server:
+  # Example per-caller defaults. Size these limits for this installation.
+  quota_defaults:
+    day: {requests: 5000, tokens: 20000000}
+    month: {requests: 155000, tokens: 400000000}
+    lifetime_tokens: 2000000000
+    soft_pct: 80
+    key_soft_pct: 90
   listen: :8080
   default_model_group: local-chat
   streaming:
