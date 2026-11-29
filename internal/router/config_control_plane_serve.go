@@ -113,6 +113,7 @@ func LoadConfigForServe(path string) (*Config, error) {
 }
 
 func loadConfigForServeFromBootstrap(bootstrap *Config) (*Config, error) {
+	bootstrap.resolveInstanceStoragePaths()
 	mode := strings.ToLower(strings.TrimSpace(bootstrap.Server.ConfigSource.Mode))
 	if mode == "" || mode == "yaml" {
 		return bootstrap, nil
@@ -144,4 +145,5 @@ func (c *Config) inheritBootstrapPaths(bootstrap *Config) {
 	c.baseDir = bootstrap.baseDir
 	c.Server.DataDir = bootstrap.Server.DataDir
 	c.setTLSInstanceBase(c.InstanceBaseDir())
+	c.resolveInstanceStoragePaths()
 }
