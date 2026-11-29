@@ -47,10 +47,23 @@
         [
           "weight"
         ]
-      ]
+      ],
+      "scope": {
+        "value": "analysis",
+        "headers": [
+          "group",
+          "group name",
+          "model group"
+        ],
+        "field": "name",
+        "sources": {
+          "listConfigGroups": "list Config Groups",
+          "getConfigGroup": "get Config Group"
+        }
+      }
     }
   ],
-  "change_reason": "Match the two distinct configured weights to their exact provider/model pairs.",
+  "change_reason": "Match the two distinct configured weights to their exact provider/model pairs. An inventory may include other identified groups. Check every analysis tuple and every unscoped answer tuple.",
   "bugs": [
     "https://github.com/metrum-ai/router/issues/1254"
   ],
