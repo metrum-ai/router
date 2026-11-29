@@ -63,7 +63,12 @@ func TestOnlineCommandsUseAdminV1WithoutDatabaseCredentials(t *testing.T) {
 	if err := os.WriteFile(policyPath, []byte(`{"policy_set":{"name":"demo"}}`), 0600); err != nil {
 		t.Fatal(err)
 	}
+	patchPath := filepath.Join(dir, "caller.json")
+	if err := os.WriteFile(patchPath, []byte(`{"rate":{"rpm":10}}`), 0600); err != nil {
+		t.Fatal(err)
+	}
 	commands := [][]string{
+		{"callers", "update", "--router-url", server.URL, "--file", patchPath, "alice"},
 		{"config", "diff", "--api", "--router-url", server.URL},
 		{"config", "import", "--router-url", server.URL, "--yaml", yamlPath, "--name", "demo"},
 		{"config", "export", "--router-url", server.URL},
@@ -85,6 +90,7 @@ func TestOnlineCommandsUseAdminV1WithoutDatabaseCredentials(t *testing.T) {
 		{"reports", "cfo", "--router-url", server.URL, "--format", "markdown"},
 	}
 	want := []string{
+		"PATCH /admin/v1/callers/alice",
 		"GET /admin/v1/config/diff", "POST /admin/v1/config/sets", "GET /admin/v1/config/sets/active",
 		"POST /admin/v1/config/sets/set-1/activate", "POST /admin/v1/config/rollback",
 		"GET /admin/v1/config/groups", "GET /admin/v1/config/groups/default",

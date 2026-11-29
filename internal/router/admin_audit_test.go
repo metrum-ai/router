@@ -1110,6 +1110,9 @@ func adminAuditFixture(t *testing.T, harness *adminAuditHarness, op Operation) (
 	case "rollbackConfigSet":
 		setID := harness.preparedSetID
 		body = map[string]any{"set_id": setID, "reason": "audit"}
+	case "updateCaller":
+		target = strings.ReplaceAll(op.Path, "{id}", "alice")
+		body = map[string]any{"rate": map[string]int{"rpm": 15}}
 	case "updateCallerQuota":
 		target = strings.ReplaceAll(op.Path, "{id}", "alice")
 		body = map[string]any{"quota": map[string]any{"day": map[string]any{"requests": 10}}}

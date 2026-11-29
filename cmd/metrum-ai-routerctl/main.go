@@ -1020,9 +1020,34 @@ func recordOfflineConfigOperation(db *gorm.DB, command, scope, actor string) err
 
 func callersCommand(args []string) {
 	if len(args) == 0 {
-		die("usage: metrum-ai-routerctl callers <list|generate|revoke|rotate|migrate-legacy|hash|verify> [flags]")
+		die("usage: metrum-ai-routerctl callers <list|update|generate|revoke|rotate|migrate-legacy|hash|verify> [flags]")
 	}
 	switch args[0] {
+	case "update":
+		fs, api := addAdminAPIFlags("callers update")
+		file := fs.String("file", "", "JSON patch document")
+		fs.Parse(args[1:])
+		if fs.NArg() != 1 || *file == "" {
+			die("usage: callers update --file PATCH.json [admin flags] CALLER_ID")
+		}
+		f, err := os.Open(*file)
+		if err != nil {
+			die("open caller update: %v", err)
+		}
+		defer f.Close()
+		raw, err := io.ReadAll(io.LimitReader(f, (64<<10)+1))
+		if err != nil || len(raw) > 64<<10 || !json.Valid(raw) {
+			die("caller update requires a JSON document of at most 64 KiB")
+		}
+		id := fs.Arg(0)
+		if id == "." || id == ".." || strings.Contains(id, "/") || strings.TrimSpace(id) == "" {
+			die("invalid caller id")
+		}
+		body, _, err := mustAdminAPIClient(api).Do(http.MethodPatch, "/admin/v1/callers/"+url.PathEscape(id), json.RawMessage(raw), api.revisionMutationHeaders())
+		if err != nil {
+			dieAdmin(err)
+		}
+		fmt.Println(string(body))
 	case "list":
 		fs := flag.NewFlagSet("callers list", flag.ExitOnError)
 		path := fs.String("config", "", "router configuration path")
