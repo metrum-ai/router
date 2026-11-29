@@ -44,3 +44,17 @@ test("Markdown alone cannot substitute for a host table; every host measurement 
   }
   turn.dom.tables[0].rows[0][1]="0";assert.ok(run().length);
 });
+
+test("bind narrative counts to named groups and verify abbreviated UTC dates",()=>{
+  const record=JSON.parse(readFileSync(new URL("./fixtures/group-requests.json",import.meta.url)));
+  const turn={...summarize(record.streams[0].events),dom:record.rendered[0]};
+  const v=turn.results[0].value;
+  v.from="2026-11-28T12:03:04Z";v.to="2026-11-29T12:03:04Z";
+  const [[key,count],[other,second]]=record.truth.groups;
+  const caption=(a,b,date)=>"In the last 24 hours ("+date+" UTC), the "+key+" group had "+a+" requests and "+other+" had "+b+". The table shows all model groups returned.";
+  const check=text=>{turn.dom.answer=text;return evaluate(spec,{...record,turns:[turn]}).length===0;};
+  assert.ok(check(caption(count,second,"Nov 28–29, 2026")));
+  assert.equal(check(caption(second,count,"Nov 28–29, 2026")),false);
+  assert.equal(check(caption(count,second,"Nov 27–29, 2026")),false);
+  assert.equal(check(caption(count,second+".9","Nov 28–29, 2026")),false);
+});

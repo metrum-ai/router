@@ -9,7 +9,8 @@
       "alternatives": [
         "getAdminReportOverview",
         "errorsFallbacks",
-        "chart_metrics"
+        "chart_metrics",
+        "getUsageBreakdown"
       ]
     }
   ],
@@ -48,5 +49,5 @@
   "followups": [
     "In that same period, how many fallbacks were there?"
   ],
-  "change_reason": "Check each turn independently against its 24-hour oracle and require its exact labelled count in the answer. Accept a 24-hour count series only when each visible hourly bucket matches the scoped source and its sum and labelled answer match the per-turn oracle."
+  "change_reason": "Check each turn independently against its 24-hour oracle and require its exact labelled count in the answer. Accept a 24-hour count series only when each visible hourly bucket matches the scoped source and its sum and labelled answer match the per-turn oracle. A rolling day may include either partial boundary hour. A single unfiltered total from the time-grouped usage read must agree with the independent error oracle and visible answer."
 }

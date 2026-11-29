@@ -49,12 +49,25 @@ function count(turn,field,want,since,failed) {
     if (v.chart_id!==metric || Date.parse(v.to)-Date.parse(v.from)!==24*hour ||
         Object.keys(v.filters??{}).length || !equal(turn.dom.charts,[metric]) || turn.dom.tables.length!==1 ||
         table.source!=="Chart result" || !equal(table.headers,["Series","Bucket","Value"])) return false;
-    const start=Math.floor(Date.parse(v.from)/hour)*hour;
+    // A rolling day can contribute either its leading or trailing partial
+    // hour. Every series must use the same 24 consecutive intersecting bins.
+    const start=Date.parse(v.series[0]?.points[0]?.x);
+    if (start%hour!==0 || start+hour<=Date.parse(v.from) || start+23*hour>=Date.parse(v.to)) return false;
     const series=v.series.filter(s=>s.name===label);
     return series.length===1 && v.series.every(s=>s.unit==="count" && s.points.length===24 &&
       s.points.every((p,i)=>Date.parse(p.x)===start+i*hour && p.x_unix_ms===Date.parse(p.x) && Number.isSafeInteger(p.y) && p.y>=0)) &&
       equal(table.rows,v.series.flatMap(s=>s.points.map(p=>[s.name,p.x,String(p.y)]))) &&
       series[0].points.reduce((n,p)=>n+p.y,0)===want;
+  }
+  if (field==="errors" && since==="24h" && turn.calls.some(c=>c.name==="getUsageBreakdown")) {
+    const [read]=turn.calls, [source]=turn.results;
+    if (turn.calls.length!==1 || turn.results.length!==1 || failed(read) || source.name!==read.name ||
+        !equal(read.args,{group_by:"time",since,step:"total"})) return false;
+    const v=source.value, [row]=v.rows;
+    return v.group_by==="time" && v.step==="total" && Date.parse(v.to)-Date.parse(v.from)===86400000 &&
+      v.rows.length===1 && Object.keys(row).every(k=>["errors","requests","tokens","spendUsd"].includes(k)) &&
+      Number.isSafeInteger(row.requests) && row.requests>=want && want>=0 && row.errors===want &&
+      turn.dom.tables.length===0 && turn.dom.charts.length===0 && !(turn.dom.controlledCharts?.length || turn.dom.otherVisuals);
   }
   return inputAndResult(turn,{name:"getAdminReportSummary",alternatives,args:{since},allowLimit:true},failed,(name,v)=>{
     if (name==="getAdminReportSummary") return v.summary[field]===want;

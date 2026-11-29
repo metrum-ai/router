@@ -92,10 +92,16 @@ export function stripUsageWindow(text,from,to) {
   const formats = stamp => {
     const d=new Date(stamp), iso=d.toISOString().replace("T"," ");
     const month=d.toLocaleString("en-US",{month:"short",timeZone:"UTC"});
-    return [iso.slice(0,19),iso.slice(0,16),month+" "+d.getUTCDate()+", "+d.getUTCFullYear()+" "+iso.slice(11,16),
+    return [iso.slice(0,23),iso.slice(0,19),iso.slice(0,16),month+" "+d.getUTCDate()+", "+d.getUTCFullYear()+" "+iso.slice(11,16),
       month+" "+d.getUTCDate()+", "+iso.slice(11,16)];
   };
   const start=formats(from), end=formats(to);
+  const begin=new Date(from), finish=new Date(to);
+  if (begin.getUTCFullYear()===finish.getUTCFullYear() && begin.getUTCMonth()===finish.getUTCMonth()) {
+    const month=begin.toLocaleString("en-US",{month:"short",timeZone:"UTC"});
+    const days=month+" "+begin.getUTCDate()+"[–—-]"+finish.getUTCDate()+", "+finish.getUTCFullYear()+" UTC";
+    text=text.replace(new RegExp("\\b"+days+"\\b","gi")," ");
+  }
   for (const [i,a] of start.entries()) {
     const range=new RegExp(escape(a)+"(?: UTC)?(?:\\s+to\\s+|\\s*[–—]\\s*)"+escape(end[i])+"(?: UTC)?(?![\\d:])","gi");
     text=text.replace(range," ").replace(new RegExp("\\bending "+escape(end[i])+"(?: UTC)?(?![\\d:])","gi")," ");

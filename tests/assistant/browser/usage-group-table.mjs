@@ -46,7 +46,14 @@ export function usageGroupTable(evidence, failedTool) {
   prose=stripUsageWindow(prose,v.from,v.to);
   const total=want.reduce((n,row)=>n+row[1],0);
   prose=prose.replace(/\blast 24 hours\b/gi," ").replace(new RegExp("\\b"+total+" requests total\\b","gi")," ");
-  if (!neutral(prose,"requests by model group for the over covers scope total from interval utc time window through to view rendered table".split(" "))) return false;
+  // Narrative counts must retain the same group/value binding as the table.
+  for (const [group,requests] of want) {
+    const name=group.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
+    const claim=new RegExp("(?<![\\w./-])"+name+"(?: group)? had "+requests+"(?: requests)?(?![\\w/-]|\\.\\d)","g");
+    prose=prose.replace(claim," ");
+  }
+  prose=prose.replace(/\bthe table shows all model groups returned\b/gi," ");
+  if (!neutral(prose,"requests by model group for the over covers scope total from interval utc time window through to view rendered table shows in were and".split(" "))) return false;
   return tables.every(table=>{
     const headers=table.headers.map(h=>h.toLowerCase().replace(/^requests \(last 24 hours\)$/,"requests").replaceAll(" ",""));
     const key=headers.indexOf("modelgroup"), count=headers.indexOf("requests");

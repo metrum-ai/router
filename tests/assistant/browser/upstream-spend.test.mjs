@@ -62,3 +62,14 @@ test("interval endpoints and decimal precision must match the source and display
   assert.equal(check("The source reports costs to six decimal places."),false);
   assert.equal(check("The values above are padded to three decimal places."),false);
 });
+
+test("millisecond UTC intervals must match both endpoints at displayed precision",()=>{
+  const record=load(new URL("./fixtures/upstream-spend.json",import.meta.url));
+  const turn={...summarize(record.streams[0].events),dom:record.rendered[0]};
+  const v=turn.results[0].value;
+  v.from="2026-11-28T12:13:14.234876Z";v.to="2026-11-29T12:13:14.234876Z";
+  const base=turn.dom.answer.split("\n").filter(line=>!line.includes("UTC")).join("\n");
+  const check=stamp=>{turn.dom.answer=base+"\nSpend was recorded for the last 24 hours (2026-11-28 12:13:14.234 UTC to "+stamp+" UTC).";return evaluate(spec,{...record,turns:[turn]}).length===0;};
+  assert.ok(check("2026-11-29 12:13:14.234"));
+  assert.equal(check("2026-11-29 12:13:14.235"),false);
+});

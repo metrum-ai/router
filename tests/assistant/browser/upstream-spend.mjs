@@ -52,6 +52,7 @@ export function upstreamSpend(turn,want,failed) {
     if (!matches(rows,positive)) return false;
   }
   let prose=stripUsageWindow(dom.answer,v.from,v.to)
+    .replace(/\bspend was recorded for\b/gi,"spend for")
     .replace(/\bgrouped by (provider|upstream model) (?:and|then) (provider|upstream model)\b/gi,
       (claim,a,b)=>a.toLowerCase()!==b.toLowerCase() ? " " : claim)
     .replace(/\bscope:\s*|\bwindow\b/gi," ");

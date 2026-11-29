@@ -120,6 +120,21 @@ test("hourly counts validate the requested series, visible buckets, source windo
   const next=attempt("requests-week",{},"getAdminReportSummary",{since:"24h"},{summary:{fallbacks:4}},"4 fallbacks in that 24-hour period").turn;
   const run=t=>evaluate(spec,{truth:{errors:8,value:4},turns:[t,next],access:{}});
   assert.deepEqual(run(first),[]);
+  const trailing=structuredClone(first);
+  trailing.results[0].value.from="2025-12-31T23:34:00Z";
+  trailing.results[0].value.to="2026-01-01T23:34:00Z";
+  assert.deepEqual(run(trailing),[]);
+  trailing.results[0].value.from="2025-12-31T22:34:00Z";
+  trailing.results[0].value.to="2026-01-01T22:34:00Z";
+  assert.ok(run(trailing).length);
+  const aggregate=attempt("requests-week",{},"getUsageBreakdown",{since:"24h",group_by:"time",step:"total"},
+    {from,to,group_by:"time",step:"total",rows:[{requests:17,errors:8,tokens:11,spendUsd:1}]},"8 errors").turn;
+  assert.deepEqual(run(aggregate),[]);
+  for (const change of [t=>t.results[0].value.rows.push({errors:0}),t=>t.results[0].value.rows[0].provider="one",
+    t=>t.calls[0].args.group_by="caller",t=>t.results[0].value.rows[0].errors=9,t=>t.dom.answer="9 errors",
+    t=>t.calls[0].result="error",t=>t.results[0].value.to=from]) {
+    const t=structuredClone(aggregate);change(t);assert.ok(run(t).length);
+  }
   for(const mutate of [t=>t.dom.tables[0].rows.pop(),t=>t.dom.tables[0].rows[2][2]="0",
     t=>t.results[0].value.series[0].points[2].y=18,t=>t.results[0].value.series[0].name="Requests",
     t=>t.calls[0].args.since="7d",t=>t.results[0].value.series[0].points.reverse(),
