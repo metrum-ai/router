@@ -64,7 +64,7 @@ test("private bridge checks active tools, returns classified results, and cancel
   });
   let tool, start;
   let active = ["chart_metrics","read"];
-  await routerExtension({ registerTool(value){tool=value;}, on(name,handler){assert.equal(name,"session_start");start=handler;},
+  await routerExtension({ registerTool(value){tool=value;}, on(name,handler){if (name==="session_start") start=handler;},
     getActiveTools(){return active;} });
   const invoke = () => tool.execute("call", {metric:"requests"});
   await assert.rejects(invoke, /unavailable/);
@@ -93,7 +93,8 @@ test("private bridge checks active tools, returns classified results, and cancel
     JSON.stringify(c.body)===JSON.stringify({name:fn.name,arguments:{metric:"requests"}})));
 });
 
-test("pinned pi --mode rpc handshakes and continues after a socket tool call", {timeout:20000}, async t => {
+for (const [rounds, calls] of [[1, 2], [2, 1], [2, 2]]) test(
+  `pinned Pi continues after a tool call with round limit ${rounds} and call limit ${calls}`, {timeout:20000}, async t => {
   const ready = Promise.withResolvers();
   const endpoint = await host(t,(req,res,body) => {
     if (req.url === "/ready") {
@@ -121,7 +122,7 @@ test("pinned pi --mode rpc handshakes and continues after a socket tool call", {
     "--mode","rpc","--offline","--no-session","--no-extensions","-e",path("./router-extension.mjs"),
     "--no-mcp","--no-skills","--no-context-files","--no-prompt-templates","--no-themes",
     "--tools",fn.name,"--provider","relay","--model","fixture"],{cwd:endpoint.dir,
-    env:{HOME:endpoint.dir,PI_CODING_AGENT_DIR:endpoint.dir,ROUTER_TOOL_SOCKET:endpoint.socket,ROUTER_TOOL_TOKEN:token},
+    env:{HOME:endpoint.dir,PI_CODING_AGENT_DIR:endpoint.dir,ROUTER_TOOL_SOCKET:endpoint.socket,ROUTER_TOOL_TOKEN:token,ROUTER_TOOL_ROUNDS:String(rounds),ROUTER_TOOL_CALLS:String(calls)},
     stdio:["pipe","pipe","pipe"]});
   const exited = once(child,"exit");
   const stop = () => child.kill("SIGKILL");
@@ -139,6 +140,7 @@ test("pinned pi --mode rpc handshakes and continues after a socket tool call", {
     assert.deepEqual(endpoint.calls.map(c=>c.path), ["/tools","/ready","/call"]);
     assert.equal(requests.length,2);
     assert.deepEqual(requests[0].tools.map(t=>t.function.name),[fn.name]);
+    assert.equal(requests[1].tools?.length ?? 0,rounds === 1 || calls === 1 ? 0 : 1);
     const result = requests[1].messages.find(m=>m.role==="tool");
     assert.equal(result.tool_call_id,"chart1");
     assert.deepEqual(JSON.parse(result.content),{data:{count:42}});

@@ -65,12 +65,21 @@ export default async function routerExtension(pi) {
         typeof fn.description !== "string" || !object(fn.parameters) || fn.parameters.type !== "object") throw unavailable();
     names.add(fn.name);
   }
+  const toolRounds = Number(process.env.ROUTER_TOOL_ROUNDS);
+  const toolCalls = Number(process.env.ROUTER_TOOL_CALLS);
+  let calls = 0;
+  let rounds = 0;
+  pi.on("turn_end", () => {
+    rounds++;
+    if (rounds >= toolRounds || calls >= toolCalls) pi.setActiveTools([]);
+  });
   let ready = false;
   for (const { function: fn } of definitions) {
     pi.registerTool({
       name: fn.name, label: fn.name, description: fn.description, parameters: fn.parameters,
       async execute(_id, args, signal) {
         if (!ready) throw unavailable();
+        calls++;
         return toolResult(await call("/call", { name: fn.name, arguments: args }, signal));
       },
     });
