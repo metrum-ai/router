@@ -24,3 +24,49 @@ class TrialReportTest(unittest.TestCase):
         call = {"status": 200, "prompt_tokens": 1000, "cached_tokens": 100, "completion_tokens": 50}
         self.assertEqual(0.00106, estimated_cost([call], rates))
         self.assertIsNone(estimated_cost([{"status": 200}], rates))
+
+    def test_preview_compares_complete_case_outcomes_and_retains_strict_fail(self):
+        from copy import deepcopy
+        from report import preview_gate, write_report
+        import tempfile
+        import json
+        from pathlib import Path
+        cases = [dict(id=str(i), tier="core") for i in range(30)]
+        cases[0].update(change_reason="Verify the complete tuple.", bugs=["https://github.com/metrum-ai/router/issues/1263"])
+        def trials(passing):
+            return [dict(case=c["id"], trial=n, passed=i in passing, failures=[] if i in passing else ["render"])
+                    for i,c in enumerate(cases) for n in (1,2,3)]
+        metadata = dict(mode="real",selection="core",model="test",build_commit="test")
+        with tempfile.TemporaryDirectory() as d:
+            report = Path(d, "report.json")
+            write_report(d,metadata,cases,trials({0}))
+            baseline = json.loads(report.read_text())
+            self.assertFalse(baseline["preview_eligible"])
+            self.assertFalse(write_report(d,metadata,cases,trials({0,1}),baseline))
+            candidate = json.loads(report.read_text())
+            self.assertTrue(candidate["preview_eligible"])
+            self.assertIn(cases[0]["change_reason"],Path(d,"report.md").read_text())
+            self.assertEqual(candidate["case_changes"][0]["reason"],cases[0]["change_reason"])
+            self.assertFalse(preview_gate(candidate,candidate)["eligible"])
+            write_report(d,metadata,cases,trials({1,2,3}),baseline)
+            self.assertEqual(json.loads(report.read_text())["preview_gate"]["lost"],["0"])
+            for field,value in [("mode","replay"),("trials",candidate["trials"][:-1]),("selection","one")]:
+                self.assertFalse(preview_gate({**candidate,field:value},baseline)["eligible"])
+            broken = deepcopy(baseline)
+            broken["trials"][1]["trial"] = 1
+            self.assertFalse(preview_gate(candidate,broken)["eligible"])
+
+    def test_fixture_budget_only_in_eval(self):
+        from runpy import run_path
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+        import os
+        configure = run_path(str(Path(__file__).resolve().parents[2] / "examples/admin-assistant/preview.py"))["configure"]
+        with TemporaryDirectory() as d:
+            for flag in ("0","1"):
+                with patch.dict(os.environ, {"ASSISTANT_EVAL":flag,"DATA_DIR":d}):
+                    config, _ = configure(Path(d),1234)
+                    text = config.read_text()
+                for setting in ("daily_token_budget: 4000000","requests_per_minute: 90"):
+                    self.assertEqual(int(flag),text.count("      " + setting + "\n"))

@@ -41,6 +41,6 @@ jobs:
       - name: Replay recorded assistant evaluations
         run: |
           npx --prefix internal/router/admindist/web playwright install chromium
-          node --test tests/assistant/browser/runner.test.mjs
+          node --test tests/assistant/browser/*.test.mjs
           python3 -m unittest discover -s tests/assistant
           make assistant-eval ASSISTANT_EVAL_ARGS="--mode replay --output $RUNNER_TEMP/assistant-eval"

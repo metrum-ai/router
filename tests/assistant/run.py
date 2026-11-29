@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 import socket
 import subprocess
+import tarfile
 import tempfile
 import time
 from urllib.error import HTTPError, URLError
@@ -94,8 +95,12 @@ def browser_trial(path, mode, recording, env):
 
 
 def model_rates():
-    catalog = ROOT / "agent/node_modules/@earendil-works/pi-ai/dist/providers/data/openai.json"
-    model = json.loads(catalog.read_text())["openai-responses"]["chat:gpt-6-luna"]
+    archive = ROOT / "internal/router/assistantassets/pi-agent.tar.gz"
+    if not archive.is_file():
+        subprocess.run(["make", "assistant-release-pi"], cwd=ROOT, check=True)
+    with tarfile.open(archive, "r:gz") as payload:
+        catalog = payload.extractfile("node_modules/@earendil-works/pi-ai/dist/providers/data/openai.json")
+        model = json.load(catalog)["openai-responses"]["chat:gpt-6-luna"]
     return model["cost"]
 
 
@@ -123,7 +128,10 @@ def main():
     parser.add_argument("--binary", type=Path)
     parser.add_argument("--output", type=Path, required=False)
     parser.add_argument("--recordings", type=Path, default=HERE/"recordings")
+    parser.add_argument("--accepted-baseline", type=Path, help="Accepted real 30-case baseline report.json for preview comparison")
     args = parser.parse_args()
+    baseline_bytes = args.accepted_baseline.read_bytes() if args.accepted_baseline else None
+    baseline = json.loads(baseline_bytes) if baseline_bytes is not None else None
     pairs = read_cases(args.select)
     output = args.output or ROOT/"build/assistant-eval"/time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
     output.mkdir(parents=True, exist_ok=False)
@@ -132,6 +140,8 @@ def main():
     commit = subprocess.check_output(["git","rev-parse","HEAD"], cwd=ROOT, text=True).strip()
     metadata = dict(mode=args.mode, build_commit=commit, harness_commit=commit, model="gpt-6-luna",
                     selection=args.select, case_sha256=hashlib.sha256(b"".join(p.read_bytes() for _,p in pairs)).hexdigest())
+    if baseline_bytes is not None:
+        metadata["baseline_sha256"] = hashlib.sha256(baseline_bytes).hexdigest()
     trials = []
     with ExitStack() as stack:
         meter = None
@@ -172,9 +182,9 @@ def main():
                                   estimated_cost_usd=estimated_cost(usage["calls"], rates))
                 result.update(case=case["id"],trial=n)
                 trials.append(result)
-                write_report(output,metadata,cases,trials)
+                write_report(output,metadata,cases,trials,baseline)
                 print(case["id"],n,"PASS" if result["passed"] else "FAIL",flush=True)
-    return 0 if write_report(output,metadata,cases,trials) else 1
+    return 0 if write_report(output,metadata,cases,trials,baseline) else 1
 
 
 if __name__ == "__main__":
