@@ -453,58 +453,9 @@ func (s *Service) serveAssistantRun(w http.ResponseWriter, r *http.Request, sub 
 	timeout, _ := time.ParseDuration(a.Timeout)
 	ctx, cancel := context.WithTimeout(runCtx, timeout)
 	defer cancel()
-	tools := []map[string]any{}
-	if _, _, denied := s.reportsAuthorize(r, sub, authzObjectAdminReports, "read", false); !denied {
-		tools = append(assistantReadToolDefinitions(), assistantVisualDefinition(), assistantUsageDefinition())
-	}
-	if s.assistantQuotaPivotGrants(r, sub) {
-		tools = append(tools, assistantQuotaPivotDefinition())
-	}
-	registryReads := s.assistantRegistryReadDefinitions(r, sub)
-	canonical := map[string]bool{}
-	for _, def := range registryReads {
-		canonical[def["function"].(map[string]any)["name"].(string)] = true
-	}
-	for _, def := range assistantIncidentDefinitions() {
-		name := def["function"].(map[string]any)["name"].(string)
-		// Keep the legacy sandbox endpoints and their role-specific fallback, but
-		// show one request lookup and one request inventory when their canonical
-		// registry operations are available to this subject.
-		if (name == "getRequest" && canonical["getAdminReportRequest"]) || (name == "listRequests" && canonical["listAdminReportRequests"]) {
-			continue
-		}
-		object, action, supported := sandboxPermission(name)
-		if supported && s.assistantReportGrant(r, sub, object, action) {
-			tools = append(tools, def)
-		}
-	}
-	if registry, err := AdminV1DefaultRegistry(); err == nil {
-		for _, definition := range assistantKeyDefinitions() {
-			fn := definition["function"].(map[string]any)
-			op, ok := registry.Lookup(fn["name"].(string))
-			if !ok {
-				continue
-			}
-			_, _, denied := s.reportsAuthorize(r, sub, op.Object, op.Action, op.Domain == AdminDomainGlobal)
-			if !denied {
-				tools = append(tools, definition)
-			}
-		}
-	}
-	available := make(map[string]bool, len(tools))
-	for _, tool := range tools {
-		available[tool["function"].(map[string]any)["name"].(string)] = true
-	}
-	for _, tool := range registryReads {
-		name := tool["function"].(map[string]any)["name"].(string)
-		if !available[name] {
-			tools = append(tools, tool)
-			available[name] = true
-		}
-	}
-	if len(tools) > 0 {
-		tools = append(tools, assistantChartDefinition())
-		available["render_chart"] = true
+	tools, available, disabled := s.assistantReadCatalog(r, sub)
+	if len(disabled) > 0 {
+		ctx = context.WithValue(ctx, assistantDisabledReadsKey{}, disabled)
 	}
 	inventory := make(map[string]string) // Source read status for this run.
 	readResults := make(map[string]assistantChartRead)
@@ -535,7 +486,7 @@ func (s *Service) serveAssistantRun(w http.ResponseWriter, r *http.Request, sub 
 		publish.Lock()
 		defer publish.Unlock()
 		if !available[name] {
-			return nil, forbiddenTool
+			return nil, assistantToolError{"unavailable", "This operation is unavailable in this session."}
 		}
 		sequence++
 		id := fmt.Sprintf("%s-tool-%d", input.RunID, sequence)

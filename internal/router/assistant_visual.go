@@ -25,10 +25,10 @@ const (
 
 var errVisualLayout = errors.New("invalid assistant visual layout")
 
-func assistantVisualDefinition() map[string]any {
+func assistantVisualDefinition(sources ...string) map[string]any {
 	return map[string]any{"type": "function", "function": map[string]any{
 		"name":        "generateSandboxedUi",
-		"description": `For an explicitly requested custom report layout, build a read-only layout with section and div containers. For a chart, use render_chart with a source tool call ID and an encoding over its fields. chart_metrics reads time series and getUsageBreakdown reads grouped usage. Put an empty div with data-source and optional data-args (a JSON object) wherever authorized data should appear. Use getMetricSeries (metric, optional group_by and step), getReportSummary, listRequests, getRequest (request_id), or getSecurityEvents. For inventory use listCallers, getCallerQuota (id), getCallerQuotaPivot, listAdminClients, getAdminClient (client), getAdminClientAccessReview or listPolicySets. For scoped usage use usageByCaller or usageByKey. Other authorized registry reads such as getProvider, listConfigGroups and getConfigGroup use their tool name and declared parameters. Time filters are since or from/to; list reads also accept limit (1–100). Use h2, h3, p or span for short labels such as Requests or Security events. Provide no measurements or code. Example: <section><h2>Requests</h2><div data-source="getMetricSeries" data-args='{"metric":"requests"}'></div></section>`,
+		"description": "For an explicitly requested custom layout, use section and div containers. Bind an empty div using data-source and optional JSON data-args. Use only the following sources in this session: " + strings.Join(sources, ", ") + ". Use the declared read parameters.",
 		"parameters":  map[string]any{"type": "object", "additionalProperties": false, "required": []string{"html"}, "properties": map[string]any{"html": map[string]any{"type": "string", "minLength": 1, "maxLength": visualHTMLLimit}}},
 	}}
 }
@@ -271,10 +271,15 @@ func assistantVisualHTML(layout string, allowed func(string) bool) (string, erro
 }
 
 func (s *Service) emitAuthorizedVisual(r *http.Request, subject adminAuthSubject, args json.RawMessage, messageID string, emit func(string, map[string]any)) error {
-	return emitAssistantVisual(args, messageID, func(source string) bool {
-		_, status := s.sandboxSourceAccess(r, subject, source)
+	var status int
+	err := emitAssistantVisual(args, messageID, func(source string) bool {
+		_, status = s.sandboxSourceAccess(r, subject, source)
 		return status == http.StatusOK
 	}, emit)
+	if err == forbiddenTool && status == http.StatusServiceUnavailable {
+		return unavailableTool
+	}
+	return err
 }
 
 func emitAssistantVisual(args json.RawMessage, messageID string, allowed func(string) bool, emit func(string, map[string]any)) error {
