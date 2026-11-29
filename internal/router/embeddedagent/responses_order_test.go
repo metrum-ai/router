@@ -15,9 +15,9 @@ import (
 
 func TestLibraryResponsesOrderedReasoningReplay(t *testing.T) {
 	items := []string{
-		`{"type":"reasoning","encrypted_content":"opaque-A","summary":[]}`,
-		`{"type":"message","role":"assistant","phase":"commentary","content":[{"type":"output_text","text":"Checking.","annotations":[]}]}`,
-		`{"type":"function_call","call_id":"one","name":"lookup","arguments":"{}"}`,
+		`{"type":"reasoning","id":"rs_a","encrypted_content":"opaque-A","summary":[]}`,
+		`{"type":"message","id":"msg_a","role":"assistant","phase":"commentary","content":[{"type":"output_text","text":"Checking.","annotations":[]}]}`,
+		`{"type":"function_call","id":"fc_a","call_id":"one","name":"lookup","arguments":"{}"}`,
 		`{"type":"reasoning","encrypted_content":"opaque-B","summary":[]}`,
 		`{"type":"function_call","call_id":"two","name":"lookup","arguments":"{}"}`,
 	}
@@ -50,7 +50,7 @@ func TestLibraryResponsesOrderedReasoningReplay(t *testing.T) {
 	if msg.Content != "Checking." || len(msg.ToolCalls) != 2 {
 		t.Fatal("visible output or tool calls changed")
 	}
-	input, err := json.Marshal(libraryResponsesInput([]*schema.Message{msg}))
+	input, err := json.Marshal(libraryResponsesInput([]*schema.Message{schema.SystemMessage("Trusted"), schema.UserMessage("Question"), msg}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,7 +58,7 @@ func TestLibraryResponsesOrderedReasoningReplay(t *testing.T) {
 	if err := json.Unmarshal(input, &got); err != nil {
 		t.Fatal(err)
 	}
-	if err := json.Unmarshal([]byte("["+strings.Join(items, ",")+"]"), &want); err != nil {
+	if err := json.Unmarshal([]byte(`[{"role":"developer","content":"Trusted"},{"role":"user","content":[{"type":"input_text","text":"Question"}]},`+strings.Join(items, ",")+"]"), &want); err != nil {
 		t.Fatal(err)
 	}
 	if !reflect.DeepEqual(got, want) {
