@@ -145,3 +145,50 @@ func TestAssistantQuotaPivotCanonicalAndRemaining(t *testing.T) {
 		t.Fatal("missing usage returned a partial pivot", value, err)
 	}
 }
+
+func TestAssistantQuotaPivotFiniteBoundsWithoutDailyRequests(t *testing.T) {
+	for _, tc := range []struct {
+		name, declaration string
+		want              assistantQuotaBound
+	}{
+		{"monthly requests", "month: {requests: 4500}", assistantQuotaBound{"month.requests", 4500, "requests", "key", "visible"}},
+		{"daily tokens", "day: {tokens: 900}", assistantQuotaBound{"day.tokens", 900, "tokens", "key", "visible"}},
+		{"monthly tokens", "month: {tokens: 6000}", assistantQuotaBound{"month.tokens", 6000, "tokens", "key", "visible"}},
+		{"lifetime tokens", "lifetime_tokens: 7500", assistantQuotaBound{"lifetime_tokens", 7500, "tokens", "key", "visible"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := assistantKeysTestService(t)
+			const old = "day: {requests: 42, tokens: 100}\n      month: {requests: 80, tokens: 999}\n    key: {lifetime_tokens: 5000}"
+			if err := s.configControlPlane.Exec("UPDATE router_config_documents SET canonical_yaml=replace(canonical_yaml, ?, ?) WHERE config_set_id='set-1'", old, tc.declaration).Error; err != nil {
+				t.Fatal(err)
+			}
+			r := httptest.NewRequest("POST", "/", nil)
+			cfg, _, err := s.assistantQuotaConfig(r)
+			if err != nil {
+				t.Fatal(err)
+			}
+			s.quota = &quotaStore{callers: map[string]*callerRuntime{}}
+			for _, c := range cfg.Callers {
+				policy, err := cfg.ResolveCallerQuota(c)
+				if err != nil {
+					t.Fatal(err)
+				}
+				c.Quota = policy.Quota
+				s.quota.callers[c.ID] = &callerRuntime{cfg: c, effectiveQuota: policy}
+			}
+			value, err := s.assistantQuotaPivot(r, adminAuthSubject{subject: "basic:pivot", source: "basic", domain: "local/test"}, json.RawMessage("{}"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			rows := value.(assistantQuotaPivotResult).Rows
+			if len(rows) != 1 {
+				t.Fatal(rows)
+			}
+			got := rows[0]
+			if got.Unlimited || got.DailyRequestLimit != nil || got.RemainingRequests != nil ||
+				got.Source != tc.want.Source || got.Scope != tc.want.Scope || len(got.Bounds) != 1 || got.Bounds[0] != tc.want {
+				t.Fatalf("pivot row %+v, want bound %+v", got, tc.want)
+			}
+		})
+	}
+}

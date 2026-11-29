@@ -307,7 +307,11 @@ test("scoped results group caller quotas and render security drill-down and prov
   const requestId = "fixture-request-7";
   const quota = (user: string, callerKey: string, dailyRequestLimit: number | null, remainingRequests: number | null) =>
     ({ user, callerKey, dailyRequestLimit, remainingRequests, unlimited: false, source: "key", scope: callerKey });
-  const quotas = [{...quota("Ada", "writer", null, null), unlimited:true, source:"global_default", scope:"global"}, {...quota("Pat", "reader", null, null), source:"", scope:""}, {...quota("Ada", "exhausted", 9, 0),source:"global_default",scope:"global"}];
+  const quotas = [{...quota("Ada", "writer", null, null), unlimited:true, source:"global_default", scope:"global"}, {...quota("Pat", "disabled", null, null), bounds:[{dimension:"month.requests",amount:4500,unit:"requests",source:"key",scope:"disabled"}]}, {...quota("Ada", "exhausted", 9, 0),source:"global_default",scope:"global", bounds:[
+    {dimension:"day.tokens",amount:100,unit:"tokens",source:"key",scope:"exhausted"},
+    {dimension:"month.tokens",amount:800,unit:"tokens",source:"project_default",scope:"demo"},
+    {dimension:"lifetime_tokens",amount:10000,unit:"tokens",source:"global_default",scope:"global"},
+  ]}];
   const event = { timeUtc, status: 403, outcome: "forbidden", requestId };
   const detail = { timeUtc, status: 403, requestId, latencyMs: 14, tokens: 9 };
   const results = [
@@ -332,8 +336,8 @@ test("scoped results group caller quotas and render security drill-down and prov
   const pivot = page.getByRole("region", { name: "Caller quotas by user" });
   const ada = pivot.locator('th[scope="rowgroup"]').filter({ hasText: "Ada" });
   await expect(ada).toHaveAttribute("rowspan", "2");
-  await expect(pivot.locator("tbody").first().getByRole("cell")).toHaveText(["writer", "Unlimited (explicit)", "Unlimited (explicit)", "global_default", "global", "exhausted", "9", "0", "global_default", "global"]);
-  await expect(pivot.locator("tbody").last().getByRole("cell")).toHaveText(["reader", "No daily request limit", "No daily request limit", "-", "-"]);
+  await expect(pivot.locator("tbody").first().getByRole("cell")).toHaveText(["writer", "Unlimited (explicit)", "Unlimited (explicit)", "-", "global_default", "global", "exhausted", "9", "0", "Daily 100 tokens (key, exhausted); Monthly 800 tokens (project_default, demo); Lifetime 10,000 tokens (global_default, global)", "global_default", "global"]);
+  await expect(pivot.locator("tbody").last().getByRole("cell")).toHaveText(["disabled", "No daily request limit", "No daily request limit", "Monthly 4,500 requests (key, disabled)", "key", "disabled"]);
   await pivot.getByRole("textbox").fill("exhausted");
   await expect(ada).toHaveAttribute("rowspan", "1");
   const events = page.getByRole("region", { name: "Security events", exact: true });

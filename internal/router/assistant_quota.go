@@ -67,21 +67,48 @@ func (s *Service) assistantQuotaDomainAllows(r *http.Request, sub adminAuthSubje
 	return !denied
 }
 
+type assistantQuotaBound struct {
+	Dimension string `json:"dimension"`
+	Amount    int64  `json:"amount"`
+	Unit      string `json:"unit"`
+	Source    string `json:"source"`
+	Scope     string `json:"scope"`
+}
+
+func assistantQuotaBounds(policy *ResolvedCallerQuota) []assistantQuotaBound {
+	q := policy.Quota
+	var bounds []assistantQuotaBound
+	for _, field := range []struct {
+		dimension, unit string
+		amount          int64
+	}{
+		{"day.tokens", "tokens", q.Day.Tokens}, {"month.requests", "requests", q.Month.Requests},
+		{"month.tokens", "tokens", q.Month.Tokens}, {"lifetime_tokens", "tokens", q.LifetimeTokens},
+	} {
+		if field.amount > 0 {
+			origin := policy.Origins[field.dimension]
+			bounds = append(bounds, assistantQuotaBound{field.dimension, field.amount, field.unit, origin.Source, keyField(origin.Scope)})
+		}
+	}
+	return bounds
+}
+
 type assistantQuotaPivotRow struct {
-	Source            string `json:"source"`
-	Scope             string `json:"scope"`
-	Unlimited         bool   `json:"unlimited"`
-	User              string `json:"user"`
-	CallerKey         string `json:"callerKey"`
-	DailyRequestLimit *int64 `json:"dailyRequestLimit"`
-	RemainingRequests *int64 `json:"remainingRequests"`
+	Bounds            []assistantQuotaBound `json:"bounds,omitempty"`
+	Source            string                `json:"source"`
+	Scope             string                `json:"scope"`
+	Unlimited         bool                  `json:"unlimited"`
+	User              string                `json:"user"`
+	CallerKey         string                `json:"callerKey"`
+	DailyRequestLimit *int64                `json:"dailyRequestLimit"`
+	RemainingRequests *int64                `json:"remainingRequests"`
 }
 type assistantQuotaPivotResult struct {
 	Rows []assistantQuotaPivotRow `json:"rows"`
 }
 
 func assistantQuotaPivotDefinition() map[string]any {
-	return map[string]any{"type": "function", "function": map[string]any{"name": "getCallerQuotaPivot", "description": "Group effective daily request limits and live remaining requests by user and caller key. Source and scope describe the displayed daily limit or explicit unlimited policy. For monthly, token or lifetime limits and their field origins, call getCallerQuota with callerKey as id.", "parameters": map[string]any{"type": "object", "properties": map[string]any{}, "additionalProperties": false}}}
+	return map[string]any{"type": "function", "function": map[string]any{"name": "getCallerQuotaPivot", "description": "Group effective daily request limits and live remaining requests by user and caller key. Bounds list effective daily token, monthly request/token and lifetime token caps with each origin. Source and scope describe the daily request cap, first finite bound, or explicit unlimited policy. For one named caller use getCallerQuota with callerKey as id.", "parameters": map[string]any{"type": "object", "properties": map[string]any{}, "additionalProperties": false}}}
 }
 
 // The pivot joins three independently authorized reads in the selected domain.
@@ -137,11 +164,15 @@ func (s *Service) assistantQuotaPivot(r *http.Request, sub adminAuthSubject, arg
 			return nil, err
 		}
 		origin := effective.Origins["day.requests"]
+		bounds := assistantQuotaBounds(effective)
+		if limit == nil && len(bounds) > 0 {
+			origin = QuotaOrigin{Source: bounds[0].Source, Scope: bounds[0].Scope}
+		}
 		if effective.Quota.Unlimited {
 			origin.Source, origin.Scope = effective.Source, effective.Scope
 		}
 		result.Rows = append(result.Rows, assistantQuotaPivotRow{User: keyField(row.OwnerUser), CallerKey: keyField(row.ID),
-			DailyRequestLimit: limit, RemainingRequests: left, Source: origin.Source, Scope: keyField(origin.Scope), Unlimited: effective.Quota.Unlimited})
+			Bounds: bounds, DailyRequestLimit: limit, RemainingRequests: left, Source: origin.Source, Scope: keyField(origin.Scope), Unlimited: effective.Quota.Unlimited})
 	}
 	sort.Slice(result.Rows, func(i, j int) bool {
 		a, b := result.Rows[i], result.Rows[j]

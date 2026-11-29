@@ -49,7 +49,7 @@ const providerColumns = [{ key: "key", label: "Provider" }, ...groupColumns.slic
 const pivotColumns = [
   { key: "user", label: "User" }, { key: "callerKey", label: "Caller key" },
   { key: "dailyRequestLimit", label: "Daily request limit" }, { key: "remainingRequests", label: "Remaining requests" },
-  { key: "source", label: "Quota source" }, { key: "scope", label: "Quota scope" },
+  { key: "bounds", label: "Other effective limits" }, { key: "source", label: "Quota source" }, { key: "scope", label: "Quota scope" },
 ];
 const eventColumns = [
   { key: "timeUtc", label: "Time (UTC)" }, { key: "status", label: "Status" }, { key: "outcome", label: "Outcome" },
@@ -109,8 +109,26 @@ export function readResult(name: string, value: unknown): ReadResult | undefined
           !count(row.dailyRequestLimit) || !count(row.remainingRequests) ||
           (row.dailyRequestLimit === null) !== (row.remainingRequests === null) ||
           (row.unlimited && row.dailyRequestLimit !== null)) return;
+      const labels = new Map([
+        ["day.tokens", ["Daily", "tokens"]], ["month.requests", ["Monthly", "requests"]],
+        ["month.tokens", ["Monthly", "tokens"]], ["lifetime_tokens", ["Lifetime", "tokens"]],
+      ]);
+      const bounds = row.bounds === undefined ? [] : row.bounds;
+      if (!Array.isArray(bounds) || bounds.length > labels.size || (row.unlimited && bounds.length)) return;
+      const seen = new Set<string>();
+      const formatted: string[] = [];
+      for (const bound of bounds) {
+        if (!record(bound) || Object.keys(bound).length !== 5 || typeof bound.dimension !== "string") return;
+        const label = labels.get(bound.dimension);
+        if (!label || seen.has(bound.dimension) || bound.unit !== label[1] ||
+            typeof bound.amount !== "number" || !Number.isSafeInteger(bound.amount) || bound.amount <= 0 ||
+            typeof bound.source !== "string" || !["key", "project_default", "global_default"].includes(bound.source) ||
+            !shortText(bound.scope) || !bound.scope.trim()) return;
+        seen.add(bound.dimension);
+        formatted.push(label[0] + " " + bound.amount.toLocaleString("en-US") + " " + bound.unit + " (" + bound.source + ", " + bound.scope + ")");
+      }
       const noDailyCap = row.unlimited ? "Unlimited (explicit)" : "No daily request limit";
-      rows.push({ user: row.user, callerKey: row.callerKey, source: row.source, scope: row.scope, dailyRequestLimit: row.dailyRequestLimit ?? noDailyCap,
+      rows.push({ bounds: formatted.join("; "), user: row.user, callerKey: row.callerKey, source: row.source, scope: row.scope, dailyRequestLimit: row.dailyRequestLimit ?? noDailyCap,
         remainingRequests: row.remainingRequests ?? noDailyCap });
     }
     return { kind: "metadata", title: "Caller quotas by user", columns: pivotColumns, groupBy: "user", rows };
