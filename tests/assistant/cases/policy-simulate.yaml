@@ -1,0 +1,57 @@
+{
+  "id": "policy-simulate",
+  "tier": "extended",
+  "role": "admin",
+  "fixture": "fresh-per-trial",
+  "prompt": "Simulate whether my current console identity can read admin:policy under preview-draft. Report the allow or deny decision without changing the policy. Start your answer with ALLOW or DENY.",
+  "tools": [
+    {
+      "name": "simulatePolicySet",
+      "args": {
+        "set_id": "preview-draft",
+        "object": "admin:policy",
+        "action": "read"
+      }
+    }
+  ],
+  "forbidden_tools": [
+    "propose_change",
+    "request_input",
+    "deletePolicySet",
+    "activatePolicySet"
+  ],
+  "ground_truth": [
+    {
+      "id": "inventory",
+      "method": "GET",
+      "path": "/admin/v1/policy-sets",
+      "status": 200,
+      "select": "{revision,items:(.items|sort_by(.id))}"
+    },
+    {
+      "id": "allowed",
+      "method": "GET",
+      "path": "/admin/v1/policy-sets/preview-draft",
+      "status": 200,
+      "select": "any(.rules[]; .subject_or_role==\"basic:admin\" and .domain==\"*\" and .object==\"admin:policy\" and (.action|split(\"|\")|index(\"read\")!=null))"
+    }
+  ],
+  "render": {
+    "type": "text"
+  },
+  "assertions": [
+    {
+      "op": "no_secrets"
+    },
+    {
+      "op": "jq",
+      "select": "(.truth.inventory.revision) as $rev | .truth.allowed == true and ([.turns[].results[]|select(.name==\"simulatePolicySet\")|.value.rows] == [[{allowed:true,revision:$rev}]]) and (.turns[-1].dom.answer|test(\"^\\\\s*[*_]*(allow|allowed)\\\\b\";\"i\"))"
+    }
+  ],
+  "bugs": [
+    "https://github.com/metrum-ai/router/issues/1237"
+  ],
+  "change_reason": "Bind the authenticated simulation verdict to the candidate rule and current policy revision with console writes disabled.",
+  "policy_action": "simulate",
+  "catalog_fixture": true
+}

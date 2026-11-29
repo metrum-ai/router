@@ -22,12 +22,16 @@ func (s *Service) assistantRegistryProposals(r *http.Request, sub adminAuthSubje
 	}
 	var ids []string
 	for _, op := range reg.Operations() {
-		if assistantOperationPolicies[op.ID].Class != assistantPropose || !consoleProposalContract(op) ||
+		if !s.policyProposalAllowed(r, sub, op) || assistantOperationPolicies[op.ID].Class != assistantPropose || !consoleProposalContract(op) ||
 			(op.Request != nil && !fixedConsoleBody(op) && op.ID != "containCaller") || op.SensitiveResponse != (op.ID == "rotateCaller") || (strings.Contains(op.Path, "...}") && op.ID != "removeConfigGroupTarget") {
 			continue
 		}
 		switch op.Domain {
-		case AdminDomainGlobal, AdminDomainGlobalWildcard, AdminDomainCallerTarget, AdminDomainProject, AdminDomainProjectEnvironment:
+		case AdminDomainCredential:
+			if op.ID != consoleDeleteAuditEvent {
+				continue
+			}
+		case AdminDomainCapturedRow, AdminDomainGlobal, AdminDomainGlobalWildcard, AdminDomainCallerTarget, AdminDomainProject, AdminDomainProjectEnvironment:
 		default:
 			continue
 		}

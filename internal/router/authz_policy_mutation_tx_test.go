@@ -219,9 +219,16 @@ func TestPolicyMutationConsoleGrant(t *testing.T) {
 			t.Fatalf("got %v, want %v", err, want)
 		}
 	}
+	meta := AdminAuditMeta{Kind: actor.Kind, Subject: actor.Subject, CredentialID: actor.CredentialID, Domain: AdminGlobalDomain, Object: "admin:policy", Action: "write"}
+	dispatchOnly := bound
+	bound = WithAdminAuditMeta(bound, meta)
 	check(bound, ErrAdminForbidden)
 	grants = append(grants, "p, basic:operator, *, admin:policy, read|write")
 	check(ctx, ErrAdminForbidden)
+	check(dispatchOnly, ErrAdminForbidden)
+	wrong := meta
+	wrong.Kind = "mtls"
+	check(WithAdminAuditMeta(bound, wrong), ErrAdminForbidden)
 	cfg.Server.AdminReports.Assistant.AllowConsoleWrites = false
 	check(bound, ErrAdminForbidden)
 	cfg.Server.AdminReports.Assistant.AllowConsoleWrites = true

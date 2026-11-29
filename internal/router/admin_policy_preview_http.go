@@ -65,7 +65,11 @@ func (h *policyAdminHandler) simulate(w http.ResponseWriter, r *http.Request) {
 		policyHTTPProblem(w, r, ErrAdminForbidden)
 		return
 	}
-	if err := validatePolicyPrincipalRequest(principal, meta.Domain, input.Object, input.Action, r.Context().Value(authorizationGuardKey{}) == true, false, true); err != nil {
+	dispatch, _ := r.Context().Value(consoleDispatchKey{}).(consoleDispatch)
+	console := meta.OperationID == "simulatePolicySet" && meta.Domain == AdminGlobalDomain &&
+		adminV1DecisionCoversPrimary(r.Context(), meta.Domain, "admin:policy", "read") &&
+		dispatch.svc != nil && dispatch.svc.usage == h.store && dispatch.svc.validConsoleDecision(r.Context(), principal, meta.Domain)
+	if err := validatePolicyPrincipalRequest(principal, meta.Domain, input.Object, input.Action, r.Context().Value(authorizationGuardKey{}) == true, false, !console); err != nil {
 		policyHTTPProblem(w, r, err)
 		return
 	}
@@ -95,9 +99,15 @@ func (h *policyAdminHandler) simulate(w http.ResponseWriter, r *http.Request) {
 			return ErrAuthorizationUnavailable
 		}
 		mappedSubject := authorizationSubjectForPrincipal(principal, meta.Domain, input.Object, input.Action)
-		allowed, _, decisionErr := candidate.currentAuthorizer().explain(mappedSubject, meta.Domain, input.Object, input.Action)
-		if decisionErr != nil {
-			return ErrAuthorizationUnavailable
+		var allowed bool
+		if console && consoleGovernanceObject(input.Object) {
+			allowed = candidate.currentAuthorizer().enforceConsoleGovernance(authorizationSubject{subject: mappedSubject, domain: meta.Domain, source: principal.Kind}, input.Object, input.Action)
+		} else {
+			var decisionErr error
+			allowed, _, decisionErr = candidate.currentAuthorizer().explain(mappedSubject, meta.Domain, input.Object, input.Action)
+			if decisionErr != nil {
+				return ErrAuthorizationUnavailable
+			}
 		}
 		if allowed {
 			result.Allowed = true

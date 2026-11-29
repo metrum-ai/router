@@ -20,7 +20,7 @@ func sandboxRegistryRead(name string) (Operation, bool) {
 		return Operation{}, false
 	}
 	op, ok := reg.Lookup(name)
-	return op, ok && assistantReviewedGET(op)
+	return op, ok && assistantReviewedRead(op)
 }
 
 func assistantPolicyOperation(name string) bool { return name == "listPolicySets" }

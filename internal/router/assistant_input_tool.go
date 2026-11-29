@@ -16,7 +16,7 @@ import (
 
 const assistantInputTool = "request_input"
 
-var assistantInputFormOperations = []string{"validateProvider", "validateConfigGroupTargets", "issueCaller", "putProject", "putRetentionPolicy", "putConfigGroup", "putProvider", "putProjectMembership", "putProjectEnvironmentMembership", "bulkConfigGroupTargets", "startConfigGroupShadow", "addConfigGroupTarget", "replaceConfigGroupTargets", "rollbackConfigGroup", "rollbackConfigSet", "updateCaller", "updateCallerQuota"}
+var assistantInputFormOperations = []string{"createPolicySet", "replacePolicySet", "createPolicyRule", "replacePolicyRule", "createPolicyRoleMembership", "replacePolicyRoleMembership", "validateProvider", "validateConfigGroupTargets", "issueCaller", "putProject", "putRetentionPolicy", "putConfigGroup", "putProvider", "putProjectMembership", "putProjectEnvironmentMembership", "bulkConfigGroupTargets", "startConfigGroupShadow", "addConfigGroupTarget", "replaceConfigGroupTargets", "rollbackConfigGroup", "rollbackConfigSet", "updateCaller", "updateCallerQuota"}
 
 type assistantInputRequest struct {
 	Operation   string                     `json:"operation"`
@@ -32,7 +32,7 @@ func (s *Service) assistantInputOperations(r *http.Request, sub adminAuthSubject
 	var allowed []string
 	for _, id := range assistantInputFormOperations {
 		op, ok := registry.Lookup(id)
-		if !ok || assistantOperationPolicies[id].Class != assistantPropose {
+		if !ok || !s.policyProposalAllowed(r, sub, op) || assistantOperationPolicies[id].Class != assistantPropose {
 			continue
 		}
 		if op.Domain == AdminDomainProject && strings.Contains(sub.domain, "/") {
@@ -69,6 +69,12 @@ func (s *Service) assistantInputOperations(r *http.Request, sub adminAuthSubject
 }
 
 var assistantInputHints = map[string]string{
+	"createPolicySet":                 "Supply empty params; request id,name,version and at least one complete indexed row: rules.0.subject_or_role, rules.0.domain, rules.0.object, rules.0.action or role_memberships.0.subject, role_memberships.0.role, role_memberships.0.domain.",
+	"createPolicyRule":                "Supply set_id. Request subject_or_role, domain, object, action.",
+	"createPolicyRoleMembership":      "Supply set_id. Request subject, role, domain.",
+	"replacePolicySet":                "Supply set_id; request at least one complete indexed row: rules.0.subject_or_role, rules.0.domain, rules.0.object, rules.0.action or role_memberships.0.subject, role_memberships.0.role, role_memberships.0.domain.",
+	"replacePolicyRule":               "Supply set_id, record_id. Request subject_or_role, domain, object, action.",
+	"replacePolicyRoleMembership":     "Supply set_id, record_id. Request subject, role, domain.",
 	"validateProvider":                "Supply provider. Request base_url and dialect. api_key_env is an optional host reference.",
 	"validateConfigGroupTargets":      "Supply group and request targets.",
 	"putProject":                      "Supply project. Request name, description, status, budget.daily_usd, budget.monthly_usd, budget.alert_thresholds or environments.<existing-id>.name, description or status.",
@@ -101,7 +107,7 @@ func assistantInputDefinition(operations []string) map[string]any {
 		"description": "Open a trusted browser form for the requested change. Supply resource identifiers in params and request-body field paths in fields. " + strings.Join(instructions, " ") + " The router supplies choices and current values. Never ask for credentials in chat. Wait for the status. Submitted means the operator can review the proposal. Applying it requires a separate confirmation.",
 		"parameters": map[string]any{"type": "object", "additionalProperties": false, "required": []string{"operation", "params", "fields"}, "properties": map[string]any{
 			"operation":   map[string]any{"type": "string", "enum": operations},
-			"params":      map[string]any{"type": "object", "properties": map[string]any{"group": text, "provider": text, "id": text, "project": text, "environment": text}, "additionalProperties": false},
+			"params":      map[string]any{"type": "object", "properties": map[string]any{"set_id": text, "record_id": text, "group": text, "provider": text, "id": text, "project": text, "environment": text}, "additionalProperties": false},
 			"fields":      map[string]any{"type": "array", "items": text, "minItems": 1, "maxItems": 64, "uniqueItems": true},
 			"suggestions": map[string]any{"type": "object", "description": "Optional non-secret suggestions for requested fields only."},
 		}},

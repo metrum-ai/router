@@ -9,6 +9,8 @@ doc_type: reference
 
 Operators with console writes enabled and the global `admin:backup` write grant can confirm backup requests. Existing operation-status and download permissions still apply.
 
+Existing `admin:audit` delete grants now permit typed confirmation of the oldest anchored usage audit event in the signed-in console credential domain when console writes are enabled. Audit read access alone does not grant deletion.
+
 ## Project-wide membership grants
 
 Existing memberships with an empty environment are available at `/admin/v1/projects/{project}/memberships` without a data migration. To delegate access, grant `admin:memberships` action `read` or `write` in the exact project domain. Environment-scoped grants continue to apply only to their environment.
@@ -54,7 +56,7 @@ To enable API key inventory in chat, grant `admin:assistant/use` and the operati
 
 Set `server.admin_reports.assistant.allow_console_writes: true` on a database-backed deployment to enable proposals for caller edits, quota changes and revocations. The default is `false`. An operator needs the corresponding `admin:callers/update`, `admin:quotas/write` or `admin:callers/revoke` grant for the target domain. Provider and target validation forms also use this switch and the existing confirmation flow. Validating a target list requires global catalog read and config write. Validating a provider requires global provider write. Neither validation creates a configuration revision. Provider forms use this switch and the existing form migrations. Provision the provider credential in the service environment on each replica and supply the environment variable name in the form. Caller issuance uses the same switch and migrations. The operator needs caller issue in the target domain and global config read for model group choices. The confirming browser displays the token once. Quota changes also use a quota read to preserve the other limits. The confirmation card shows the operation, resource, revision and proposed values. Rotation and revocation require typing the displayed phrase. Rotation uses the target-domain caller rotate grant and returns the new credential once to the confirming browser. If the revision changes, request a new proposal and review the updated values.
 
-The same confirmation switch enables read-only validation of stored policy sets for operators with global `admin:policy/read`. Review uses the policy revision. Simulation requires an authenticated machine principal and remains unavailable from chat.
+Operators with global `admin:policy/read` can validate and simulate stored policy sets in chat with console writes disabled. Both previews run immediately under the signed-in console principal.
 
 
 ## v5.1.0 console bookmarks and proxy paths

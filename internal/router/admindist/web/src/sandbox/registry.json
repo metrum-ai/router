@@ -1,4 +1,6 @@
 {
+  "simulatePolicySet": {"root": "", "fields": ["allowed", "revision"], "ids": ["set_id", "object", "action"], "window": false, "columns": {"allowed": "boolean", "revision": "number"}},
+  "validatePolicySet": {"root": "", "fields": ["valid", "can_activate", "revision"], "ids": ["set_id"], "window": false, "columns": {"valid": "boolean", "can_activate": "boolean", "revision": "number"}},
   "diffPolicySet": {"root": "", "fields": ["revision", "#added", "#removed"], "ids": ["set_id", "against"], "window": false, "columns": {"revision": "number", "addedCount": "number", "removedCount": "number"}},
   "errorsFallbacks": {"root": "rows", "fields": ["key", "secondaryKey", "requests", "totalTokens", "costUsd", "errors", "fallbacks", "avgLatencyMs"], "ids": [], "window": true, "columns": {"key": "string", "secondaryKey": "string", "requests": "number", "totalTokens": "number", "costUsd": "number", "errors": "number", "fallbacks": "number", "avgLatencyMs": "number"}},
   "getAdminMetrics": {"root": "rows", "fields": ["metric", "value"], "ids": [], "window": false, "columns": {"metric": "string", "value": "number"}},

@@ -35,7 +35,7 @@ func TestAssistantRegistryCoverage(t *testing.T) {
 		}
 		switch policy.Class {
 		case assistantRead:
-			if op.Method != http.MethodGet || op.SensitiveResponse {
+			if (op.Method != http.MethodGet && !policyPreviewRead(op)) || op.SensitiveResponse {
 				t.Errorf("unsafe read %s", op.ID)
 			}
 		case assistantPropose, assistantExcluded:
@@ -49,7 +49,7 @@ func TestAssistantRegistryCoverage(t *testing.T) {
 		if proposable && (resolved.ID != op.ID || resolved.Method != op.Method || resolved.Path != op.Path || resolved.SensitiveResponse != op.SensitiveResponse || metadata != policy) {
 			t.Errorf("proposal metadata mismatch for %s", op.ID)
 		}
-		destructive := op.ID == "containCaller"
+		destructive := op.ID == "containCaller" || policyWriteOperation(op.ID)
 		for _, prefix := range []string{"delete", "revoke", "rotate", "purge", "rollback", "activate"} {
 			if strings.HasPrefix(op.ID, prefix) && policy.Class == assistantPropose {
 				destructive = true

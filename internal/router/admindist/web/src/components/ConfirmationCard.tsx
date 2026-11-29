@@ -62,7 +62,7 @@ function failure(status: number) {
 
 export function ConfirmationCard({ proposal }: { proposal: WriteProposal }) {
   const restored = proposal.state;
-  const validation = proposal.operation === "validatePolicySet" || proposal.operation === "validateConfigGroupTargets" || proposal.operation === "validateProvider";
+  const validation = proposal.operation === "validateConfigGroupTargets" || proposal.operation === "validateProvider";
   const [valid, setValid] = useState(proposal.valid);
   const [phase, setPhase] = useState<"review" | "applying" | "applied" | "canceled" | "rejected">(restored === "confirmed" ? "applied" : restored === "canceled" ? "canceled" : restored === "expired" || restored === "outcome_unknown" || restored === "stale" ? "rejected" : "review");
   const phraseId = useId();
@@ -131,7 +131,6 @@ export function ConfirmationCard({ proposal }: { proposal: WriteProposal }) {
         <code className="block break-all">{issued}</code>
         <button type="button" onClick={() => setIssued("")}>Dismiss token</button>
       </aside>, document.body)}
-    {proposal.operation === "validatePolicySet" && <p>This checks the stored policy candidate. Activation requires a machine administrator.</p>}
     {error && <p role="alert">{error}</p>}
     {phase === "review" || phase === "applying" ? <>
       {proposal.destructive && <label className="block text-sm">

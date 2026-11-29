@@ -58,6 +58,13 @@ func (s *usageStore) withPolicyMutation(ctx context.Context, actor Principal, de
 	if !ok || authenticated != actor || !(validMachinePrincipal(actor) || s.consolePolicyActor(ctx, actor)) {
 		return 0, ErrAdminForbidden
 	}
+	if actor.Kind == "console" {
+		meta, present := AdminAuditMetaFrom(ctx)
+		if !present || meta.Kind != actor.Kind || meta.Subject != actor.Subject || meta.CredentialID != actor.CredentialID ||
+			meta.Domain != AdminGlobalDomain || meta.Object != "admin:policy" || meta.Action != mutation.Operation {
+			return 0, ErrAdminForbidden
+		}
+	}
 	if deps.PublishedConfig == nil || deps.Enabled == nil || deps.Current == nil || mutation.Candidate == nil || mutation.Apply == nil || mutation.Audit == nil {
 		return 0, ErrAuthorizationUnavailable
 	}

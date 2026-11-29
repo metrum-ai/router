@@ -270,6 +270,25 @@ func guardCeilingDecision(err error) error {
 
 func guardCeilingCheck(ctx context.Context, actor Principal, current *Service, policies [][]string, domain, object, pattern string) error {
 	actions, literal := guardLiteralActions(pattern)
+	// An object wildcard includes governance permissions the console itself
+	// can exercise only through literal grants. Never delegate it as a bundle.
+	if actor.Kind == "console" {
+		if object == "*" {
+			return ErrPrivilegeEscalation
+		}
+		if consoleGovernanceObject(object) {
+			if !literal {
+				return ErrPrivilegeEscalation
+			}
+			subject := authorizationSubject{subject: actor.Subject, domain: domain, source: actor.Kind}
+			for _, action := range actions {
+				if !current.currentAuthorizer().enforceConsoleGovernance(subject, object, action) {
+					return ErrPrivilegeEscalation
+				}
+			}
+			return nil
+		}
+	}
 	if literal && domain != "*" && object != "*" {
 		for _, action := range actions {
 			if err := guardCeilingDecision(simulatePolicyGuard(ctx, current.currentAuthorizer(), actor, domain, object, action)); err != nil {

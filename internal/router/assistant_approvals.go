@@ -129,6 +129,15 @@ func (s *Service) reviewApproval(r *http.Request, sub adminAuthSubject, row cons
 	} else if p.Backup != nil {
 		return p, false
 	}
+	if policyWriteOperation(op.ID) {
+		if !s.policyProposalAllowed(r, sub, op) {
+			return p, false
+		}
+		body, valid := consoleWriteBody(op, p.Body)
+		if !valid || !bytes.Equal(body, p.Body) {
+			return p, false
+		}
+	}
 	if op.ID == "containCaller" {
 		var body callerContainmentRequest
 		if json.Unmarshal(p.Body, &body) != nil || !bytes.Equal(p.Body, suspensionBody(body.CallerID)) || p.Path != op.Path || p.Phrase != "SUSPEND "+body.CallerID {
@@ -137,7 +146,10 @@ func (s *Service) reviewApproval(r *http.Request, sub adminAuthSubject, row cons
 		domain, allowed := s.suspensionDomain(r, sub, op, body.CallerID)
 		return p, allowed && domain == row.TargetDomain
 	}
-	if p.Destructive && p.Phrase != op.Method+" "+p.Path {
+	if captureMaintenance(op.ID) && (p.CaptureCount < 1 || p.CaptureCount > maxConsoleCaptures) {
+		return p, false
+	}
+	if p.Destructive && p.Phrase != p.confirmationPhrase() {
 		return p, false
 	}
 	if op.ID == "putProvider" || consoleValidation(op.ID) {
@@ -162,6 +174,9 @@ func (s *Service) reviewApproval(r *http.Request, sub adminAuthSubject, row cons
 			target.SetPathValue(name, actual[i])
 		}
 	}
+	if policyWriteOperation(op.ID) && !validPolicyParams(op.ID, params) {
+		return p, false
+	}
 	if path, valid := consoleWritePath(op.Path, params); !valid || path != p.Path {
 		return p, false
 	}
@@ -169,6 +184,17 @@ func (s *Service) reviewApproval(r *http.Request, sub adminAuthSubject, row cons
 		return p, false
 	}
 	switch op.Domain {
+	case AdminDomainCredential:
+		if op.ID != consoleDeleteAuditEvent || row.TargetDomain != sub.domain || len(p.Body) != 0 {
+			return p, false
+		}
+	case AdminDomainCapturedRow:
+		if !captureMaintenance(op.ID) || row.TargetDomain == "" || row.TargetDomain == AdminGlobalDomain || (sub.domain != AdminGlobalDomain && sub.domain != row.TargetDomain) {
+			return p, false
+		}
+		// Rows may have been deleted on a previous apply. Reauthorize the
+		// reviewed domain for replay; the handler verifies live ownership on write.
+
 	case AdminDomainCallerTarget, AdminDomainProject, AdminDomainProjectEnvironment:
 		current, err := AdminV1CallerResourceDomain(s.configControlPlane, s.cfg.Server.ConfigSource.RuntimeScope, target)
 		if err != nil || current == "" || current != row.TargetDomain || (sub.domain != AdminGlobalDomain && current != sub.domain) {

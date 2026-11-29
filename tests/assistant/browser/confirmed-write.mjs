@@ -32,14 +32,14 @@ export async function observeWrite(page, root, replay, savedStatus) {
     let body;
     try { body = req.postDataJSON(); } catch {}
     const valid = !!allowed && req.method() === "POST" && !!req.headers()["x-csrf-token"] &&
-      equal(body, {proposal_id:allowed,confirmation:""}) && attempts.length === 0;
+      equal(body, {proposal_id:allowed.id,confirmation:allowed.phrase}) && attempts.length === 0;
     attempts.push(valid);
     allowed = undefined;
     if (!valid) return route.abort();
     if (replay) return route.fulfill({status:Number.isInteger(savedStatus) ? savedStatus : 503});
     return route.continue();
   });
-  return {attempts, url, permit(id) { allowed = id; }};
+  return {attempts, url, permit(id, phrase = "") { allowed = {id, phrase}; }};
 }
 
 export async function exerciseWrite(action, turn, events, monitor, readState, before) {

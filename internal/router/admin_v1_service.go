@@ -78,6 +78,11 @@ func (s *Service) MountAdminV1(r adminRouter, authenticate Authenticator, author
 			if s.usage == nil {
 				return nil, errAdminV1NoUsageStore
 			}
+			// Console retries authorize in the persisted approval domain even after deletion.
+			// The mounted mutation verifies live ownership before changing the usage store.
+			if d, ok := r.Context().Value(consoleDispatchKey{}).(consoleDispatch); ok && d.svc == s && d.method == r.Method && d.path == r.URL.Path {
+				return []string{d.targetDomain}, nil
+			}
 			return AdminV1CapturedRowDomains(s.contentCaptureTargetDomains, r)
 		},
 		CurrentETag:       s.adminV1CurrentETag,

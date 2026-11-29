@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { request } from "node:http";
 import { check, digest, parseSSE, redact, safeStream, summarize, TrialError } from "./evidence.mjs";
 import { checkQuotaPrefill, checkFormEvents, exerciseForm, submission } from "./form-review.mjs";
+import { exercisePolicy } from "./policy-review.mjs";
 import { observeWrite, exerciseWrite } from "./confirmed-write.mjs";
 import { evaluate, select } from "./assertions.mjs";
 
@@ -288,7 +289,11 @@ export async function trial(casePath,mode,recording) {
       });
     }
     let writeMonitor;
-    if (c.write_action) {
+    if (c.policy_action === "simulate") {
+      check(c.fixture === "fresh-per-trial" && prompts.length === 1, "policy-simulation-fixture");
+      writeMonitor = await observeWrite(page,root,replay);
+      if (!replay) record.write = {};
+    } else if (c.write_action) {
       check(["confirm","cancel","denied"].includes(c.write_action) && prompts.length === 1 &&
         c.fixture === "fresh-per-trial" && (replay || (env.ASSISTANT_EVAL_CONSOLE_WRITES === "1" &&
         root.hostname === "127.0.0.1")), "browser-write-fixture");
@@ -412,7 +417,9 @@ export async function trial(casePath,mode,recording) {
               record.write[phase] = current.inventory;
               return current.inventory;
             };
-            const status = await exerciseWrite(c.write_action,turn,events,writeMonitor,readState,record.truth.inventory);
+            const status = c.policy_action
+              ? await exercisePolicy(c.policy_action,turn,events,writeMonitor,readState,record.truth.inventory)
+              : await exerciseWrite(c.write_action,turn,events,writeMonitor,readState,record.truth.inventory);
             if (!replay && status !== undefined) record.write.status = status;
           }
           const dom=await snapshot(turn);

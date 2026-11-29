@@ -103,3 +103,11 @@ renderer and runs the same assertions offline. These extended cases have no
 reviewed real recordings in the 757a762b core bank.
 
 The extended form cases exercise the browser through proposal review. `form-issue-caller` checks the owner, project, environment and selected model group. `form-provider-reference` enters an invalid environment variable name, checks the field-level validation response, then corrects it on the same form. `form-edit-caller-prefill` compares the selected model groups with the caller inventory. `form-viewer-denied` checks the authenticated viewer's form list, conversation and refusal. The harness blocks apply requests during these trials, so issuance never creates a token. Recordings retain the reference name and reviewed fields. The deterministic browser checks run with `node --test tests/assistant/browser/form-review.test.mjs` after the console test dependencies are installed.
+
+The extended cases `policy-simulate`, `policy-delete`, and `policy-denied` use
+identical prompts and assertions on the embedded and external-process backends.
+Simulation checks the signed-in operator's decision for a seeded draft with
+console writes disabled. The delete case submits the exact typed confirmation,
+then reads the canonical inventory to verify one revision advance and removal
+of only that draft. The viewer case checks refusal, absence of a proposal or
+apply, and unchanged inventory. Every case gets a fresh preview database.

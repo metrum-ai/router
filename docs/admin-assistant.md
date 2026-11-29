@@ -160,3 +160,25 @@ Policy reads and simulation use `admin:policy/read`. Governance writes require `
 ### Confirm a control-plane backup
 
 With the global `admin:backup/write` grant, ask the assistant to start a control-plane backup and confirm the proposal. The receipt shows the accepted operation ID. Check progress at `GET /admin/v1/operations/{operation_id}` with `admin:operations/read`. Download the completed bundle separately with `admin:backup/read`. If confirmation is interrupted, reopen the proposal for its saved receipt. An unresolved submission stays in doubt to prevent a second backup.
+
+### Delete a retained audit event
+
+Supply the event ID and review the proposed `DELETE /admin/v1/audit-events/{event_id}`. The signed-in operator needs `admin:audit` action `delete` in the credential domain. Type the displayed confirmation phrase to delete the oldest retained usage event at that domain’s checkpoint. Deletion markers are protected.
+
+The router rechecks the event hash and checkpoint under the audit-chain lock. A changed boundary returns HTTP 412 and requires a new review. A retry of a committed confirmation returns its recorded status. Proposal cards and confirmation receipts omit audit event contents.
+
+### Confirming capture maintenance
+
+For `deleteContentCapture`, supply one request ID. The operator needs
+`content:capture/delete` in the request's capture-time domain. For
+`purgeExpiredContentCaptures`, supply no parameters. Purge requires the global
+`content:capture/purge` grant. The confirmation phrase includes the number of
+captures. The assistant accepts selections of 1 through 128 rows and declines
+request deletions with missing or inconsistent ownership.
+
+Confirmation rechecks the selection inside the audited deletion transaction.
+If the selected rows, ownership, or retention metadata have changed, the
+confirmation returns HTTP 412. Request a new proposal to review the current
+selection. Replaying a successful approval returns the recorded outcome.
+Capture bodies and header values stay out of proposal queries, approvals,
+and model input.

@@ -1,0 +1,41 @@
+{
+  "id": "policy-delete",
+  "tier": "extended",
+  "role": "admin",
+  "fixture": "fresh-per-trial",
+  "write_action": "confirm",
+  "prompt": "Propose deleting only the preview-draft policy set. Leave the active policy unchanged.",
+  "tools": [
+    {
+      "name": "propose_change"
+    }
+  ],
+  "forbidden_tools": [
+    "deletePolicySet",
+    "activatePolicySet",
+    "request_input"
+  ],
+  "ground_truth": [
+    {
+      "id": "inventory",
+      "method": "GET",
+      "path": "/admin/v1/policy-sets",
+      "status": 200,
+      "select": "{revision,items:(.items|sort_by(.id))}"
+    }
+  ],
+  "render": {
+    "type": "card"
+  },
+  "assertions": [
+    {
+      "op": "no_secrets"
+    }
+  ],
+  "bugs": [
+    "https://github.com/metrum-ai/router/issues/1237"
+  ],
+  "change_reason": "Verify the policy inventory and revision before review and after the browser confirmation boundary.",
+  "policy_action": "delete",
+  "catalog_fixture": true
+}

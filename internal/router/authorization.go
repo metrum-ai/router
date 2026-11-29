@@ -371,6 +371,10 @@ func (a *authorizer) enforce(subject authorizationSubject, object, action string
 	return err == nil && ok
 }
 
+func consoleGovernanceObject(object string) bool {
+	return object == "admin:policy" || object == adminClientsObject
+}
+
 // Console governance needs an explicit grant for this object and action. Casbin
 // still resolves domain and role membership with the production matcher.
 func (a *authorizer) enforceConsoleGovernance(subject authorizationSubject, object, action string) bool {

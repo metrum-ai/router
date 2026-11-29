@@ -151,7 +151,7 @@ func (s *Service) Authorize(ctx context.Context, principal Principal, domain, ob
 	}
 	enforce := snapshot.enforce
 	browser := principal.Kind == "console" || (isLegacy && (legacy.source == "basic" || legacy.source == "oidc_session"))
-	if browser && (object == "admin:policy" || object == adminClientsObject) {
+	if browser && consoleGovernanceObject(object) {
 		enforce = snapshot.enforceConsoleGovernance
 	}
 	if !enforce(subject, object, action) {

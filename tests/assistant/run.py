@@ -208,6 +208,8 @@ def execute(args, baseline_bytes, baseline, staging):
                             fixture_env = dict(fixture_env, ASSISTANT_EVAL_CHART_SCOPE="1")
                         if case.get("write_action") or case.get("form_action"):
                             fixture_env = dict(fixture_env, ASSISTANT_EVAL_CONSOLE_WRITES="1")
+                        if case.get("policy_action"):
+                            fixture_env = dict(fixture_env, ASSISTANT_EVAL_POLICY_ACTION=case["policy_action"])
                         if case.get("form_action"):
                             fixture_env = dict(fixture_env, ASSISTANT_EVAL_FORM_ACTION=case["form_action"])
                         trial_env = trial.enter_context(fixture(binary, Path(directory), meter, fixture_env))
