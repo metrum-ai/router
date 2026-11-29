@@ -27,7 +27,30 @@ for (const [id,metric,field,title,unit,name] of [
         results:[{name:calls[0].name,value:source},{name:calls[1].name,value:chart}],
         dom:{text:"",answer:"",cards:[],forms:[],downloads:[],charts:[],controlledCharts:[plot],otherVisuals:0,tables:[table]}}]};
     assert.deepEqual(evaluate(spec,baseline),[]);
+    const identity = structuredClone(baseline);
+    const [turn] = identity.turns;
+    const caption = metric==="cost" ? "Hourly spend (USD), past 24 hours" : "Requests by hour (last 24h, UTC)";
+    Object.assign(turn.calls[1].args,{title:caption,aggregate:"sum",sort:"asc"});
+    turn.results[1].value.title = turn.dom.controlledCharts[0].title = turn.dom.tables[0].source = caption;
+    assert.deepEqual(evaluate(spec,identity),[]);
+    const sparse = structuredClone(identity);
+    const sparseTurn = sparse.turns[0];
+    sparse.truth.chart.series[0].points.shift();
+    sparseTurn.results[0].value.rows.shift();
+    sparseTurn.results[1].value.rows.shift();
+    sparseTurn.dom.tables[0].rows.shift();
+    assert.deepEqual(evaluate(spec,sparse),[]);
+    sparseTurn.dom.tables[0].rows.shift();
+    assert.ok(evaluate(spec,sparse).length);
+    const reordered = structuredClone(identity);
+    reordered.turns[0].results[1].value.rows.reverse();
+    reordered.turns[0].dom.tables[0].rows.reverse();
+    assert.ok(evaluate(spec,reordered).length);
+    turn.results[0].value.rows.push(turn.results[0].value.rows[0]);
+    assert.ok(evaluate(spec,identity).length);
     for (const mutate of [
+      t=>t.calls[1].args.aggregate="count", t=>t.calls[1].args.filters=[],
+
       t=>t.calls[0].args.since="7d",t=>t.calls[0].args.provider="subset",t=>t.calls[0].result="error",
       t=>t.calls[1].args.source_tool_call_id="older",t=>t.calls.reverse(),t=>t.results[0].value.to=from,
       t=>t.calls[1].args.y="errors",t=>t.results[1].value.x="provider",t=>t.results[1].value.series="provider",
