@@ -29,6 +29,7 @@ type assistantRelay struct {
 	rounds, remaining, used int
 	active                  chan struct{}
 	closed                  bool
+	finalPending            bool
 	cancel                  context.CancelFunc
 	failure                 error
 }
@@ -47,6 +48,12 @@ func (a *assistantRelay) Close() {
 		<-active
 	}
 }
+func (a *assistantRelay) finalizationPending() bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.finalPending && !a.closed && a.active == nil
+}
+
 func (a *assistantRelay) Usage() int     { a.mu.Lock(); defer a.mu.Unlock(); return a.used }
 func (a *assistantRelay) Failure() error { a.mu.Lock(); defer a.mu.Unlock(); return a.failure }
 func (s *Service) newAssistantRelay(ctx context.Context, cfg AssistantConfig) (*assistantRelay, error) {
@@ -119,7 +126,7 @@ func (s *Service) startAssistantRelay(ctx context.Context, cfg AssistantConfig, 
 			http.NotFound(w, r)
 			return
 		}
-		if a.active != nil || a.remaining <= 0 || a.rounds >= cfg.MaxRounds+1 || (a.rounds >= cfg.MaxRounds && len(p["tools"]) > 0) {
+		if (a.finalPending && len(p["tools"]) != 0) || a.active != nil || a.remaining <= 0 || a.rounds >= cfg.MaxRounds+1 || (a.rounds >= cfg.MaxRounds && len(p["tools"]) > 0) {
 			if a.remaining <= 0 {
 				a.failure = errAssistantTokens
 			} else {
@@ -129,9 +136,15 @@ func (s *Service) startAssistantRelay(ctx context.Context, cfg AssistantConfig, 
 			http.Error(w, "run limit reached", 429)
 			return
 		}
+		recovering := a.finalPending
+		a.finalPending = false
+		reserve := min(512, (cfg.MaxTokens+3)/4)
 		cap := a.remaining
+		if recovering {
+			cap = min(cap, reserve)
+		}
 		if len(p["tools"]) > 0 {
-			cap -= min(512, (cfg.MaxTokens+3)/4)
+			cap -= reserve
 		}
 		if cap <= 0 {
 			a.failure = errAssistantTokens
@@ -146,6 +159,9 @@ func (s *Service) startAssistantRelay(ctx context.Context, cfg AssistantConfig, 
 		var done bool
 		defer func() {
 			a.mu.Lock()
+			if recovering {
+				a.closed = true
+			}
 			close(a.active)
 			a.active = nil
 			if failure != nil {
@@ -218,6 +234,13 @@ func (s *Service) startAssistantRelay(ctx context.Context, cfg AssistantConfig, 
 			a.mu.Lock()
 			a.remaining -= output
 			a.used += total
+			if streamErr == errResponsesOutputLimit {
+				streamErr = errAssistantTokens
+				if embedded && len(p["tools"]) > 0 && a.remaining > 0 && !a.closed && r.Context().Err() == nil {
+					a.finalPending = true
+					streamErr = nil
+				}
+			}
 			a.mu.Unlock()
 			failure = streamErr
 			return

@@ -19,11 +19,12 @@ type Message struct {
 	Content string `json:"content"`
 }
 type Relay struct {
-	Transport  http.RoundTripper
-	URL, Token string
-	Usage      func() int
-	Failure    func() error
-	Final      func() bool
+	Transport    http.RoundTripper
+	URL, Token   string
+	Usage        func() int
+	Failure      func() error
+	Final        func() bool
+	FinalPending func() bool
 }
 
 const assistantModelBytes = 256 << 10

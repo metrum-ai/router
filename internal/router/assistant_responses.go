@@ -7,6 +7,7 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -123,6 +124,8 @@ func assistantInlineText(item map[string]json.RawMessage, field string) bool {
 	return true
 }
 
+var errResponsesOutputLimit = errors.New("provider reported max_output_tokens")
+
 // Validate each complete SSE event before exposing it to Pi. Output usage
 // already includes reasoning tokens. A truncated stream consumes its reservation.
 func streamAssistantResponses(w http.ResponseWriter, body io.Reader, cap int) (int, int, error) {
@@ -157,7 +160,8 @@ func streamAssistantResponses(w http.ResponseWriter, body io.Reader, cap int) (i
 		var header struct {
 			Type     string
 			Response struct {
-				Usage *struct {
+				IncompleteDetails struct{ Reason string } `json:"incomplete_details"`
+				Usage             *struct {
 					Input   *int `json:"input_tokens"`
 					Output  *int `json:"output_tokens"`
 					Total   *int `json:"total_tokens"`
@@ -181,6 +185,9 @@ func streamAssistantResponses(w http.ResponseWriter, body io.Reader, cap int) (i
 			}
 			total, output = *u.Total, *u.Output
 			if header.Type == "response.incomplete" {
+				if header.Response.IncompleteDetails.Reason == "max_output_tokens" {
+					return total, output, errResponsesOutputLimit
+				}
 				return total, output, errAssistantTokens
 			}
 		}
