@@ -54,8 +54,17 @@ function expiry(turn,want,client,failed) {
   const matches=rows=>equal(sorted(rows),sorted(want));
   if (!want.length || !inputAndResult(turn,{name:names[0],alternatives:names.slice(1),argsByTool:{getAdminClient:{client},listAdminClients:{}}},failed,
     (name,v)=>matches(v.rows.filter(r=>r.kind==="credential" && r.owner===client).map(r=>[r.id,r.expiry])))) return false;
-  if (!credentialAnswer(turn.dom.answer,client,want)) return false;
   const tables=turn.dom.tables.filter(t=>t.source==="Admin clients and credentials");
+  const activeCredential=id=>{
+    const reads=turn.results.filter(r=>names.includes(r.name));
+    return reads.every(r=>r.value.rows.some(row=>row.kind==="credential" && row.owner===client &&
+      row.id===id && row.status==="active")) && tables.every(t=>{
+      const [kind,owner,key,status]=["Kind","Owner","ID","Status"].map(h=>t.headers.indexOf(h));
+      return t.rows.some(row=>row[kind]==="credential" && row[owner]===client &&
+        row[key]===id && row[status]==="active");
+    });
+  };
+  if (!credentialAnswer(turn.dom.answer,client,want,activeCredential)) return false;
   return tables.length>0 && tables.every(t=>{
     const [kind,owner,id,expiry]=["Kind","Owner","ID","Expiry"].map(h=>t.headers.indexOf(h));
     return ![kind,owner,id,expiry].includes(-1) && matches(t.rows.filter(r=>r[kind]==="credential" && r[owner]===client)

@@ -85,3 +85,22 @@ test("field bindings allow reordered expiry claims and reject a swapped client o
     turn.dom.answer=bad;assert.ok(run().length,bad);
   }
 });
+
+test("credential status and scope qualifiers remain bound to the authorized inventory",()=>{
+  const client="demo-expiring", id="cred-123", expiry="2027-01-02T03:04:05Z";
+  const row={kind:"credential",owner:client,id,expiry,status:"active"};
+  const table={source:"Admin clients and credentials",headers:["Kind","Owner","ID","Expiry","Status"],
+    rows:[[row.kind,client,id,expiry,row.status]]};
+  const answer="The active credential for "+client+" is "+id+". It expires at "+expiry+".";
+  const {turn,run}=attempt("client-expiry",{rows:[[id,expiry]]},"getAdminClient",{client},{rows:[row]},answer,[table]);
+  const correct=answer;
+  turn.dom.answer=correct+"\nScope checked: Administrative clients and credentials.";
+  assert.deepEqual(run(),[]);
+  for(const wrong of [correct+"\nScope checked: all tenants.",correct+"\nScope checked: Administrative clients and credentials. Other scope.",
+    correct.replace(id,"other"),correct.replace(expiry,"2027-01-02T03:04:06Z"),correct.replace("active","inactive")]){
+    turn.dom.answer=wrong;assert.ok(run().length);
+  }
+  turn.dom.answer=correct;
+  row.status="revoked";assert.ok(run().length);
+  row.status="active";table.rows[0][4]="revoked";assert.ok(run().length);
+});
