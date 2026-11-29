@@ -63,12 +63,12 @@ func assistantReadToolDefinitions() []map[string]any {
 		params := map[string]any{"type": "object", "properties": props, "additionalProperties": false}
 		desc := "Read scoped usage totals and tables for a period. Returns summary requests, outputTokens, errors and fallbacks, byGroup request counts, and byProvider USD costs. Use this for totals and grouped tables. Pass since=24h for the last day or since=168h for the last week."
 		if name == "chart_metrics" {
-			desc = "Display a scoped native report chart with all its published series. For a chart of a published metric at its native grouping, prefer its complete preset. Honor an explicitly requested subset or different encoding. Use getUsageBreakdown and render_chart for custom dimensions, transformations or chart types. Time presets combine providers; the provider preset groups by provider/model. Step 1h uses raw usage and 1d uses finalized whole UTC days."
+			desc = "Display a scoped native report chart with all its published series. When no measure is specified or established by context, show hourly requests for the requested range and offer other metrics in one line. Preserve any requested measure; if unavailable, explain the limitation. For a chart of a published metric at its native grouping, prefer its complete preset. Honor an explicitly requested subset or different encoding. Use getUsageBreakdown and render_chart for custom dimensions, transformations or chart types. Time presets combine providers; the provider preset groups by provider/model. Step 1h uses raw usage and 1d uses finalized whole UTC days."
 			for key, values := range map[string][]string{"group_by": {"time", "provider"}, "step": {"1h", "1d"}} {
 				props[key] = map[string]any{"type": "string", "enum": values}
 			}
-			props["metric"] = map[string]any{"type": "string", "enum": assistantMetrics, "description": "Published presets with grouping and series units: " + assistantMetricCatalog}
-			params["required"] = []string{"metric"}
+			props["metric"] = map[string]any{"type": "string", "enum": assistantMetrics, "default": "requests", "description": "Published presets with grouping and series units: " + assistantMetricCatalog}
+			props["step"].(map[string]any)["default"] = "1h"
 		}
 		defs = append(defs, map[string]any{"type": "function", "function": map[string]any{"name": name, "description": desc, "parameters": params}})
 	}
@@ -111,6 +111,9 @@ func (s *Service) assistantReadTool(r *http.Request, subject adminAuthSubject, n
 	}
 	metric := fields["metric"]
 	if name == "chart_metrics" {
+		if _, specified := fields["metric"]; !specified {
+			metric = "requests"
+		}
 		if !slices.Contains(assistantMetrics, metric) {
 			return nil, invalidToolArgs
 		}
