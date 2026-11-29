@@ -262,6 +262,7 @@ func TestAutomaticSuspendUsesContainmentResumePath(t *testing.T) {
 		t.Fatal(err)
 	}
 	canonical := `server:
+  quota_defaults: {day: {requests: 5000}}
   listen: ':8080'
   default_model_group: default
 callers:
