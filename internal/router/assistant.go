@@ -29,6 +29,8 @@ type AssistantConfig struct {
 	BaseURL            string                 `yaml:"base_url" json:"base_url"`
 	Model              string                 `yaml:"model" json:"model"`
 	APIKeyEnv          string                 `yaml:"api_key_env" json:"api_key_env"`
+	HistoryRetention   string                 `yaml:"history_retention,omitempty" json:"history_retention,omitempty"`
+	HistoryTokens      int                    `yaml:"history_tokens,omitempty" json:"history_tokens,omitempty"`
 	MaxRounds          int                    `yaml:"max_rounds" json:"max_rounds"`
 	MaxToolCalls       int                    `yaml:"max_tool_calls" json:"max_tool_calls"`
 	MaxTokens          int                    `yaml:"max_tokens" json:"max_tokens"`
@@ -73,6 +75,12 @@ func (a *AssistantConfig) inheritProvider(providers map[string]ProviderConfig) {
 func (a *AssistantConfig) defaults() {
 	if a.ShutdownGrace == "" {
 		a.ShutdownGrace = "60s"
+	}
+	if a.HistoryRetention == "" {
+		a.HistoryRetention = "168h"
+	}
+	if a.HistoryTokens == 0 {
+		a.HistoryTokens = 8192
 	}
 	if a.MaxRounds == 0 {
 		a.MaxRounds = 12
@@ -143,6 +151,12 @@ func (a AssistantConfig) validate() error {
 	}
 	if err := a.Backend.validate(); err != nil {
 		return err
+	}
+	if ttl, err := time.ParseDuration(a.HistoryRetention); err != nil || ttl < time.Second {
+		return errors.New("assistant.history_retention must be at least one second")
+	}
+	if a.HistoryTokens < 128 || a.HistoryTokens > 65536 {
+		return errors.New("assistant.history_tokens must be between 128 and 65536")
 	}
 	switch a.API {
 	case "anthropic-messages":
@@ -518,6 +532,9 @@ func (s *Service) serveAssistantRun(w http.ResponseWriter, r *http.Request, sub 
 			textOpen = true
 		}
 		event("TEXT_MESSAGE_CONTENT", map[string]any{"messageId": textID, "delta": delta})
+	}
+	if s.cfg.Server.UsageDB.assistantHistory {
+		ctx = context.WithValue(ctx, embeddedHistoryContextKey{}, embeddedHistoryScope{sub.subject, sub.domain, input.RunID})
 	}
 	used, err := s.runAssistantTurn(ctx, a, messages, tools, func(name string, args json.RawMessage) (any, error) {
 		publish.Lock()

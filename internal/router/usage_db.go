@@ -33,10 +33,11 @@ import (
 )
 
 type usageStore struct {
-	db               *gorm.DB
-	writer           *usageWriter
-	runtimeLock      *os.File
-	policyMutationMu sync.Mutex
+	stopHistoryExpiry func()
+	db                *gorm.DB
+	writer            *usageWriter
+	runtimeLock       *os.File
+	policyMutationMu  sync.Mutex
 }
 
 // migrationStatus is a safe, read-only view of the checked-in usage migration
@@ -1584,6 +1585,9 @@ func newUsageStoreWithOpener(cfg UsageDBConfig, openStore func(UsageDBConfig) (*
 		_ = store.Close()
 		return nil, fmt.Errorf("audit offline usage database maintenance: %w", err)
 	}
+	if cfg.assistantHistory {
+		store.stopHistoryExpiry = startEmbeddedHistoryExpiry(store.db)
+	}
 	return store, nil
 }
 
@@ -1593,7 +1597,7 @@ func OpenUsageStore(cfg UsageDBConfig) (*usageStore, error) {
 		return nil, err
 	}
 	store := &usageStore{db: db}
-	if err := store.initializeSchema(cfg.MigrationPolicy); err != nil {
+	if err := store.initializeSchema(cfg.MigrationPolicy, cfg.assistantHistory); err != nil {
 		_ = store.Close()
 		return nil, err
 	}
@@ -1604,11 +1608,11 @@ func OpenUsageStore(cfg UsageDBConfig) (*usageStore, error) {
 // migration startup policies. A serving process never runs application DDL
 // under validate or deployment-job; both fail closed unless the ledger is
 // current and its postconditions verify.
-func (s *usageStore) initializeSchema(policy string) error {
+func (s *usageStore) initializeSchema(policy string, history ...bool) error {
 	policy = strings.ToLower(strings.TrimSpace(defaultString(policy, usageDBMigrationPolicyDeploymentJob)))
 	switch policy {
 	case usageDBMigrationPolicyValidate, usageDBMigrationPolicyDeploymentJob:
-		r, err := newUsageMigrationRunner(s.db)
+		r, err := newUsageMigrationRunner(s.db, history...)
 		if err != nil {
 			return err
 		}
@@ -1621,7 +1625,7 @@ func (s *usageStore) initializeSchema(policy string) error {
 		}
 		return nil
 	case usageDBMigrationPolicyAutoSafe:
-		r, err := newUsageMigrationRunner(s.db)
+		r, err := newUsageMigrationRunner(s.db, history...)
 		if err != nil {
 			return err
 		}
@@ -1832,6 +1836,10 @@ func chmodSQLiteFiles(path string) error {
 func (s *usageStore) Close() error {
 	if s == nil {
 		return nil
+	}
+	if s.stopHistoryExpiry != nil {
+		s.stopHistoryExpiry()
+		s.stopHistoryExpiry = nil
 	}
 	closeRuntimeLock := func() error {
 		if s.runtimeLock == nil {

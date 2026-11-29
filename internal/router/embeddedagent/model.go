@@ -56,7 +56,8 @@ func (m *libraryModel) Stream(ctx context.Context, msgs []*schema.Message, opts 
 		return m.streamAnthropic(ctx, msgs, opts...)
 	}
 
-	bound := model.GetCommonOptions(&model.Options{Tools: m.tools}, opts...).Tools
+	options := model.GetCommonOptions(&model.Options{Tools: m.tools}, opts...)
+	bound := options.Tools
 	final := m.relay.Final() || m.budget.calls >= m.budget.maxCalls
 	if final {
 		bound = nil
@@ -73,6 +74,13 @@ func (m *libraryModel) Stream(ctx context.Context, msgs []*schema.Message, opts 
 		payload = map[string]any{"model": m.cfg.Model, "stream": true, "messages": libraryChatMessages(msgs)}
 	default:
 		return nil, ErrConfig
+	}
+	if options.MaxTokens != nil {
+		if m.cfg.API == "openai-responses" {
+			payload["max_output_tokens"] = *options.MaxTokens
+		} else {
+			payload["max_completion_tokens"] = *options.MaxTokens
+		}
 	}
 	if len(bound) > 0 {
 		tools := make([]map[string]any, 0, len(bound))

@@ -560,12 +560,13 @@ type LoggingConfig struct {
 }
 
 type UsageDBConfig struct {
-	DrainTimeoutMS  int    `yaml:"drain_timeout_ms"`
-	Driver          string `yaml:"driver"`
-	Path            string `yaml:"path"`
-	DSN             string `yaml:"dsn"`
-	Enable          *bool  `yaml:"enabled"`
-	MigrationPolicy string `yaml:"migration_policy"`
+	assistantHistory bool   // Derived from the enabled embedded backend; also used by router-migrate --config.
+	DrainTimeoutMS   int    `yaml:"drain_timeout_ms"`
+	Driver           string `yaml:"driver"`
+	Path             string `yaml:"path"`
+	DSN              string `yaml:"dsn"`
+	Enable           *bool  `yaml:"enabled"`
+	MigrationPolicy  string `yaml:"migration_policy"`
 }
 
 // ProviderUsageReconciliationConfig enables a bounded daily comparison with provider billing data.
@@ -2012,6 +2013,8 @@ func (c *Config) setDefaults() {
 	}
 	c.Server.AdminReports.Assistant.inheritProvider(c.Provider)
 	c.Server.AdminReports.Assistant.defaults()
+	a := c.Server.AdminReports.Assistant
+	c.Server.UsageDB.assistantHistory = c.Server.AdminReports.Enabled && a.Enabled && (a.Backend.Mode == "" || a.Backend.Mode == "embedded")
 	if c.Server.AdminReports.DefaultSince == "" {
 		c.Server.AdminReports.DefaultSince = "24h"
 	}

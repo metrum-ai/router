@@ -23,11 +23,12 @@ const anthropicTurn = "router_anthropic_blocks"
 
 func (m *libraryModel) streamAnthropic(ctx context.Context, msgs []*schema.Message, opts ...model.Option) (*schema.StreamReader[*schema.Message], error) {
 	final := m.relay.Final() || m.budget.calls >= m.budget.maxCalls
-	tools := model.GetCommonOptions(&model.Options{Tools: m.tools}, opts...).Tools
+	options := model.GetCommonOptions(&model.Options{Tools: m.tools}, opts...)
+	tools := options.Tools
 	if final {
 		tools = nil
 	}
-	raw, err := anthropicLibraryRequest(m.cfg, msgs, tools)
+	raw, err := anthropicLibraryRequest(m.cfg, msgs, tools, options.MaxTokens)
 	if err != nil {
 		return nil, err
 	}
@@ -70,7 +71,7 @@ func (m *libraryModel) streamAnthropic(ctx context.Context, msgs []*schema.Messa
 	return r, nil
 }
 
-func anthropicLibraryRequest(cfg Config, msgs []*schema.Message, tools []*schema.ToolInfo) ([]byte, error) {
+func anthropicLibraryRequest(cfg Config, msgs []*schema.Message, tools []*schema.ToolInfo, maxTokens *int) ([]byte, error) {
 	var system []string
 	var turns []map[string]any
 	for _, msg := range msgs {
@@ -139,7 +140,11 @@ func anthropicLibraryRequest(cfg Config, msgs []*schema.Message, tools []*schema
 		return nil, ErrModel
 	}
 	p["stream"] = json.RawMessage("true")
-	delete(p, "max_tokens") // The scoped relay assigns the remaining output budget.
+	if maxTokens != nil {
+		p["max_tokens"], _ = json.Marshal(*maxTokens)
+	} else {
+		delete(p, "max_tokens")
+	} // The relay also enforces the remaining run budget.
 	raw, err = json.Marshal(p)
 	if err != nil || len(raw) > assistantModelBytes {
 		return nil, ErrSize

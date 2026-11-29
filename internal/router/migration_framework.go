@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"reflect"
 	"runtime"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -1210,7 +1211,7 @@ func UsageMigrationRunner(cfg UsageDBConfig) (*migrationRunner, func() error, er
 	if err != nil {
 		return nil, nil, err
 	}
-	r, err := newUsageMigrationRunner(db)
+	r, err := newUsageMigrationRunner(db, cfg.assistantHistory)
 	if err != nil {
 		sqlDB, _ := db.DB()
 		if sqlDB != nil {
@@ -1228,6 +1229,15 @@ func UsageMigrationRunner(cfg UsageDBConfig) (*migrationRunner, func() error, er
 	return r, closeFn, nil
 }
 
-func newUsageMigrationRunner(db *gorm.DB) (*migrationRunner, error) {
-	return NewMigrationRunnerWithDataJobs(db, usageMigrationScope, usageMigrationCompatibility, usageMigrationDefinitions, usageDataJobDefinitions)
+func newUsageMigrationRunner(db *gorm.DB, history ...bool) (*migrationRunner, error) {
+	definitions := usageMigrationDefinitions
+	compat := usageMigrationCompatibility
+	// Disabled installations do not create conversation storage. Once applied,
+	// keep recognizing the ledger entry if the feature is subsequently disabled.
+	if (len(history) > 0 && history[0]) || (db != nil && db.Migrator().HasTable(&embeddedHistoryRow{})) {
+		definition := embeddedHistoryMigration()
+		definitions = append(slices.Clone(definitions), definition)
+		compat.MaxSchema = max(compat.MaxSchema, definition.SchemaVersion)
+	}
+	return NewMigrationRunnerWithDataJobs(db, usageMigrationScope, compat, definitions, usageDataJobDefinitions)
 }
