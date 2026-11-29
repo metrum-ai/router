@@ -16,16 +16,30 @@ import (
 func TestMigrateQuotaDefaultsOnCopy(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "copy.yaml")
-	original, err := os.ReadFile("../../config.minimal.example.yaml")
-	if err != nil {
-		t.Fatal(err)
-	}
-	original = append(original, []byte("\n# preserve this extension\nx-extension: \"$UNEXPANDED\"\n")...)
-	if err = os.WriteFile(path, original, 0600); err != nil {
+	// This fixture represents a pre-migration installation, independent of the
+	// current release's runnable examples.
+	original := []byte(`server:
+  listen: :8080
+  identifiers: {mode: passthrough}
+providers:
+  local:
+    dialect: openai-chat
+    base_url: http://localhost:8081/v1
+    models:
+      test: {model: test}
+models:
+  local:
+    strategy: static
+    targets:
+      - {provider: local, model_ref: test}
+# preserve this extension
+x-extension: "$UNEXPANDED"
+`)
+	if err := os.WriteFile(path, original, 0600); err != nil {
 		t.Fatal(err)
 	}
 	args := []string{"--quota-defaults", "--config", path, "--month-tokens", "1000"}
-	if err = migrateQuotaDefaults(append(args, "--dry-run")); err != nil {
+	if err := migrateQuotaDefaults(append(args, "--dry-run")); err != nil {
 		t.Fatal(err)
 	}
 	after, err := os.ReadFile(path)
@@ -36,7 +50,7 @@ func TestMigrateQuotaDefaultsOnCopy(t *testing.T) {
 	if len(entries) != 1 {
 		t.Fatal("dry run created files")
 	}
-	if err = migrateQuotaDefaults(append(args, "--write")); err != nil {
+	if err := migrateQuotaDefaults(append(args, "--write")); err != nil {
 		t.Fatal(err)
 	}
 	after, err = os.ReadFile(path)
@@ -47,7 +61,7 @@ func TestMigrateQuotaDefaultsOnCopy(t *testing.T) {
 	if err != nil || cfg.Server.QuotaDefaults.Month.Tokens != 1000 {
 		t.Fatalf("staged config invalid: %v", err)
 	}
-	if err = migrateQuotaDefaults(append(args, "--write")); err != nil {
+	if err := migrateQuotaDefaults(append(args, "--write")); err != nil {
 		t.Fatal(err)
 	}
 	again, _ := os.ReadFile(path)
@@ -60,10 +74,10 @@ func TestMigrateQuotaDefaultsOnCopy(t *testing.T) {
 		}
 	}
 	dbConfig := strings.Replace(string(original), "server:\n", "server:\n  config_source: {mode: database}\n", 1)
-	if err = os.WriteFile(path, []byte(dbConfig), 0600); err != nil {
+	if err := os.WriteFile(path, []byte(dbConfig), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err = migrateQuotaDefaults(append(args, "--write")); err == nil {
+	if err := migrateQuotaDefaults(append(args, "--write")); err == nil {
 		t.Fatal("accepted DB bootstrap")
 	}
 }
