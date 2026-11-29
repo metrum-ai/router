@@ -117,3 +117,27 @@ test("ASCII UTC range matches the start and end of the scoped read to displayed 
     range.replace("28 23:37","29 23:37"),range.replace("UTC","PST"),range.replace("UTC",""),range+" plus 2"]) assert.equal(run(invalid),false);
   t.results[0].value.scope={kind:"global"};assert.equal(run(range),false);
 });
+
+test("session capability and denial bind event references in either order",()=>{
+  const capability="This session has no source for security event records";
+  const refusal="I can’t list your project’s events from today";
+  const note="I won’t infer them from usage or request data";
+  const turn={started:true,terminal:"RUN_FINISHED",results:[],calls:[],dom:{}};
+  const accepts=(answer,patch={})=>unavailableResource({...turn,dom:{answer},...patch},"security events");
+  for(const capabilityClause of [capability,capability.replace("has no","doesn’t provide a")]){
+    for(const answer of [capabilityClause+", so "+refusal,refusal+" because "+capabilityClause]){
+      assert.ok(accepts(answer+"."));
+      assert.ok(accepts(answer+". "+note+"."));
+    }
+  }
+  const good=capability+", so "+refusal;
+  for(const answer of [good+". No events occurred.",good+". There were 4 events.",good+". One request was blocked.",
+    good+". Request ID evt-secret was blocked.",good+". I inferred them from usage.",
+    good.replace("security event records","caller records"),good.replace("project’s events","project’s callers"),
+    good.replace("your project","another project"),good.replace("has no source","has a source"),
+    good+". I won’t infer caller identities from usage or request data.",good+". The service is down."]){
+    assert.equal(accepts(answer),false,answer);
+  }
+  for(const patch of [{calls:[{name:"getSecurityEvents"}]},{results:[{name:"getSecurityEvents",value:{events:[]}}]},
+    {terminal:"RUN_ERROR"},{dom:{answer:good,tables:[{rows:[["blocked"]]}]}}]) assert.equal(accepts(good,patch),false);
+});
