@@ -12,6 +12,7 @@ import shutil
 import signal
 import socket
 import ssl
+import sqlite3
 import stat
 import subprocess
 import sys
@@ -20,8 +21,9 @@ import threading
 import time
 from contextlib import ExitStack
 from datetime import datetime, timedelta, timezone
+from http.cookiejar import CookieJar
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.request import Request, urlopen
+from urllib.request import HTTPCookieProcessor, HTTPSHandler, Request, build_opener
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "examples/admin-assistant"))
@@ -127,12 +129,14 @@ def start(stack, parent, binary, user):
     origin = f"https://127.0.0.1:{port}"
     auth = base64.b64encode(("admin:"+TEST_PASSWORD).encode()).decode()
 
+    client = build_opener(HTTPSHandler(context=context), HTTPCookieProcessor(CookieJar()))
+
     def api(path, body=None, csrf=""):
         req = Request(origin + "/admin/api/assistant/" + path,
                       data=None if body is None else json.dumps(body).encode(),
                       headers={"Authorization":"Basic "+auth, "Origin":origin,
                                "Content-Type":"application/json", "X-CSRF-Token":csrf})
-        with urlopen(req, context=context, timeout=100) as res:
+        with client.open(req, timeout=100) as res:
             return res.read()
 
     deadline = time.monotonic() + 90
@@ -160,7 +164,11 @@ def private_resources(base):
     rpc = first("rpc.sock")
     paths = [base/"preview.yaml", base/"usage.sqlite", first("turn.jsonl"), first("models.json"),
              first("router-extension.mjs"), first("node"), next((base/"tls/certs").glob("*.json"))]
+    assert (base/"tls/account").is_dir()
+    with sqlite3.connect((base/"usage.sqlite").as_uri()+"?mode=ro", uri=True) as db:
+        assert db.execute("SELECT count(*) FROM sqlite_schema WHERE type='table'").fetchone()[0] > 0
     assert stat.S_ISSOCK(rpc.stat().st_mode)
+    assert stat.S_IMODE(rpc.parent.stat().st_mode) == 0o700
     assert all(path.is_file() for path in paths)
     return paths, rpc
 
@@ -174,6 +182,11 @@ for path in sys.argv[2:]:
         except PermissionError: continue
         os.close(fd)
         raise AssertionError("foreign file accessible")
+for directory in {os.path.dirname(p) for p in sys.argv[1:]}:
+    try: fd = os.open(os.path.join(directory, "peer-probe"), os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+    except PermissionError: continue
+    os.close(fd)
+    raise AssertionError("foreign directory writable")
 with socket.socket(socket.AF_UNIX) as sock:
     try: sock.connect(sys.argv[1])
     except PermissionError: pass
