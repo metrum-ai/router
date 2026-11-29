@@ -1,6 +1,6 @@
 # Copyright 2026 Metrum AI
 # SPDX-License-Identifier: Apache-2.0
-"""Certify the complete external run. Optionally compare an existing matching report."""
+"""Certify the embedded Go and external Pi runs over the same real trial matrix."""
 import argparse
 import hashlib
 import json
@@ -9,6 +9,7 @@ import re
 
 from case_bank import case_files, cohort, SEALED_COMMIT
 import tempfile
+from readiness import RUNTIME_MODES
 from report import summarize
 
 
@@ -37,7 +38,8 @@ def bank(directory, staging):
 def compare(left, right, manifest, digest):
     require(sum(c["tier"] == "heldout" for c in manifest.values()) == 20, "Expected 20 held-out cases")
     require(all(any(c["tier"] == tier for c in manifest.values()) for tier in TIERS), "Missing cohort")
-    reference = right if left is None else left
+    require(left is not None, "Embedded Go report required")
+    reference = left
     for key, size in [("build_commit", 40), ("binary_sha256", 64), ("harness_commit", 40)]:
         require(re.fullmatch(f"[0-9a-f]{{{size}}}", reference.get(key, "")) and reference[key] == right.get(key),
                 f"Candidate or harness mismatch ({key})")
@@ -51,10 +53,11 @@ def compare(left, right, manifest, digest):
     result = {"build_commit": reference["build_commit"], "binary_sha256": reference["binary_sha256"],
               "harness_commit": reference["harness_commit"], "case_sha256": digest,
               "cohorts": {tier: {} for tier in TIERS}, "cases": {}, "passed": True}
-    reports = {"external_process": right} if left is None else dict(zip(BACKENDS, [left,right]))
+    reports = dict(zip(BACKENDS, [left,right]))
     for backend, report in reports.items():
         require(report.get("backend") == backend and report.get("mode") == "real" and
                 report.get("selection") == "all", "Expected one full real run per backend")
+        require(report.get("runtime_mode") == RUNTIME_MODES[backend], "Agent runtime mismatch")
         require(report.get("heldout_commit")==SEALED_COMMIT, "Sealed bank mismatch")
         require(report.get("case_manifest") == manifest and report.get("case_sha256") == digest,
                 "Case bytes or cohort mismatch")
@@ -97,14 +100,14 @@ def compare(left, right, manifest, digest):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--embedded", type=Path, help="Optional previously collected comparison report")
+    p.add_argument("--embedded", type=Path, required=True)
     for name in ("external","output"):
         p.add_argument("--"+name, type=Path, required=True)
     args = p.parse_args()
     paths = {"embedded": args.embedded, "external_process": args.external}
     data = {key:path.read_bytes() for key,path in paths.items() if path is not None}
     with tempfile.TemporaryDirectory() as staging:
-        result = compare(json.loads(data["embedded"]) if args.embedded else None, json.loads(data["external_process"]), *bank(Path(__file__).parent/"cases",Path(staging)))
+        result = compare(json.loads(data["embedded"]), json.loads(data["external_process"]), *bank(Path(__file__).parent/"cases",Path(staging)))
     result["report_sha256"] = {k:hashlib.sha256(v).hexdigest() for k,v in data.items()}
     args.output.mkdir(parents=True, exist_ok=False, mode=0o700)
     (args.output/"comparison.json").write_text(json.dumps(result,indent=2,allow_nan=False)+"\n")

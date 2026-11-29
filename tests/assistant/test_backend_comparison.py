@@ -23,8 +23,8 @@ class PairedCertificationTest(unittest.TestCase):
 
     def reports(self):
         left, right = copy.deepcopy(self.template), copy.deepcopy(self.template)
-        left["backend"] = "embedded"
-        right["backend"] = "external_process"
+        left.update(backend="embedded",runtime_mode="embedded-go")
+        right.update(backend="external_process",runtime_mode="external-rpc")
         right["operator_auth_check"] = dict(authenticated_requests=1,missing_auth_rejected=True,
             missing_auth_requests=0,router_relay_requests=0)
         for t in right["trials"]:
@@ -44,17 +44,15 @@ class PairedCertificationTest(unittest.TestCase):
         for key in ("binary_sha256","case_manifest","case_sha256","build_commit","harness_commit","heldout_commit","operator_auth_check"):
             with self.subTest(key=key), self.assertRaises(ValueError):
                 self.evaluate(left,dict(right,**{key:None}))
+        with self.assertRaisesRegex(ValueError, "Agent runtime mismatch"):
+            self.evaluate(dict(left,runtime_mode="embedded-rpc"),right)
         right["trials"][1] = right["trials"][0]
         with self.assertRaises(ValueError):
             self.evaluate(left,right)
 
-    def test_standalone_external_certification(self):
+    def test_external_alone_cannot_certify(self):
         _,right = self.reports()
-        result=self.evaluate(None,right)
-        self.assertTrue(result["passed"])
-        self.assertEqual(set(result["cohorts"]["heldout"]), {"external_process"})
-        right["operator_auth_check"]["missing_auth_rejected"] = False
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, "Embedded Go report required"):
             self.evaluate(None,right)
 
     def test_failed_arm_and_relay_activity_fail_gate(self):

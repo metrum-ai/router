@@ -18,7 +18,7 @@ from urllib.request import urlopen
 from case_bank import SEALED_COMMIT, SEALED_IDS, case_files, cohort
 from operator_pi import install_pi, operator_env
 from meter import Meter
-from readiness import ReadinessFailure, wait_for_assistant
+from readiness import RUNTIME_MODES, ReadinessFailure, wait_for_assistant
 from report import write_report
 
 HERE = Path(__file__).resolve().parent
@@ -125,7 +125,7 @@ def estimated_cost(calls, rates):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--backend", choices=("external_process",), default="external_process")
+    parser.add_argument("--backend", choices=("embedded", "external_process"), default="embedded")
     parser.add_argument("--mode", choices=("real", "replay"), default="real")
     parser.add_argument("--select", default="all", help="all, core, extended, heldout, or one case ID")
     parser.add_argument("--binary", type=Path)
@@ -151,6 +151,7 @@ def execute(args, baseline_bytes, baseline, staging):
     if baseline_bytes is not None:
         metadata["baseline_sha256"] = hashlib.sha256(baseline_bytes).hexdigest()
     metadata["backend"] = args.backend
+    metadata["runtime_mode"] = RUNTIME_MODES[args.backend]
     metadata["heldout_commit"] = SEALED_COMMIT
     metadata["case_manifest"] = {case["id"]: {"tier": cohort(case), "threshold_tier": case["tier"],
         "sha256": hashlib.sha256(path.read_bytes()).hexdigest()} for case, path in pairs}
@@ -174,16 +175,16 @@ def execute(args, baseline_bytes, baseline, staging):
             metadata["build_commit"] = match[1]
             metadata["binary_sha256"] = hashlib.sha256(binary.read_bytes()).hexdigest()
             subprocess.run(["make","prepare-admin-assistant-example"],cwd=ROOT,check=True)
-            prefix = private / "operator-install"
-            cli, metadata["operator_pi"] = install_pi(HERE/"operator", prefix)
-            catalog = prefix / "node_modules/@earendil-works/pi-ai/dist/providers/data/openai.json"
-            rates = json.loads(catalog.read_text())["openai-responses"]["chat:gpt-6-luna"]["cost"]
+            rates = json.loads((HERE/"eval-rates.json").read_text())
             metadata["usd_per_million_tokens"] = rates
-            metadata["price_source"] = "locked operator Pi OpenAI model catalog (estimate)"
+            metadata["price_source"] = "gpt-6-luna evaluation price snapshot from 757a762b"
             env["ASSISTANT_EVAL_BACKEND"] = args.backend
-            metadata["operator_auth_check"] = json.loads(subprocess.check_output(
-                ["python3", HERE/"check_operator.py", cli], cwd=ROOT, text=True))
-            env["ASSISTANT_EVAL_PI_CLI"] = str(cli)
+            if args.backend == "external_process":
+                prefix = private / "operator-install"
+                cli, metadata["operator_pi"] = install_pi(HERE/"operator", prefix)
+                metadata["operator_auth_check"] = json.loads(subprocess.check_output(
+                    ["python3", HERE/"check_operator.py", cli], cwd=ROOT, text=True))
+                env["ASSISTANT_EVAL_PI_CLI"] = str(cli)
             meter = stack.enter_context(Meter(backend=args.backend))
             if any(case.get("fixture") != "fresh-per-trial" for case in cases):
                 shared_env = stack.enter_context(fixture(binary, private, meter, env))
@@ -225,10 +226,6 @@ def execute(args, baseline_bytes, baseline, staging):
                 write_report(output,metadata,cases,trials,baseline)
                 print(case["id"],n,"PASS" if result["passed"] else "FAIL",flush=True)
     passed = write_report(output,metadata,cases,trials,baseline)
-    if args.mode == "real" and args.select == "all":
-        gate = subprocess.run(["python3", HERE/"compare_backends.py","--external",output/"report.json",
-                               "--output",output/"certification"], check=False)
-        passed = passed and gate.returncode == 0
     return 0 if passed else 1
 
 

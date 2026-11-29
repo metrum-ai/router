@@ -17,9 +17,9 @@ The output directory must be new. Inspect report.json for individual failures an
 
 A core case requires three passes. An extended case requires two. A completed stream that admits a failed read, returns a structured error from a required tool, omits data or renders the wrong representation fails its assertions. A case designed to test denial checks the expected role-specific outcome. Save redacted reports in the artifact library under router/v5.1.0/cert-evidence-assistant. Include the commit and report location with each preview promotion.
 
-### External process certification
+### Two-backend certification
 
-The full run installs the evaluator’s locked Pi using npm ci into a private
+The external run installs the evaluator’s locked Pi using npm ci into a private
 prefix and uses system Node. Each router fixture has a private operator agent
 and session directory selected by pass_env. Its models.json selects the
 authenticated loopback operator meter. Its mode-0600 auth.json contains only
@@ -32,11 +32,15 @@ the CLI fails before making a request. Authenticated discovery must identify
 external-rpc. The operator meter counts authenticated operator requests and
 rejects and counts requests without the operator route marker.
 
-A full external run writes certification/comparison.json and comparison.md.
-The single external column is sufficient. A previous compatible report can be
-supplied for a historical side-by-side comparison without launching its backend:
+Run both backends against the same untagged binary and evaluator checkout. The
+embedded column requires the in-process Go agent to report `embedded-go` at
+authenticated discovery. Only the external column installs an agent CLI. Both
+columns use the same frozen token price estimates. Browser automation uses the
+locked web dependencies for both columns.
 
-    make assistant-eval-compare EXTERNAL_REPORT=/path/to/report.json COMPARISON_DIR=/path/to/new-dir
+    make assistant-eval BACKEND=embedded ASSISTANT_EVAL_ARGS="--binary /path/to/router --output /tmp/go-run"
+    make assistant-eval BACKEND=external_process ASSISTANT_EVAL_ARGS="--binary /path/to/router --output /tmp/pi-run"
+    make assistant-eval-compare EMBEDDED_REPORT=/tmp/go-run/report.json EXTERNAL_REPORT=/tmp/pi-run/report.json COMPARISON_DIR=/tmp/matrix
 
 The gate checks all original case bytes and trials 1, 2 and 3. The independent
 20-case cohort comes from commit cbd211ce393a51992251f812c5dd8b61fea1595d.
