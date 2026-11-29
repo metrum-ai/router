@@ -60,6 +60,12 @@ test("record from an authenticated console and replay with the server stopped", 
       return res.setHeader("content-type",path.endsWith(".js")?"text/javascript":path.endsWith(".css")?"text/css":"application/octet-stream").end(data);
     }
     if(path.endsWith("/assistant/info")) { res.statusCode=discoveryStatus; return json({agents:{default:{}},runtime:{state}}); }
+    if(path.endsWith("/assistant/thread")) return json({threadId:"ct_fixture"});
+    if(path.endsWith("/default/connect")) {
+      const threadId="ct_fixture", runId="connect";
+      const events=[{type:"RUN_STARTED",threadId,runId},{type:"MESSAGES_SNAPSHOT",messages:[]},{type:"RUN_FINISHED",threadId,runId}];
+      return res.setHeader("content-type","text/event-stream").end(events.map(e=>"data: "+JSON.stringify(e)+"\n\n").join(""));
+    }
     if(path.endsWith("/assistant/csrf")) return json({csrf_token:"fixture-only"});
     if(path.endsWith("/auth/me")) return json({ok:true,source:"basic",subject:"basic:admin"});
     if(path.endsWith("/reports/summary")) return json({charts:[chart]});

@@ -345,6 +345,9 @@ func (s *Service) handleConsoleApprovals(w http.ResponseWriter, r *http.Request,
 		return
 	}
 	var rows []consoleApproval
+	if id := r.URL.Query().Get("proposal_id"); id != "" {
+		q = q.Where("id = ?", id)
+	}
 	if err := q.Where("expires > ?", time.Now().Add(-7*24*time.Hour).UnixMilli()).Order("expires DESC, id").Limit(1024).Find(&rows).Error; err != nil {
 		w.WriteHeader(503)
 		return

@@ -5,6 +5,11 @@ doc_type: reference
 
 # Upgrade Guide
 
+## Assistant conversation storage
+
+When enabling the console assistant under the validate or deployment-job migration policy, run `metrum-ai-router-migrate --config <path> --scope assistant-conversations --action apply` against the usage database before starting the router. The auto-safe policy applies this migration at startup. Include these tables in the database backup retention policy. Existing configurations default to a seven-day idle interval. Configure a positive duration in `server.admin_reports.assistant.idle_retention` to change it.
+
+
 ## Console backup confirmation
 
 Operators with console writes enabled and the global `admin:backup` write grant can confirm backup requests. Existing operation-status and download permissions still apply.

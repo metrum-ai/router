@@ -160,6 +160,7 @@ type Service struct {
 	adminCredentialAuditFlushDone   chan struct{}
 	adminCredentialAuditReplicaIDMu sync.Mutex
 	adminCredentialAuditReplicaID   string
+	stopConversationRetention       func()
 	adminClientMonitorStop          chan struct{}
 	adminClientMonitorDone          chan struct{}
 	configReloadStop                func()
@@ -404,6 +405,14 @@ func newServiceWithUsageStore(cfg *Config, openUsageStore func(UsageDBConfig) (*
 		_ = quota.Close()
 		_ = logger.Close()
 		return nil, err
+	}
+	if cfg.Server.AdminReports.Enabled && cfg.Server.AdminReports.Assistant.Enabled && usage != nil && usage.db != nil {
+		if err := prepareConversationStore(usage.db, cfg.Server.UsageDB.MigrationPolicy); err != nil {
+			_ = quota.Close()
+			_ = logger.Close()
+			_ = usage.Close()
+			return nil, err
+		}
 	}
 	bridgeSessions, err := newBridgeSessionBackends(context.Background(), cfg)
 	if err != nil {
@@ -657,6 +666,10 @@ func newServiceWithUsageStore(cfg *Config, openUsageStore func(UsageDBConfig) (*
 	}
 	if cfg.Server.AdminReports.Enabled && cfg.Server.AdminReports.Assistant.Enabled {
 		s.assistantRPCHealth = startAssistantRPCHealth(s.instanceBaseDir, cfg.Server.AdminReports.Assistant)
+		if s.usage != nil && s.usage.db != nil {
+			lifetime, _ := time.ParseDuration(cfg.Server.AdminReports.Assistant.IdleRetention)
+			s.stopConversationRetention = startConversationRetention(s.usage.db, max(time.Second, min(time.Minute, lifetime)))
+		}
 	}
 	return s, nil
 }
@@ -689,6 +702,9 @@ func (s *Service) TLSManager() *tlsacme.Manager {
 }
 
 func (s *Service) Close() {
+	if s.stopConversationRetention != nil {
+		s.stopConversationRetention()
+	}
 	if h := s.assistantRPCHealth; h != nil {
 		h.cancel()
 		<-h.done

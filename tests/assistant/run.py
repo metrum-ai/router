@@ -55,7 +55,10 @@ def fixture(binary, directory, meter, env):
                  ROUTER_BIN=str(binary), PORT="0", ROUTER_ADMIN_PASSWORD_HASH=TEST_HASH,
                  ASSISTANT_EVAL="1", ASSISTANT_EVAL_MODEL_URL=meter.base_url)
     if env.get("ASSISTANT_EVAL_BACKEND") == "external_process":
-        child.update(operator_env(directory, meter))
+        if (directory / "operator-agent").is_dir():
+            child.update(PI_CODING_AGENT_DIR=str(directory/"operator-agent"), PI_CODING_AGENT_SESSION_DIR=str(directory/"operator-sessions"))
+        else:
+            child.update(operator_env(directory, meter))
         child.pop("ASSISTANT_EVAL_MODEL_URL")
     else:
         child["ASSISTANT_EVAL_RELAY_TOKEN"] = meter.token
@@ -202,6 +205,7 @@ def execute(args, baseline_bytes, baseline, staging):
                 destination = output/"recordings"/f"{case['id']}-{n}.json" if meter else args.recordings/f"{case['id']}-1.json"
                 with ExitStack() as trial:
                     trial_env = env
+                    observation = None
                     if meter:
                         directory = trial.enter_context(tempfile.TemporaryDirectory(dir=private))
                         fixture_env = dict(env, ASSISTANT_EVAL_CATALOG="1") if case.get("catalog_fixture") else env
@@ -215,14 +219,18 @@ def execute(args, baseline_bytes, baseline, staging):
                             fixture_env = dict(fixture_env, ASSISTANT_EVAL_FILES="1", ASSISTANT_EVAL_CONSOLE_WRITES="1")
                         if case.get("form_action"):
                             fixture_env = dict(fixture_env, ASSISTANT_EVAL_FORM_ACTION=case["form_action"])
+                        marker = counts = None
+                        if case["id"] == "structured-file-private":
+                            marker = "EVAL_" + secrets.token_hex(12).upper()
+                            counts = Path(directory) / "file-observations.json"
+                            fixture_env = dict(fixture_env, ASSISTANT_FILE_MARKER=marker, ASSISTANT_FILE_COUNTS=str(counts),
+                                               ASSISTANT_FILE_DATABASE=str(Path(directory) / "database/usage.sqlite"))
+                        observation = trial.enter_context(meter.trial(marker, counts))
+                        if case.get("restart_primer"):
+                            with fixture(binary, Path(directory), meter, fixture_env) as primer:
+                                subprocess.run(["node", HERE/"browser/session-primer.mjs", path], cwd=ROOT, env=primer,
+                                               check=True, timeout=150, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                         trial_env = trial.enter_context(fixture(binary, Path(directory), meter, fixture_env))
-                    marker = counts = None
-                    if meter and case["id"] == "structured-file-private":
-                        marker = "EVAL_" + secrets.token_hex(12).upper()
-                        counts = Path(directory) / "file-observations.json"
-                        trial_env = dict(trial_env, ASSISTANT_FILE_MARKER=marker, ASSISTANT_FILE_COUNTS=str(counts),
-                                         ASSISTANT_FILE_DATABASE=str(Path(directory) / "database/usage.sqlite"))
-                    observation = trial.enter_context(meter.trial(marker, counts)) if meter else None
                     started = time.monotonic()
                     result = browser_trial(path, args.mode, destination, trial_env)
                     latency_ms = round((time.monotonic() - started) * 1000)

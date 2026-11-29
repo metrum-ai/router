@@ -48,6 +48,16 @@ func TestAssistantRPCProcessRecentHistory(t *testing.T) {
 		}
 		if len(req.Input) < 4 {
 			t.Error("native session lost history")
+		} else if strings.Contains(string(req.Input[len(req.Input)-1].Content), "Another follow-up") {
+			var sawAnswer bool
+			for _, msg := range req.Input {
+				if msg.Role == "assistant" && strings.Contains(string(msg.Content), "Answered") {
+					sawAnswer = true
+				}
+			}
+			if !sawAnswer {
+				t.Error("restored Pi session lost the settled answer")
+			}
 		} else {
 			last := req.Input[len(req.Input)-3:]
 			for i, m := range last {
@@ -96,9 +106,20 @@ func TestAssistantRPCProcessRecentHistory(t *testing.T) {
 	}
 	cfg := AssistantConfig{Enabled: true, Provider: "operator", Model: "fixture", API: "openai-responses", ReasoningEffort: "high", Backend: AssistantBackendConfig{Mode: "external_process", ExternalProcess: &AssistantExternalProcessConfig{Executable: cli, AgentDir: agent, PassEnv: []string{"PATH", "ASSISTANT_RPC_PROVIDER_KEY"}}}}
 	var text strings.Builder
-	used, err := (&Service{httpClient: upstream.Client(), instanceBaseDir: dir}).runAssistantTurn(context.Background(), cfg, history, nil, nil, func(delta string) { text.WriteString(delta) })
+	turn := &assistantSessionTurn{Backend: "external_process"}
+	ctx := context.WithValue(context.Background(), conversationRunKey{}, turn)
+	service := &Service{httpClient: upstream.Client(), instanceBaseDir: dir}
+	used, err := service.runAssistantTurn(ctx, cfg, history, nil, nil, func(delta string) { text.WriteString(delta) })
 	if err != nil || used != 11 || text.String() != "Answered" {
 		t.Fatalf("history turn usage=%d err=%v", used, err)
+	}
+	if len(turn.PiState) == 0 {
+		t.Fatal("Pi session missing after settled response")
+	}
+	restored := &assistantSessionTurn{Backend: "external_process", PiState: turn.PiState}
+	ctx = context.WithValue(t.Context(), conversationRunKey{}, restored)
+	if _, err := service.runAssistantTurn(ctx, cfg, []assistantMessage{{Role: "user", Content: "Another follow-up"}}, nil, nil, func(string) {}); err != nil {
+		t.Fatal("native Pi resume failed", err)
 	}
 	files, _ := filepath.Glob(filepath.Join(dir, "agent", "rpc-*"))
 	if len(files) != 0 {

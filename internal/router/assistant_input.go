@@ -16,11 +16,12 @@ import (
 )
 
 type assistantBrowserForm struct {
-	ID        string               `json:"form_id"`
-	Operation string               `json:"operation"`
-	State     string               `json:"state"`
-	Expires   time.Time            `json:"expires_at"`
-	Fields    []assistantFormField `json:"fields"`
+	ProposalID string               `json:"proposal_id,omitempty"`
+	ID         string               `json:"form_id"`
+	Operation  string               `json:"operation"`
+	State      string               `json:"state"`
+	Expires    time.Time            `json:"expires_at"`
+	Fields     []assistantFormField `json:"fields"`
 }
 
 func (s *Service) inputOwner(r *http.Request, sub adminAuthSubject) (consoleWriteBinding, error) {
@@ -215,6 +216,9 @@ func (s *Service) inputDescriptor(r *http.Request, sub adminAuthSubject, row ass
 		err = unavailableTool
 	}
 	form.Operation = in.Operation
+	if row.State == "submitted" {
+		form.ProposalID = row.ProposalID
+	}
 	if row.State == "pending" {
 		form.Fields = append([]assistantFormField(nil), schema.Fields...)
 		for i := range form.Fields {

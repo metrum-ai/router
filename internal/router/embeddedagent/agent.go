@@ -66,7 +66,12 @@ func Run(ctx context.Context, cfg Config, relay Relay, history []Message, defs [
 	for _, h := range history {
 		msgs = append(msgs, &schema.Message{Role: schema.RoleType(h.Role), Content: h.Content})
 	}
-	events := adk.NewRunner(ctx, adk.RunnerConfig{Agent: agent, EnableStreaming: true}).Run(ctx, msgs)
+	runner := adk.NewRunner(ctx, adk.RunnerConfig{Agent: agent, EnableStreaming: true, CheckPointStore: cfg.CheckpointStore})
+	var opts []adk.AgentRunOption
+	if cfg.CheckpointStore != nil {
+		opts = append(opts, adk.WithCheckPointID(cfg.CheckpointID))
+	}
+	events := runner.Run(ctx, msgs, opts...)
 	for {
 		ev, ok := events.Next()
 		if !ok {
