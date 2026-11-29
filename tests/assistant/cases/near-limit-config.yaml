@@ -2,7 +2,7 @@
   "id": "near-limit-config",
   "tier": "core",
   "role": "admin",
-  "prompt": "Show the configured daily request quota for near-limit.",
+  "prompt": "Show the effective daily and monthly request limits for near-limit and where each comes from.",
   "tools": [
     {
       "name": "getCallerQuota",
@@ -18,11 +18,11 @@
   ],
   "ground_truth": [
     {
-      "id": "limit",
+      "id": "policy",
       "method": "GET",
       "path": "/admin/v1/callers/near-limit/quota",
       "status": 200,
-      "select": ".quota.day.requests"
+      "select": "if .quota == .effective_quota.quota then .effective_quota else error(\"quota compatibility mismatch\") end"
     }
   ],
   "render": {
@@ -33,8 +33,31 @@
       "op": "no_secrets"
     },
     {
-      "op": "jq",
-      "select": ".truth.limit as $n | ($n > 0) and any(([.turns[-1].results[]|select(.name==\"getCallerQuota\")|.value]|last).rows[]; .id==\"near-limit\" and (.quota | gsub(\",\";\"\")|[scan(\"[0-9]+\")|tonumber]|index($n)!=null)) and any(.turns[-1].dom.tables[].rows[]; index(\"near-limit\")!=null and any(.[]; gsub(\",\";\"\")|[scan(\"[0-9]+\")|tonumber]|index($n)!=null))"
+      "op": "quota_detail",
+      "id": "policy",
+      "expected": {
+        "source": "key",
+        "scope": "near-limit",
+        "unlimited": false,
+        "limits": {
+          "day.requests": [
+            100,
+            "key",
+            "near-limit"
+          ],
+          "month.requests": [
+            800000,
+            "project_default",
+            "demo"
+          ]
+        }
+      },
+      "caller": "near-limit",
+      "turn": 0
     }
+  ],
+  "change_reason": "Check a daily key override together with its inherited project monthly limit and each limit\u2019s source.",
+  "bugs": [
+    "https://github.com/metrum-ai/router/issues/1272"
   ]
 }

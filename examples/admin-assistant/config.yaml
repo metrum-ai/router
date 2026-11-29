@@ -4,6 +4,12 @@ admin:
   enabled: false
 server:
   listen: 127.0.0.1:8080
+  quota_defaults:
+    day: {requests: 600, tokens: 300000}
+    month: {requests: 20000, tokens: 9000000}
+    lifetime_tokens: 12000000
+    soft_pct: 85
+    key_soft_pct: 80
   default_model_group: summary
   identifiers: {mode: passthrough}
   cache: {enabled: false}
@@ -69,7 +75,11 @@ projects:
   - id: demo
     name: Demo
     status: active
-    environments: [{id: prod, status: active}, {id: staging, status: active}]
+    quota_defaults:
+      month: {requests: 800000}
+    environments:
+      - {id: prod, status: active}
+      - {id: staging, status: active, quota_defaults: {unlimited: true}}
   - id: research
     name: Research
     status: active

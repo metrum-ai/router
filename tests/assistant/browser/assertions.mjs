@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { spawnSync } from "node:child_process";
 import { isDeepStrictEqual } from "node:util";
+import { quotaPivot, quotaDetail } from "./quota-assertions.mjs";
 import { check } from "./evidence.mjs";
 
 export function select(expr, value) {
@@ -70,6 +71,8 @@ export function evaluate(c, evidence) {
     try {
       switch(a.op) {
         case "no_secrets": ok=!Array.from(failures).some(f=>f.startsWith("secret-")); break;
+        case "quota_pivot": ok=quotaPivot({...a,columns:c.render.columns},evidence); break;
+        case "quota_detail": ok=quotaDetail(turns[a.turn],a,evidence.truth[a.id]); break;
         case "jq": ok=select(a.select,evidence)===true; break;
         case "equals": {
           const actual=select(a.actual,evidence), want=select(a.expected,evidence);
