@@ -21,6 +21,8 @@ var routerctlOnlineRoutes = [][2]string{
 	{http.MethodPost, "/admin/config/rollback"},
 	{http.MethodGet, "/admin/config/groups"},
 	{http.MethodGet, "/admin/config/groups/{group}"},
+	{http.MethodPut, "/admin/v1/config/groups/{group}"},
+	{http.MethodDelete, "/admin/v1/config/groups/{group}"},
 	{http.MethodGet, "/admin/config/groups/{group}/history"},
 	{http.MethodPut, "/admin/config/groups/{group}/targets"},
 	{http.MethodPost, "/admin/config/groups/{group}/targets"},

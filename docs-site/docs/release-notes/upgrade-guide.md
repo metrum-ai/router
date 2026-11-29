@@ -1519,3 +1519,17 @@ serving.
 ## Packaged production and development configurations
 
 The packaged production example binds to `127.0.0.1:8080`, enables security reports and stops each provider at a configured hourly ceiling of USD 1. Review the ceilings for your workload. Replace each caller credential block with its generated production ID, verifier, format, entropy and actual UTC issuance date. Run `metrum-ai-routerctl doctor --security --config config/config.yaml --fail-on warn` after provisioning. Use `config/config.dev.example.yaml` only for local development. Existing deployments retain their configured listeners and budgets.
+
+## Managing model groups
+
+In database mode, a global `config:write` grant permits `PUT` and `DELETE` on
+`/admin/v1/config/groups/{group}`. Use the active revision in `If-Match` and
+reuse the same `Idempotency-Key` when retrying the same request.
+Use `routerctl groups put --if-match REV --strategy static --target provider/model_ref NAME`
+to create a group. The initial targets must pass the configured eligibility
+policy. For an existing group, supply only the attributes to change
+(`--strategy` or `--attempt-timeout-ms`), and use the target commands for
+subsequent target changes. Remove live references and stop active shadow runs
+before running `routerctl groups delete --if-match REV NAME`. A successful
+mutation activates a new canonical config revision. Previous config sets remain
+available for rollback.

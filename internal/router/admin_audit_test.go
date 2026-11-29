@@ -1034,6 +1034,11 @@ func prepareAdminAuditFixture(t *testing.T, harness *adminAuditHarness, op Opera
 		if recorder.Code != http.StatusOK && recorder.Code != http.StatusCreated {
 			t.Fatalf("preparing membership: %d (%s)", recorder.Code, recorder.Body.String())
 		}
+	case "deleteConfigGroup":
+		w := write(http.MethodPut, "/admin/v1/config/groups/audit-unused", map[string]any{"strategy": "static", "targets": []any{map[string]any{"provider": "alpha", "model_ref": "a-one"}}}, "pre-delete-group")
+		if w.Code != 200 {
+			t.Fatalf("prepare group: %d %s", w.Code, w.Body)
+		}
 	case "deleteProject":
 		recorder := write(http.MethodPut, "/admin/v1/projects/audit-unused", map[string]any{"name": "Unused", "status": "active", "environments": []any{map[string]any{"id": "prod", "name": "Production", "status": "active"}}}, "pre-delete-project")
 		if recorder.Code != http.StatusOK && recorder.Code != http.StatusCreated {
@@ -1082,6 +1087,10 @@ func adminAuditFixture(t *testing.T, harness *adminAuditHarness, op Operation) (
 		target = strings.ReplaceAll(op.Path, "{id}", "alice")
 	case "containCaller":
 		body = map[string]any{"caller_id": "alice", "action": "suspend", "reason": "security_test"}
+	case "putConfigGroup":
+		body = map[string]any{"attempt_timeout_ms": 500}
+	case "deleteConfigGroup":
+		target = "/admin/v1/config/groups/audit-unused"
 	case "replaceConfigGroupTargets", "validateConfigGroupTargets":
 		body = map[string]any{"targets": []any{map[string]any{"provider": "alpha", "model_ref": "a-two"}}, "dry_run": op.ID == "validateConfigGroupTargets"}
 	case "bulkConfigGroupTargets":

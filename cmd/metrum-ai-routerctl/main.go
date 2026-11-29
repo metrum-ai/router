@@ -624,7 +624,7 @@ func configCommand(args []string) {
 // --admin-key-file; the router URL from --router-url or ROUTER_URL.
 func groupsCommand(args []string) {
 	if len(args) == 0 {
-		die("usage: metrum-ai-routerctl groups <list|show|import-eval|set-targets|add-target|remove-target|bulk-targets|rollback|history|shadow> [flags]")
+		die("usage: metrum-ai-routerctl groups <list|show|put|delete|import-eval|set-targets|add-target|remove-target|bulk-targets|rollback|history|shadow> [flags]")
 	}
 	if args[0] == "shadow" {
 		groupsShadowCommand(args[1:])
@@ -646,6 +646,37 @@ func groupsCommand(args []string) {
 		name := groupNameArg(fs)
 		client := mustAdminAPIClient(api)
 		body, _, err := client.Do(http.MethodGet, "/admin/v1/config/groups/"+name, nil, nil)
+		if err != nil {
+			dieAdmin(err)
+		}
+		writeRawJSON(body)
+	case "put", "delete":
+		fs, api := addAdminAPIFlags("groups " + args[0])
+		var payload any
+		method := http.MethodDelete
+		if args[0] == "put" {
+			method = http.MethodPut
+			strategy := fs.String("strategy", "", "routing strategy")
+			timeout := fs.Int("attempt-timeout-ms", 0, "per-attempt timeout in milliseconds")
+			targets := stringListFlag(fs, "target", "initial provider/model_ref (repeatable)")
+			fs.Parse(args[1:])
+			fields := map[string]any{}
+			fs.Visit(func(f *flag.Flag) {
+				switch f.Name {
+				case "strategy":
+					fields["strategy"] = *strategy
+				case "attempt-timeout-ms":
+					fields["attempt_timeout_ms"] = *timeout
+				case "target":
+					fields["targets"] = mustTargetSpecs(*targets)
+				}
+			})
+			payload = fields
+		} else {
+			fs.Parse(args[1:])
+		}
+		name := groupNameArg(fs)
+		body, _, err := mustAdminAPIClient(api).Do(method, "/admin/v1/config/groups/"+url.PathEscape(name), payload, api.revisionMutationHeaders())
 		if err != nil {
 			dieAdmin(err)
 		}

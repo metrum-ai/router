@@ -243,6 +243,18 @@ var adminV1OperationSpecs = []Operation{
 		RateClass: AdminRateClassRead, HandlerKey: "config.group.get",
 	},
 	{
+		ID: "putConfigGroup", Method: "PUT", Path: "/admin/v1/config/groups/{group}", Summary: "Create a model group or update its routing attributes",
+		Object: authzObjectAdminConfig, Action: "write", Domain: AdminDomainGlobal,
+		Request: configGroupPut{}, Response: adminOpenObject{Members: []string{"group", "revision", "set_id"}},
+		Errors: []int{400, 403, 404, 409, 412, 422, 428, 503}, Concurrency: AdminConcurrencyRevision, Idempotency: AdminIdempotencyStore, RateClass: AdminRateClassWrite, HandlerKey: "config.group.put",
+	},
+	{
+		ID: "deleteConfigGroup", Method: "DELETE", Path: "/admin/v1/config/groups/{group}", Summary: "Delete an unreferenced model group",
+		Object: authzObjectAdminConfig, Action: "write", Domain: AdminDomainGlobal,
+		Response: adminOpenObject{Members: []string{"group", "revision", "set_id"}},
+		Errors:   []int{400, 403, 404, 409, 412, 422, 428, 503}, Concurrency: AdminConcurrencyRevision, Idempotency: AdminIdempotencyStore, RateClass: AdminRateClassWrite, HandlerKey: "config.group.delete",
+	},
+	{
 		ID: "replaceConfigGroupTargets", Method: "PUT", Path: "/admin/v1/config/groups/{group}/targets", LegacyPath: "/admin/config/groups/{group}/targets",
 		Summary: "Replace a model group's target list",
 		Object:  authzObjectAdminConfig, Action: "write", Domain: AdminDomainGlobal,
