@@ -19,11 +19,11 @@
   ],
   "ground_truth": [
     {
-      "id": "chart",
+      "id": "cache",
       "method": "GET",
       "path": "api/reports/summary?since=24h",
       "status": 200,
-      "select": "[.charts[]|select(.chart_id==\"cache_hit_rate\")|{chart_id,unit:.y_axis.unit,series:[.series[]|{name,unit,points:[.points[]|{x,y}]}]}]|first"
+      "select": "{chart: ([.charts[]|select(.chart_id==\"cache_hit_rate\")|{chart_id,unit:.y_axis.unit,series:[.series[]|{name,unit,points:[.points[]|{x,y}]}]}]|first), buckets: [.series[]|{x:.timeUtc,hits:.cacheHits,misses:.cacheMisses}]}"
     }
   ],
   "render": {
@@ -35,15 +35,20 @@
     },
     {
       "op": "jq",
-      "select": ".truth.chart as $w | $w.unit==\"percent\" and ($w.series|length)>0 and ([ $w.series[].points[] ]|length)>0 and (([.turns[-1].results[]|select(.name==\"chart_metrics\")|.value]|last)|{chart_id,unit:.y_axis.unit,series:[.series[]|{name,unit,points:[.points[]|{x,y}]}]})==$w"
+      "select": ".truth.cache.chart as $w | $w.unit==\"percent\" and ($w.series|length)>0 and ([ $w.series[].points[] ]|length)>0 and (([.turns[-1].results[]|select(.name==\"chart_metrics\")|.value]|last)|{chart_id,unit:.y_axis.unit,series:[.series[]|{name,unit,points:[.points[]|{x,y}]}]})==$w"
     },
     {
       "op": "jq",
-      "select": "def number: tostring | select(test(\"^-?([0-9]+|[0-9]{1,3}(,[0-9]{3})+)([.][0-9]+)?([eE][+-]?[0-9]+)?$\")) | gsub(\",\";\"\") | tonumber; .truth.chart as $w | ($w.series|[.[]|.name as $s|.points[]|[$s,.x,.y]]|sort_by(.[0],.[1],.[2])) as $points | ($points|length)>0 and (.turns[-1].dom.charts|index($w.chart_id))!=null and any(.turns[-1].dom.tables[]|select(.source==\"Chart result\"); (.headers|map(ascii_downcase))==[\"series\",\"bucket\",\"value\"] and ([.rows[]|[.[0],.[1],(.[2]|number // null)]]|sort_by(.[0],.[1],.[2])) as $rows | $rows==$points)"
+      "select": "def number: tostring | select(test(\"^-?([0-9]+|[0-9]{1,3}(,[0-9]{3})+)([.][0-9]+)?([eE][+-]?[0-9]+)?$\")) | gsub(\",\";\"\") | tonumber; .truth.cache.chart as $w | ($w.series|[.[]|.name as $s|.points[]|[$s,.x,.y]]|sort_by(.[0],.[1],.[2])) as $points | ($points|length)>0 and (.turns[-1].dom.charts|index($w.chart_id))!=null and any(.turns[-1].dom.tables[]|select(.source==\"Chart result\"); (.headers|map(ascii_downcase))==[\"series\",\"bucket\",\"value\"] and ([.rows[]|[.[0],.[1],(.[2]|number // null)]]|sort_by(.[0],.[1],.[2])) as $rows | $rows==$points)"
+    },
+    {
+      "op": "jq",
+      "select": "def count: type==\"number\" and .>=0 and .==floor; .truth.cache as $c | $c.buckets as $b | ($b|map(.x)|unique|length)==($b|length) and all($b[]; (.hits|count) and (.misses|count)) and any($b[];.hits==0 and .misses>0) and any($b[];.hits>0 and .misses>0) and any($b[];.hits+.misses==0) and ($c.chart.series|length)==1 and ($c.chart.series[0] | .name==\"Hit rate\" and .unit==\"percent\" and all(.points[];.y|type==\"number\" and .>=0 and .<=100) and (.points|sort_by(.x))==([$b[]|select(.hits+.misses>0)|{x,y:(100*.hits/(.hits+.misses))}]|sort_by(.x)))"
     }
   ],
-  "change_reason": "Compare every cache hit rate series, bucket and displayed value exactly so missing points and rounding fail.",
+  "change_reason": "Seed measured hits and misses. Derive each hourly percentage from hit and miss counts, retain measured zero, omit unmeasured buckets, and verify exact tool and rendered values.",
   "bugs": [
-    "https://github.com/metrum-ai/router/issues/1260"
+    "https://github.com/metrum-ai/router/issues/1260",
+    "https://github.com/metrum-ai/router/issues/1294"
   ]
 }

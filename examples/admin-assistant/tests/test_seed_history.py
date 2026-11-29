@@ -21,6 +21,31 @@ class HistoryTest(unittest.TestCase):
             with sqlite3.connect(path) as db:
                 db.executescript(schema.read_text())
                 seed_history(path, now)
+                buckets = db.execute("""
+                    SELECT sum(cache='hit'), sum(cache='miss'), sum(cache='bypass')
+                    FROM request_usage GROUP BY substr(ts,1,13)
+                """).fetchall()
+                self.assertEqual(buckets.count((0, 1, 0)), 28)
+                self.assertEqual(buckets.count((1, 1, 0)), 28)
+                self.assertEqual(buckets.count((0, 0, 1)), 112)
+                self.assertEqual(len(buckets), 168)
+                self.assertEqual(db.execute("""
+                    SELECT sum(attempts), sum(cost_billed_usd)
+                    FROM request_usage WHERE cache='hit'
+                """).fetchone(), (0, 0))
+                for side in ("upstream", "downstream"):
+                    for kind in ("output", "total"):
+                        rate = side + "_" + kind + "_tokens_per_sec"
+                        duration = side + "_duration_ms"
+                        measured, exact = db.execute(f"""
+                            SELECT count({rate}), sum({rate} = 1000.0 * {kind}_tokens / {duration})
+                            FROM request_usage
+                        """).fetchone()
+                        self.assertEqual((measured, exact), (112, 112))
+                        self.assertEqual(db.execute(f"""
+                            SELECT count(*) FROM request_usage
+                            WHERE (status != 200 OR cache = 'hit') AND {rate} IS NOT NULL
+                        """).fetchone()[0], 0)
                 original = list(db.iterdump())
                 seed_history(path, now)
                 self.assertEqual(original, list(db.iterdump()))
@@ -40,4 +65,4 @@ class HistoryTest(unittest.TestCase):
                     """, (start,)).fetchone()[0]
                     self.assertEqual(denied, 4*days)
                 self.assertEqual(db.execute("SELECT count(*) FROM request_attempts").fetchone(), (168,))
-                self.assertEqual(db.execute("SELECT count(*) FROM request_usage").fetchone(), (168,))
+                self.assertEqual(db.execute("SELECT count(*) FROM request_usage").fetchone(), (196,))

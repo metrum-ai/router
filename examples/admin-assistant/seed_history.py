@@ -1,6 +1,6 @@
 # Copyright 2026 Metrum AI
 # SPDX-License-Identifier: Apache-2.0
-"""Seed the example's migrated usage.sqlite, with one request per hour for seven days."""
+"""Seed the example's migrated usage.sqlite, with seven days of hourly usage and measured cache outcomes."""
 
 import sqlite3
 from contextlib import closing
@@ -43,19 +43,35 @@ def seed_history(path, now=None):
             common = dict(request_id=request_id, ts=ts)
             for table in ("request_attempts", "request_usage"):
                 db.execute(f"DELETE FROM {table} WHERE request_id=?", (request_id,))
-            _insert(db, "request_usage", dict(
+            measured_miss = scenario in (0, 1)
+            usage = dict(
                 **common, **identity, client="assistant-fixture", inbound_dialect="openai-chat",
                 requested_model=group, resolved_group=group, strategy="static",
                 target_provider=provider if attempts else "", target_model=model if attempts else "",
-                target_dialect="openai-chat" if attempts else "", stream=False, cache="bypass",
+                target_dialect="openai-chat" if attempts else "", stream=False, cache="miss" if measured_miss else "bypass",
                 status=status, attempts=attempts, fallback_used=fallback, latency_ms=20 * attempts,
                 input_tokens=inputs, output_tokens=outputs, total_tokens=inputs + outputs,
-                cache_enabled=False, cache_items=0, cache_bytes=0, cache_max_bytes=0,
+                cache_enabled=measured_miss, cache_items=0, cache_bytes=0, cache_max_bytes=0,
                 cache_occupancy_pct=0, quota_state="", key_state="active", error=error,
                 input_price_per_million_usd=in_rate, output_price_per_million_usd=out_rate,
                 input_cost_usd=in_cost, output_cost_usd=out_cost, total_cost_usd=in_cost + out_cost,
                 cost_list_usd=in_cost + out_cost, cost_billed_usd=in_cost + out_cost,
-                pricing_source="config", usage_source="provider"))
+                pricing_source="config", usage_source="provider")
+            timing = {}
+            if status == 200:
+                upstream_ms, downstream_ms = (8, 4) if hour % 2 == 0 else (10, 5)
+                for side, duration in (("upstream", upstream_ms), ("downstream", downstream_ms)):
+                    timing[side+"_duration_ms"] = duration
+                    timing[side+"_output_tokens_per_sec"] = outputs * 1000 / duration
+                    timing[side+"_total_tokens_per_sec"] = (inputs + outputs) * 1000 / duration
+            _insert(db, "request_usage", {**usage, **timing})
+            if scenario == 1:
+                # A cache-served repeat in the same bucket has no upstream attempt or billed usage.
+                hit_id = request_id + "-cache-hit"
+                db.execute("DELETE FROM request_usage WHERE request_id=?", (hit_id,))
+                _insert(db, "request_usage", dict(usage, request_id=hit_id, cache="hit", attempts=0,
+                    latency_ms=1, input_tokens=0, output_tokens=0, total_tokens=0, input_cost_usd=0,
+                    output_cost_usd=0, total_cost_usd=0, cost_billed_usd=0, usage_source="cache"))
             for index in range(1, attempts + 1):
                 retry = fallback and index == 1
                 code = 503 if retry else status
