@@ -1207,11 +1207,14 @@ func safeMigrationText(v string) string {
 // invoking the legacy usage-store initializer, so plan/status are non-serving
 // and do not silently alter application tables.
 func UsageMigrationRunner(cfg UsageDBConfig) (*migrationRunner, func() error, error) {
+	return openUsageMigrationRunner(cfg, func(db *gorm.DB) (*migrationRunner, error) { return newUsageMigrationRunner(db, cfg.assistantHistory) })
+}
+func openUsageMigrationRunner(cfg UsageDBConfig, makeRunner func(*gorm.DB) (*migrationRunner, error)) (*migrationRunner, func() error, error) {
 	db, err := openUsageDB(cfg)
 	if err != nil {
 		return nil, nil, err
 	}
-	r, err := newUsageMigrationRunner(db, cfg.assistantHistory)
+	r, err := makeRunner(db)
 	if err != nil {
 		sqlDB, _ := db.DB()
 		if sqlDB != nil {
@@ -1234,9 +1237,9 @@ func newUsageMigrationRunner(db *gorm.DB, history ...bool) (*migrationRunner, er
 	compat := usageMigrationCompatibility
 	// Disabled installations do not create conversation storage. Once applied,
 	// keep recognizing the ledger entry if the feature is subsequently disabled.
-	if (len(history) > 0 && history[0]) || (db != nil && db.Migrator().HasTable(&embeddedHistoryRow{})) {
-		definition := embeddedHistoryMigration()
-		definitions = append(slices.Clone(definitions), definition)
+	if (len(history) > 0 && history[0]) || (db != nil && db.Migrator().HasTable(&legacyHistoryRow{})) {
+		definition := scopedHistoryMigration()
+		definitions = append(slices.Clone(definitions), embeddedHistoryMigration(), definition)
 		compat.MaxSchema = max(compat.MaxSchema, definition.SchemaVersion)
 	}
 	return NewMigrationRunnerWithDataJobs(db, usageMigrationScope, compat, definitions, usageDataJobDefinitions)

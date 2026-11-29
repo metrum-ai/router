@@ -20,8 +20,8 @@ import (
 )
 
 type embeddedHistoryContextKey struct{}
-type embeddedHistoryScope struct{ Subject, Domain, RunID string }
-type embeddedHistoryRow struct {
+type embeddedHistoryScope struct{ Subject, Domain, RunID, Source, Issuer, Runtime string }
+type legacyHistoryRow struct {
 	Owner       string `gorm:"primaryKey"`
 	Domain      string `gorm:"primaryKey"`
 	Revision    int64  `gorm:"not null"`
@@ -34,7 +34,25 @@ type embeddedHistoryRow struct {
 	Payload     []byte `gorm:"not null"`
 }
 
-func (embeddedHistoryRow) TableName() string { return "assistant_embedded_histories" }
+func (legacyHistoryRow) TableName() string { return "assistant_embedded_histories" }
+
+type embeddedHistoryRow struct {
+	Owner       string `gorm:"primaryKey"`
+	Domain      string `gorm:"primaryKey"`
+	Revision    int64  `gorm:"not null"`
+	Lease       string `gorm:"not null"`
+	LeaseUntil  int64  `gorm:"not null"`
+	Generation  string `gorm:"not null"`
+	Permissions string `gorm:"not null"`
+	LastRun     string `gorm:"not null"`
+	ExpiresAt   int64  `gorm:"not null;index"`
+	Payload     []byte `gorm:"not null"`
+	Source      string `gorm:"primaryKey"`
+	Issuer      string `gorm:"primaryKey"`
+	Runtime     string `gorm:"primaryKey"`
+}
+
+func (embeddedHistoryRow) TableName() string { return "assistant_scoped_histories" }
 func embeddedHistoryMigration() MigrationDefinition {
 	return FinalizeMigrationDefinition(MigrationDefinition{
 		ID: 2026112901, Scope: usageMigrationScope, Name: "embedded assistant conversation checkpoints", Release: "2026.11",
@@ -45,14 +63,47 @@ func embeddedHistoryMigration() MigrationDefinition {
 		Apply: applyEmbeddedHistory, Verify: verifyEmbeddedHistory,
 	})
 }
-func applyEmbeddedHistory(db *gorm.DB) error { return db.Migrator().CreateTable(&embeddedHistoryRow{}) }
+func applyEmbeddedHistory(db *gorm.DB) error { return db.Migrator().CreateTable(&legacyHistoryRow{}) }
 func verifyEmbeddedHistory(db *gorm.DB) error {
 	for _, field := range []string{"Owner", "Domain", "Revision", "Generation", "Permissions", "LastRun", "ExpiresAt", "Payload", "Lease", "LeaseUntil"} {
-		if !db.Migrator().HasColumn(&embeddedHistoryRow{}, field) {
+		if !db.Migrator().HasColumn(&legacyHistoryRow{}, field) {
 			return fmt.Errorf("missing embedded assistant history field %s", field)
 		}
 	}
 	return nil
+}
+
+// Older checkpoints lack trustworthy issuer and runtime provenance. Leave them
+// isolated until expiry. Both migrations stay verifiable on upgraded databases.
+func scopedHistoryMigration() MigrationDefinition {
+	return FinalizeMigrationDefinition(MigrationDefinition{
+		ID: 2026112902, Scope: usageMigrationScope, Name: "namespace embedded history by authenticated principal", Release: "2026.11",
+		Checksum: MigrationChecksum("usage.assistant-scoped-history.v1"), SchemaVersion: 27, Transactional: true, MaintenanceMode: "online", RollbackClass: "restore-required",
+		HandlerKey: "usage.scoped-history.apply.v1@applyScopedHistory", PostconditionKey: "usage.scoped-history.verify.v1@verifyScopedHistory",
+		Dependencies: []int{2026112901}, ExecutionMode: "transactional", LockClass: "online", TimeoutClass: "bounded",
+		Apply: applyScopedHistory, Verify: verifyScopedHistory,
+	})
+}
+func applyScopedHistory(db *gorm.DB) error { return db.Migrator().CreateTable(&embeddedHistoryRow{}) }
+func verifyScopedHistory(db *gorm.DB) error {
+	cols, err := db.Migrator().ColumnTypes(&embeddedHistoryRow{})
+	if err != nil {
+		return err
+	}
+	var pk []string
+	for _, c := range cols {
+		if yes, ok := c.PrimaryKey(); ok && yes {
+			pk = append(pk, c.Name())
+		}
+	}
+	slices.Sort(pk)
+	if !slices.Equal(pk, []string{"domain", "issuer", "owner", "runtime", "source"}) {
+		return fmt.Errorf("incorrect scoped history primary key")
+	}
+	return nil
+}
+func historyOwner(db *gorm.DB, subject, domain, source, issuer, runtime string) *gorm.DB {
+	return db.Where("owner = ? AND domain = ? AND source = ? AND issuer = ? AND runtime = ?", subject, domain, source, issuer, runtime)
 }
 
 const summaryContext = "Earlier conversation summary:"
@@ -103,7 +154,11 @@ func startEmbeddedHistoryExpiry(db *gorm.DB) func() {
 		defer ticker.Stop()
 		for {
 			sweep, stop := context.WithTimeout(ctx, 5*time.Second)
-			err := expireEmbeddedHistory(sweep, db, time.Now())
+			now := time.Now()
+			err := expireEmbeddedHistory(sweep, db, now)
+			if err == nil {
+				err = db.WithContext(sweep).Where("expires_at <= ? AND lease_until <= ?", now.Unix(), now.Unix()).Delete(&legacyHistoryRow{}).Error
+			}
 			stop()
 			if err != nil && ctx.Err() == nil {
 				slog.Warn("assistant_history_expiry_failed")
@@ -132,16 +187,16 @@ func loadEmbeddedHistory(ctx context.Context, db *gorm.DB, scope embeddedHistory
 	fingerprint := fmt.Sprintf("%x", sha256.Sum256([]byte(strings.Join(names, "\x00"))))
 	db = db.WithContext(ctx).Session(&gorm.Session{Logger: logger.Discard})
 	now := time.Now()
-	if err := expireEmbeddedHistory(ctx, db.Where("owner = ? AND domain = ?", scope.Subject, scope.Domain), now); err != nil {
+	if err := expireEmbeddedHistory(ctx, historyOwner(db, scope.Subject, scope.Domain, scope.Source, scope.Issuer, scope.Runtime), now); err != nil {
 		return embeddedHistoryRow{}, c, errEmbeddedHistory
 	}
 	var row embeddedHistoryRow
-	q := db.Where("owner = ? AND domain = ?", scope.Subject, scope.Domain).Limit(1).Find(&row)
+	q := historyOwner(db, scope.Subject, scope.Domain, scope.Source, scope.Issuer, scope.Runtime).Limit(1).Find(&row)
 	if q.Error != nil {
 		return row, c, errEmbeddedHistory
 	}
 	if q.RowsAffected == 0 {
-		row = embeddedHistoryRow{Owner: scope.Subject, Domain: scope.Domain, Generation: requestID()}
+		row = embeddedHistoryRow{Owner: scope.Subject, Domain: scope.Domain, Generation: requestID(), Source: scope.Source, Issuer: scope.Issuer, Runtime: scope.Runtime}
 	} else {
 		if row.LastRun == embeddedRunDigest(scope.RunID) {
 			return row, c, errHistoryChanged
@@ -175,7 +230,7 @@ func claimEmbeddedHistory(ctx context.Context, db *gorm.DB, row *embeddedHistory
 		fresh.ExpiresAt = time.Now().Add(retention).Unix()
 		q = active.Clauses(clause.OnConflict{DoNothing: true}).Create(&fresh)
 	} else {
-		q = active.Model(&embeddedHistoryRow{}).Where("owner = ? AND domain = ?", row.Owner, row.Domain).Where("generation = ? AND revision = ? AND lease_until <= ?", row.Generation, row.Revision, time.Now().Unix()).Select("Lease", "LeaseUntil").Updates(row)
+		q = historyOwner(active, row.Owner, row.Domain, row.Source, row.Issuer, row.Runtime).Model(&embeddedHistoryRow{}).Where("generation = ? AND revision = ? AND lease_until <= ?", row.Generation, row.Revision, time.Now().Unix()).Select("Lease", "LeaseUntil").Updates(row)
 	}
 	if q.Error != nil {
 		return nil, errEmbeddedHistory
@@ -186,7 +241,7 @@ func claimEmbeddedHistory(ctx context.Context, db *gorm.DB, row *embeddedHistory
 	return func() {
 		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
 		defer cancel()
-		db.WithContext(cleanup).Model(&embeddedHistoryRow{}).Where("owner = ? AND domain = ?", row.Owner, row.Domain).Where("generation = ? AND lease = ?", row.Generation, row.Lease).Updates(map[string]any{"lease": "", "lease_until": 0})
+		historyOwner(db.WithContext(cleanup), row.Owner, row.Domain, row.Source, row.Issuer, row.Runtime).Model(&embeddedHistoryRow{}).Where("generation = ? AND lease = ?", row.Generation, row.Lease).Updates(map[string]any{"lease": "", "lease_until": 0})
 	}, nil
 }
 
@@ -206,7 +261,7 @@ func saveEmbeddedHistory(ctx context.Context, db *gorm.DB, row embeddedHistoryRo
 	}
 	row.Lease = ""
 	row.LeaseUntil = 0
-	q := db.Model(&embeddedHistoryRow{}).Where("owner = ? AND domain = ?", row.Owner, row.Domain).Where("generation = ? AND revision = ? AND lease = ?", row.Generation, previous, lease).Select("Permissions", "LastRun", "Revision", "ExpiresAt", "Payload", "Lease", "LeaseUntil").Updates(&row)
+	q := historyOwner(db, row.Owner, row.Domain, row.Source, row.Issuer, row.Runtime).Model(&embeddedHistoryRow{}).Where("generation = ? AND revision = ? AND lease = ?", row.Generation, previous, lease).Select("Permissions", "LastRun", "Revision", "ExpiresAt", "Payload", "Lease", "LeaseUntil").Updates(&row)
 	if q.Error != nil {
 		return errEmbeddedHistory
 	}

@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -87,7 +88,7 @@ func TestEmbeddedHistoryRestartAndCompaction(t *testing.T) {
 	cfg := AssistantConfig{Enabled: true, Model: "fixture", APIKeyEnv: "HISTORY_FIXTURE_KEY", BaseURL: upstream.URL, HistoryTokens: 192}
 	run := func(id string, messages ...assistantMessage) (string, int, error) {
 		svc := Service{usage: store, httpClient: upstream.Client()}
-		ctx := context.WithValue(t.Context(), embeddedHistoryContextKey{}, embeddedHistoryScope{"admin", "finance", id})
+		ctx := context.WithValue(t.Context(), embeddedHistoryContextKey{}, embeddedHistoryScope{Subject: "admin", Domain: "finance", RunID: id, Source: "oidc_session", Issuer: "issuer-a", Runtime: "prod"})
 		var text strings.Builder
 		used, err := svc.runAssistantTurn(ctx, cfg, messages, nil, nil, func(s string) { text.WriteString(s) })
 		return text.String(), used, err
@@ -107,7 +108,7 @@ func TestEmbeddedHistoryRestartAndCompaction(t *testing.T) {
 		t.Fatalf("compaction: %v usage=%d", err, used)
 	}
 	reopen()
-	row, c, err := loadEmbeddedHistory(t.Context(), store.db, embeddedHistoryScope{"admin", "finance", "3"}, nil)
+	row, c, err := loadEmbeddedHistory(t.Context(), store.db, embeddedHistoryScope{Subject: "admin", Domain: "finance", RunID: "3", Source: "oidc_session", Issuer: "issuer-a", Runtime: "prod"}, nil)
 	if err != nil || row.Revision != 2 || c.Summary == "" || c.cost() > cfg.HistoryTokens || bytes.Contains(row.Payload, []byte("catalog entry is descriptive")) {
 		t.Fatalf("persisted compaction rev=%d cost=%d err=%v", row.Revision, c.cost(), err)
 	}
@@ -117,13 +118,13 @@ func TestEmbeddedHistoryRestartAndCompaction(t *testing.T) {
 	if summaries != 1 || calls != 3 {
 		t.Fatalf("normal=%d summary=%d", calls, summaries)
 	}
-	for _, scope := range []embeddedHistoryScope{{"admin", "other", "4"}, {"other", "finance", "4"}} {
+	for _, scope := range []embeddedHistoryScope{{"admin", "other", "4", "oidc_session", "issuer-a", "prod"}, {"other", "finance", "4", "oidc_session", "issuer-a", "prod"}, {"admin", "finance", "4", "oidc_session", "issuer-b", "prod"}, {"admin", "finance", "4", "oidc_session", "issuer-a", "test"}, {"admin", "finance", "4", "basic", "issuer-a", "prod"}} {
 		_, c, err := loadEmbeddedHistory(t.Context(), store.db, scope, nil)
 		if err != nil || c.cost() != 0 {
 			t.Fatal("cross-scope history visible")
 		}
 	}
-	_, c, err = loadEmbeddedHistory(t.Context(), store.db, embeddedHistoryScope{"admin", "finance", "4"}, []map[string]any{{"function": map[string]any{"name": "different"}}})
+	_, c, err = loadEmbeddedHistory(t.Context(), store.db, embeddedHistoryScope{Subject: "admin", Domain: "finance", RunID: "4", Source: "oidc_session", Issuer: "issuer-a", Runtime: "prod"}, []map[string]any{{"function": map[string]any{"name": "different"}}})
 	if err != nil || c.cost() != 0 {
 		t.Fatal("changed grants inherited model context")
 	}
@@ -143,7 +144,7 @@ func TestEmbeddedHistoryRestartAndCompaction(t *testing.T) {
 	if err := store.db.Model(&embeddedHistoryRow{}).Count(&remaining).Error; err != nil || remaining != 0 {
 		t.Fatal("idle history was not deleted")
 	}
-	_, c, err = loadEmbeddedHistory(t.Context(), store.db, embeddedHistoryScope{"admin", "finance", "4"}, nil)
+	_, c, err = loadEmbeddedHistory(t.Context(), store.db, embeddedHistoryScope{Subject: "admin", Domain: "finance", RunID: "4", Source: "oidc_session", Issuer: "issuer-a", Runtime: "prod"}, nil)
 	if err != nil || c.cost() != 0 {
 		t.Fatal("expired history visible")
 	}
@@ -172,18 +173,18 @@ func TestEmbeddedHistoryDisabledAndUTF8(t *testing.T) {
 func TestEmbeddedHistoryPostgresLeases(t *testing.T) {
 	db, cleanup, _ := configAdminPostgresTestDB(t)
 	defer cleanup()
-	if err := applyEmbeddedHistory(db); err != nil {
+	if err := applyScopedHistory(db); err != nil {
 		t.Fatal(err)
 	}
-	if err := verifyEmbeddedHistory(db); err != nil {
+	if err := verifyScopedHistory(db); err != nil {
 		t.Fatal(err)
 	}
 	ctx := t.Context()
-	first, _, err := loadEmbeddedHistory(ctx, db, embeddedHistoryScope{"subject", "domain", "first"}, nil)
+	first, _, err := loadEmbeddedHistory(ctx, db, embeddedHistoryScope{Subject: "subject", Domain: "domain", RunID: "first", Source: "oidc_session", Issuer: "issuer-a", Runtime: "prod"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, _, err := loadEmbeddedHistory(ctx, db, embeddedHistoryScope{"subject", "domain", "second"}, nil)
+	second, _, err := loadEmbeddedHistory(ctx, db, embeddedHistoryScope{Subject: "subject", Domain: "domain", RunID: "second", Source: "oidc_session", Issuer: "issuer-a", Runtime: "prod"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -199,7 +200,7 @@ func TestEmbeddedHistoryPostgresLeases(t *testing.T) {
 	if err := db.Model(&first).Update("lease_until", int64(0)).Error; err != nil {
 		t.Fatal(err)
 	}
-	second, _, err = loadEmbeddedHistory(ctx, db, embeddedHistoryScope{"subject", "domain", "second"}, nil)
+	second, _, err = loadEmbeddedHistory(ctx, db, embeddedHistoryScope{Subject: "subject", Domain: "domain", RunID: "second", Source: "oidc_session", Issuer: "issuer-a", Runtime: "prod"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -216,7 +217,7 @@ func TestEmbeddedHistoryPostgresLeases(t *testing.T) {
 	if err := saveEmbeddedHistory(ctx, db, second, c, time.Hour); err != nil {
 		t.Fatal(err)
 	}
-	_, got, err := loadEmbeddedHistory(ctx, db, embeddedHistoryScope{"subject", "domain", "third"}, nil)
+	_, got, err := loadEmbeddedHistory(ctx, db, embeddedHistoryScope{Subject: "subject", Domain: "domain", RunID: "third", Source: "oidc_session", Issuer: "issuer-a", Runtime: "prod"}, nil)
 	if err != nil || got.Summary != c.Summary {
 		t.Fatal("checkpoint lost")
 	}
@@ -264,5 +265,69 @@ func TestEmbeddedHistoryConsoleRunStoresFilteredText(t *testing.T) {
 	}
 	if bytes.Contains(row.Payload, []byte(secret)) || row.LastRun == secret || !bytes.Contains(row.Payload, []byte("SECRET_PROVIDER")) {
 		t.Fatal("raw credential persisted or filtering absent")
+	}
+}
+
+func TestHistoryOwnerNamespacesAfterUpgrade(t *testing.T) {
+	cfg := UsageDBConfig{Driver: "sqlite", Path: filepath.Join(t.TempDir(), "usage.sqlite")}
+	db, err := openUsageDB(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sqlDB, err := db.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sqlDB.Close()
+	// Reproduce the original usage ledger and a settled, unattributable row.
+	defs := append(slices.Clone(usageMigrationDefinitions), embeddedHistoryMigration())
+	compat := usageMigrationCompatibility
+	compat.MaxSchema = 26
+	old, err := NewMigrationRunnerWithDataJobs(db, usageMigrationScope, compat, defs, usageDataJobDefinitions)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := old.ApplyPending("test"); err != nil {
+		t.Fatal(err)
+	}
+	legacy := legacyHistoryRow{Owner: "shared", Domain: "domain", Generation: "old", ExpiresAt: time.Now().Add(time.Hour).Unix(), Payload: []byte(`{"Summary":"unattributed"}`)}
+	if err := db.Create(&legacy).Error; err != nil {
+		t.Fatal(err)
+	}
+	runner, err := newUsageMigrationRunner(db, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := runner.ApplyPending("test"); err != nil {
+		t.Fatal(err)
+	}
+	scopes := []embeddedHistoryScope{
+		{Subject: "shared", Domain: "domain", Source: "oidc_session", Issuer: "https://a.invalid", Runtime: "prod"},
+		{Subject: "shared", Domain: "domain", Source: "oidc_session", Issuer: "https://b.invalid", Runtime: "prod"},
+		{Subject: "shared", Domain: "domain", Source: "basic", Issuer: "https://a.invalid", Runtime: "prod"},
+		{Subject: "shared", Domain: "domain", Source: "oidc_session", Issuer: "https://a.invalid", Runtime: "stage"},
+	}
+	for i, scope := range scopes {
+		scope.RunID = "same-run"
+		row, c, err := loadEmbeddedHistory(t.Context(), db, scope, nil)
+		if err != nil || c.cost() != 0 {
+			t.Fatalf("namespace %d inherited checkpoint: %v", i, err)
+		}
+		release, err := claimEmbeddedHistory(t.Context(), db, &row, time.Hour)
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = saveEmbeddedHistory(t.Context(), db, row, embeddedCheckpoint{Summary: fmt.Sprint(i)}, time.Hour)
+		release()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i, scope := range scopes {
+		scope.RunID = "resume"
+		_, c, err := loadEmbeddedHistory(t.Context(), db, scope, nil)
+		if err != nil || c.Summary != fmt.Sprint(i) {
+			t.Fatalf("namespace %d lost isolated history: %v", i, err)
+		}
 	}
 }

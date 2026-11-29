@@ -534,7 +534,7 @@ func (s *Service) serveAssistantRun(w http.ResponseWriter, r *http.Request, sub 
 		event("TEXT_MESSAGE_CONTENT", map[string]any{"messageId": textID, "delta": delta})
 	}
 	if s.cfg.Server.UsageDB.assistantHistory {
-		ctx = context.WithValue(ctx, embeddedHistoryContextKey{}, embeddedHistoryScope{sub.subject, sub.domain, input.RunID})
+		ctx = context.WithValue(ctx, embeddedHistoryContextKey{}, embeddedHistoryScope{Subject: sub.subject, Domain: sub.domain, RunID: input.RunID, Source: sub.source, Issuer: sub.issuer, Runtime: s.cfg.Server.ConfigSource.RuntimeScope})
 	}
 	used, err := s.runAssistantTurn(ctx, a, messages, tools, func(name string, args json.RawMessage) (any, error) {
 		publish.Lock()
