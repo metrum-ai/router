@@ -161,3 +161,59 @@ func prepareLegacyDemoPolicies(path string) error {
 	}
 	return os.WriteFile(path, out, 0600)
 }
+
+// Only migrate the original demo admin and its reviewed read grants. An explicit
+// write setting or an operator's replacement of the demo policy takes precedence.
+func prepareConsoleWrites(path string) error {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	var doc yaml.Node
+	if err = yaml.Unmarshal(raw, &doc); err != nil || len(doc.Content) != 1 {
+		return fmt.Errorf("invalid preview configuration")
+	}
+	server := field(doc.Content[0], "server")
+	assistant := field(field(server, "admin_reports"), "assistant")
+	if scalar(assistant, "enabled") != "true" || field(assistant, "allow_console_writes") != nil {
+		return nil
+	}
+	auth := field(server, "admin_auth")
+	basic := field(auth, "basic")
+	users := field(basic, "users")
+	if users == nil || scalar(basic, "enabled") != "true" {
+		return nil
+	}
+	found := false
+	for _, u := range users.Content {
+		if scalar(u, "username") == "admin" && scalar(u, "subject") == "basic:admin" && scalar(u, "domain") == "*" && scalar(u, "password_hash_env") == "ROUTER_ADMIN_PASSWORD_HASH" {
+			found = true
+		}
+	}
+	policy := field(field(auth, "authorization"), "policy")
+	if !found || policy == nil || policy.Kind != yaml.SequenceNode {
+		return nil
+	}
+	edits := map[string]string{"p, basic:admin, *, admin:callers, list": "p, basic:admin, *, admin:callers, list|update|revoke", "p, basic:admin, *, admin:quotas, read": "p, basic:admin, *, admin:quotas, read|write"}
+	nodes := map[string]*yaml.Node{}
+	for _, r := range policy.Content {
+		nodes[r.Value] = r
+	}
+	if nodes["p, basic:admin, *, admin:assistant, use"] == nil {
+		return nil
+	}
+	for old := range edits {
+		if nodes[old] == nil {
+			return nil
+		}
+	}
+	for old, next := range edits {
+		nodes[old].Value = next
+	}
+	assistant.Content = append(assistant.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "allow_console_writes"}, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!bool", Value: "true"})
+	out, err := yaml.Marshal(&doc)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, out, 0600)
+}

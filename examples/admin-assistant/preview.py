@@ -81,10 +81,6 @@ def configure(work, mock_port):
                   "catalog": "read", "providers": "read", "users": "read", "projects": "read", "budgets": "read", "memberships": "read", "config": "read"}
         config = config.replace("      policy:", "      policy:\n" + "\n".join(
             f"        - p, adminkey:oracle, *, admin:{obj}, {actions}" for obj, actions in grants.items()))
-        if os.getenv("ASSISTANT_EVAL_CONSOLE_WRITES") == "1":
-            config = config.replace("      provider: openai", "      allow_console_writes: true\n      provider: openai")
-            config = config.replace("basic:admin, *, admin:callers, list\n", "basic:admin, *, admin:callers, list|update|issue|rotate|revoke\n")
-            config = config.replace("basic:admin, *, admin:quotas, read", "basic:admin, *, admin:quotas, read|write")
         model_url = os.getenv("ASSISTANT_EVAL_MODEL_URL")
         if model_url:
             parsed = urlsplit(model_url)
@@ -173,6 +169,9 @@ def initialize(work, state, binary, mock_port):
             (directory / "oracle.hash").write_text(verifier)
             os.environ["PREVIEW_ORACLE_HASH"] = verifier
         config, tokens = configure(directory, mock_port)
+        if console_writes_requested():
+            run_step([helper(binary, "seed-client"), "prepare-console-writes", config], directory, "console write setup")
+            (directory / "console-writes-v1").touch()
         migrate(directory, binary)
         ctl = helper(binary, "metrum-ai-routerctl")
         options = ["--offline", "--db", "config.sqlite", "--driver", "sqlite",
@@ -195,46 +194,65 @@ def initialize(work, state, binary, mock_port):
         directory.rename(state)
 
 
+def console_writes_requested():
+    return os.getenv("ASSISTANT_EVAL") != "1" or os.getenv("ASSISTANT_EVAL_CONSOLE_WRITES") == "1"
+
+
 def upgrade_existing(state, binary):
     if state.is_symlink() or (state / "bootstrap.yaml").is_symlink():
         return
     seed = helper(binary, "seed-client")
     needed = run_step([seed, "needs-quota-upgrade"], state, "active configuration check").strip()
-    if needed == "false":
-        return
-    if needed != "true":
+    if needed not in ("true", "false"):
         raise SystemExit("unexpected preview configuration check")
+    marker = state / "console-writes-v1"
+    writes = (os.getenv("ASSISTANT_EVAL") != "1" and not marker.exists()
+              and not (state / "config.sqlite").is_symlink()
+              and (state / "bootstrap.yaml").read_bytes() == (EXAMPLE / "bootstrap.yaml").read_bytes())
+    if needed == "false" and not writes:
+        return
     ctl = helper(binary, "metrum-ai-routerctl")
     options = ["--offline", "--db", "config.sqlite", "--driver", "sqlite",
                "--scope", "prod", "--actor", "preview"]
     with tempfile.TemporaryDirectory(dir=state) as temp:
         staged = Path(temp) / "candidate.yaml"
         run_step([ctl, "config", "export", *options, "--out", staged], state, "active export")
-        run_step([seed, "prepare-legacy-demo-policies", staged], state, "legacy demo policy preparation")
-        migration = [ctl, "config", "migrate", "--quota-defaults", "--canonical-export", "--config", staged,
-                     "--day-requests", "600", "--day-tokens", "300000", "--month-requests", "20000",
-                     "--month-tokens", "9000000", "--lifetime-tokens", "12000000",
-                     "--soft-pct", "85", "--key-soft-pct", "80"]
-        run_step([*migration, "--dry-run"], state, "quota migration validation")
-        run_step([*migration, "--write"], state, "quota migration")
+        original = staged.read_bytes()
+        if needed == "true":
+            run_step([seed, "prepare-legacy-demo-policies", staged], state, "legacy demo policy preparation")
+            migration = [ctl, "config", "migrate", "--quota-defaults", "--canonical-export", "--config", staged,
+                         "--day-requests", "600", "--day-tokens", "300000", "--month-requests", "20000",
+                         "--month-tokens", "9000000", "--lifetime-tokens", "12000000",
+                         "--soft-pct", "85", "--key-soft-pct", "80"]
+            run_step([*migration, "--dry-run"], state, "quota migration validation")
+            run_step([*migration, "--write"], state, "quota migration")
+        if writes:
+            run_step([seed, "prepare-console-writes", staged], state, "console write upgrade")
+        if staged.read_bytes() == original:
+            if writes:
+                marker.touch()
+            return
+        name = "preview-quota-upgrade" if needed == "true" else "preview-console-writes"
         # Import and activation are separate supported operations. Reuse an
         # identical draft from an interrupted startup before importing another.
         digest = hashlib.sha256(staged.read_bytes()).hexdigest()
         with sqlite3.connect((state / "config.sqlite").as_uri() + "?mode=ro", uri=True) as db:
             draft = db.execute("""
                 SELECT s.id FROM router_config_sets s JOIN router_config_documents d ON d.config_set_id=s.id
-                WHERE s.runtime_scope='prod' AND s.name='preview-quota-upgrade' AND s.created_by='preview'
+                WHERE s.runtime_scope='prod' AND s.name=? AND s.created_by='preview'
                     AND s.status='draft' AND s.validation_status='valid' AND d.content_sha256=?
                 ORDER BY s.created_at DESC LIMIT 1
-            """, (digest,)).fetchone()
+            """, (name, digest)).fetchone()
         if draft:
             set_id = draft[0]
         else:
             result = run_step([ctl, "config", "import", *options, "--yaml", staged,
-                               "--name", "preview-quota-upgrade"], state, "quota configuration import")
+                               "--name", name], state, "quota configuration import")
             set_id = json.loads(result)["set_id"]
         run_step([ctl, "config", "activate", *options, "--set-id", set_id],
                  state, "quota configuration activation")
+        if writes:
+            marker.touch()
 
 
 def main():

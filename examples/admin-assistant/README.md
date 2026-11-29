@@ -33,6 +33,12 @@ For the real-model browser check, install the console Playwright dependencies, s
 
 On SIGTERM the router gives active assistant runs up to `server.admin_reports.assistant.shutdown_grace` (default `60s`, maximum `5m`). For this supervised example, use systemd `KillMode=mixed` and `TimeoutStopSec=80s` so the supervisor can signal the router and Pi can finish before systemd terminates the control group.
 
+### Confirmed writes in the normal preview
+
+The demo admin can review proposals for caller edits, quota changes and revocations. Each write requires confirmation in the console, including the displayed confirmation phrase for revocation. The fixture grants caller update and revoke, and quota write. The viewer and oracle retain their read permissions.
+
+On first startup after upgrading from the 757a762b preview, the launcher updates the active local configuration through offline export, import and activation. It recognizes the original demo admin and read grants, preserves an explicit console-write setting, and keeps the previous revision. A completion marker under `DATA_DIR/database` preserves later operator changes on restart. Keep the candidate's matching example helpers alongside its router.
+
 ### Upgrading an existing preview database
 
 Stop the previous preview and any other database writers. Start the new example

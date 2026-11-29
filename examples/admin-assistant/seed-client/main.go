@@ -134,6 +134,8 @@ func main() {
 		if err == nil {
 			fmt.Println(needed)
 		}
+	case len(os.Args) == 3 && os.Args[1] == "prepare-console-writes":
+		err = prepareConsoleWrites(os.Args[2])
 	case len(os.Args) == 3 && os.Args[1] == "prepare-legacy-demo-policies":
 		err = prepareLegacyDemoPolicies(os.Args[2])
 	default:
