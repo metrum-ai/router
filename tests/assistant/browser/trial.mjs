@@ -288,7 +288,7 @@ export async function trial(casePath,mode,recording) {
       if (outcome.summary) record.fileSummary = outcome.summary;
       if (fileAction === "private") secrets.push(env.ASSISTANT_FILE_MARKER);
     }
-    if (fileAction === "private" && record.fileSummary) {
+    if (fileAction && record.fileSummary) {
       prompts[0] += "\n\nReviewed file summary:\n" + record.fileSummary;
     }
     let formApplyAttempts = 0;
