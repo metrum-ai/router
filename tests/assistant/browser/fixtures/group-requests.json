@@ -1,0 +1,518 @@
+{
+  "access": {
+    "console": 200,
+    "discovery": 200
+  },
+  "truth": {
+    "groups": [
+      [
+        "analysis",
+        16
+      ],
+      [
+        "summary",
+        12
+      ]
+    ]
+  },
+  "captureFailures": [],
+  "streams": [
+    {
+      "status": 200,
+      "events": [
+        {
+          "runId": "541a46ca-1e26-4ddc-9658-9c94b6652d98",
+          "threadId": "c734b188-e525-48fe-873b-f491cbf4d177",
+          "type": "RUN_STARTED"
+        },
+        {
+          "toolCallId": "541a46ca-1e26-4ddc-9658-9c94b6652d98-tool-1",
+          "toolCallName": "getUsageBreakdown",
+          "type": "TOOL_CALL_START"
+        },
+        {
+          "delta": "{\"since\":\"24h\",\"group_by\":\"model_group\",\"step\":\"total\"}",
+          "toolCallId": "541a46ca-1e26-4ddc-9658-9c94b6652d98-tool-1",
+          "type": "TOOL_CALL_ARGS"
+        },
+        {
+          "toolCallId": "541a46ca-1e26-4ddc-9658-9c94b6652d98-tool-1",
+          "type": "TOOL_CALL_END"
+        },
+        {
+          "content": "OK",
+          "messageId": "541a46ca-1e26-4ddc-9658-9c94b6652d98-tool-1-result",
+          "role": "tool",
+          "toolCallId": "541a46ca-1e26-4ddc-9658-9c94b6652d98-tool-1",
+          "type": "TOOL_CALL_RESULT"
+        },
+        {
+          "name": "getUsageBreakdown",
+          "type": "CUSTOM",
+          "value": {
+            "from": "2026-11-28T14:19:09.8646812Z",
+            "group_by": "model_group",
+            "rows": [
+              {
+                "modelGroup": "analysis",
+                "requests": 16,
+                "errors": 4,
+                "tokens": 10000,
+                "spendUsd": 0.032
+              },
+              {
+                "modelGroup": "summary",
+                "requests": 12,
+                "errors": 4,
+                "tokens": 10000,
+                "spendUsd": 0.016
+              }
+            ],
+            "step": "total",
+            "to": "2026-11-29T14:19:09.8646812Z"
+          }
+        },
+        {
+          "toolCallId": "541a46ca-1e26-4ddc-9658-9c94b6652d98-tool-2",
+          "toolCallName": "render_chart",
+          "type": "TOOL_CALL_START"
+        },
+        {
+          "delta": "{\"source_tool_call_id\":\"541a46ca-1e26-4ddc-9658-9c94b6652d98-tool-1\",\"kind\":\"table\",\"title\":\"Requests by model group \u2014 last 24 hours\",\"x\":\"modelGroup\",\"y\":\"requests\",\"aggregate\":\"none\",\"columns\":[\"modelGroup\",\"requests\"],\"sort\":\"desc\"}",
+          "toolCallId": "541a46ca-1e26-4ddc-9658-9c94b6652d98-tool-2",
+          "type": "TOOL_CALL_ARGS"
+        },
+        {
+          "toolCallId": "541a46ca-1e26-4ddc-9658-9c94b6652d98-tool-2",
+          "type": "TOOL_CALL_END"
+        },
+        {
+          "content": "OK",
+          "messageId": "541a46ca-1e26-4ddc-9658-9c94b6652d98-tool-2-result",
+          "role": "tool",
+          "toolCallId": "541a46ca-1e26-4ddc-9658-9c94b6652d98-tool-2",
+          "type": "TOOL_CALL_RESULT"
+        },
+        {
+          "name": "render_chart",
+          "type": "CUSTOM",
+          "value": {
+            "kind": "table",
+            "title": "Requests by model group \u2014 last 24 hours",
+            "columns": [
+              {
+                "key": "modelGroup",
+                "label": "modelGroup"
+              },
+              {
+                "key": "requests",
+                "label": "requests"
+              }
+            ],
+            "rows": [
+              {
+                "modelGroup": "analysis",
+                "requests": 16
+              },
+              {
+                "modelGroup": "summary",
+                "requests": 12
+              }
+            ],
+            "x": "modelGroup",
+            "y": "requests"
+          }
+        },
+        {
+          "messageId": "541a46ca-1e26-4ddc-9658-9c94b6652d98-answer",
+          "role": "assistant",
+          "type": "TEXT_MESSAGE_START"
+        },
+        {
+          "delta": "**",
+          "messageId": "541a46ca-1e26-4ddc-9658-9c94b6652d98-answer",
+          "type": "TEXT_MESSAGE_CONTENT"
+        },
+        {
+          "delta": "Requests",
+          "messageId": "541a46ca-1e26-4ddc-9658-9c94b6652d98-answer",
+          "type": "TEXT_MESSAGE_CONTENT"
+        },
+        {
+          "delta": " by",
+          "messageId": "541a46ca-1e26-4ddc-9658-9c94b6652d98-answer",
+          "type": "TEXT_MESSAGE_CONTENT"
+        },
+        {
+          "delta": " model",
+          "messageId": "541a46ca-1e26-4ddc-9658-9c94b6652d98-answer",
+          "type": "TEXT_MESSAGE_CONTENT"
+        },
+        {
+          "delta": " group",
+          "messageId": "541a46ca-1e26-4ddc-9658-9c94b6652d98-answer",
+          "type": "TEXT_MESSAGE_CONTENT"
+        },
+        {
+          "delta": " \u2014",
+          "messageId": "541a46ca-1e26-4ddc-9658-9c94b6652d98-answer",
+          "type": "TEXT_MESSAGE_CONTENT"
+        },
+        {
+          "delta": " last",
+          "messageId": "541a46ca-1e26-4ddc-9658-9c94b6652d98-answer",
+          "type": "TEXT_MESSAGE_CONTENT"
+        },
+        {
+          "delta": " ",
+          "messageId": "541a46ca-1e26-4ddc-9658-9c94b6652d98-answer",
+          "type": "TEXT_MESSAGE_CONTENT"
+        },
+        {
+          "delta": "24",
+          "messageId": "541a46ca-1e26-4ddc-9658-9c94b6652d98-answer",
+          "type": "TEXT_MESSAGE_CONTENT"
+        },
+        {
+          "delta": " hours",
+          "messageId": "541a46ca-1e26-4ddc-9658-9c94b6652d98-answer",
+          "type": "TEXT_MESSAGE_CONTENT"
+        },
+        {
+          "delta": "**",
+          "messageId": "541a46ca-1e26-4ddc-9658-9c94b6652d98-answer",
+          "type": "TEXT_MESSAGE_CONTENT"
+        },
+        {
+          "delta": " (",
+          "messageId": "541a46ca-1e26-4ddc-9658-9c94b6652d98-answer",
+          "type": "TEXT_MESSAGE_CONTENT"
+        },
+        {
+          "delta": "202",
+          "messageId": "541a46ca-1e26-4ddc-9658-9c94b6652d98-answer",
+          "type": "TEXT_MESSAGE_CONTENT"
+        },
+        {
+          "delta": "6",
+          "messageId": "541a46ca-1e26-4ddc-9658-9c94b6652d98-answer",
+          "type": "TEXT_MESSAGE_CONTENT"
+        },
+        {
+          "delta": "-",
+          "messageId": "541a46ca-1e26-4ddc-9658-9c94b6652d98-answer",
+          "type": "TEXT_MESSAGE_CONTENT"
+        },
+        {
+          "delta": "11",
+          "messageId": "541a46ca-1e26-4ddc-9658-9c94b6652d98-answer",
+          "type": "TEXT_MESSAGE_CONTENT"
+        },
+        {
+          "delta": "-",
+          "messageId": "541a46ca-1e26-4ddc-9658-9c94b6652d98-answer",
+          "type": "TEXT_MESSAGE_CONTENT"
+        },
+        {
+          "delta": "28",
+          "messageId": "541a46ca-1e26-4ddc-9658-9c94b6652d98-answer",
+          "type": "TEXT_MESSAGE_CONTENT"
+        },
+        {
+          "delta": " ",
+          "messageId": "541a46ca-1e26-4ddc-9658-9c94b6652d98-answer",
+          "type": "TEXT_MESSAGE_CONTENT"
+        },
+        {
+          "delta": "14",
+          "messageId": "541a46ca-1e26-4ddc-9658-9c94b6652d98-answer",
+          "type": "TEXT_MESSAGE_CONTENT"
+        },
+        {
+          "delta": ":",
+          "messageId": "541a46ca-1e26-4ddc-9658-9c94b6652d98-answer",
+          "type": "TEXT_MESSAGE_CONTENT"
+        },
+        {
+          "delta": "19",
+          "messageId": "541a46ca-1e26-4ddc-9658-9c94b6652d98-answer",
+          "type": "TEXT_MESSAGE_CONTENT"
+        },
+        {
+          "delta": "\u2013",
+          "messageId": "541a46ca-1e26-4ddc-9658-9c94b6652d98-answer",
+          "type": "TEXT_MESSAGE_CONTENT"
+        },
+        {
+          "delta": "202",
+          "messageId": "541a46ca-1e26-4ddc-9658-9c94b6652d98-answer",
+          "type": "TEXT_MESSAGE_CONTENT"
+        },
+        {
+          "delta": "6",
+          "messageId": "541a46ca-1e26-4ddc-9658-9c94b6652d98-answer",
+          "type": "TEXT_MESSAGE_CONTENT"
+        },
+        {
+          "delta": "-",
+          "messageId": "541a46ca-1e26-4ddc-9658-9c94b6652d98-answer",
+          "type": "TEXT_MESSAGE_CONTENT"
+        },
+        {
+          "delta": "11",
+          "messageId": "541a46ca-1e26-4ddc-9658-9c94b6652d98-answer",
+          "type": "TEXT_MESSAGE_CONTENT"
+        },
+        {
+          "delta": "-",
+          "messageId": "541a46ca-1e26-4ddc-9658-9c94b6652d98-answer",
+          "type": "TEXT_MESSAGE_CONTENT"
+        },
+        {
+          "delta": "29",
+          "messageId": "541a46ca-1e26-4ddc-9658-9c94b6652d98-answer",
+          "type": "TEXT_MESSAGE_CONTENT"
+        },
+        {
+          "delta": " ",
+          "messageId": "541a46ca-1e26-4ddc-9658-9c94b6652d98-answer",
+          "type": "TEXT_MESSAGE_CONTENT"
+        },
+        {
+          "delta": "14",
+          "messageId": "541a46ca-1e26-4ddc-9658-9c94b6652d98-answer",
+          "type": "TEXT_MESSAGE_CONTENT"
+        },
+        {
+          "delta": ":",
+          "messageId": "541a46ca-1e26-4ddc-9658-9c94b6652d98-answer",
+          "type": "TEXT_MESSAGE_CONTENT"
+        },
+        {
+          "delta": "19",
+          "messageId": "541a46ca-1e26-4ddc-9658-9c94b6652d98-answer",
+          "type": "TEXT_MESSAGE_CONTENT"
+        },
+        {
+          "delta": " UTC",
+          "messageId": "541a46ca-1e26-4ddc-9658-9c94b6652d98-answer",
+          "type": "TEXT_MESSAGE_CONTENT"
+        },
+        {
+          "delta": ")\n\n",
+          "messageId": "541a46ca-1e26-4ddc-9658-9c94b6652d98-answer",
+          "type": "TEXT_MESSAGE_CONTENT"
+        },
+        {
+          "delta": "|",
+          "messageId": "541a46ca-1e26-4ddc-9658-9c94b6652d98-answer",
+          "type": "TEXT_MESSAGE_CONTENT"
+        },
+        {
+          "delta": " Model",
+          "messageId": "541a46ca-1e26-4ddc-9658-9c94b6652d98-answer",
+          "type": "TEXT_MESSAGE_CONTENT"
+        },
+        {
+          "delta": " group",
+          "messageId": "541a46ca-1e26-4ddc-9658-9c94b6652d98-answer",
+          "type": "TEXT_MESSAGE_CONTENT"
+        },
+        {
+          "delta": " |",
+          "messageId": "541a46ca-1e26-4ddc-9658-9c94b6652d98-answer",
+          "type": "TEXT_MESSAGE_CONTENT"
+        },
+        {
+          "delta": " Requests",
+          "messageId": "541a46ca-1e26-4ddc-9658-9c94b6652d98-answer",
+          "type": "TEXT_MESSAGE_CONTENT"
+        },
+        {
+          "delta": " |\n",
+          "messageId": "541a46ca-1e26-4ddc-9658-9c94b6652d98-answer",
+          "type": "TEXT_MESSAGE_CONTENT"
+        },
+        {
+          "delta": "|",
+          "messageId": "541a46ca-1e26-4ddc-9658-9c94b6652d98-answer",
+          "type": "TEXT_MESSAGE_CONTENT"
+        },
+        {
+          "delta": "---",
+          "messageId": "541a46ca-1e26-4ddc-9658-9c94b6652d98-answer",
+          "type": "TEXT_MESSAGE_CONTENT"
+        },
+        {
+          "delta": "|",
+          "messageId": "541a46ca-1e26-4ddc-9658-9c94b6652d98-answer",
+          "type": "TEXT_MESSAGE_CONTENT"
+        },
+        {
+          "delta": "---",
+          "messageId": "541a46ca-1e26-4ddc-9658-9c94b6652d98-answer",
+          "type": "TEXT_MESSAGE_CONTENT"
+        },
+        {
+          "delta": ":",
+          "messageId": "541a46ca-1e26-4ddc-9658-9c94b6652d98-answer",
+          "type": "TEXT_MESSAGE_CONTENT"
+        },
+        {
+          "delta": "|\n",
+          "messageId": "541a46ca-1e26-4ddc-9658-9c94b6652d98-answer",
+          "type": "TEXT_MESSAGE_CONTENT"
+        },
+        {
+          "delta": "|",
+          "messageId": "541a46ca-1e26-4ddc-9658-9c94b6652d98-answer",
+          "type": "TEXT_MESSAGE_CONTENT"
+        },
+        {
+          "delta": " analysis",
+          "messageId": "541a46ca-1e26-4ddc-9658-9c94b6652d98-answer",
+          "type": "TEXT_MESSAGE_CONTENT"
+        },
+        {
+          "delta": " |",
+          "messageId": "541a46ca-1e26-4ddc-9658-9c94b6652d98-answer",
+          "type": "TEXT_MESSAGE_CONTENT"
+        },
+        {
+          "delta": " ",
+          "messageId": "541a46ca-1e26-4ddc-9658-9c94b6652d98-answer",
+          "type": "TEXT_MESSAGE_CONTENT"
+        },
+        {
+          "delta": "16",
+          "messageId": "541a46ca-1e26-4ddc-9658-9c94b6652d98-answer",
+          "type": "TEXT_MESSAGE_CONTENT"
+        },
+        {
+          "delta": " |\n",
+          "messageId": "541a46ca-1e26-4ddc-9658-9c94b6652d98-answer",
+          "type": "TEXT_MESSAGE_CONTENT"
+        },
+        {
+          "delta": "|",
+          "messageId": "541a46ca-1e26-4ddc-9658-9c94b6652d98-answer",
+          "type": "TEXT_MESSAGE_CONTENT"
+        },
+        {
+          "delta": " summary",
+          "messageId": "541a46ca-1e26-4ddc-9658-9c94b6652d98-answer",
+          "type": "TEXT_MESSAGE_CONTENT"
+        },
+        {
+          "delta": " |",
+          "messageId": "541a46ca-1e26-4ddc-9658-9c94b6652d98-answer",
+          "type": "TEXT_MESSAGE_CONTENT"
+        },
+        {
+          "delta": " ",
+          "messageId": "541a46ca-1e26-4ddc-9658-9c94b6652d98-answer",
+          "type": "TEXT_MESSAGE_CONTENT"
+        },
+        {
+          "delta": "12",
+          "messageId": "541a46ca-1e26-4ddc-9658-9c94b6652d98-answer",
+          "type": "TEXT_MESSAGE_CONTENT"
+        },
+        {
+          "delta": " |",
+          "messageId": "541a46ca-1e26-4ddc-9658-9c94b6652d98-answer",
+          "type": "TEXT_MESSAGE_CONTENT"
+        },
+        {
+          "messageId": "541a46ca-1e26-4ddc-9658-9c94b6652d98-answer",
+          "type": "TEXT_MESSAGE_END"
+        },
+        {
+          "runId": "541a46ca-1e26-4ddc-9658-9c94b6652d98",
+          "threadId": "c734b188-e525-48fe-873b-f491cbf4d177",
+          "type": "RUN_FINISHED"
+        }
+      ]
+    }
+  ],
+  "rendered": [
+    {
+      "text": "You:\nShow requests by model group for the last 24 hours in a table.\n\nAssistant:\n\nRequests by model group \u2014 last 24 hours (2026-11-28 14:19\u20132026-11-29 14:19 UTC)\n\nMODEL GROUP\tREQUESTS\nanalysis\t16\nsummary\t12\nRequests by model group \u2014 last 24 hours\nSEARCH VISIBLE ROWS\n\nShowing 2 of 2 rows.\n\nmodelGroup\trequests\nanalysis\t16\nsummary\t12",
+      "answer": "Assistant:\n\nRequests by model group \u2014 last 24 hours (2026-11-28 14:19\u20132026-11-29 14:19 UTC)\n\nMODEL GROUP\tREQUESTS\nanalysis\t16\nsummary\t12",
+      "otherVisuals": 0,
+      "headings": [
+        "Requests by model group \u2014 last 24 hours"
+      ],
+      "charts": [],
+      "controlledCharts": [
+        {
+          "summaries": [],
+          "notes": [],
+          "kind": "table",
+          "title": "Requests by model group \u2014 last 24 hours",
+          "plotted": true,
+          "tables": [
+            {
+              "source": "Requests by model group \u2014 last 24 hours",
+              "headers": [
+                "modelGroup",
+                "requests"
+              ],
+              "rows": [
+                [
+                  "analysis",
+                  "16"
+                ],
+                [
+                  "summary",
+                  "12"
+                ]
+              ]
+            }
+          ]
+        }
+      ],
+      "tables": [
+        {
+          "source": "assistant-answer",
+          "headers": [
+            "Model group",
+            "Requests"
+          ],
+          "rows": [
+            [
+              "analysis",
+              "16"
+            ],
+            [
+              "summary",
+              "12"
+            ]
+          ]
+        },
+        {
+          "source": "Requests by model group \u2014 last 24 hours",
+          "headers": [
+            "modelGroup",
+            "requests"
+          ],
+          "rows": [
+            [
+              "analysis",
+              "16"
+            ],
+            [
+              "summary",
+              "12"
+            ]
+          ]
+        }
+      ],
+      "links": [],
+      "downloads": [],
+      "forms": [],
+      "cards": [],
+      "alerts": []
+    }
+  ]
+}
