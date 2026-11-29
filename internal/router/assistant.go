@@ -369,6 +369,19 @@ func (s *Service) serveAssistantRun(w http.ResponseWriter, r *http.Request, sub 
 	if _, _, denied := s.reportsAuthorize(r, sub, authzObjectAdminReports, "read", false); !denied {
 		tools = append(assistantReadToolDefinitions(), assistantVisualDefinition())
 	}
+	if registry, err := AdminV1DefaultRegistry(); err == nil {
+		for _, definition := range assistantKeyDefinitions() {
+			fn := definition["function"].(map[string]any)
+			op, ok := registry.Lookup(fn["name"].(string))
+			if !ok {
+				continue
+			}
+			_, _, denied := s.reportsAuthorize(r, sub, op.Object, op.Action, op.Domain == AdminDomainGlobal)
+			if !denied {
+				tools = append(tools, definition)
+			}
+		}
+	}
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("X-Accel-Buffering", "no")
 	event := func(kind string, fields map[string]any) {
@@ -389,7 +402,7 @@ func (s *Service) serveAssistantRun(w http.ResponseWriter, r *http.Request, sub 
 		event("TEXT_MESSAGE_CONTENT", map[string]any{"messageId": textID, "delta": delta})
 	}
 	used, err := s.runAssistantPi(ctx, a, messages, tools, func(name string, args json.RawMessage) (any, error) {
-		if name != "getAdminReportSummary" && name != "chart_metrics" && name != "generateSandboxedUi" {
+		if name != "getAdminReportSummary" && name != "chart_metrics" && name != "generateSandboxedUi" && !assistantKeyOperation(name) {
 			return nil, errors.New("unavailable tool")
 		}
 		sequence++
@@ -400,6 +413,8 @@ func (s *Service) serveAssistantRun(w http.ResponseWriter, r *http.Request, sub 
 		if name == "generateSandboxedUi" {
 			err = emitAssistantVisual(args, id+"-activity", event)
 			result = map[string]string{"status": "rendered"}
+		} else if assistantKeyOperation(name) {
+			result, err = s.assistantKeyRead(r.WithContext(ctx), sub, name, args)
 		} else {
 			result, err = s.assistantReadTool(r.WithContext(ctx), sub, name, args)
 		}

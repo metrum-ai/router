@@ -13,6 +13,8 @@ The source tree no longer includes the Compose bundles or their upgrade scripts.
 
 Existing assistant configurations select the bundled Node 24.22.3 on glibc Linux x64. Set `DATA_DIR` to a service-owned private writable directory on a filesystem that permits execution. The binary extracts the bundled runtime and Pi application there on first use. Other targets require compatible system Node 24. To keep using an operator-installed Node on Linux x64, set `server.admin_reports.assistant.runtime: system`. The router keeps the configured model provider credential in its own process. The disabled assistant requires no Node installation.
 
+To enable API key inventory in chat, grant `admin:assistant/use` and the operations needed by the operator. Caller inventory uses `admin:callers/list` in the selected domain. Quota details require `admin:quotas/read`. Admin client inventory requires the global `admin:clients/list` grant, detail requires `get`, and effective permission review requires `review`. Existing grants continue to apply.
+
 ## v5.1.0 console bookmarks and proxy paths
 
 The default browser console root moves to `/admin`. An explicit `server.admin_reports.path_prefix` remains the console root, including `/admin/reports` from an existing configuration. Remove that setting to adopt the new default. Update reverse-proxy rules to forward the console pages, `{root}/static/`, `{root}/api/`, and the existing `/admin/auth/` login endpoints to the serving port. Keep the machine API on its admin listener.

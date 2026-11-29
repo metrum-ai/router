@@ -1,0 +1,145 @@
+// Copyright 2026 Metrum AI
+// SPDX-License-Identifier: Apache-2.0
+
+package router
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+)
+
+func assistantKeysTestService(t *testing.T) *Service {
+	t.Helper()
+	auth, err := newAuthorizer(AdminAuthorizationConfig{Enabled: true, Policy: []string{
+		"p, basic:operator, local/test, admin:assistant, use",
+		"p, basic:operator, local/test, admin:callers, list",
+		"p, basic:operator, local/test, admin:quotas, read",
+		"p, basic:operator, *, admin:clients, list|get|review",
+		"p, basic:limited, local/test, admin:assistant, use",
+		"p, basic:limited, local/test, admin:clients, list|get|review",
+		"p, basic:listonly, local/test, admin:assistant, use",
+		"p, basic:listonly, *, admin:clients, list",
+		"p, service:private-subject, local/test, admin:reports, read",
+	}}, nil, nil, AdminAuthConfig{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &Service{configSnapshot: NewConfigSnapshot()}
+	s.authorizerSnapshot.Store(auth)
+	s.machineGeneration.Store(&adminMachineGeneration{authorizer: auth})
+	s.configSnapshot.Store(&Config{Callers: []CallerConfig{
+		{ID: "hidden", Project: "other", Environment: "test"},
+		{ID: "visible", OwnerUser: "alice", Project: "local", Environment: "test", MetricsAdmin: true, Allow: []string{"summary", "chat"}, TokenHash: "private-verifier", TokenID: "private-token-id", RevokedTokenHash: "private-revoked", Honeytoken: &HoneytokenConfig{Label: "private-decoy-location"}, Quota: QuotaConfig{Day: BudgetConfig{Requests: 42, Tokens: 100}, Month: BudgetConfig{Requests: 80, Tokens: 999}}, Key: KeyConfig{LifetimeTokens: 5000}},
+	}})
+	return s
+}
+
+func TestAssistantKeysScopeAndProjection(t *testing.T) {
+	s := assistantKeysTestService(t)
+	r := httptest.NewRequest("POST", "/?domain=other/test", nil)
+	sub := adminAuthSubject{source: "basic", domain: "local/test", subject: "basic:operator"}
+	if len(assistantKeyDefinitions()) != 5 {
+		t.Fatal("wrong tool count")
+	}
+	for _, c := range assistantKeyContracts {
+		args := `{}`
+		if c.arg != "" {
+			args = `{"` + c.arg + `":"visible"}`
+		}
+		for _, bad := range []adminAuthSubject{{}, {source: "basic", subject: "basic:limited", domain: "local/test"}, {source: "basic", subject: "basic:operator", domain: "other/test"}} {
+			if _, err := s.assistantKeyRead(r, bad, c.name, json.RawMessage(args)); !errors.Is(err, forbiddenTool) {
+				t.Fatalf("%s unauthorized result: %v", c.name, err)
+			}
+		}
+		value, err := s.assistantKeyRead(r, sub, c.name, json.RawMessage(args))
+		if c.global {
+			if value != nil || !errors.Is(err, unavailableTool) {
+				t.Fatalf("%s nil store: %v", c.name, err)
+			}
+			continue
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		rows := value.(assistantKeyResult).Rows
+		if len(rows) != 1 || rows[0].ID != "visible" || (c.name == "listCallers" && (!rows[0].Honeytoken || rows[0].Owner != "alice" || rows[0].Groups != "summary, chat")) {
+			t.Fatal("incorrect caller projection")
+		}
+		data, _ := json.Marshal(value)
+		if strings.Contains(string(data), "private-") || strings.Contains(string(data), "hidden") {
+			t.Fatal("caller projection leaked out-of-scope data")
+		}
+		if c.name == "getCallerQuota" {
+			for _, v := range []string{"42 requests", "100 tokens", "80 requests", "999 tokens", "5000 tokens"} {
+				if !strings.Contains(rows[0].Quota, v) {
+					t.Fatal("quota limits missing")
+				}
+			}
+		} else if rows[0].Quota != "" {
+			t.Fatal("list disclosed quota detail")
+		}
+	}
+	for _, id := range []string{"hidden", "absent"} {
+		if _, err := s.assistantKeyRead(r, sub, "getCallerQuota", json.RawMessage(`{"id":"`+id+`"}`)); !errors.Is(err, missingToolData) {
+			t.Fatal("caller existence oracle", err)
+		}
+	}
+	for _, bad := range []string{`{"id":"visible","domain":"*"}`, `{"id":"visible","id":"other"}`, `null`, `{}`, `{"id":1}`, `{"id":"visible"}{}`} {
+		if _, err := s.assistantKeyRead(r, sub, "getCallerQuota", json.RawMessage(bad)); !errors.Is(err, invalidToolArgs) {
+			t.Fatal("accepted malformed tool args")
+		}
+	}
+	if assistantKeyOperation("issueAdminKey") {
+		t.Fatal("advertised a credential mutation")
+	}
+}
+func TestAssistantKeysClientProjection(t *testing.T) {
+	s := assistantKeysTestService(t)
+	_, db := newAdminKeyStoreForTest(t)
+	if err := applyAdminClientSchema(db); err != nil {
+		t.Fatal(err)
+	}
+	s.adminClients = &adminClientStore{db: db, now: time.Now}
+	ctx := t.Context()
+	if err := s.adminClients.create(ctx, adminClient{ID: "worker", Name: "private-label"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.adminClients.registerCredential(ctx, "worker", adminClientCredential{ID: "credential-one", Kind: "oauth", Identity: "private-identity", Subject: "service:private-subject", ExpiresAt: time.Now().Add(time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
+	r := httptest.NewRequest("POST", "/", nil)
+	for _, c := range assistantKeyContracts {
+		if !c.global {
+			continue
+		}
+		args := `{}`
+		if c.arg != "" {
+			args = `{"client":"worker"}`
+		}
+		sub := adminAuthSubject{subject: "basic:operator", domain: "local/test", source: "basic"}
+		result, err := s.assistantKeyRead(r, sub, c.name, json.RawMessage(args))
+		if err != nil {
+			t.Fatal(err)
+		}
+		rows := result.(assistantKeyResult).Rows
+		if len(rows) != 2 || rows[1].ID != "credential-one" || rows[1].Owner != "worker" || rows[1].Expiry == "" {
+			t.Fatal("incorrect credential projection")
+		}
+		raw, _ := json.Marshal(result)
+		if strings.Contains(string(raw), "private-") {
+			t.Fatal("disclosed raw identity or client label")
+		}
+		if (c.name == "getAdminClientAccessReview") != strings.Contains(rows[1].Permissions, "admin:reports read") {
+			t.Fatal("wrong permission projection")
+		}
+		sub.subject = "basic:listonly"
+		_, err = s.assistantKeyRead(r, sub, c.name, json.RawMessage(args))
+		if c.action != "list" && !errors.Is(err, forbiddenTool) {
+			t.Fatal("global list grant permitted detail or access review")
+		}
+	}
+}

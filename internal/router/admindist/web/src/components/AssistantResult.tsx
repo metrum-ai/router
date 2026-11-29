@@ -37,9 +37,28 @@ function readChart(v: unknown): Chart | undefined {
 
 const groupColumns = [{ key: "key", label: "Model group" }, { key: "requests", label: "Requests" }, { key: "totalTokens", label: "Tokens" }, { key: "totalCostUsd", label: "Cost (USD)" }];
 const pointColumns = [{ key: "series", label: "Series" }, { key: "bucket", label: "Bucket" }, { key: "value", label: "Value" }];
+const metadataTitles = new Map([
+  ["listCallers", "Caller API keys"],
+  ["getCallerQuota", "Caller API keys"],
+  ["listAdminClients", "Admin clients and credentials"],
+  ["getAdminClient", "Admin clients and credentials"],
+  ["getAdminClientAccessReview", "Admin clients and credentials"],
+]);
+const metadataColumns = [
+  { key: "id", label: "ID" }, { key: "kind", label: "Kind" }, { key: "owner", label: "Owner" },
+  { key: "project", label: "Project" }, { key: "environment", label: "Environment" },
+  { key: "status", label: "Status" }, { key: "created", label: "Created" },
+  { key: "expiry", label: "Expiry" }, { key: "lastUsed", label: "Last used" },
+  { key: "permissions", label: "Permissions" }, { key: "groups", label: "Groups" },
+  { key: "honeytoken", label: "Honeytoken" },
+];
+const quotaColumns = [...metadataColumns, { key: "quota", label: "Configured quota" }];
+const metadataKeys = new Set(metadataColumns.map(column => column.key));
+
 const metrics = ["requests", "errors", "totalTokens", "totalCostUsd", "avgLatencyMs", "fallbacks"];
 
 export type ReadResult =
+  | { kind: "metadata"; title: string; columns: typeof metadataColumns; rows: ReportRow[] }
   | { kind: "chart"; chart: Chart; href: string }
   | { kind: "summary"; summary: ReportSummary; rows: ReportRow[]; href: string };
 
@@ -59,6 +78,19 @@ function reportLink(period: unknown) {
 
 export function readResult(name: string, value: unknown): ReadResult | undefined {
   if (!record(value)) return;
+  const title = metadataTitles.get(name);
+  if (title) {
+    if (Object.keys(value).length !== 1 || !Array.isArray(value.rows) || value.rows.length > 250) return;
+    const rows: ReportRow[] = [];
+    for (const row of value.rows) {
+      if (!record(row) || !shortText(row.id) || !row.id.trim()) return;
+      for (const [key, cell] of Object.entries(row)) {
+        if (!(metadataKeys.has(key) || (name === "getCallerQuota" && key === "quota")) || (key === "honeytoken" ? typeof cell !== "boolean" : !shortText(cell))) return;
+      }
+      rows.push(row);
+    }
+    return { kind: "metadata", title, rows, columns: name === "getCallerQuota" ? quotaColumns : metadataColumns };
+  }
   if (name === "chart_metrics") {
     const chart = readChart(value);
     if (chart) return { kind: "chart", chart, href: reportLink(value) };
@@ -84,6 +116,10 @@ export function readResult(name: string, value: unknown): ReadResult | undefined
 
 export function AssistantResult({ result }: { result: ReadResult }) {
   const [showData, setShowData] = useState(false);
+  if (result.kind === "metadata") return <section aria-label={result.title} className="my-3 min-w-0 space-y-3 rounded-xl border border-white/15 bg-black/30 p-3 sm:p-4">
+    <h3 className="font-display text-lg">{result.title}</h3>
+    <DataTable rows={result.rows} columns={result.columns} allowLocalCsv={false} />
+  </section>;
   return <section aria-label={result.kind === "chart" ? "Chart result" : "Report summary"} className="my-3 min-w-0 space-y-3 rounded-xl border border-white/15 bg-black/30 p-3 sm:p-4">
     {result.kind === "summary" ? <>
       <h3 className="font-display text-lg">Usage summary</h3>

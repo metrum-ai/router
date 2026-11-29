@@ -27,6 +27,18 @@ try {
     assert.ok((await reply.last().innerText()).replace(/^Assistant:\s*/, "").trim().length);
     console.log(`Passed ${chart} chart and assistant reply`);
   }
+  await page.goto(url.href);
+  await page.getByLabel("Message to assistant").fill("list of api keys");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  const table = page.getByRole("region", { name: "Caller API keys", exact: true }).first().getByRole("table");
+  await table.waitFor({ timeout: 60000 });
+  await page.getByRole("button", { name: "Send", exact: true }).waitFor({ timeout: 60000 });
+  const ids = await table.locator("tbody tr td:first-child").allTextContents();
+  for (const seeded of ["writer", "analyst", "reviewer"]) {
+    assert.ok(ids.includes(seeded), "Caller table missing a seeded caller");
+  }
+  assert.equal(await page.getByRole("alert").count(), 0);
+  console.log("Passed caller API key metadata table for the seeded callers");
 } finally {
   await browser.close();
 }

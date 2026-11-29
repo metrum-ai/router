@@ -254,3 +254,49 @@ test("renders safe GFM and keeps interrupted output through retry", async ({page
   await expect(log.getByText("Finished after retry.")).toBeVisible();
   expect(runs).toBe(2);
 });
+
+test("key metadata tools render fixed, separate tables and reject malformed results", async ({page}) => {
+  const caller = { id:"caller-first", kind:"caller", owner:"demo-user", project:"demo", environment:"prod",
+    status:"active", created:"2026-11-01", expiry:"", lastUsed:"2026-11-29", permissions:"read", groups:"summary", honeytoken:false };
+  const client = { id:"service-client", kind:"credential", status:"active", honeytoken:true };
+  await page.route("**/api/assistant/csrf", route => route.fulfill({json:{csrf_token:"fixture"}}));
+  await page.route("**/api/assistant/agent/default/run", route => {
+    const {threadId,runId,messages} = route.request().postDataJSON();
+    expect(messages.at(-1).content).toBe("list of api keys");
+    const custom = (name:string,value:unknown) => ({type:"CUSTOM",name,value});
+    const events = [{type:"RUN_STARTED",threadId,runId},
+      custom("listCallers",{rows:[caller]}), custom("getCallerQuota",{rows:[{...caller,id:"quota-id",quota:"Daily requests: 100"}, {...caller,id:"no-quota"}]}),
+      custom("listAdminClients",{rows:[client]}), custom("getAdminClient",{rows:[{...client,id:"client-detail"}]}),
+      custom("getAdminClientAccessReview",{rows:[]}),
+      custom("listCallers",{rows:[caller,{...caller,token:"unexpected-field"}]}),
+      custom("getAdminClient",{rows:[client],title:"Untrusted title"}),
+      custom("listCallers",{rows:[{...caller,honeytoken:"false"}]}),
+      custom("getAdminClient",{rows:[{...client,permissions:["unexpected"]}]}),
+      ...["listCallers","listAdminClients","getAdminClient","getAdminClientAccessReview"].map(name =>
+        custom(name,{rows:[{...caller,quota:"unexpected quota"}]})),
+      custom("getCallerQuota",{rows:[{...caller,quota:100}]}),
+      custom("unrecognizedOperation",{rows:[client]}), {type:"RUN_FINISHED",threadId,runId}];
+    return route.fulfill({contentType:"text/event-stream",body:events.map(e=>"data: "+JSON.stringify(e)+"\n\n").join("")});
+  });
+  await page.goto(prefix+"/");
+  await page.getByLabel("Message to assistant").fill("list of api keys");
+  await page.getByRole("button",{name:"Send",exact:true}).click();
+  const log = page.getByRole("log");
+  const callers = log.getByRole("region",{name:"Caller API keys",exact:true});
+  const admins = log.getByRole("region",{name:"Admin clients and credentials",exact:true});
+  await expect(callers).toHaveCount(2);
+  await expect(admins).toHaveCount(3);
+  const table = callers.first().getByRole("table");
+  await expect(table.getByRole("columnheader")).toHaveText(["ID","Kind","Owner","Project","Environment","Status","Created","Expiry","Last used","Permissions","Groups","Honeytoken"]);
+  await expect(table.getByRole("cell")).toHaveText(["caller-first","caller","demo-user","demo","prod","active","2026-11-01","-","2026-11-29","read","summary","no"]);
+  await expect(admins.first().getByRole("table")).toContainText("service-client");
+  await expect(admins.first().getByRole("table").getByRole("cell",{name:"yes",exact:true})).toBeVisible();
+  const quotaTable = callers.nth(1).getByRole("table");
+  await expect(log.getByRole("columnheader",{name:"Configured quota",exact:true})).toHaveCount(1);
+  await expect(quotaTable.getByRole("row").filter({hasText:"quota-id"}).getByRole("cell").last()).toHaveText("Daily requests: 100");
+  await expect(quotaTable.getByRole("row").filter({hasText:"no-quota"}).getByRole("cell").last()).toHaveText("-");
+  await expect(admins.nth(1)).toContainText("client-detail");
+  await expect(admins.last().getByText("No rows for the selected filters.",{exact:true})).toBeVisible();
+  await expect(log.getByRole("button",{name:/CSV/})).toHaveCount(0);
+  await expect(log.getByRole("link")).toHaveCount(0);
+});
