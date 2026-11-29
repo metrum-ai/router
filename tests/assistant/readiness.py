@@ -52,7 +52,11 @@ def wait_for_assistant(root, username, password, timeout=60):
     while True:
         status, body = get(url.path.rstrip("/") + "/api/assistant/info")
         if status == 200:
-            agents = object_body(body).get("agents")
+            info = object_body(body)
+            runtime = info.get("runtime", {})
+            if not isinstance(runtime, dict) or ("state" in runtime and runtime["state"] != "ready"):
+                raise ReadinessFailure("browser-readiness-state")
+            agents = info.get("agents")
             if not isinstance(agents, dict) or not isinstance(agents.get("default"), dict):
                 raise ReadinessFailure("browser-readiness-agent")
             break

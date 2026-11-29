@@ -35,12 +35,14 @@ class FixtureReadinessTest(unittest.TestCase):
     def test_explicit_starting_then_authenticated_ready(self):
         with patch("readiness.time.sleep") as sleep:
             paths = self.probe([(202,{"runtime":{"state":"starting"}})]*4 +
-                               [(200,{"agents":{"default":{}}}), (200,{"ok":True,"source":"basic","subject":"a"})])
+                               [(200,{"agents":{"default":{}},"runtime":{"state":"ready"}}), (200,{"ok":True,"source":"basic","subject":"a"})])
         self.assertEqual([1,2,4,4],[c.args[0] for c in sleep.call_args_list])
         self.assertEqual(paths,[("/custom/api/assistant/info","Basic YTpi")]*5+[("/admin/auth/me","Basic YTpi")])
 
     def test_terminal_responses_are_never_retried(self):
-        for reply in [(503,{"runtime":{"state":"starting"}}),(403,{}),(302,{}),(202,{}),(202,{"runtime":None}),(200,{"agents":{}})]:
+        for reply in [(503,{"runtime":{"state":"starting"}}),(403,{}),(302,{}),(202,{}),(202,{"runtime":None}),(200,{"agents":{}}),
+                      (200,{"agents":{"default":{}},"runtime":{"state":"starting"}}),
+                      (200,{"agents":{"default":{}},"runtime":{"state":"failed"}})]:
             with self.subTest(reply=reply), self.assertRaises(ReadinessFailure), patch("readiness.time.sleep",side_effect=AssertionError):
                 self.probe([reply])
 
