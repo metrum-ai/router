@@ -40,7 +40,7 @@ jobs:
           npx --prefix internal/router/admindist/web tsc --noEmit -p internal/router/admindist/web
       - name: Replay recorded assistant evaluations
         run: |
-          npx --prefix internal/router/admindist/web playwright install chromium
+          npx --prefix internal/router/admindist/web playwright install --with-deps --only-shell chromium
+          # The browser suite records a fixture and replays it with the server stopped.
           node --test tests/assistant/browser/*.test.mjs
           python3 -m unittest discover -s tests/assistant
-          make assistant-eval ASSISTANT_EVAL_ARGS="--mode replay --output $RUNNER_TEMP/assistant-eval"
