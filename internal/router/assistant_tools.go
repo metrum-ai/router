@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"time"
 )
 
 var assistantMetrics = []string{"requests", "cost", "latency", "throughput", "cache", "cache_hit_rate", "tokens", "errors_fallbacks", "error_fallback_rates"}
@@ -124,9 +125,7 @@ func (s *Service) assistantReadTool(r *http.Request, subject adminAuthSubject, n
 			return nil, invalidToolArgs
 		}
 		switch fields["step"] {
-		case "", "1h":
-		case "1d":
-			q.Set("history_source", "rollup")
+		case "", "1h", "1d":
 		default:
 			return nil, invalidToolArgs
 		}
@@ -137,6 +136,21 @@ func (s *Service) assistantReadTool(r *http.Request, subject adminAuthSubject, n
 	req.URL.RawQuery = q.Encode()
 	_, _, deniedGlobal := s.reportsAuthorize(req, subject, authzObjectAdminReports, authzActionRead, true)
 	w := httptest.NewRecorder()
+	if fields["step"] == "1d" {
+		filters, ok := s.parseAdminReportFilters(w, req, false, subject, !deniedGlobal)
+		if !ok {
+			return nil, assistantToolHTTPError(w.Code)
+		}
+		if !filters.From.Equal(filters.From.Truncate(24*time.Hour)) || !filters.To.Equal(filters.To.Truncate(24*time.Hour)) {
+			return nil, assistantToolError{"unavailable", "Finalized daily charts require whole UTC days. For raw daily counts, tokens or spend, use getUsageBreakdown with group_by=time, step=1d and exact bounds from=" + filters.From.Format(time.RFC3339Nano) + " and to=" + filters.To.Format(time.RFC3339Nano) + "."}
+		}
+		q.Del("since")
+		q.Set("from", filters.From.Format(time.RFC3339Nano))
+		q.Set("to", filters.To.Format(time.RFC3339Nano))
+		q.Set("history_source", "rollup")
+		req.URL.RawQuery = q.Encode()
+	}
+
 	if s.requireAdminReportUsageStore(w) {
 		s.handleAdminReportSummary(w, req, subject, !deniedGlobal)
 	}

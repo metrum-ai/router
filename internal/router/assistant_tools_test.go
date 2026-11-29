@@ -165,3 +165,63 @@ func TestAssistantChartAlternativesRespectReport(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestAssistantFinalizedChartWindow(t *testing.T) {
+	s := newAdminReportPaginationTestService(t, false)
+	defer s.Close()
+	end := time.Now().UTC().Truncate(24 * time.Hour)
+	start := end.Add(-24 * time.Hour)
+	rec := pricedTokenBreakdownRecord("day", "miss", start.Add(time.Hour))
+	rec.CallerProject, rec.CallerEnvironment = "local", "test"
+	run := usageRollupRunRecord{RollupType: "daily", Status: "finalized", WindowStart: formatUsageTime(start), WindowEnd: formatUsageTime(end), FinalizedAt: formatUsageTime(time.Now())}
+	if err := s.usage.db.Create(&run).Error; err != nil {
+		t.Fatal(err)
+	}
+	rows := dailyRollupRecords([]usageRow{rowFromRecord(rec)}, "finalized", run.WindowStart, run.WindowEnd, usageRollupBaselineFromOptions(UsageRollupOptions{}))
+	rows[0].RunID = run.ID
+	if err := s.usage.db.Create(&rows[0]).Error; err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest("POST", "/assistant", nil)
+	sub := adminAuthSubject{subject: "basic:admin", domain: "local/test", source: "basic"}
+	for _, tc := range []struct {
+		from, to time.Time
+		ok       bool
+	}{
+		{start, end, true}, {start.Add(time.Nanosecond), end, false}, {start, end.Add(-time.Nanosecond), false},
+		{start.Add(7 * time.Hour), end.Add(7 * time.Hour), false},
+	} {
+		args, _ := json.Marshal(map[string]string{"step": "1d", "from": tc.from.Format(time.RFC3339Nano), "to": tc.to.Format(time.RFC3339Nano)})
+		got, err := s.assistantReadTool(req, sub, "chart_metrics", args)
+		if tc.ok {
+			if err != nil {
+				t.Fatal(err)
+			}
+			chart := got.(adminReportChart)
+			if chart.From != formatUsageTime(start) || chart.To != formatUsageTime(end) || len(chart.Series[0].Points) != 1 || chart.Series[0].Points[0].Y != 1 {
+				t.Fatalf("wrong calendar chart %+v", chart)
+			}
+		} else if got != nil || err == nil || !strings.Contains(err.Error(), "getUsageBreakdown") || !strings.Contains(err.Error(), tc.from.Format(time.RFC3339Nano)) || !strings.Contains(err.Error(), tc.to.Format(time.RFC3339Nano)) {
+			t.Fatalf("partial window %s: %v %v", args, got, err)
+		}
+	}
+	// The suggested read groups by UTC day after filtering raw events to
+	// the original interval. Both partial edge days must survive.
+	from, to := start.Add(7*time.Hour), end.Add(7*time.Hour)
+	for i, ts := range []time.Time{from.Add(-time.Second), from.Add(time.Minute), to.Add(-time.Minute), to.Add(time.Second)} {
+		emitUsageForTest(t, s, logRecord{TS: ts.Format(time.RFC3339), RequestID: fmt.Sprintf("boundary-%d", i), CallerProject: "local", CallerEnvironment: "test", Status: 200})
+	}
+	recovery, _ := json.Marshal(map[string]string{"from": formatUsageTime(from), "to": formatUsageTime(to), "group_by": "time", "step": "1d"})
+	value, err := s.assistantUsageBreakdown(req, sub, recovery)
+	if err != nil {
+		t.Fatal(err)
+	}
+	buckets := value.(map[string]any)["rows"].([]assistantUsageBucket)
+	if len(buckets) != 2 || buckets[0].Requests != 1 || buckets[1].Requests != 1 || buckets[0].Bucket == buckets[1].Bucket {
+		t.Fatalf("partial-day recovery counted outside the requested interval: %+v", buckets)
+	}
+
+	if got, err := s.assistantReadTool(req, sub, "chart_metrics", json.RawMessage(`{"since":"168h","step":"1d"}`)); got != nil || err == nil || !strings.Contains(err.Error(), "step=1d") {
+		t.Fatalf("rolling recovery: %v %v", got, err)
+	}
+}
