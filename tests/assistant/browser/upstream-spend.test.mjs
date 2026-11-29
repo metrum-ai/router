@@ -78,3 +78,29 @@ test("interval endpoints and decimal precision must match the source and display
   assert.ok(check(population+" provider/model combinations incurred spend."));
   assert.equal(check("All "+population+" provider/model combinations incurred spend."),false);
 });
+
+test("population and exact fractional range claims require matching source metadata",()=>{
+  const data=load(new URL("./fixtures/upstream-spend.json",import.meta.url));
+  const turn={...summarize(data.streams[0].events),dom:data.rendered[0]};
+  const evidence={...data,turns:[turn]}, value=turn.results[0].value;
+  value.from="2026-11-28T10:03:02.111222333Z";
+  value.to="2026-11-29T10:03:02.111222333Z";
+  value.population="requests_with_provider_and_upstream_model";
+  const table=turn.dom.tables.find(t=>t.source==="assistant-answer");
+  const block=[table.headers.map(h=>h.toUpperCase()),...table.rows].map(row=>row.join("\t")).join("\n");
+  turn.dom.answer="Assistant:\nProvider/model spend over the last 24 hours (UTC), 2026-11-28 10:03:02.111222333–2026-11-29 10:03:02.111222333:\n"+block+"\nThis covers requests with a recorded provider and upstream model.";
+  assert.deepEqual(evaluate(spec,evidence),[]);
+  for(const mutate of [
+    t=>{t.dom.answer=t.dom.answer.replace("111222333–","111222334–");},
+    t=>{t.dom.answer=t.dom.answer.replace("333:","332:");},
+    t=>{t.dom.answer=t.dom.answer.replace("(UTC)","(PST)");},
+    t=>{t.dom.answer=t.dom.answer.replace("and upstream model","or upstream model");},
+    t=>{delete t.results[0].value.population;},
+    t=>{t.results[0].value.population="all_requests";},
+    t=>{t.dom.tables.find(table=>table.source==="assistant-answer").rows[0][2]="$100.000000";},
+  ]) {
+    const bad=structuredClone(evidence);
+    mutate(bad.turns[0]);
+    assert.ok(evaluate(spec,bad).length,mutate.toString());
+  }
+});
