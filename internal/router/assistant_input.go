@@ -64,7 +64,7 @@ func (s *Service) inputTarget(r *http.Request, sub adminAuthSubject, in assistan
 	default:
 		return "", "", forbiddenTool
 	}
-	if err != nil || domain == "" || (sub.domain != AdminGlobalDomain && sub.domain != domain) {
+	if err != nil || domain == "" || (op.Domain == AdminDomainCallerTarget && sub.domain != AdminGlobalDomain && sub.domain != domain) {
 		return "", "", forbiddenTool
 	}
 	sub.domain = domain
@@ -168,7 +168,14 @@ func (s *Service) inputDescriptor(r *http.Request, sub adminAuthSubject, row ass
 	}
 	form.Operation = in.Operation
 	if row.State == "pending" {
-		form.Fields = schema.Fields
+		form.Fields = append([]assistantFormField(nil), schema.Fields...)
+		for i := range form.Fields {
+			if form.Fields[i].Type == "secret" {
+				form.Fields[i].Prefill = nil
+				form.Fields[i].Suggestion = nil
+				form.Fields[i].Choices = nil
+			}
+		}
 	}
 	return in, form, schema, rev, err
 }
@@ -322,7 +329,14 @@ func (s *Service) handleAssistantInput(w http.ResponseWriter, r *http.Request, s
 		var domain string
 		p, domain, err = s.prepareConsoleWrite(r, sub, in.Operation, in.Params, body)
 		if err != nil {
-			w.WriteHeader(422)
+			switch {
+			case errors.Is(err, forbiddenTool):
+				w.WriteHeader(403)
+			case errors.Is(err, invalidToolArgs):
+				writeJSON(w, 422, map[string]any{"errors": map[string]string{"form": "invalid"}})
+			default:
+				w.WriteHeader(503)
+			}
 			return
 		}
 		if p.ETag != row.Revision || domain != row.TargetDomain {

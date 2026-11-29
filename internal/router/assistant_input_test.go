@@ -142,6 +142,26 @@ func TestMountedAssistantInputLifecycle(t *testing.T) {
 	if w := device(replica, "admin", "POST", "forms/submit", submit(id, `{"quota.day.requests":30}`), true); w.Code != 409 {
 		t.Fatalf("expired submit %d", w.Code)
 	}
+	// Two authenticated devices racing the same form can publish only one approval.
+	id = open()
+	before := int64(0)
+	if err := s.usage.db.Model(&consoleApproval{}).Count(&before).Error; err != nil {
+		t.Fatal(err)
+	}
+	results := make(chan int, 2)
+	for _, host := range []*Service{s, replica} {
+		go func(service *Service) {
+			results <- device(service, "admin", "POST", "forms/submit", submit(id, `{"quota.day.requests":31}`), true).Code
+		}(host)
+	}
+	a, b := <-results, <-results
+	if (a != 200 || b != 409) && (b != 200 || a != 409) {
+		t.Fatalf("concurrent submit statuses %d %d", a, b)
+	}
+	var after int64
+	if err := s.usage.db.Model(&consoleApproval{}).Count(&after).Error; err != nil || after != before+1 {
+		t.Fatalf("concurrent submit created %d proposals", after-before)
+	}
 	id = open()
 	revoked, err := newAuthorizer(AdminAuthorizationConfig{Enabled: true, Policy: []string{"p, basic:admin, search/dev, admin:assistant, use"}}, nil, nil, AdminAuthConfig{})
 	if err != nil {
