@@ -43,7 +43,7 @@ const (
 // authenticated subject and enforces the operation's declared policy.
 // AfterMutate is invoked once after every successful mutation so the runtime can bump its configuration revision and
 // schedule a reload; it is called outside the database transaction. If
-// AfterMutate returns an error, the mutation is rolled back.
+// AfterMutate returns an error, the issue operation reports a reload failure after commit.
 type CallerAdminDeps struct {
 	DB           *gorm.DB
 	RuntimeScope string
@@ -84,7 +84,6 @@ func (h *callerAdminHandler) callerAdminPatterns() []struct {
 		handler http.HandlerFunc
 	}{
 		{"GET /callers", "callers.list", h.handleList},
-		{"POST /honeytokens/issue", "honeytokens.issue", h.handlePreparedHoneytoken},
 		{"POST /callers/issue", "callers.issue", h.handleIssue},
 		{"POST /callers/{id}/rotate", "callers.rotate", h.handleRotate},
 		{"POST /callers/{id}/revoke", "callers.revoke", h.handleRevoke},
@@ -311,6 +310,7 @@ func (h *callerAdminHandler) handlerKeys() map[string]http.HandlerFunc {
 	for _, entry := range h.callerAdminPatterns() {
 		out[entry.key] = entry.handler
 	}
+	out["honeytokens.issue"] = h.handlePreparedHoneytoken
 	out["callers.containment"] = h.handleContainment
 	out["containment.webhook"] = h.handleWebhookContainment
 	return out
@@ -539,7 +539,23 @@ func (h *callerAdminHandler) issue(w http.ResponseWriter, r *http.Request, prepa
 		return
 	}
 	var req preparedHoneytokenRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	decoder := json.NewDecoder(r.Body)
+	var decodeErr error
+	if prepared {
+		decodeErr = decoder.Decode(&req)
+	} else {
+		fields := struct {
+			*preparedHoneytokenRequest
+			TokenHash json.RawMessage `json:"token_hash"`
+			TokenID   json.RawMessage `json:"token_id"`
+		}{preparedHoneytokenRequest: &req}
+		decodeErr = decoder.Decode(&fields)
+		if decodeErr == nil && (fields.TokenHash != nil || fields.TokenID != nil) {
+			writeCallerAdminError(w, http.StatusUnprocessableEntity, "callers-prepared-verifier-forbidden")
+			return
+		}
+	}
+	if decodeErr != nil {
 		writeCallerAdminError(w, http.StatusBadRequest, "callers-invalid-request")
 		return
 	}

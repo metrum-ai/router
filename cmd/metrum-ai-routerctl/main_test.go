@@ -17,8 +17,10 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/metrum-ai/router/internal/router"
+	"github.com/metrum-ai/router/internal/smartrouterctl"
 	"gopkg.in/yaml.v3"
 )
 
@@ -1005,5 +1007,69 @@ func TestHoneytokenPrivateOutputPropagatesFailures(t *testing.T) {
 		if err := securePrivateFile(f, []byte("fixture")); err == nil || !f.closed {
 			t.Errorf("%s failure did not close output and stop issuance", stage)
 		}
+	}
+}
+
+func TestHoneytokenIssueActivationFailures(t *testing.T) {
+	binary := buildRouterctlWithTimeout(t, "200ms")
+	t.Setenv("ROUTER_URL", "")
+	t.Setenv("ROUTER_ADMIN_KEY", "fixture-admin")
+	run := func(t *testing.T, want, cause string, exitCode int, flags ...string) {
+		t.Helper()
+		path := filepath.Join(t.TempDir(), "token")
+		args := []string{"honeytoken", "issue", "--owner-user", "security", "--project", "decoys", "--label", "fixture", "--token-out", path}
+		out, err := exec.Command(binary, append(args, flags...)...).CombinedOutput()
+		raw, readErr := os.ReadFile(path)
+		var exitErr *exec.ExitError
+		if !errors.As(err, &exitErr) || exitErr.ExitCode() != exitCode || !strings.Contains(string(out), cause) || readErr != nil || len(raw) == 0 || !strings.Contains(string(out), want) || strings.Contains(string(out), strings.TrimSpace(string(raw))) || strings.Contains(string(out), "echoed-secret") {
+			t.Errorf("expected private saved token and %q diagnostic, exit=%v read=%v", want, err, readErr)
+		}
+	}
+	t.Run("config write before rename", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), strings.Repeat("a", 250))
+		if err := os.WriteFile(path, []byte("callers: []\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		run(t, "token is inactive", "file name too long", 2, "--write", "--config", path)
+	})
+	for _, tc := range []struct {
+		name        string
+		status      int
+		want, cause string
+		exitCode    int
+	}{
+		{"rejected", 422, "token is inactive", "HTTP 422", 1},
+		{"reload failed after commit", 500, "status is unknown", "callers-reload-failed", 1},
+		{"invalid success response", 201, "status is unknown", "invalid honeytoken activation response", 2},
+		{"timeout", 0, "status is unknown", "deadline exceeded", 2},
+		{"in-doubt conflict", 409, "status is unknown", "idempotent-request-in-doubt", 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if tc.status == 0 {
+					time.Sleep(400 * time.Millisecond)
+					return
+				}
+				w.WriteHeader(tc.status)
+				if tc.status == 500 {
+					fmt.Fprint(w, `{"code":"callers-reload-failed","detail":"echoed-secret"}`)
+					return
+				}
+				if tc.status == 409 {
+					fmt.Fprint(w, `{"code":"idempotent-request-in-doubt"}`)
+					return
+				}
+				fmt.Fprint(w, "echoed-secret")
+			}))
+			defer server.Close()
+			run(t, tc.want, tc.cause, tc.exitCode, "--router-url", server.URL, "--if-match", `"rev-1"`)
+		})
+	}
+}
+
+func TestHoneytokenPostReplacementFailure(t *testing.T) {
+	message := honeytokenConfigWriteFailure(fmt.Errorf("%w: private parser detail", smartrouterctl.ErrConfigReplaced))
+	if !strings.Contains(message, "config was replaced") || !strings.Contains(message, "status is unknown") || strings.Contains(message, "private parser detail") || strings.Contains(message, "inactive") {
+		t.Errorf("unexpected post-replacement diagnostic %q", message)
 	}
 }

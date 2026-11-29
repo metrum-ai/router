@@ -2503,7 +2503,7 @@
     },
     "/admin/v1/callers/issue": {
       "post": {
-        "description": "The raw caller token is returned exactly once in the response and is never stored or logged.",
+        "description": "Supplying token_hash or token_id, including empty or null values, returns 422. The raw caller token is returned exactly once in the response and is never stored or logged.",
         "operationId": "issueCaller",
         "parameters": [
           {

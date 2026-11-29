@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"log"
 	"net/http"
 	"net/http/httptest"
@@ -80,6 +81,7 @@ func callerAdminTestMux(t *testing.T, db *gorm.DB, mutated *[]string) *http.Serv
 		},
 		Now: func() time.Time { return time.Date(2026, 7, 21, 12, 0, 0, 0, time.UTC) },
 	}
+	mux.HandleFunc("POST /admin/v1/honeytokens/issue", newCallerAdminHandler(deps).handlePreparedHoneytoken)
 	RegisterCallerDirectoryAdmin(mux, deps)
 	newCallerAdminHandler(deps).register(func(pattern string, handler http.HandlerFunc) { mux.HandleFunc(pattern, handler) }, "/admin/v1")
 	return mux
@@ -1092,4 +1094,43 @@ func canonicalDocumentHasTokenHashFor(t *testing.T, docYAML, token string) bool 
 		}
 	}
 	return false
+}
+
+func TestHoneytokenIssueServingPort404(t *testing.T) {
+	cfg := testConfig(t, "http://127.0.0.1:1", "provider-key", t.TempDir())
+	svc, err := New(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer svc.Close()
+	server := httptest.NewServer(svc.Handler())
+	defer server.Close()
+	for _, path := range []string{"/admin/honeytokens/issue", "/admin/v1/honeytokens/issue"} {
+		resp, err := server.Client().Post(server.URL+path, "application/json", strings.NewReader("{}"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusNotFound {
+			t.Errorf("POST %s returned %d, want 404", path, resp.StatusCode)
+		}
+	}
+}
+
+func TestCallerAdminOrdinaryIssueRejectsPreparedFields(t *testing.T) {
+	harness := newAdminV1DBHarness(t)
+	for _, field := range []string{"token_hash", "token_id"} {
+		for _, value := range []any{"supplied", "", nil} {
+			body := map[string]any{field: value, "owner_user": "fixture", "project": "decoys", "environment": "dev"}
+			headers := map[string]string{"If-Match": AdminETagForRevision(1), "Idempotency-Key": fmt.Sprintf("issue-%s-%v", field, value)}
+			rec := harness.do(t, http.MethodPost, "/admin/v1/callers/issue", body, headers)
+			if rec.Code != http.StatusUnprocessableEntity || rec.Header().Get("Content-Type") != "application/problem+json" {
+				t.Fatalf("%s=%v returned %d: %s", field, value, rec.Code, rec.Body.String())
+			}
+			problem := decodeAdminProblem(t, rec)
+			if problem.Status != 422 || problem.Code != "callers-prepared-verifier-forbidden" {
+				t.Errorf("unexpected problem: %+v", problem)
+			}
+		}
+	}
 }
