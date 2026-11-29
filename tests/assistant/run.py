@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Run one immutable baseline or candidate evaluation from the checkout root."""
 import argparse
-from contextlib import ExitStack, contextmanager, nullcontext
+from contextlib import ExitStack, contextmanager
 import hashlib
 import json
 import os
@@ -134,6 +134,7 @@ def main():
                     selection=args.select, case_sha256=hashlib.sha256(b"".join(p.read_bytes() for _,p in pairs)).hexdigest())
     trials = []
     with ExitStack() as stack:
+        shared_env = env
         meter = None
         if args.mode == "real":
             private = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="router-eval-")))
@@ -156,13 +157,19 @@ def main():
             metadata["usd_per_million_tokens"] = rates
             metadata["price_source"] = "locked Pi OpenAI model catalog (estimate)"
             meter = stack.enter_context(Meter())
-            env = stack.enter_context(fixture(binary,private,meter,env))
+            if any(case.get("fixture") != "fresh-per-trial" for case in cases):
+                shared_env = stack.enter_context(fixture(binary, private, meter, env))
             (output/"recordings").mkdir()
         for case, path in pairs:
             for n in range(1,4 if meter else 2):
                 destination = output/"recordings"/f"{case['id']}-{n}.json" if meter else args.recordings/f"{case['id']}-1.json"
-                with meter.trial() if meter else nullcontext() as observation:
-                    result = browser_trial(path,args.mode,destination,env)
+                with ExitStack() as trial:
+                    trial_env = shared_env
+                    if meter and case.get("fixture") == "fresh-per-trial":
+                        directory = trial.enter_context(tempfile.TemporaryDirectory(dir=private))
+                        trial_env = trial.enter_context(fixture(binary, Path(directory), meter, env))
+                    observation = trial.enter_context(meter.trial()) if meter else None
+                    result = browser_trial(path, args.mode, destination, trial_env)
                 if observation:
                     usage = observation.result
                     if not usage["requests"] and case["render"]["type"] not in ("none", "refusal"):

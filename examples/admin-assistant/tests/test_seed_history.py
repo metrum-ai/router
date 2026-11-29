@@ -41,3 +41,20 @@ class HistoryTest(unittest.TestCase):
                     self.assertEqual(denied, 4*days)
                 self.assertEqual(db.execute("SELECT count(*) FROM request_attempts").fetchone(), (168,))
                 self.assertEqual(db.execute("SELECT count(*) FROM request_usage").fetchone(), (168,))
+
+    def test_security_event_available_just_after_utc_midnight(self):
+        schema = EXAMPLE.parents[1] / "internal/router/testdata/usage-v4.8.0-schema.sql"
+        now = datetime(2026, 11, 29, 0, 2, tzinfo=timezone.utc)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "usage.sqlite"
+            with sqlite3.connect(path) as db:
+                db.executescript(schema.read_text())
+                seed_history(path, now)
+                events = db.execute("""
+                    SELECT request_id FROM security_access_events
+                    WHERE client='assistant-fixture' AND date(ts)=? AND datetime(ts)<=datetime(?)
+                """, (now.date().isoformat(), now.isoformat())).fetchall()
+                self.assertEqual(events, [("assistant-fixture-history-000",)])
+                self.assertEqual(db.execute(
+                    "SELECT DISTINCT typeof(ip_version), ip_version FROM security_access_events"
+                ).fetchall(), [("integer", 4)])

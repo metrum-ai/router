@@ -6,6 +6,8 @@ Run from the checkout root with the locked admin web dependencies, Playwright Ch
     npx --prefix internal/router/admindist/web playwright install chromium
     make assistant-eval
 
+Each real `security-today` trial starts a freshly seeded router. Console and oracle reads generate audit events, so reusing a busy router would push earlier seeded events off the assistant’s recent-events page. The independent report query filters by the synthetic client before pagination. The case still requires a nonempty UTC-day reference and every expected timestamp, status and outcome in both the tool result and the visible table.
+
 The real run builds the release-tagged router, prepares the fixture tools and starts an isolated loopback service with an ephemeral database. A Unix socket carries independent admin API queries. An authenticated loopback meter counts model tokens and forwards requests to OpenAI. The browser receives the fixture credentials and the read-only oracle credential. The harness records three trials for each case. The optional selection chooses a subset for diagnosis.
 
     make assistant-eval ASSISTANT_EVAL_ARGS="--binary /path/to/previous-release --select core --output /path/to/new-report"
