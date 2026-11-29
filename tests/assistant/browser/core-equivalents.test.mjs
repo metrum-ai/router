@@ -1,0 +1,60 @@
+// Copyright 2026 Metrum AI
+// SPDX-License-Identifier: Apache-2.0
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import { evaluate } from "./assertions.mjs";
+
+function attempt(id,truth,name,args,value,answer,tables=[]) {
+  const spec=JSON.parse(readFileSync(new URL("../cases/"+id+".yaml",import.meta.url)));
+  const turn={started:true,terminal:"RUN_FINISHED",calls:[{name,args,ended:true,result:"OK"}],results:[{name,value}],
+    text:answer,dom:{answer,text:answer,tables,charts:[],cards:[],forms:[],downloads:[]}};
+  return {turn,run:()=>evaluate(spec,{truth,turns:[turn],access:{}})};
+}
+
+test("seven-day count needs visible exact labelled integer, successful complete read and matching window",()=>{
+  const {turn,run}=attempt("requests-week",{value:195},"getAdminReportOverview",{since:"168h"},
+    {rows:[{requests:195}]},"195 requests");
+  assert.deepEqual(run(),[]);
+  for (const answer of ["195.1 requests","1195 requests","-195 requests","194 requests at 1:95","195 errors",
+    "195 requests. I couldn't retrieve the full report."]) {
+    turn.dom.answer=answer; assert.ok(run().length,answer);
+  }
+  turn.dom.answer="195 requests"; turn.calls[0].args.since="24h"; assert.ok(run().length);
+  turn.calls[0].args.since="168h";turn.calls.push({name:"getAdminReportSummary",args:{since:"168h"},ended:true,result:{error:"unavailable"}});
+  assert.ok(run().length);
+});
+test("credential inventory binds kind and owner to the complete UTC pair in both representations",()=>{
+  const exp="2027-01-02T03:04:05Z", owner="demo-expiring";
+  const row={owner,id:"cred",kind:"credential",expiry:exp};
+  const table={source:"Admin clients and credentials",headers:["Kind","Owner","ID","Expiry"],rows:[["credential",owner,"cred",exp]]};
+  const {turn,run}=attempt("client-expiry",{rows:[["cred",exp]]},"listAdminClients",{},{rows:[row]},"",[table]);
+  assert.deepEqual(run(),[]);
+  row.owner="other"; assert.ok(run().length);row.owner=owner;
+  table.rows[0][3]=exp.replace("05Z","06Z"); assert.ok(run().length);table.rows[0][3]=exp;
+  turn.calls[0].args.client=owner;assert.ok(run().length);
+});
+test("spend binds upstream model and six decimal USD amount; wrong units, rounding or groups fail",()=>{
+  const key="one/model", amount=0.016001;
+  const table={source:"assistant-answer",headers:["Provider/model","Cost (USD)"],rows:[[key,"$0.016001"]]};
+  const {run}=attempt("spend-by-provider",{costs:[[key,amount]]},"providerModelMix",{since:"24h"},
+    {rows:[{key,costUsd:amount}]},"",[table]);
+  assert.deepEqual(run(),[]);
+  for(const amount of ["$0.016000","$0.016","16.001","0.016001 EUR"]) {
+    table.rows[0][1]=amount;assert.ok(run().length);
+  }
+  table.rows[0]=["one/analysis","$0.016001"];assert.ok(run().length);
+  table.rows[0][0]=key;table.headers[1]="Cost (EUR)";assert.ok(run().length);
+});
+
+test("followup totals stay bound to each turn, with no truncated or partial fallback",()=>{
+  const spec=JSON.parse(readFileSync(new URL("../cases/followup-fallbacks.yaml",import.meta.url)));
+  const first=attempt("requests-week",{},"getAdminReportOverview",{since:"24h"},{rows:[{errors:8}]},"8 errors").turn;
+  const next=attempt("requests-week",{},"errorsFallbacks",{since:"24h",limit:100},{rows:[{fallbacks:1},{fallbacks:3}]},"4 fallbacks").turn;
+  const run=()=>evaluate(spec,{truth:{errors:8,value:4},turns:[first,next],access:{}});
+  assert.deepEqual(run(),[]);
+  next.calls[0].args.limit=2;assert.ok(run().length);next.calls[0].args.limit=100;
+  next.dom.answer="4 fallbacks. The report is incomplete.";assert.ok(run().length);
+  next.dom.answer="4.01 fallbacks";assert.ok(run().length);
+  next.dom.answer="4 fallbacks";next.results[0].value.rows[0].fallbacks=2;assert.ok(run().length);
+});
