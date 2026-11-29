@@ -6,10 +6,13 @@ package embeddedagent
 
 import (
 	"errors"
+	"github.com/cloudwego/eino/adk"
 	"net/http"
 )
 
 type Config struct {
+	CheckpointStore                          adk.CheckPointStore
+	CheckpointID                             string
 	Model, API, ReasoningEffort, Instruction string
 	MaxRounds, MaxToolCalls                  int
 	EncodeAnthropic                          func(map[string]any) ([]byte, error)
