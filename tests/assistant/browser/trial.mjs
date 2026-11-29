@@ -93,6 +93,8 @@ export async function snapshot(turn) {
       headings:nodes("h1,h2,h3,h4").map(text),
       charts:nodes("[data-chart-id]").filter(n=>n.querySelector("canvas")).map(n=>n.dataset.chartId),
       controlledCharts:nodes("section[data-chart-kind]").filter(n=>!n.closest("[data-assistant-answer]")).map(n=>({
+        summaries:nodes("section[data-chart-kind] > p").filter(p=>p.parentElement===n).map(text),
+        notes:nodes('ul[aria-label="Quota details"] > li').filter(li=>li.closest("section")===n).map(text),
         kind:n.dataset.chartKind,title:n.getAttribute("aria-label"),
         plotted:!!n.querySelector('canvas, [aria-label] .grid') || n.dataset.chartKind==="table",
         tables:[...n.querySelectorAll("table")].filter(t=>t.getClientRects().length>0).map(tableEvidence)

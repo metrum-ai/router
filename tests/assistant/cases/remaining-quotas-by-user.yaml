@@ -43,6 +43,9 @@
     },
     {
       "op": "remaining_quota_chart"
+    },
+    {
+      "op": "quota_unavailable_behavior"
     }
   ],
   "change_reason": "Require the remaining daily request balance for every finite key, or its explicit per-user sum, from the quota pivot. Preserve exhausted zero and distinguish explicitly unlimited keys. Reject unrelated fallback visuals.",
