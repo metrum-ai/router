@@ -6,6 +6,7 @@ package router
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"io"
@@ -122,10 +123,10 @@ func assistantFilterText(value string) (string, error) {
 }
 
 func (s *Service) runAssistantModel(ctx context.Context, cfg AssistantConfig, messages []assistantMessage) (string, int, error) {
-	return s.runAssistantModelWithReads(ctx, cfg, messages, nil, nil)
+	return s.runAssistantModelWithReads(ctx, cfg, messages, nil, nil, nil)
 }
 
-func (s *Service) runAssistantModelWithReads(ctx context.Context, cfg AssistantConfig, messages []assistantMessage, defs []any, read func(string, string) (string, error)) (string, int, error) {
+func (s *Service) runAssistantModelWithReads(ctx context.Context, cfg AssistantConfig, messages []assistantMessage, defs []any, read func(string, string) (string, error), publish func(string, any) error) (string, int, error) {
 	cfg.defaults()
 	if cfg.Provider != "openai" && cfg.Provider != "openrouter" {
 		return "", 0, errAssistantConfig
@@ -168,6 +169,8 @@ func (s *Service) runAssistantModelWithReads(ctx context.Context, cfg AssistantC
 			payload["tools"] = defs
 			payload["parallel_tool_calls"] = false
 		}
+		var ref, sourceName string
+		var source json.RawMessage
 		for round := 0; round < 2; round++ {
 			turn, total, completion, err := s.assistantChatTurn(ctx, endpoint, key, payload)
 			if err != nil {
@@ -177,7 +180,7 @@ func (s *Service) runAssistantModelWithReads(ctx context.Context, cfg AssistantC
 				return "", errAssistantLimit
 			}
 			used += total
-			if len(turn.ToolCalls) == 1 && round == 0 && len(defs) > 0 {
+			if len(turn.ToolCalls) == 1 && len(defs) > 0 {
 				var call struct {
 					ID       string
 					Type     string
@@ -185,6 +188,26 @@ func (s *Service) runAssistantModelWithReads(ctx context.Context, cfg AssistantC
 				}
 				if json.Unmarshal(turn.ToolCalls[0], &call) != nil || call.Type != "function" || call.ID == "" || len(call.ID) > 128 || len(call.Function.Name) > 64 {
 					return "", errAssistantModel
+				}
+				if round == 1 {
+					if publish == nil || call.Function.Name != "render_chart" {
+						return "", errAssistantModel
+					}
+					var encoding struct {
+						Ref string `json:"source_tool_call_id"`
+					}
+					args := json.RawMessage(call.Function.Arguments)
+					if len(args) > 8192 || json.Unmarshal(args, &encoding) != nil || encoding.Ref != ref || ref == "" {
+						return "", errAssistantInput
+					}
+					chart, err := renderAssistantChart(sourceName, source, args)
+					if err != nil {
+						return "", err
+					}
+					if err := publish(sourceName, chart); err != nil {
+						return "", err
+					}
+					return "Chart prepared.", nil
 				}
 				remaining -= completion
 				if remaining <= 0 {
@@ -194,6 +217,21 @@ func (s *Service) runAssistantModelWithReads(ctx context.Context, cfg AssistantC
 				if err != nil {
 					return "", err
 				}
+				if publish != nil {
+					ref = rand.Text()
+					sourceName = call.Function.Name
+					source = json.RawMessage(result)
+					var envelope map[string]json.RawMessage
+					if json.Unmarshal(source, &envelope) != nil || envelope == nil {
+						return "", errAssistantModel
+					}
+					envelope["toolCallId"], _ = json.Marshal(ref)
+					enriched, err := json.Marshal(envelope)
+					if err != nil {
+						return "", errAssistantModel
+					}
+					result = string(enriched)
+				}
 				transcript := make([]any, 0, len(history)+2)
 				for _, m := range history {
 					transcript = append(transcript, m)
@@ -201,7 +239,11 @@ func (s *Service) runAssistantModelWithReads(ctx context.Context, cfg AssistantC
 				transcript = append(transcript, map[string]any{"role": "assistant", "tool_calls": turn.ToolCalls}, map[string]string{"role": "tool", "tool_call_id": call.ID, "content": result})
 				payload["messages"] = transcript
 				payload["max_completion_tokens"] = remaining
-				delete(payload, "tools")
+				if publish != nil {
+					payload["tools"] = []any{assistantChartDefinition()}
+				} else {
+					delete(payload, "tools")
+				}
 				delete(payload, "parallel_tool_calls")
 				continue
 			}

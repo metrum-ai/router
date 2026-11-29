@@ -316,7 +316,13 @@ func (s *Service) serveAssistantRun(w http.ResponseWriter, r *http.Request, a As
 		_ = http.NewResponseController(w).Flush()
 	}
 	event("RUN_STARTED", map[string]any{"threadId": input.ThreadID, "runId": input.RunID})
-	text, used, err := s.runAssistantModelWithReads(ctx, a, messages, defs, reader.read)
+	text, used, err := s.runAssistantModelWithReads(ctx, a, messages, defs, reader.read, func(name string, chart any) error {
+		if _, ok := reader.allowed(name); !ok {
+			return errAssistantInput
+		}
+		event("CUSTOM", map[string]any{"name": "render_chart", "value": chart})
+		return nil
+	})
 	finish(used)
 	if err != nil {
 		failure := classifyAssistantFailure(err)
