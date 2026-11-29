@@ -6,6 +6,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Added
+
+- Database-backed admins can edit caller model groups, rate limits and descriptive labels through `updateCaller` and `routerctl callers update`.
+
 ### Removed
 
 - Removed unsupported router Docker and Compose build, packaging, and deployment tooling (#1212). Hardware reference configurations, sizing notes, and historical results remain available.
