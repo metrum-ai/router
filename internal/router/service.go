@@ -402,6 +402,14 @@ func newServiceWithUsageStore(cfg *Config, openUsageStore func(UsageDBConfig) (*
 		_ = logger.Close()
 		return nil, err
 	}
+	if cfg.Server.AdminReports.Enabled && cfg.Server.AdminReports.Assistant.Enabled && usage != nil && usage.db != nil {
+		if err := usage.db.AutoMigrate(&assistantConversation{}, &assistantTranscript{}, &assistantAgentState{}); err != nil {
+			_ = quota.Close()
+			_ = logger.Close()
+			_ = usage.Close()
+			return nil, err
+		}
+	}
 	bridgeSessions, err := newBridgeSessionBackends(context.Background(), cfg)
 	if err != nil {
 		_ = quota.Close()

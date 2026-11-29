@@ -4181,6 +4181,15 @@ func (s *usageStore) runRetentionJob(opts RetentionStatusOptions) (RetentionStat
 		mode = "status"
 	}
 	result := RetentionStatusResult{Status: "completed", StartedAt: now, CompletedAt: now}
+	if !dryRun && s.db.Migrator().HasTable(&assistantConversation{}) {
+		err := s.db.Transaction(func(tx *gorm.DB) error {
+			expired := tx.Model(&assistantConversation{}).Select("id").Where("expires_at <= ?", now).Order("expires_at").Limit(256)
+			return deleteAssistantConversations(tx, tx.Where("expires_at <= ? AND id IN (?)", now, expired))
+		})
+		if err != nil {
+			return result, err
+		}
+	}
 	err := s.db.Transaction(func(tx *gorm.DB) error {
 		policy, err := ensureActiveRetentionPolicy(tx, cfg, now)
 		if err != nil {

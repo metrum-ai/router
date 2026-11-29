@@ -19,6 +19,7 @@ import (
 )
 
 type AssistantConfig struct {
+	IdleRetention      string                 `yaml:"idle_retention" json:"idle_retention"`
 	Backend            AssistantBackendConfig `yaml:"backend,omitempty" json:"backend,omitempty"`
 	API                string                 `yaml:"api,omitempty" json:"api,omitempty"`
 	ReasoningEffort    string                 `yaml:"reasoning_effort,omitempty" json:"reasoning_effort,omitempty"`
@@ -83,6 +84,9 @@ func (a *AssistantConfig) defaults() {
 	if !a.Enabled {
 		return
 	}
+	if a.IdleRetention == "" {
+		a.IdleRetention = "168h"
+	}
 	embedded := a.Backend.Mode == "" || a.Backend.Mode == "embedded"
 	if a.Provider == "" {
 		a.Provider = "openai"
@@ -137,6 +141,9 @@ func (a *AssistantConfig) defaults() {
 func (a AssistantConfig) validate() error {
 	if !a.Enabled {
 		return nil
+	}
+	if d, err := time.ParseDuration(a.IdleRetention); err != nil || d <= 0 {
+		return errors.New("assistant.idle_retention must be positive")
 	}
 	if grace, err := time.ParseDuration(a.ShutdownGrace); err != nil || grace <= 0 || grace > 5*time.Minute {
 		return errors.New("assistant.shutdown_grace must be positive and at most 5m")
@@ -250,7 +257,7 @@ type assistantRunStateKey struct{}
 
 func assistantAPIPath(path string) bool {
 	switch path {
-	case "/api/assistant/info", "/api/assistant/csrf", "/api/assistant/run", "/api/assistant/agent/default/run", "/api/assistant/sandbox/read", "/api/assistant/sandbox/frame":
+	case "/api/assistant/thread", "/api/assistant/info", "/api/assistant/csrf", "/api/assistant/run", "/api/assistant/agent/default/run", "/api/assistant/sandbox/read", "/api/assistant/sandbox/frame":
 		return true
 	}
 	return false
@@ -354,6 +361,16 @@ func (s *Service) handleAssistant(w http.ResponseWriter, r *http.Request, prefix
 		return
 	}
 	switch path {
+	case "/api/assistant/thread":
+		if r.Method != http.MethodGet && r.Method != http.MethodDelete {
+			w.Header().Set("Allow", "GET, DELETE")
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+		if r.Method == http.MethodDelete && !s.validAdminReportsCSRF(w, r, prefix+path) {
+			return
+		}
+		s.handleAssistantThread(w, r, sub)
 	case "/api/assistant/sandbox/frame":
 		if r.Method != http.MethodGet {
 			w.Header().Set("Allow", "GET")

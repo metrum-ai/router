@@ -5,6 +5,11 @@ doc_type: reference
 
 # Upgrade Guide
 
+## Assistant conversation storage
+
+Enabled console assistants create dedicated conversation tables in the usage database. Include these tables in the database backup retention policy. Existing configurations default to a seven-day idle interval. Configure a positive duration in `server.admin_reports.assistant.idle_retention` to change it.
+
+
 ## Breaking change for v5.0.0 callers without quotas
 
 Before starting v5.1, check that every caller resolves to a quota. The router checks the caller, its environment, its project and then `server.quota_defaults`. Existing positive limits count. To permit unlimited usage, declare `unlimited: true` explicitly. Startup diagnostics identify callers that still need a policy.

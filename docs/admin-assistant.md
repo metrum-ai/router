@@ -120,3 +120,11 @@ block in `messages-stream.txt` and the tool-use block in
 parser reports unexpected EOF for both. This offline check covers the
 router-facing Messages framing only. Direct embedded Bedrock execution, AWS
 wire framing and SigV4 remain unverified by this replay.
+
+## Conversation data handling
+
+The assistant resolves a console user's current thread from the authenticated subject and domain. Fetch it with `GET api/assistant/thread`. Purge the current conversation with `DELETE api/assistant/thread` using the same Origin, CSRF header, cookie and assistant grant as a run. The next lookup creates a fresh thread ID.
+
+The storage policy permits conversation content only in dedicated conversation, transcript and agent-state tables in the usage database. Request and usage rows, logs, audit, metrics, usage exports and reports must exclude conversation content. A deletion audit may identify the subject, thread and action. A secret-bearing tool result must become a redacted marker before transcript or checkpoint storage. Trusted credential inputs and one-time secret deliveries must bypass both stores.
+
+Whole-database backups can include conversation tables. Purging the current conversation removes its live database records. Existing backup copies follow the database operator's backup retention and disposal policy.
