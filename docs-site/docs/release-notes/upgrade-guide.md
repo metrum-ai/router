@@ -15,6 +15,12 @@ Existing callers load with empty descriptive labels. To delegate caller edits, g
 
 To delegate retired caller deletion, grant `admin:callers` action `delete` in the caller’s project/environment and enable `admin:callers:delete` for scoped API keys. Revoke the caller before running `metrum-ai-routerctl callers delete [admin flags] CALLER_ID`.
 
+## Instance storage paths
+
+On startup and config refresh, the router resolves relative state, SQLite, request and security log, Unix socket, authorization policy and TLS material paths against the instance base. By default the base is the directory containing the configuration file. A relative `server.data_dir` selects a subdirectory of that directory. DB-backed deployments use the bootstrap file to choose the base on each replica.
+
+Before upgrading an installation that launched from another working directory, locate its existing databases, logs and state. Set the data directory to their existing base, or use their existing absolute paths, so the router reopens them after restart. Keep the configured files in place for rollback.
+
 ## Existing ACME caches
 
 The serving and admin ACME listeners now default to the `tls` subdirectory of the instance base (the configuration file’s directory, or its `server.data_dir` override). Relative `cache_dir` values also resolve from the instance base. Before restarting an instance that used the former default, set `server.tls.acme.cache_dir` or `admin.tls.acme.cache_dir` explicitly to `/var/lib/metrum-ai-router/tls` to reuse its account key and certificates. For a previously relative setting, use the absolute path to the existing cache. Run `metrum-ai-routerctl doctor --security --config <file>` to check for the former default directory. The router does not move existing keys or certificates.
