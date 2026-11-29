@@ -83,15 +83,29 @@ exec "$TEST_NODE" "$TEST_CLI" "$@"
 					return
 				}
 				system := string(body.Messages[0].Content)
-				if !strings.Contains(system, "Scoped skill marker first.") || !strings.Contains(system, "Scoped skill marker second.") || strings.Contains(system, "Unselected marker.") || len(body.Tools) != len(tools) {
+				if !strings.Contains(system, "first: Local test resource.") || !strings.Contains(system, "second: Local test resource.") || strings.Contains(system, "Scoped skill marker") || strings.Contains(system, "ambient") || len(body.Tools) != len(tools)+1 {
 					t.Error("explicit skill prompt or tool isolation failed")
+					return
 				}
 				w.Header().Set("Content-Type", "text/event-stream")
+				if !strings.Contains(string(body.Tools[len(body.Tools)-1]), "read_skill") {
+					t.Error("missing read_skill")
+				}
+				if observed == 1 {
+					io.WriteString(w, "data: "+`{"id":"fixture","choices":[{"index":0,"delta":{"role":"assistant","tool_calls":[{"index":0,"id":"skill1","type":"function","function":{"name":"read_skill","arguments":"{\"name\":\"first\"}"}}]},"finish_reason":"tool_calls"}],"usage":{"prompt_tokens":9,"completion_tokens":1,"total_tokens":10}}`+"\n\ndata: [DONE]\n\n")
+					return
+				}
+				if observed == 2 {
+					result := string(body.Messages[len(body.Messages)-1].Content)
+					if !strings.Contains(result, "Scoped skill marker first.") || strings.Contains(result, "Scoped skill marker second.") {
+						t.Error("wrong skill document")
+					}
+				}
 				if len(tools) > 0 {
-					if len(body.Tools) != 1 || !strings.Contains(string(body.Tools[0]), "getAdminReportSummary") {
+					if len(body.Tools) != 2 || !strings.Contains(string(body.Tools[0]), "getAdminReportSummary") {
 						t.Error("unexpected function manifest")
 					}
-					if observed == 1 {
+					if observed == 2 {
 						io.WriteString(w, "data: "+`{"id":"fixture","choices":[{"index":0,"delta":{"role":"assistant","tool_calls":[{"index":0,"id":"scoped1","type":"function","function":{"name":"getAdminReportSummary","arguments":"{}"}}]},"finish_reason":"tool_calls"}],"usage":{"prompt_tokens":9,"completion_tokens":1,"total_tokens":10}}`+"\n\ndata: [DONE]\n\n")
 						return
 					}
@@ -136,7 +150,7 @@ exec "$TEST_NODE" "$TEST_CLI" "$@"
 				}
 				return map[string]int{"count": 7341}, nil
 			}, func(delta string) { reply.WriteString(delta) })
-			if err != nil || used != 10*(1+len(tools)) || reply.String() != "Ready" || observed != 1+len(tools) || called != len(tools) {
+			if err != nil || used != 10*(2+len(tools)) || reply.String() != "Ready" || observed != 2+len(tools) || called != len(tools) {
 				t.Fatalf("external turn usage=%d requests=%d error=%v", used, observed, err)
 			}
 			after, err := os.ReadFile(filepath.Join(operator, "models.json"))

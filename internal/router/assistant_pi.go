@@ -201,7 +201,7 @@ func executeAssistantRPC(ctx context.Context, dataDir string, run assistantPiRun
 		}
 	}
 	agent, work, sessions := filepath.Join(dir, "agent"), filepath.Join(dir, "work"), filepath.Join(dir, "sessions")
-	var extraEnv, skillArgs []string
+	var extraEnv []string
 	if run.external == nil || !filepath.IsAbs(run.external.Executable) {
 		return errPiUnavailable
 	}
@@ -221,7 +221,13 @@ func executeAssistantRPC(ctx context.Context, dataDir string, run assistantPiRun
 	if err := os.WriteFile(extension, []byte(agentassets.RouterExtension), 0600); err != nil {
 		return errPiUnavailable
 	}
-	skillArgs, err = assistantExplicitSkillArgs(run.external.SkillDirs)
+	skills, err := loadAssistantSkills(run.external)
+	if err != nil {
+		return err
+	}
+	defer skills.close()
+	var instruction string
+	instruction, run.Tools, call, err = skills.bind(run.Tools, call)
 	if err != nil {
 		return err
 	}
@@ -270,8 +276,7 @@ func executeAssistantRPC(ctx context.Context, dataDir string, run assistantPiRun
 	if socketDir != dir {
 		socket = "/proc/self/cwd/../rpc.sock"
 	}
-	args := []string{"--mode", "rpc", "--offline", "--no-approve", "--no-builtin-tools", "--no-mcp", "--no-extensions", "--no-skills", "--no-context-files", "--no-themes", "--no-prompt-templates", "--extension", extension, "--provider", run.provider, "--model", run.Model, "--session-dir", sessions, "--session", session, "--system-prompt", assistantRPCPrompt}
-	args = append(args, skillArgs...)
+	args := []string{"--mode", "rpc", "--offline", "--no-approve", "--no-builtin-tools", "--no-mcp", "--no-extensions", "--no-skills", "--no-context-files", "--no-themes", "--no-prompt-templates", "--extension", extension, "--provider", run.provider, "--model", run.Model, "--session-dir", sessions, "--session", session, "--system-prompt", instruction}
 
 	if run.API == "openai-responses" {
 		args = append(args, "--thinking", run.ReasoningEffort)

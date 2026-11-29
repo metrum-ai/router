@@ -17,6 +17,15 @@ func (s *Service) runEmbeddedAssistant(ctx context.Context, cfg AssistantConfig,
 	if len(defs) > 0 && call == nil {
 		return 0, errAssistantConfig
 	}
+	skills, err := loadAssistantSkills(nil)
+	if err != nil {
+		return 0, err
+	}
+	defer skills.close()
+	instruction, defs, call, err := skills.bind(defs, call)
+	if err != nil {
+		return 0, err
+	}
 	relay, err := s.startAssistantRelay(ctx, cfg, true)
 	if err != nil {
 		return 0, err
@@ -31,7 +40,7 @@ func (s *Service) runEmbeddedAssistant(ctx context.Context, cfg AssistantConfig,
 			runErr = failure
 		}
 	}()
-	settings := embeddedagent.Config{Model: cfg.Model, API: cfg.API, ReasoningEffort: cfg.ReasoningEffort, MaxRounds: cfg.MaxRounds, MaxToolCalls: cfg.MaxToolCalls, Instruction: assistantRPCPrompt,
+	settings := embeddedagent.Config{Model: cfg.Model, API: cfg.API, ReasoningEffort: cfg.ReasoningEffort, MaxRounds: cfg.MaxRounds, MaxToolCalls: cfg.MaxToolCalls, Instruction: instruction,
 		EncodeAnthropic: func(body map[string]any) ([]byte, error) {
 			return encodeAnthropicPassthrough(cfg.Model, &IRRequest{Raw: body}, Target{})
 		}}

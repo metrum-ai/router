@@ -24,7 +24,7 @@ server:
       timeout: 50s
 ```
 
-The default embedded backend uses Eino’s Go agent runner inside the router process. Both backends use the same scoped tool contract. The in-process agent reads the six bundled administration skills as Markdown. To reuse a configured provider, set the assistant’s provider and model alias and omit the assistant endpoint and credential reference. The router resolves both from the same provider. An explicitly configured assistant endpoint requires its own credential reference. To run Pi over RPC, configure the external process backend described below. Router releases ship without Node or Pi.
+The default embedded backend uses Eino’s Go agent runner inside the router process. Both backends use the same scoped tool contract. The in-process agent receives an index of the six router-owned administration skills. Both Eino and external Pi can call `read_skill({})` for the names and descriptions, or `read_skill({"name":"…"})` for one indexed Markdown document. Skill reads count toward the turn’s tool-call limit. To reuse a configured provider, set the assistant’s provider and model alias and omit the assistant endpoint and credential reference. The router resolves both from the same provider. An explicitly configured assistant endpoint requires its own credential reference. To run Pi over RPC, configure the external process backend described below. Router releases ship without Node or Pi.
 
 For OpenRouter, set `provider: openrouter`, `api_key_env: OPENROUTER_API_KEY`, and a model ID supported by your OpenRouter account. The default OpenRouter base URL is `https://openrouter.ai/api/v1`. Supply credentials through the router process environment. An unavailable key disables the assistant.
 
@@ -75,7 +75,7 @@ server:
 
 An explicit absolute `agent_dir` takes precedence over an allow-listed `PI_CODING_AGENT_DIR`. Otherwise the run gets a private agent directory. The same precedence applies to `session_dir` and `PI_CODING_AGENT_SESSION_DIR`; a configured session parent must exist and receives a private, temporary child directory for each run. The router never writes a provider manifest into the operator's agent directory. Pass a provider credential name explicitly only when the operator's provider needs it. An executable whose shebang uses `env node` may need an explicit `PATH` containing Node 24.
 
-Each `skill_dirs` entry names one absolute directory containing a regular `SKILL.md`. The launcher passes both `--skill DIR` and `--append-system-prompt DIR/SKILL.md` in configuration order. Auto-discovery, filesystem tools, and MCP remain disabled. The router supplies its scoped RPC extension.
+Each `skill_dirs` entry names one absolute directory containing a regular `SKILL.md`. The router indexes only the configured directories, in order. Each document needs YAML front matter with a unique lowercase, hyphen-separated skill name and a description. External Pi receives only this index in its system instructions. The router rejects symbolic links in the configured path and pins the selected file for the turn. Auto-discovery, filesystem tools, and MCP remain disabled. The router supplies its scoped RPC extension.
 
 ### External AG-UI service
 

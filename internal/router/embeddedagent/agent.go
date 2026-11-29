@@ -6,15 +6,12 @@ package embeddedagent
 import (
 	"context"
 	"encoding/json"
-	"io/fs"
-	"strings"
 
 	"github.com/cloudwego/eino/adk"
 	"github.com/cloudwego/eino/components/tool"
 	"github.com/cloudwego/eino/compose"
 	"github.com/cloudwego/eino/schema"
 	"github.com/eino-contrib/jsonschema"
-	assets "github.com/metrum-ai/router/agent"
 )
 
 type libraryTool struct {
@@ -58,27 +55,13 @@ func Run(ctx context.Context, cfg Config, relay Relay, history []Message, defs [
 		}
 		tools = append(tools, libraryTool{&schema.ToolInfo{Name: name, Desc: description, ParamsOneOf: schema.NewParamsOneOfByJSONSchema(&params)}, call, budget})
 	}
-	var instruction strings.Builder
-	instruction.WriteString(cfg.Instruction)
-	paths, err := fs.Glob(assets.Skills, "skills/*/SKILL.md")
-	if err != nil {
-		return 0, ErrConfig
-	}
-	for _, path := range paths {
-		b, err := assets.Skills.ReadFile(path)
-		if err != nil {
-			return 0, ErrConfig
-		}
-		instruction.WriteString("\n\n")
-		instruction.Write(b)
-	}
 	agent, err := adk.NewChatModelAgent(ctx, &adk.ChatModelAgentConfig{Name: "router", Model: m, MaxIterations: cfg.MaxRounds + 1, ToolsConfig: adk.ToolsConfig{ToolsNodeConfig: compose.ToolsNodeConfig{Tools: tools, ExecuteSequentially: true, UnknownToolsHandler: func(context.Context, string, string) (string, error) {
 		return `{"error":{"class":"forbidden","message":"Tool unavailable to this session."}}`, nil
 	}}}})
 	if err != nil {
 		return 0, ErrConfig
 	}
-	msgs := []*schema.Message{schema.SystemMessage(instruction.String())}
+	msgs := []*schema.Message{schema.SystemMessage(cfg.Instruction)}
 	for _, h := range history {
 		msgs = append(msgs, &schema.Message{Role: schema.RoleType(h.Role), Content: h.Content})
 	}
