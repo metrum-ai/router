@@ -813,7 +813,7 @@ verify-assistant-node:
 verify-assistant-node-release:
 	$(PYTHON) scripts/package_assistant_node.py --verify-upstream $(if $(NODE_RELEASE_ARCHIVE),--archive "$(NODE_RELEASE_ARCHIVE)")
 
-assistant-release-assets: assistant-release-pi
+assistant-release-assets: assistant-release-pi prepare-admin-assistant-example
 ifeq ($(GOOS)/$(GOARCH),linux/amd64)
 assistant-release-assets: assistant-release-node
 endif
