@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/http/httptest"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 )
@@ -105,4 +106,31 @@ func TestAssistantWeeklySummaryFitsModelTransport(t *testing.T) {
 	if frame.Data["period"] == nil || frame.Data["summary"].(map[string]any)["requests"] != float64(168) {
 		t.Fatal("model did not receive the scoped weekly count")
 	}
+}
+
+func TestAssistantMetricPresetCatalog(t *testing.T) {
+	for _, def := range assistantReadToolDefinitions() {
+		fn := def["function"].(map[string]any)
+		if fn["name"] != "chart_metrics" {
+			continue
+		}
+		props := fn["parameters"].(map[string]any)["properties"].(map[string]any)
+		metric := props["metric"].(map[string]any)
+		catalog := metric["description"].(string)
+		for _, entry := range []string{
+			"requests [time]: Requests (count), Successes (count), Errors (count)",
+			"tokens [provider]: Input Tokens (tokens), Output Tokens (tokens), Total Tokens (tokens)",
+		} {
+			if !strings.Contains(catalog, entry) {
+				t.Errorf("missing published preset %q in %q", entry, catalog)
+			}
+		}
+		for _, name := range metric["enum"].([]string) {
+			if !strings.Contains(catalog, name+" [") {
+				t.Errorf("offered metric %q has no published series metadata", name)
+			}
+		}
+		return
+	}
+	t.Fatal("missing chart_metrics definition")
 }
