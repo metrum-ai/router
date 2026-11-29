@@ -9,9 +9,12 @@ import (
 	"errors"
 	"fmt"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"gopkg.in/yaml.v3"
 )
 
 func assistantKeysTestService(t *testing.T) *Service {
@@ -104,7 +107,7 @@ func TestAssistantKeysScopeAndProjection(t *testing.T) {
 			t.Fatal(err)
 		}
 		rows := value.(assistantKeyResult).Rows
-		if len(rows) != 1 || rows[0].ID != "visible" || (c.name == "listCallers" && (rows[0].Honeytoken != nil || rows[0].Owner != "alice" || rows[0].Created != "2026-07-21T12:00:00Z" || rows[0].Groups != "default, premium")) {
+		if len(rows) != 1 || rows[0].ID != "visible" || (c.name == "listCallers" && (rows[0].Honeytoken != nil || rows[0].Owner != "alice" || rows[0].Created != "2026-07-21T12:00:00Z" || rows[0].Groups != "default, premium" || rows[0].Allow == nil || !slices.Equal(*rows[0].Allow, []string{"default", "premium"}))) {
 			t.Fatal("incorrect caller projection")
 		}
 		data, _ := json.Marshal(value)
@@ -327,5 +330,106 @@ func TestAssistantInventoryCoverage(t *testing.T) {
 		if len(rows.Rows) != assistantKeyMaxRows || rows.truncated != (i == assistantKeyMaxRows) {
 			t.Fatalf("rows=%d truncated=%t after %d clients", len(rows.Rows), rows.truncated, i+1)
 		}
+	}
+}
+
+func TestCallerGroupAccess(t *testing.T) {
+	for _, allow := range [][]string{nil, {}, {"default"}} {
+		cfg := testConfig(t, "http://127.0.0.1:1", "test", t.TempDir())
+		cfg.Callers[0].Allow = allow
+		callers, err := prepareQuotaCallers(cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rc := requestContext{caller: callers[cfg.Callers[0].ID]}
+		if got := rc.callerCanUseGroup(cfg.Server.DefaultModelGroup); got != (len(allow) > 0) {
+			t.Fatalf("allow=%v default model authorized=%v", allow, got)
+		}
+		if rc.callerCanUseGroup("unlisted") {
+			t.Fatal("unlisted group authorized")
+		}
+		if len(allow) == 0 {
+			svc, err := New(cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			req := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(`{"messages":[{"role":"user","content":"hi"}]}`))
+			req.Header.Set("Authorization", "Bearer "+testToken)
+			w := httptest.NewRecorder()
+			svc.Handler().ServeHTTP(w, req)
+			svc.Close()
+			if w.Code != 404 {
+				t.Fatalf("omitted model with empty allowlist returned %d", w.Code)
+			}
+		}
+		_, err = GenerateCallerToken(TokenGenerateOptions{OwnerUser: "user", Project: "project", Allow: allow})
+		if (err == nil) != (len(allow) > 0) {
+			t.Fatalf("ordinary key issuance allow=%v error=%v", allow, err)
+		}
+	}
+}
+
+func TestAssistantSeededCallerGroupParity(t *testing.T) {
+	s := assistantKeysTestService(t)
+	mux := callerAdminTestMux(t, s.configControlPlane, nil)
+	issued := callerAdminRequest(t, mux, "POST", "/admin/v1/callers/issue", map[string]any{
+		"owner_user": "alex", "project": "demo", "environment": "staging", "key_slug": "decoy", "honeytoken_label": "synthetic-decoy",
+	}, true)
+	if issued.Code != 201 {
+		t.Fatalf("seed issuance returned %d", issued.Code)
+	}
+	const id = "alex-demo-staging"
+	var raw string
+	if err := s.configControlPlane.Raw("SELECT canonical_yaml FROM router_config_documents WHERE config_set_id='set-1'").Scan(&raw).Error; err != nil {
+		t.Fatal(err)
+	}
+	var doc Config
+	if err := yaml.Unmarshal([]byte(raw), &doc); err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, c := range doc.Callers {
+		if c.ID == id {
+			found = true
+			if len(c.Allow) != 0 || c.Honeytoken == nil {
+				t.Fatal("unexpected seed declaration")
+			}
+		}
+	}
+	if !found {
+		t.Fatal("seed declaration missing")
+	}
+	listed := callerAdminRequest(t, mux, "GET", "/admin/v1/callers", nil, true)
+	var view callerAdminPublicListResponse
+	if listed.Code != 200 || json.Unmarshal(listed.Body.Bytes(), &view) != nil {
+		t.Fatalf("list returned %d", listed.Code)
+	}
+	var adminAllow []string
+	for _, c := range view.Callers {
+		if c.ID == id {
+			adminAllow = c.Allow
+		}
+	}
+	if adminAllow == nil || len(adminAllow) != 0 {
+		t.Fatal("admin list did not return an empty array")
+	}
+	r := httptest.NewRequest("POST", "/", nil)
+	// This subject can list callers across domains but can read security reports only in local/test.
+	sub := adminAuthSubject{subject: "basic:security", domain: "demo/staging", source: "basic"}
+	v, err := s.assistantKeyRead(r, sub, "listCallers", json.RawMessage("{}"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := v.(assistantKeyResult).Rows
+	if len(rows) != 1 || rows[0].ID != id || rows[0].Groups != "" || rows[0].Honeytoken != nil {
+		t.Fatal("incorrect caller metadata or domain scope")
+	}
+	b, err := json.Marshal(rows[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fields map[string]json.RawMessage
+	if json.Unmarshal(b, &fields) != nil || string(fields["allow"]) != "[]" {
+		t.Fatal("projected allow must be an empty array")
 	}
 }

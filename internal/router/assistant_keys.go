@@ -21,7 +21,7 @@ type assistantKeyContract struct {
 var callerQuotaNotFound = assistantToolError{"not-found", "No visible caller matched that exact ID. If listCallers is available, match the requested status, environment and project against its rows. Retry getCallerQuota with the unique matching row’s id. If several match, ask which caller ID the user means. If none match or listing is unavailable, ask for the exact caller ID."}
 
 var assistantKeyContracts = []assistantKeyContract{
-	{"listCallers", authzObjectAdminCallers, authzActionList, "", "Inference API-key directory. Lists caller IDs, owners, status, environment, project and allowed model groups.", false},
+	{"listCallers", authzObjectAdminCallers, authzActionList, "", "Inference API-key directory. Lists caller IDs, owners, status, environment, project and allow (the caller key’s configured model-group IDs; an empty array grants zero groups). The server default selects a model for an omitted model name and grants no group access.", false},
 	{"getCallerQuota", authzObjectAdminQuotas, authzActionRead, "id", "Read one caller’s effective daily, monthly and lifetime policy by caller ID (id). For example, effective_quota.quota.month.requests is the monthly cap and effective_quota.origins[\"month.requests\"] gives its source and scope. Look up each requested dimension separately. For a descriptive reference or a not-found result, use listCallers to match status, environment and project. Retry with the matching row’s id, or ask which ID if several match.", false},
 	{"listAdminClients", adminClientsObject, "list", "", "Administrative API-key directory. Lists administrative clients and each credential ID with its owner, status and UTC expiry.", true},
 	{"getAdminClient", adminClientsObject, "get", "client", "Read the authoritative detail for a named administrative client. Its credential rows contain credential IDs, status, creation, expiration and last use in UTC when recorded. The client argument is the administrative client ID.", true},
@@ -53,19 +53,20 @@ func assistantKeyDefinitions() []map[string]any {
 
 // These are the only fields that may cross either the browser or the model boundary.
 type assistantKeyRow struct {
-	ID          string `json:"id"`
-	Kind        string `json:"kind"`
-	Owner       string `json:"owner"`
-	Project     string `json:"project"`
-	Environment string `json:"environment"`
-	Status      string `json:"status"`
-	Created     string `json:"created"`
-	Expiry      string `json:"expiry"`
-	LastUsed    string `json:"lastUsed"`
-	Permissions string `json:"permissions"`
-	Groups      string `json:"groups"`
-	Honeytoken  *bool  `json:"honeytoken,omitempty"`
-	Quota       string `json:"quota,omitempty"`
+	ID          string    `json:"id"`
+	Kind        string    `json:"kind"`
+	Owner       string    `json:"owner"`
+	Project     string    `json:"project"`
+	Environment string    `json:"environment"`
+	Status      string    `json:"status"`
+	Created     string    `json:"created"`
+	Expiry      string    `json:"expiry"`
+	LastUsed    string    `json:"lastUsed"`
+	Permissions string    `json:"permissions"`
+	Allow       *[]string `json:"allow,omitempty"`
+	Groups      string    `json:"groups"`
+	Honeytoken  *bool     `json:"honeytoken,omitempty"`
+	Quota       string    `json:"quota,omitempty"`
 }
 type assistantKeyResult struct {
 	truncated      bool
@@ -152,6 +153,7 @@ func keyField(v string) string {
 	}
 	return v
 }
+
 func (s *Service) assistantCallerKeyRows(r *http.Request, sub adminAuthSubject, c assistantKeyContract, id string) (assistantKeyResult, error) {
 	result := assistantKeyResult{Rows: []assistantKeyRow{}}
 	if c.name == "listCallers" {
@@ -176,7 +178,7 @@ func (s *Service) assistantCallerKeyRows(r *http.Request, sub adminAuthSubject, 
 		}
 		result.truncated = len(callers.Callers) > assistantKeyMaxRows
 		for _, caller := range callers.Callers {
-			row := assistantKeyRow{ID: keyField(caller.ID), Kind: "caller", Project: keyField(caller.Project), Environment: keyField(caller.Environment), Owner: keyField(caller.OwnerUser), Created: keyField(caller.TokenIssuedAt), Status: keyField(caller.Status), Groups: keyField(strings.Join(caller.Allow, ", "))}
+			row := assistantKeyRow{ID: keyField(caller.ID), Kind: "caller", Project: keyField(caller.Project), Environment: keyField(caller.Environment), Owner: keyField(caller.OwnerUser), Created: keyField(caller.TokenIssuedAt), Status: keyField(caller.Status), Allow: &caller.Allow, Groups: keyField(strings.Join(caller.Allow, ", "))}
 			scoped := sub
 			scoped.domain = authzDomainForProjectEnvironment(caller.Project, caller.Environment)
 			if _, _, denied := s.reportsAuthorize(r, scoped, authzObjectSecurityReports, authzActionRead, false); !denied {
