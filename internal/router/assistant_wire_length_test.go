@@ -101,6 +101,15 @@ exec "$TEST_NODE" "$TEST_CLI" "$@"
 					t.Errorf("unexpected round %d cap %d tools %d", observed, req.Max, len(req.Tools))
 					return
 				}
+				if recovery && observed == 1 {
+					var descriptions strings.Builder
+					for _, tool := range req.Tools {
+						descriptions.Write(tool)
+					}
+					if !strings.Contains(descriptions.String(), assistantGroupIDHint) {
+						t.Error("group identifier source missing from provider tool schema")
+					}
+				}
 				if observed > 1 {
 					found := false
 					for _, item := range req.Input {

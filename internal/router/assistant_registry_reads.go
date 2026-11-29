@@ -70,7 +70,12 @@ func (p assistantReadProjection) definition(op Operation) map[string]any {
 		params["required"] = p.IDs
 	}
 	description := op.Summary + ". Returns bounded rows of " + strings.Join(slices.Sorted(maps.Keys(p.Columns)), ", ") + "."
-	if op.ID == "listPolicySets" {
+	switch op.ID {
+	case "listConfigGroups":
+		description += " Use this inventory to discover group names. For a named group’s routing configuration, read getConfigGroup with its name."
+	case "getConfigGroup":
+		description += " Read the named group’s configured strategy and ordered targets, including provider, model_ref, and weight."
+	case "listPolicySets":
 		description += " Supply project to list distinct applicable rules from the active set, including wildcard and project environment domains."
 	}
 	return map[string]any{"type": "function", "function": map[string]any{"name": op.ID, "description": description, "parameters": params}}
