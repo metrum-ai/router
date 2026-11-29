@@ -329,3 +329,74 @@ func TestAssistantInventoryCoverage(t *testing.T) {
 		}
 	}
 }
+
+func TestCallerGroupAccess(t *testing.T) {
+	for _, allow := range [][]string{nil, {}, {"default"}} {
+		cfg := testConfig(t, "http://127.0.0.1:1", "test", t.TempDir())
+		cfg.Callers[0].Allow = allow
+		callers, err := prepareQuotaCallers(cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rc := requestContext{caller: callers[cfg.Callers[0].ID]}
+		if got := rc.callerCanUseGroup(cfg.Server.DefaultModelGroup); got != (len(allow) > 0) {
+			t.Fatalf("allow=%v default model authorized=%v", allow, got)
+		}
+		if rc.callerCanUseGroup("unlisted") {
+			t.Fatal("unlisted group authorized")
+		}
+		if len(allow) == 0 {
+			svc, err := New(cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			req := httptest.NewRequest("POST", "/v1/chat/completions", strings.NewReader(`{"messages":[{"role":"user","content":"hi"}]}`))
+			req.Header.Set("Authorization", "Bearer "+testToken)
+			w := httptest.NewRecorder()
+			svc.Handler().ServeHTTP(w, req)
+			svc.Close()
+			if w.Code != 404 {
+				t.Fatalf("omitted model with empty allowlist returned %d", w.Code)
+			}
+		}
+		_, err = GenerateCallerToken(TokenGenerateOptions{OwnerUser: "user", Project: "project", Allow: allow})
+		if (err == nil) != (len(allow) > 0) {
+			t.Fatalf("ordinary key issuance allow=%v error=%v", allow, err)
+		}
+	}
+}
+
+func TestAssistantBlankCallerGroups(t *testing.T) {
+	s := assistantKeysTestService(t)
+	db := s.configControlPlane
+	if err := db.Exec("DELETE FROM router_config_caller_allowed_groups WHERE caller_id='visible'").Error; err != nil {
+		t.Fatal(err)
+	}
+	r := httptest.NewRequest("POST", "/", nil)
+	sub := adminAuthSubject{source: "basic", subject: "basic:pivot", domain: "local/test"}
+	var doc string
+	if err := db.Raw("SELECT canonical_yaml FROM router_config_documents WHERE config_set_id='set-1'").Scan(&doc).Error; err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ allow, want string }{
+		{"    allow: [private-unprojected-group]", "Group access unverified (caller directory and active declaration disagree)"},
+		{"", "No model groups granted by the caller key allowlist"},
+		{"    allow: []", "No model groups granted by the caller key allowlist"},
+	} {
+		raw := strings.Replace(doc, "    allow:\n      - agent-default\n      - contract-group", tc.allow, 1)
+		if raw == doc {
+			t.Fatal("fixture did not change")
+		}
+		if err := db.Exec("UPDATE router_config_documents SET canonical_yaml=? WHERE config_set_id='set-1'", raw).Error; err != nil {
+			t.Fatal(err)
+		}
+		value, err := s.assistantKeyRead(r, sub, "listCallers", json.RawMessage("{}"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		rows := value.(assistantKeyResult).Rows
+		if len(rows) != 1 || rows[0].Groups != tc.want || rows[0].Honeytoken != nil {
+			t.Fatalf("unexpected projection %+v", rows)
+		}
+	}
+}

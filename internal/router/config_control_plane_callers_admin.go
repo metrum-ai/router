@@ -420,6 +420,7 @@ type callerAdminPublicView struct {
 }
 
 type callerAdminCallerView struct {
+	canonicalHasGroups bool
 	callerAdminPublicView
 	TokenHash string `json:"token_hash,omitempty"`
 }
@@ -534,7 +535,8 @@ func (h *callerAdminHandler) listCallers(allowDomain func(string) bool, omitVeri
 			return callerAdminListResponse{}, &callerListError{http.StatusServiceUnavailable, "callers-config-set-unavailable"}
 		}
 		resp.Callers = append(resp.Callers, callerAdminCallerView{
-			TokenHash: tokenHash,
+			canonicalHasGroups: len(caller.Allow) > 0,
+			TokenHash:          tokenHash,
 			callerAdminPublicView: callerAdminPublicView{
 				ID:             row.CallerID,
 				OwnerUser:      row.OwnerUser,
