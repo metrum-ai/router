@@ -1099,11 +1099,20 @@ func callersCommand(args []string) {
 		}
 		// Callers are credentials: a silently replaced entry invalidates a token
 		// another process already holds (#755). Refuse before writing anything.
-		if *writeCfg && !*replaceCfg {
+		if *writeCfg {
 			for _, existing := range cfg.Callers {
-				if existing.ID == generated.Caller.ID {
+				if existing.ID != generated.Caller.ID {
+					continue
+				}
+				if !*replaceCfg {
 					die("caller %q already exists in %s; refusing to replace its credential (pass --replace to replace that caller, or a distinct --owner-user/--project/--env for a separate caller)", generated.Caller.ID, *configPath)
 				}
+				generated.Caller.Quota = existing.Quota
+				generated.Caller.Key = existing.Key
+				break
+			}
+			if _, err := cfg.ResolveCallerQuota(generated.Caller); err != nil {
+				die("caller %q quota: %v", generated.Caller.ID, err)
 			}
 		}
 		if err := writeNewPrivateFile(*tokenOut, []byte(generated.Token+"\n")); err != nil {
