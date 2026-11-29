@@ -45,6 +45,7 @@ server:
     assistant:
       enabled: true
       model: gpt-6-luna
+      max_tokens: 8192
       provider: openai
       api_key_env: OPENAI_API_KEY
 state_path: state.json
