@@ -56,13 +56,23 @@ func (t libraryTool) InvokableRun(ctx context.Context, args string, _ ...tool.Op
 	return safe, nil
 }
 
-func (s *Service) runEmbeddedAssistant(ctx context.Context, cfg AssistantConfig, history []assistantMessage, defs []map[string]any, call func(string, json.RawMessage) (any, error), onText func(string)) (int, error) {
+func (s *Service) runEmbeddedAssistant(ctx context.Context, cfg AssistantConfig, history []assistantMessage, defs []map[string]any, call func(string, json.RawMessage) (any, error), onText func(string)) (used int, runErr error) {
 	cfg.defaults()
 	relay, err := s.newAssistantRelay(ctx, cfg)
 	if err != nil {
 		return 0, err
 	}
-	defer relay.Close()
+	// A decoder can see EOF when the relay rejects a terminal event. Join the
+	// active request before reading the settled usage and safe failure class.
+	defer func() {
+		relay.Close()
+		used = relay.Usage()
+		if ctx.Err() != nil {
+			runErr = ctx.Err()
+		} else if err := relay.Failure(); err != nil {
+			runErr = err
+		}
+	}()
 	budget := &libraryRunBudget{maxCalls: cfg.MaxToolCalls}
 	m := &libraryModel{relay: relay, cfg: cfg, budget: budget}
 	var tools []tool.BaseTool
@@ -114,13 +124,7 @@ func (s *Service) runEmbeddedAssistant(ctx context.Context, cfg AssistantConfig,
 			break
 		}
 		if ev.Err != nil {
-			if ctx.Err() != nil {
-				return relay.Usage(), ctx.Err()
-			}
-			if failure := relay.Failure(); failure != nil {
-				return relay.Usage(), failure
-			}
-			return relay.Usage(), errAssistantModel
+			return 0, errAssistantModel
 		}
 		if ev.Output == nil || ev.Output.MessageOutput == nil {
 			continue
@@ -128,9 +132,9 @@ func (s *Service) runEmbeddedAssistant(ctx context.Context, cfg AssistantConfig,
 		out := ev.Output.MessageOutput
 		if out.IsStreaming {
 			if err := emitLibraryStream(out, onText); err != nil {
-				return relay.Usage(), err
+				return 0, err
 			}
 		}
 	}
-	return relay.Usage(), ctx.Err()
+	return 0, nil
 }
