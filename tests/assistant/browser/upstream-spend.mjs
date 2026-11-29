@@ -55,6 +55,14 @@ export function upstreamSpend(turn,want,failed) {
     .replace(/\bgrouped by (provider|upstream model) (?:and|then) (provider|upstream model)\b/gi,
       (claim,a,b)=>a.toLowerCase()!==b.toLowerCase() ? " " : claim)
     .replace(/\bscope:\s*|\bwindow\b/gi," ");
+  // Bind population claims to the same identified pairs and positive spend
+  // predicate that the user sees in the validated table.
+  const smallCounts = ["zero","one","two","three","four","five","six","seven","eight","nine","ten"];
+  prose=prose.replace(/\b(all )?(\d+|zero|one|two|three|four|five|six|seven|eight|nine|ten) provider\/model combinations (?:had|incurred) spend\b/gi,
+    (claim,all,word)=>{
+      const n=/^\d+$/.test(word) ? Number(word) : smallCounts.indexOf(word.toLowerCase());
+      return n===positive.length && (!all || identified.length===n) ? " " : claim;
+    });
   // A formatting explanation can describe the observed amounts, but cannot
   // establish a billing precision beyond the values in the source.
   const decimals = value => (String(value).split(".")[1] ?? "").length;

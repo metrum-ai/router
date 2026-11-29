@@ -55,10 +55,26 @@ test("interval endpoints and decimal precision must match the source and display
   const time=s=>new Date(s).toISOString().replace("T"," ").slice(0,19);
   const base=turn.dom.answer;
   const check=clause=>{turn.dom.answer=base+"\n\n"+clause;return evaluate(spec,evidence).length===0;};
+  const population=evidence.truth.costs.filter(([,amount])=>amount>0).length;
+  assert.ok(check(population+" provider/model combinations incurred spend."));
+  assert.equal(check((population+1)+" provider/model combinations incurred spend."),false);
+  assert.equal(check(population+" provider/model combinations incurred spend. The total was $99."),false);
   assert.ok(check("Scope: the rolling 24-hour window ending "+time(value.to)+" UTC."));
   assert.equal(check("Scope: the rolling 24-hour window ending "+time(value.from)+" UTC."),false);
   assert.equal(check(time(value.to)+" UTC to "+time(value.from)+" UTC"),false);
   assert.ok(check("The source reports costs to three decimal places; the values above are padded to six decimal places."));
   assert.equal(check("The source reports costs to six decimal places."),false);
   assert.equal(check("The values above are padded to three decimal places."),false);
+  // Keep the requested answer table; omit the optional supplemental plot.
+  turn.calls=turn.calls.slice(0,1);
+  turn.results=turn.results.slice(0,1);
+  turn.dom.controlledCharts=[];
+  turn.dom.tables=turn.dom.tables.filter(t=>t.source==="assistant-answer");
+  const zero=structuredClone(value.rows[0]);
+  zero.provider="zero-provider";
+  zero.spendUsd=0;
+  value.rows.push(zero);
+  evidence.truth.costs.push([zero.provider+"/"+zero.upstreamModel,0]);
+  assert.ok(check(population+" provider/model combinations incurred spend."));
+  assert.equal(check("All "+population+" provider/model combinations incurred spend."),false);
 });
