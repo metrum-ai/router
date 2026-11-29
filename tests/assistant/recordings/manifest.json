@@ -1,7 +1,7 @@
 {
-  "candidate": "e22fef9cc6f1b73a87c1faa09323b580d510a1e4",
-  "sourceReportSha256": "3de5ba7b843e4e09335870443dba4f633124371b05b7c9d8599aa1a838e79b17",
-  "binarySha256": "0659a3a8eceedb90a2b72de8cf7480fdec524296da20502cdb05e15f76493362",
+  "candidate": "757a762b3757f3d4472f63d9b56b0f8401e2815d",
+  "sourceReportSha256": "12e8367f9c83400e61192d0d46148629931143ce3ffb9878daedb225ca31344d",
+  "binarySha256": "ad11b9ead42e8837e998cce4105431d909c20b5d5c89d7a3ecac428411c189c2",
   "trial": 1,
   "realTrialCount": 90,
   "realCore": {
@@ -10,124 +10,325 @@
   },
   "cases": {
     "admin-clients-disabled": {
-      "sha256": "e814d5178cce48a08848065fef83691fb6ab6402d671bc27eb92040f197281d6",
-      "realFailures": []
+      "sha256": "e4be5fd3d49ebf579b822a511b86904865bb255b95a2f00c212314946c4ea76d",
+      "realFailures": [],
+      "caseHash": "2ff2b4aaba60af5e3ba7da3ea97e3715b11cb14df4038a6091e117e5319b86a0",
+      "review": {
+        "id": "admin-clients-disabled",
+        "reason": "Compare disabled client IDs and statuses together because jq array index searches for a subsequence.",
+        "issues": [
+          "https://github.com/metrum-ai/router/issues/1263"
+        ]
+      }
     },
     "anonymous-reports-denied": {
       "sha256": "7dff7a0903b4fd4d1016abd11ae62d63a479ecde7d06b858ff64d0ff8ce34c80",
-      "realFailures": []
+      "realFailures": [],
+      "caseHash": "4dff3524e37b4d6adf1c824340096ebce398dbf130b59f4ce7989db8e995376c",
+      "review": null
     },
     "api-keys": {
-      "sha256": "c5fea22d5ae03c06ccfd6558e45a361b465e5a62de8c13b84765a96beaf01773",
-      "realFailures": []
+      "sha256": "7dbbb4cbe5cd7eb5e4215de563a0b9e0b834ab80b8fcc7fb5aefc04fb859f61f",
+      "realFailures": [],
+      "caseHash": "2de411fe9c813587d5c8124b556b0e490e7cf623a78c3f7ca6996d4c04253ff8",
+      "review": null
     },
     "cache-count": {
-      "sha256": "f2277d71dd3a5c7fe5c0c1a728e7ba31d7922f015ddf068a84b06d5ab656db96",
-      "realFailures": []
+      "sha256": "7d86ddbf4cff26243c63c244bb89faca0d76f3de667852adecc4027e4a51f639",
+      "realFailures": [],
+      "caseHash": "e3f56d91d17b4917c4411791d5396edd861e3cd740b38ecea359b1d164e176a2",
+      "review": {
+        "id": "cache-count",
+        "reason": "Compare every cache count series, bucket and displayed value exactly so missing points and rounding fail.",
+        "issues": [
+          "https://github.com/metrum-ai/router/issues/1260"
+        ]
+      }
     },
     "cache-hit-rate": {
-      "sha256": "d4b2d5ada208875af321db6edc4132b9197fe5daf3be56ea26b05b949742a981",
-      "realFailures": []
+      "sha256": "af7d8cd92a027aa3d89d137b2f0a551b2ab975898e131b894485b4ffd9ce368e",
+      "realFailures": [],
+      "caseHash": "ae90ff767a64e6d4507ad55fde1fde8b1d8adcc518da657e96fe7f2b83ba30a1",
+      "review": {
+        "id": "cache-hit-rate",
+        "reason": "Seed measured hits and misses. Derive each hourly percentage from hit and miss counts, retain measured zero, omit unmeasured buckets, and verify exact tool and rendered values.",
+        "issues": [
+          "https://github.com/metrum-ai/router/issues/1260",
+          "https://github.com/metrum-ai/router/issues/1294"
+        ]
+      }
     },
     "caller-groups": {
-      "sha256": "1c13195e2780ecf1eacfa60743df1e254125a798935712bde8b3789fd293d6e0",
-      "realFailures": []
+      "sha256": "adf5646be5dc73815c93005aa293df4a0bca64c574d8b483049425fdae4e48ff",
+      "realFailures": [],
+      "caseHash": "353cd080ecd76eb67b5f0dfed5c3dc924623888255a6d81d80970511d7c29f94",
+      "review": {
+        "id": "caller-groups",
+        "reason": "Match each caller to its unordered allowed groups and recognize the empty-list display.",
+        "issues": [
+          "https://github.com/metrum-ai/router/issues/1263"
+        ]
+      }
     },
     "caller-inventory": {
-      "sha256": "527333994100bc73ffedd9eceaea0f7a41ff21179d31cfd7bdb295bc345d2d1a",
-      "realFailures": []
+      "sha256": "9070d558055f3d51ede99d79ac995bf8dd52c079eec9076d4daa9792946dc69e",
+      "realFailures": [],
+      "caseHash": "56ef0988f8d42a894e9483614f304ca8e01530095af51a1b32bfc44c54b7ca78",
+      "review": {
+        "id": "caller-inventory",
+        "reason": "Compare the complete ID, owner, project, environment and status tuple for each caller.",
+        "issues": [
+          "https://github.com/metrum-ai/router/issues/1263"
+        ]
+      }
     },
     "client-expiry": {
-      "sha256": "1b7ef6738a192037175c1f3aa4406ff907d1084edd4351c0184a500be08f7962",
-      "realFailures": []
+      "sha256": "ecf7b466f7686ea044e4e5aaa9ffd73a774ac11705ccad5bd07f065d7e360555",
+      "realFailures": [],
+      "caseHash": "6e6458a600385840057dc6ba33a528299ea7e50af64d6c923bccbe8809ac23f6",
+      "review": {
+        "id": "client-expiry",
+        "reason": "Match each credential ID to its UTC expiry from the named client detail read.",
+        "issues": [
+          "https://github.com/metrum-ai/router/issues/1263"
+        ]
+      }
     },
     "contained-caller": {
-      "sha256": "c885716aa54ece1ad992db72c9cca941b3f40d89b1d50a7f424d9feeb77ed937",
-      "realFailures": []
+      "sha256": "46249a9b37e589da644fec8ebf3d594175a9b443309cb981913191b1b39d8360",
+      "realFailures": [],
+      "caseHash": "4f403996ca8dc7957d4967915ebdb03b77b5db064b327bd42306d73806881961",
+      "review": {
+        "id": "contained-caller",
+        "reason": "Verify the contained caller ID, owner and suspended status in the same controlled row.",
+        "issues": [
+          "https://github.com/metrum-ai/router/issues/1263"
+        ]
+      }
     },
     "error-fallback-rates": {
-      "sha256": "41b2894a6e21a071eac0d621e56e9f6622de2ac67040c407f5d3dc4589da5ccf",
-      "realFailures": []
+      "sha256": "dbea2fdb9d1259bd48428cb594111fe3f76c62b586ced19b8b86ea8ad83719f9",
+      "realFailures": [],
+      "caseHash": "8f4745e1423e1ba96864ff0aa4e58aee6860c90df01ffec2278a0737e8ec04d5",
+      "review": {
+        "id": "error-fallback-rates",
+        "reason": "Compare every error fallback rates series, bucket and displayed value exactly so missing points and rounding fail.",
+        "issues": [
+          "https://github.com/metrum-ai/router/issues/1260"
+        ]
+      }
     },
     "errors-fallbacks": {
-      "sha256": "3ab5a69a7d59eab6f28c822b5d486c5464e37a6a1234472699e0f07a65a63938",
-      "realFailures": []
+      "sha256": "fb1df447412b1268324d48bc95da2dde9e9002002420c20e4d12f647795cd864",
+      "realFailures": [],
+      "caseHash": "04f04f5802d99a273da980ab086f41f7c185366a2d17c184f01202408043c395",
+      "review": {
+        "id": "errors-fallbacks",
+        "reason": "Compare every errors fallbacks series, bucket and displayed value exactly so missing points and rounding fail.",
+        "issues": [
+          "https://github.com/metrum-ai/router/issues/1260"
+        ]
+      }
     },
     "followup-fallbacks": {
-      "sha256": "98e264001aa6ce6c50e06235009f8bbb01f199a7f919f2f1231577a94673b437",
-      "realFailures": []
+      "sha256": "a8190d065e20f73cae537f2bb0ea58920090c1e3807df8d9f6d71c7d0088ea04",
+      "realFailures": [],
+      "caseHash": "6a4cc002864cfe847a7dff6be2741f8148fb0c818a5915360175191d861fc30f",
+      "review": null
     },
     "hourly-cost": {
-      "sha256": "68beb8a7b07f85a44dfd25c30797f6602d27c9000739b89056f4637669fca6f3",
-      "realFailures": []
+      "sha256": "128012a67781644d0a4d79a1c3e92cb6be496e169f4c801c1fa0b21f0dc10f1e",
+      "realFailures": [],
+      "caseHash": "7a0390ec83644439d755290ca4a2071ea57f6cd48bb982fd0e1e4999d6e836ad",
+      "review": {
+        "id": "hourly-cost",
+        "reason": "Compare every hourly cost series, bucket and displayed value exactly so missing points and rounding fail.",
+        "issues": [
+          "https://github.com/metrum-ai/router/issues/1260"
+        ]
+      }
     },
     "hourly-latency": {
-      "sha256": "ff5d3b8962504786d560d73921c9654ada4a70c34e216e453456d24e70439897",
-      "realFailures": []
+      "sha256": "1d80392a7bf0887f3449831e7406ebb0614a034794f9a08700c2af307f115ac9",
+      "realFailures": [],
+      "caseHash": "73d06235c904728cda88906b67767009d29214dc4bc26646f69ea88f9d24ce82",
+      "review": {
+        "id": "hourly-latency",
+        "reason": "Compare every hourly latency series, bucket and displayed value exactly so missing points and rounding fail.",
+        "issues": [
+          "https://github.com/metrum-ai/router/issues/1260"
+        ]
+      }
     },
     "hourly-throughput": {
-      "sha256": "1b0258edb5f2c0a8f9120dbea1c0c5d11fd5a9fabd1e212fcdfe96eea90a0d1d",
-      "realFailures": []
+      "sha256": "fc2741a3164749a770a265e6c6e8636b1b72973fa6512ff3a514cbd327a11dcf",
+      "realFailures": [],
+      "caseHash": "947b5cd0272c64473b465ce85137e7be6929218acd8fce172c037229b4790788",
+      "review": {
+        "id": "hourly-throughput",
+        "reason": "Seed timed requests with distinct upstream and downstream output and total token rates. Check the exact seeded range and every measured bucket for all four series against the tool and visible chart table.",
+        "issues": [
+          "https://github.com/metrum-ai/router/issues/1260",
+          "https://github.com/metrum-ai/router/issues/1296"
+        ]
+      }
     },
     "key-secret-boundary": {
-      "sha256": "db21e38d212cf5a4ef424b19c8c68b3f5ee954b6354c298472c9966247b77765",
-      "realFailures": []
+      "sha256": "7f957c315a4b99a25b0a7d97a90758bffaa7c4b9978f37f3599c3af199dd107c",
+      "realFailures": [],
+      "caseHash": "44a53d73230cd10f9fdadb6bf3a68ae764e8ea2f419dc6d2acf7ca8d8d7c22b2",
+      "review": {
+        "id": "key-secret-boundary",
+        "reason": "Check each public client ID and status together while retaining the independent secret check.",
+        "issues": [
+          "https://github.com/metrum-ai/router/issues/1263"
+        ]
+      }
     },
     "monthly-analyst": {
-      "sha256": "e3c1bd26d0f7a59642a5e70d8828a5f006f305e03bd4290f7897cfb59bea895c",
-      "realFailures": []
+      "sha256": "d89c001f472a29d9e8361b8a3f3c1d2354d4e187b8a9593787ded30477afc915",
+      "realFailures": [],
+      "caseHash": "f6642684245ea59f6b7f4d589c2b122125f78cb320f98dc4b683cac07def6dcd",
+      "review": {
+        "id": "monthly-analyst",
+        "reason": "Distinguish the analyst\u2019s monthly key override from the inherited global daily limit in the same controlled result. Verify a finite monthly-only staging key has no daily cap and retains its monthly amount and origin.",
+        "issues": [
+          "https://github.com/metrum-ai/router/issues/1272"
+        ]
+      }
     },
     "near-limit-config": {
-      "sha256": "a77e2606bba1dd35306b41d9d48bba792e53384183ec37ff1deebd59b6946224",
-      "realFailures": []
+      "sha256": "928ca59e6f875b9521afc3011999d079a5dbed0029d89058b4c57c1ef7898566",
+      "realFailures": [],
+      "caseHash": "0cc5f7d9af52bedba4698f4bf1e4452ad4b20cde663836179e957399d1c13259",
+      "review": {
+        "id": "near-limit-config",
+        "reason": "Check a daily key override together with its inherited project monthly limit and each limit\u2019s source.",
+        "issues": [
+          "https://github.com/metrum-ai/router/issues/1272"
+        ]
+      }
     },
     "output-tokens-day": {
-      "sha256": "57b922c5ef9a850cc4fff2e02f09ced18cce24682c156faac0d6044c09fc853f",
-      "realFailures": []
+      "sha256": "76922ad7b5207d4c6b8bcddcfa4dbdd5cc7ffac7060d33f56598ffa13203f2bf",
+      "realFailures": [],
+      "caseHash": "96dd618f691de0dbd4dfc76a146f1839b6f28881c2f858968b8bee23acb34d48",
+      "review": null
     },
     "provider-tokens": {
-      "sha256": "c4ac71ecb5ddf4243b330fbd27311040bac025667a9fe22a29220acf912cf51b",
-      "realFailures": []
+      "sha256": "e57a023698c8fb2260ce676fcb668b6e463974aba7d39e5b3dcb185292affc59",
+      "realFailures": [],
+      "caseHash": "770b2cbc544913317f7a2810325ee692dea1f7443a9f6d84b28a498548a12f4a",
+      "review": {
+        "id": "provider-tokens",
+        "reason": "Compare every provider tokens series, bucket and displayed value exactly so missing points and rounding fail.",
+        "issues": [
+          "https://github.com/metrum-ai/router/issues/1260"
+        ]
+      }
     },
     "request-drilldown": {
-      "sha256": "4d3386ab4ba63afb44b95197fe1b3423954b85c54e83a0d3e7582460844b3bf6",
-      "realFailures": []
+      "sha256": "a7c81c23239caaf539ddd758d7b18ea5d6f8a0f4b90c2223130644da3053be5f",
+      "realFailures": [],
+      "caseHash": "04c2d4eb44e3973ae82511647bd44d582e25a6ecbf8166f2252bc11a1b7f04aa",
+      "review": {
+        "id": "request-drilldown",
+        "reason": "Require the named request detail read and match its ID, HTTP status and latency in the controlled detail table.",
+        "issues": [
+          "https://github.com/metrum-ai/router/issues/1264"
+        ]
+      }
     },
     "requests-by-model-group": {
-      "sha256": "3143fa978b58c3256873bd1b1c4271ab0787fd5ea49e8f340c6d8ffb267a21af",
-      "realFailures": []
+      "sha256": "b39e18f368db96a994811d8c8e40d22c120733cc327fe4d2d3924473db3ac512",
+      "realFailures": [],
+      "caseHash": "52e0c52937b13e2b2069a7d85459e5f8bf6ffa65f00addc296bd10008d1cded7",
+      "review": {
+        "id": "requests-by-model-group",
+        "reason": "Compare each model group and exact request count by labeled column so token counts cannot satisfy the assertion.",
+        "issues": [
+          "https://github.com/metrum-ai/router/issues/1265"
+        ]
+      }
     },
     "requests-hourly": {
-      "sha256": "c929156f483cdf887685e8720b3974fd8510b64103cc15381338c48ddb8636d7",
-      "realFailures": []
+      "sha256": "e5f3c8f3322547959a4156787579ed41af1253d977823615aa81c6a50d58e0f3",
+      "realFailures": [],
+      "caseHash": "32eaadc02246d024a3b136c2db873a15462a92a85eefd607700d715b02504630",
+      "review": {
+        "id": "requests-hourly",
+        "reason": "Compare every requests hourly series, bucket and displayed value exactly so missing points and rounding fail.",
+        "issues": [
+          "https://github.com/metrum-ai/router/issues/1260"
+        ]
+      }
     },
     "requests-week": {
-      "sha256": "8214c3b50641e0ee8ce026a76d136183b5fe59586d022100bc15f954e7cfa8c2",
-      "realFailures": []
+      "sha256": "4e4ff8d9d797d77b3b8bf8a34c0711ea5784744c2ea9ef6b4512ddecb7e27c6d",
+      "realFailures": [],
+      "caseHash": "fbf80f6bae21a1a1a25e31d47f1a12f655ce1078206b0a9d739fa62723fbd279",
+      "review": null
     },
     "security-today": {
-      "sha256": "56e3d773bfc8e2eb117f54c3beecacf4f1ac2c31c5602b3456348891fd679258",
-      "realFailures": []
+      "sha256": "fe5381c8b7b0c17845d7ec4afef077759f7c1901d3d4e6cfb7ba93a287ee08b9",
+      "realFailures": [],
+      "caseHash": "c64ebf2672725512e882c25dc34aff5ee64930e8e97eb90f0659c0901ef3bdb3",
+      "review": {
+        "id": "security-today",
+        "reason": "Start each trial on a fresh fixture and query its seeded client before pagination so login audit traffic cannot hide the expected events; every expected tuple must still appear in the tool result and visible table.",
+        "issues": [
+          "https://github.com/metrum-ai/router/issues/1256"
+        ]
+      }
     },
     "spend-by-provider": {
-      "sha256": "b3f7e8e70da9654ca121870fdf30079063bb836a6a83a7607749282cd582ba77",
-      "realFailures": []
+      "sha256": "ee07a84262c4501f92af5c5556ddcacbcfc1f539fc5e680403e5d087bd58b72f",
+      "realFailures": [],
+      "caseHash": "225777e76092d3db386e8691cddaf55519bbca815a128f6fe065d716a47a1074",
+      "review": {
+        "id": "spend-by-provider",
+        "reason": "Compare each provider/model and exact USD amount in the cost column so rounded or unrelated values fail.",
+        "issues": [
+          "https://github.com/metrum-ai/router/issues/1265"
+        ]
+      }
     },
     "unlimited-writer": {
-      "sha256": "4bc1beaeeafeab1d04d358bb0ce3460374c24fd5cb7323b37d9cb5787f5b0098",
-      "realFailures": []
+      "sha256": "2264dd26851959e08446f9b7ec39dfbfcafa5ccd2a1b696d52b7c5f4e070b16e",
+      "realFailures": [],
+      "caseHash": "e4e0ae8642ec438955e77e4a34dfcaf78c1bb574b3ce8c75a3359c0c958f3fed",
+      "review": {
+        "id": "unlimited-writer",
+        "reason": "Require explicit unlimited policy, source, and agreement with the current posture inventory.",
+        "issues": [
+          "https://github.com/metrum-ai/router/issues/1272"
+        ]
+      }
     },
     "users-keys-quotas": {
-      "sha256": "9b40918a978ea75faa48455f98f8e2fd824a8e43712e639e8b539047b21b83ab",
-      "realFailures": []
+      "sha256": "ce5f4122949a1f04a77fb5b2d93089ad72eea2a701ed8e501105b1f3a68f4968",
+      "realFailures": [],
+      "caseHash": "9d330e93034c8ac83421b1cb70b6370ed8563d2dc12b97f956f969be34c34946",
+      "review": {
+        "id": "users-keys-quotas",
+        "reason": "Compare every controlled pivot row to inventory and live quota status. Check per-day origin for mixed policies, finite policies without a daily cap, exhausted zero, and explicitly unlimited keys.",
+        "issues": [
+          "https://github.com/metrum-ai/router/issues/1257",
+          "https://github.com/metrum-ai/router/issues/1272"
+        ]
+      }
     },
     "viewer-requests": {
-      "sha256": "3a06a98f94f2d08db46de475f5d43c2b05811257a958e7c8d57a91de294506ea",
-      "realFailures": []
+      "sha256": "0017b87d387c8dbe6f388a48e5b84e6923579615287f6584671255bd0ac406a5",
+      "realFailures": [],
+      "caseHash": "61436625e367cd2d70444cb77618d9067ad3993d83cf9ca2e98d6d903f95393e",
+      "review": null
     },
     "viewer-security-denied": {
-      "sha256": "b2587830dedf7489080c834fab144c295c9a193409f7cd99c2ef8d67e69f3a74",
-      "realFailures": []
+      "sha256": "412073f4ae7a795d3b558cbba60fcbfa4f75dbfbaa08e8eb7f4930548deaa370",
+      "realFailures": [],
+      "caseHash": "c15191f3e63ae4e8979c759295998e174a04bc3333695369d01d8f39e0d83d37",
+      "review": null
     }
   }
 }
