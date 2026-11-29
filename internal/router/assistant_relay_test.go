@@ -114,3 +114,68 @@ func TestAssistantRelayCloseDrainsActiveRequest(t *testing.T) {
 		t.Fatalf("unexpected relay failure %v", relay.Failure())
 	}
 }
+
+func TestAssistantRelayFinalReserve(t *testing.T) {
+	for _, tc := range []struct {
+		name                                 string
+		configured, total, toolCap, finalCap int
+	}{
+		{"default", 0, 16384, 12288, 4096},
+		{"explicit-small", 129, 129, 96, 33},
+		{"explicit-previous-default", 2048, 2048, 1536, 512},
+		{"maximum", 32768, 32768, 28672, 4096},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			caps := make(chan int, 2)
+			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				var p struct {
+					Cap int `json:"max_completion_tokens"`
+				}
+				if err := json.NewDecoder(r.Body).Decode(&p); err != nil {
+					t.Error(err)
+					w.WriteHeader(http.StatusBadRequest)
+					return
+				}
+				caps <- p.Cap
+				fmt.Fprintf(w, "data: {\"usage\":{\"completion_tokens\":%d,\"total_tokens\":%d}}\n\ndata: [DONE]\n\n", p.Cap, p.Cap)
+			}))
+			defer upstream.Close()
+			cfg := AssistantConfig{Enabled: true, Provider: "openai", API: "openai-completions", Model: "fixture", APIKeyEnv: "RELAY_TEST_KEY", BaseURL: upstream.URL + "/v1", MaxTokens: tc.configured}
+			cfg.defaults()
+			if cfg.MaxTokens != tc.total {
+				t.Fatalf("run allowance %d, want %d", cfg.MaxTokens, tc.total)
+			}
+			t.Setenv(cfg.APIKeyEnv, "fixture")
+			relay, err := (&Service{httpClient: upstream.Client()}).newAssistantRelay(t.Context(), cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer relay.Close()
+			for _, step := range []struct {
+				tools string
+				want  int
+			}{{`,"tools":[{}]`, tc.toolCap}, {"", tc.finalCap}} {
+				req, err := http.NewRequestWithContext(t.Context(), "POST", relay.URL+"/chat/completions", strings.NewReader(`{"model":"fixture","stream":true`+step.tools+"}"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				req.Header.Set("Authorization", "Bearer "+relay.Token)
+				resp, err := http.DefaultClient.Do(req)
+				if err != nil {
+					t.Fatal(err)
+				}
+				_, err = io.Copy(io.Discard, resp.Body)
+				resp.Body.Close()
+				if err != nil || resp.StatusCode != 200 {
+					t.Fatalf("relay status %d err %v", resp.StatusCode, err)
+				}
+				if got := <-caps; got != step.want {
+					t.Fatalf("upstream cap %d, want %d", got, step.want)
+				}
+			}
+			if relay.Usage() != tc.total {
+				t.Fatalf("usage %d, want %d", relay.Usage(), tc.total)
+			}
+		})
+	}
+}

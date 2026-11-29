@@ -14,6 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The admin console assistant supports an operator-installed Pi CLI over RPC. Router builds ship without a Node or Pi runtime payload. Authorized operators can chart reports, inspect caller and admin credential metadata, and read configured quotas.
 
+### Changed
+
+- The console assistant defaults to 16,384 completion tokens per run and reserves up to 4,096 for the final response. Explicit run limits remain effective.
+
 ### Fixed
 
 - Fixed a startup permission race between the admin Unix socket and the assistant runtime. The console now shows when the assistant is starting and when its capability check fails.
