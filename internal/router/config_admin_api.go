@@ -124,15 +124,18 @@ func (h *configAdminHandler) adminConfigHandlerPatterns() []struct {
 		{"/projects/{project}", "projects.put", h.handlePutProject},
 		{"/projects/{project}", "projects.delete", h.handleDeleteProject},
 		{"/projects/{project}/environments/{environment}", "projects.environments.delete", h.handleDeleteProjectEnvironment},
+		{"/projects/{project}/memberships", "projects.memberships.list", h.handleListMemberships},
 		{"/projects/{project}/environments/{environment}/memberships", "memberships.list", h.handleListMemberships},
+		{"/projects/{project}/memberships", "projects.memberships.put", h.handlePutMembership},
 		{"/projects/{project}/environments/{environment}/memberships", "memberships.put", h.handlePutMembership},
+		{"/projects/{project}/memberships/{user_id}", "projects.memberships.delete", h.handleDeleteMembership},
 		{"/projects/{project}/environments/{environment}/memberships/{user_id}", "memberships.delete", h.handleDeleteMembership},
 	}
 }
 
 // handlerKeys maps each config handler to the registry's HandlerKey.
 func (h *configAdminHandler) handlerKeys() map[string]http.HandlerFunc {
-	out := map[string]http.HandlerFunc{"callers.update": h.handleUpdateCaller}
+	out := map[string]http.HandlerFunc{"callers.delete": h.handleDeleteCaller, "callers.update": h.handleUpdateCaller, "config.group.put": h.handleGroupMutation, "config.group.delete": h.handleGroupMutation}
 	for _, entry := range h.adminConfigHandlerPatterns() {
 		out[entry.key] = entry.handler
 	}

@@ -93,11 +93,14 @@ func assistantReviewedGET(op Operation) bool {
 }
 
 func (s *Service) assistantReadAllowed(r *http.Request, sub adminAuthSubject, op Operation) bool {
+	if op.Domain == AdminDomainProject && strings.Contains(sub.domain, "/") {
+		return false
+	}
 	global := false
 	switch op.Domain {
 	case AdminDomainGlobal, AdminDomainGlobalWildcard:
 		global = true
-	case AdminDomainHandler, AdminDomainCredential, AdminDomainProjectEnvironment:
+	case AdminDomainHandler, AdminDomainCredential, AdminDomainProject, AdminDomainProjectEnvironment:
 	default:
 		return false
 	}
@@ -276,7 +279,7 @@ func (s *Service) assistantRegistryRead(r *http.Request, sub adminAuthSubject, n
 	req.URL = &url.URL{Path: path, RawQuery: query.Encode()}
 	req.RequestURI = req.URL.RequestURI()
 	target := sub
-	if op.Domain == AdminDomainProjectEnvironment {
+	if op.Domain == AdminDomainProject || op.Domain == AdminDomainProjectEnvironment {
 		requestedDomain := authzDomainForProjectEnvironment(normalizeAccountID(ids["project"]), normalizeAccountID(ids["environment"]))
 		if sub.domain != AdminGlobalDomain && requestedDomain != sub.domain {
 			return nil, forbiddenTool

@@ -37,6 +37,14 @@ func TestMountedAssistantInputBrowser(t *testing.T) {
 			http.Error(w, "invalid fixture input", 400)
 			return
 		}
+		for _, msg := range in.Messages {
+			if strings.Contains(string(msg.Content), "BROWSER_PROVIDER_KEY") || strings.Contains(string(msg.Content), "sk-fixture-browser") {
+				t.Error("provider form values reached model")
+			}
+			if strings.Contains(string(msg.Content), "rtr_alice_search_dev_") {
+				t.Error("issued credential reached model")
+			}
+		}
 		question := ""
 		for _, msg := range in.Messages {
 			if msg.Role == "user" {
@@ -72,6 +80,12 @@ func TestMountedAssistantInputBrowser(t *testing.T) {
 			}
 		default:
 			name, args := "request_input", `{"operation":"updateCallerQuota","params":{"id":"alice"},"fields":["quota.day.requests"]}`
+			if strings.Contains(question, "add a provider") {
+				args = `{"operation":"putProvider","params":{"provider":"gamma"},"fields":["base_url","dialect","api_key_env"]}`
+			}
+			if strings.Contains(question, "issue a caller") {
+				args = `{"operation":"issueCaller","params":{"project":"search","environment":"dev"},"fields":["owner_user","allow"]}`
+			}
 			if strings.Contains(question, "revoke") {
 				name, args = "proposeCallerRevocation", `{"id":"alice"}`
 			}
@@ -84,7 +98,9 @@ func TestMountedAssistantInputBrowser(t *testing.T) {
 	}))
 	defer model.Close()
 	s, _ := newMountedConsoleFixtureWithConfig(t, func(c string) string {
+		c = providerFormGrants(c)
 		c = strings.Replace(c, "allow_console_writes: true", "allow_console_writes: true, backend: {mode: embedded}, provider: fixture, api: openai-completions, api_key_env: FORM_FIXTURE_KEY, base_url: "+model.URL+"/v1, timeout: 90s", 1)
+		c = strings.Replace(c, "update|revoke", "update|revoke|issue\"\n        - \"p, basic:admin, *, admin:config, read", 1)
 		return strings.Replace(c, "basic:other, search/dev, admin:quotas, read|write", "basic:other, search/dev, admin:quotas, read", 1)
 	})
 	server := httptest.NewServer(s.Handler())

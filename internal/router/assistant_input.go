@@ -4,6 +4,7 @@
 package router
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -33,6 +34,23 @@ func (s *Service) inputOwner(r *http.Request, sub adminAuthSubject) (consoleWrit
 	return owner, nil
 }
 
+func formTargetRequest(r *http.Request, op Operation, path string, params map[string]string) (*http.Request, error) {
+	if op.ID == "issueCaller" {
+		scope, err := json.Marshal(params)
+		if err != nil {
+			return nil, err
+		}
+		return http.NewRequestWithContext(r.Context(), op.Method, path, bytes.NewReader(scope))
+	}
+	target, err := http.NewRequestWithContext(r.Context(), op.Method, path, nil)
+	if err == nil {
+		for k, v := range params {
+			target.SetPathValue(k, v)
+		}
+	}
+	return target, err
+}
+
 // Resolve the resource again on every open, restore and submission. Compare
 // its current domain with the one that was authorized when the form opened.
 func (s *Service) inputTarget(r *http.Request, sub adminAuthSubject, in assistantInputRequest) (string, string, error) {
@@ -44,27 +62,25 @@ func (s *Service) inputTarget(r *http.Request, sub adminAuthSubject, in assistan
 	if !ok || assistantOperationPolicies[in.Operation].Class != assistantPropose {
 		return "", "", forbiddenTool
 	}
-	path, ok := consoleWritePath(op.Path, in.Params)
+	path, ok := formWritePath(op, in.Params)
 	if !ok {
 		return "", "", invalidToolArgs
 	}
-	target, err := http.NewRequestWithContext(r.Context(), op.Method, path, nil)
+	target, err := formTargetRequest(r, op, path, in.Params)
 	if err != nil {
 		return "", "", invalidToolArgs
 	}
-	for k, v := range in.Params {
-		target.SetPathValue(k, v)
-	}
+
 	var domain string
 	switch op.Domain {
-	case AdminDomainCallerTarget:
+	case AdminDomainCallerTarget, AdminDomainProject:
 		domain, err = AdminV1CallerResourceDomain(s.configControlPlane, s.cfg.Server.ConfigSource.RuntimeScope, target)
 	case AdminDomainGlobal, AdminDomainGlobalWildcard:
 		domain = AdminGlobalDomain
 	default:
 		return "", "", forbiddenTool
 	}
-	if err != nil || domain == "" || (op.Domain == AdminDomainCallerTarget && sub.domain != AdminGlobalDomain && sub.domain != domain) {
+	if err != nil || domain == "" || ((op.Domain == AdminDomainCallerTarget || op.Domain == AdminDomainProject) && sub.domain != AdminGlobalDomain && sub.domain != domain) {
 		return "", "", forbiddenTool
 	}
 	sub.domain = domain
@@ -110,7 +126,7 @@ func (s *Service) openAssistantInputForm(r *http.Request, sub adminAuthSubject, 
 	if err != nil {
 		return "", err
 	}
-	if !s.inputVaultAllowed(in.Operation, schema) {
+	if schema.hasSecretField() {
 		return "", unavailableTool
 	}
 	// Store only suggestions on actual nonsecret fields accepted by the schema.
@@ -163,7 +179,7 @@ func (s *Service) inputDescriptor(r *http.Request, sub adminAuthSubject, row ass
 		return in, form, schema, "", forbiddenTool
 	}
 	schema, err = s.assistantInputSchema(r, sub, in.Operation, in.Params, in.Fields, in.Suggestions)
-	if err == nil && !s.inputVaultAllowed(in.Operation, schema) {
+	if err == nil && schema.hasSecretField() {
 		err = unavailableTool
 	}
 	form.Operation = in.Operation
@@ -185,7 +201,7 @@ func (s *Service) loadInput(r *http.Request, owner consoleWriteBinding, id strin
 	if err := expireInputForms(q, time.Now()); err != nil {
 		return row, err
 	}
-	err := q.Omit("Vault").Take(&row).Error
+	err := q.Take(&row).Error
 	return row, err
 }
 func (s *Service) assistantInputOutcome(r *http.Request, sub adminAuthSubject, id string) (string, error) {
@@ -234,7 +250,7 @@ func (s *Service) handleAssistantInput(w http.ResponseWriter, r *http.Request, s
 		if id := r.URL.Query().Get("form_id"); id != "" {
 			q = q.Where("id = ?", id)
 		}
-		if q.Omit("Vault").Order("CASE WHEN state = 'pending' THEN 0 ELSE 1 END, expires DESC, id").Limit(64).Find(&rows).Error != nil {
+		if q.Order("CASE WHEN state = 'pending' THEN 0 ELSE 1 END, expires DESC, id").Limit(64).Find(&rows).Error != nil {
 			w.WriteHeader(503)
 			return
 		}
@@ -296,35 +312,15 @@ func (s *Service) handleAssistantInput(w http.ResponseWriter, r *http.Request, s
 	}
 	state := "cancelled"
 	var p consoleWriteProposal
-	var vault []byte
 	if path == "/api/assistant/forms/submit" {
 		if rev != row.Revision {
 			w.WriteHeader(412)
 			return
 		}
-		// Validate browser values before substituting the server's credential references.
 		body, invalid := schema.validate(values)
 		if len(invalid) > 0 {
 			writeJSON(w, 422, map[string]any{"errors": invalid})
 			return
-		}
-		secrets, invalid := isolateInputSecrets(schema, values)
-		if len(invalid) > 0 {
-			writeJSON(w, 422, map[string]any{"errors": invalid})
-			return
-		}
-		if len(secrets) > 0 {
-			clear(body)
-			defer func() {
-				for _, v := range secrets {
-					clear(v)
-				}
-			}()
-			body, invalid = schema.validate(values)
-			if len(invalid) > 0 || bodyContainsInputSecret(body, secrets) {
-				writeJSON(w, 422, map[string]any{"errors": map[string]string{"form": "invalid"}})
-				return
-			}
 		}
 		var domain string
 		p, domain, err = s.prepareConsoleWrite(r, sub, in.Operation, in.Params, body)
@@ -357,16 +353,10 @@ func (s *Service) handleAssistantInput(w http.ResponseWriter, r *http.Request, s
 			w.WriteHeader(403)
 			return
 		}
-		row.ProposalID = p.ID
-		vault, err = sealInputSecrets(row, secrets)
-		if err != nil {
-			w.WriteHeader(503)
-			return
-		}
 		state = "submitted"
 	}
 	err = s.usage.db.WithContext(r.Context()).Transaction(func(tx *gorm.DB) error {
-		result := tx.Model(&assistantInputRecord{}).Where("id = ? AND state = ? AND expires > ?", row.ID, "pending", time.Now().UnixMilli()).Updates(map[string]any{"state": state, "proposal_id": p.ID, "vault": vault})
+		result := tx.Model(&assistantInputRecord{}).Where("id = ? AND state = ? AND expires > ?", row.ID, "pending", time.Now().UnixMilli()).Updates(map[string]any{"state": state, "proposal_id": p.ID})
 		if result.Error != nil {
 			return result.Error
 		}
@@ -374,7 +364,19 @@ func (s *Service) handleAssistantInput(w http.ResponseWriter, r *http.Request, s
 			return gorm.ErrRecordNotFound
 		}
 		if state == "submitted" {
-			return s.insertApproval(tx, owner, row.TargetDomain, p)
+			if err := s.insertApproval(tx, owner, row.TargetDomain, p); err != nil {
+				return err
+			}
+		}
+		// The transition can wait for a row lock, and approval admission can also
+		// block. Check the locked form's deadline after both writes so expiry
+		// rolls them back together.
+		var expires int64
+		if err := tx.Model(&assistantInputRecord{}).Select("expires").Where("id = ?", row.ID).Take(&expires).Error; err != nil {
+			return err
+		}
+		if time.Now().UnixMilli() >= expires {
+			return gorm.ErrRecordNotFound
 		}
 		return nil
 	})

@@ -31,15 +31,14 @@ type consoleWriteBinding struct {
 	subject, source, issuer, domain, credential string
 }
 type consoleWriteRuntime struct {
-	mux          *http.ServeMux
-	secretFields map[string]map[string]bool
-	inputReady   bool
+	mux        *http.ServeMux
+	inputReady bool
 }
 type consoleDispatchKey struct{}
 type consoleDispatch struct {
-	svc                                    *Service
-	actor                                  Principal
-	method, path, targetDomain, proposalID string
+	svc                        *Service
+	actor                      Principal
+	method, path, targetDomain string
 }
 type consoleWriteAuthenticator struct{ s *Service }
 
@@ -138,9 +137,57 @@ func consoleWritePath(template string, params map[string]string) (string, bool) 
 	return strings.Join(parts, "/"), used == len(params)
 }
 
+func validIssueSlug(v string) bool {
+	return consoleResourceID.MatchString(v) && slugify(v) == v && !strings.HasPrefix(v, "sk-")
+}
+func validInputParams(op string, params map[string]string) bool {
+	if op == "putProvider" {
+		return len(params) == 1 && consoleResourceID.MatchString(params["provider"])
+	}
+	if op == "issueCaller" {
+		return len(params) == 2 && validIssueSlug(params["project"]) && validIssueSlug(params["environment"])
+	}
+	key := "id"
+	switch op {
+	case "putConfigGroup":
+		key = "group"
+	case "putProjectMembership":
+		key = "project"
+	}
+	return len(params) == 1 && consoleResourceID.MatchString(params[key])
+}
+func formWritePath(op Operation, params map[string]string) (string, bool) {
+	if op.ID == "issueCaller" {
+		return op.Path, validInputParams(op.ID, params)
+	}
+	return consoleWritePath(op.Path, params)
+}
 func consoleWriteBody(op Operation, raw json.RawMessage) (json.RawMessage, bool) {
 	if op.Request == nil {
 		return nil, len(raw) == 0 || string(raw) == "null" || string(raw) == "{}"
+	}
+	if op.ID == "putConfigGroup" || op.ID == "putProjectMembership" {
+		return matrixFormBody(op, raw)
+	}
+	if op.ID == "putProvider" {
+		return providerFormBody(op, raw)
+	}
+	if op.ID == "issueCaller" {
+		var input struct {
+			Owner       string   `json:"owner_user"`
+			Project     string   `json:"project"`
+			Environment string   `json:"environment"`
+			KeySlug     string   `json:"key_slug,omitempty"`
+			Allow       []string `json:"allow"`
+		}
+		d := json.NewDecoder(bytes.NewReader(raw))
+		d.DisallowUnknownFields()
+		if len(raw) > 4096 || d.Decode(&input) != nil || d.Decode(&struct{}{}) != io.EOF || !validIssueSlug(input.Owner) || !validIssueSlug(input.Project) || !validIssueSlug(input.Environment) || input.KeySlug != "" && !validIssueSlug(input.KeySlug) || len(input.Allow) == 0 {
+			return nil, false
+		}
+		data, err := json.Marshal(input)
+		safe, e := assistantFilterText(string(data))
+		return data, err == nil && e == nil && safe == string(data)
 	}
 	if op.ID == "updateCaller" {
 		if len(raw) > 4096 {
@@ -237,6 +284,9 @@ func (s *Service) consoleQuotaDeclaration(r *http.Request, id string, raw json.R
 }
 
 func (s *Service) proposeConsoleWrite(r *http.Request, sub adminAuthSubject, operationID string, params map[string]string, body json.RawMessage) (consoleWriteProposal, error) {
+	if operationID == "issueCaller" || operationID == "putProvider" {
+		return consoleWriteProposal{}, forbiddenTool
+	}
 	p, domain, err := s.prepareConsoleWrite(r, sub, operationID, params, body)
 	if err != nil {
 		return consoleWriteProposal{}, err
@@ -266,10 +316,10 @@ func (s *Service) prepareConsoleWrite(r *http.Request, sub adminAuthSubject, ope
 	}
 	op, ok := registry.Lookup(operationID)
 	policy := assistantOperationPolicies[operationID]
-	if !ok || policy.Class != assistantPropose || !adminOperationMutates(op) || op.Concurrency != AdminConcurrencyRevision || op.SensitiveResponse {
+	if !ok || policy.Class != assistantPropose || !adminOperationMutates(op) || op.Concurrency != AdminConcurrencyRevision || (op.SensitiveResponse != (op.ID == "issueCaller")) {
 		return empty, "", forbiddenTool
 	}
-	path, ok := consoleWritePath(op.Path, params)
+	path, ok := formWritePath(op, params)
 	if !ok {
 		return empty, "", invalidToolArgs
 	}
@@ -282,13 +332,15 @@ func (s *Service) prepareConsoleWrite(r *http.Request, sub adminAuthSubject, ope
 		return empty, "", invalidToolArgs
 	}
 	for k, v := range params {
-		target.SetPathValue(k, v)
+		if op.ID != "issueCaller" {
+			target.SetPathValue(k, v)
+		}
 	}
 	scoped := sub
 	switch op.Domain {
 	case AdminDomainGlobal, AdminDomainGlobalWildcard:
 		scoped.domain = AdminGlobalDomain
-	case AdminDomainCallerTarget:
+	case AdminDomainCallerTarget, AdminDomainProject, AdminDomainProjectEnvironment:
 		domain, err := AdminV1CallerResourceDomain(s.configControlPlane, s.cfg.Server.ConfigSource.RuntimeScope, target)
 		if err != nil {
 			return empty, "", unavailableTool
@@ -330,6 +382,7 @@ func (s *Service) prepareConsoleWrite(r *http.Request, sub adminAuthSubject, ope
 type consoleWriteOutcome struct {
 	header http.Header
 	status int
+	issued *bytes.Buffer
 }
 
 func (w *consoleWriteOutcome) Header() http.Header { return w.header }
@@ -340,6 +393,9 @@ func (w *consoleWriteOutcome) WriteHeader(status int) {
 }
 func (w *consoleWriteOutcome) Write(data []byte) (int, error) {
 	w.WriteHeader(200)
+	if w.issued != nil && w.status == http.StatusCreated {
+		return w.issued.Write(data)
+	}
 	return len(data), nil
 }
 
@@ -416,7 +472,7 @@ func (s *Service) handleConsoleWriteApply(w http.ResponseWriter, r *http.Request
 		return
 	}
 	actor := Principal{Kind: "console", Subject: owner.subject, Issuer: owner.source, CredentialID: owner.credential, consoleDomain: owner.domain}
-	ctx := context.WithValue(r.Context(), consoleDispatchKey{}, consoleDispatch{s, actor, p.Method, p.Path, entry.TargetDomain, entry.ID})
+	ctx := context.WithValue(r.Context(), consoleDispatchKey{}, consoleDispatch{s, actor, p.Method, p.Path, entry.TargetDomain})
 	internal, err := http.NewRequestWithContext(ctx, p.Method, p.Path, bytes.NewReader(p.Body))
 	if err != nil {
 		w.WriteHeader(500)
@@ -427,6 +483,10 @@ func (s *Service) handleConsoleWriteApply(w http.ResponseWriter, r *http.Request
 	internal.Header.Set("If-Match", p.ETag)
 	internal.Header.Set("Idempotency-Key", entry.ReplayKey)
 	result := consoleWriteOutcome{header: make(http.Header)}
+	if p.Operation == "issueCaller" {
+		result.issued = new(bytes.Buffer)
+		defer func() { clear(result.issued.Bytes()) }()
+	}
 	s.consoleWrites.mux.ServeHTTP(&result, internal)
 	if result.status == http.StatusConflict && result.header.Get("Retry-After") != "" {
 		w.Header().Set("Retry-After", result.header.Get("Retry-After"))
@@ -448,6 +508,17 @@ func (s *Service) handleConsoleWriteApply(w http.ResponseWriter, r *http.Request
 			w.WriteHeader(503)
 			return
 		}
+	}
+	if result.issued != nil && result.status == http.StatusCreated {
+		var issued struct {
+			Token string `json:"token"`
+		}
+		if json.Unmarshal(result.issued.Bytes(), &issued) != nil || issued.Token == "" {
+			w.WriteHeader(503)
+			return
+		}
+		writeJSON(w, result.status, issued)
+		return
 	}
 	w.WriteHeader(result.status)
 }

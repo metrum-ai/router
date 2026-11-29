@@ -133,6 +133,7 @@ export function InputCard({form, onProposal, refresh}: {form: InputForm; onPropo
     <h3 className="text-lg">{form.operation}</h3>
     {state !== "pending" ? <p role="status">Form {state}.</p> :
       <form ref={element} aria-label="Requested input" onSubmit={e => { e.preventDefault(); void decide(false); }} className="space-y-3">
+        {form.operation === "putProvider" && <p>Set the provider key in the router service environment on every replica, or map a deployment secret to an environment variable. Enter only the variable name here (for example, PROVIDER_API_KEY). Restart the service after changing its environment.</p>}
         {(form.fields ?? []).map((f,i) => {
           const id = prefix + i;
           return <div key={f.name}><label htmlFor={id}>{f.label}{f.unit && " (" + f.unit + ")"}{f.required && " (required)"}</label>

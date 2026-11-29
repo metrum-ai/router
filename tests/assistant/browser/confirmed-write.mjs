@@ -83,7 +83,8 @@ export async function exerciseWrite(action, turn, events, monitor, readState, be
       const [response] = await Promise.all([turn.page().waitForResponse(r=>r.url()===monitor.url),
         confirm.click()]);
       status = response.status();
-      check(status >= 200 && status < 300, "browser-write-response");
+      const outcome = {400:"invalid",401:"authentication",403:"forbidden",404:"missing",409:"conflict",412:"stale",422:"validation",429:"throttle",503:"unavailable"};
+      check(status >= 200 && status < 300, "browser-write-response-" + (outcome[status] ?? "unexpected"));
       await card.getByRole("status").waitFor();
       check(await card.getByRole("status").innerText() === "Change applied.", "browser-write-receipt");
     }

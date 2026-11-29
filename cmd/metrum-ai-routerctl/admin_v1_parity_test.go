@@ -48,6 +48,9 @@ func TestOnlineCommandsUseAdminV1WithoutDatabaseCredentials(t *testing.T) {
 		}
 		requests = append(requests, r.Method+" "+r.URL.Path)
 		w.Header().Set("Content-Type", "application/json")
+		if key == "DELETE /admin/v1/callers/alice" && r.Header.Get("Idempotency-Key") != "retire-alice" {
+			t.Error("missing caller delete idempotency key")
+		}
 		if key == "PATCH /admin/v1/callers/alice" {
 			var patch struct{ Rate struct{ Remove []string } }
 			if err := json.NewDecoder(r.Body).Decode(&patch); err != nil || len(patch.Rate.Remove) != 1 || patch.Rate.Remove[0] != "tpm" {
@@ -78,6 +81,10 @@ func TestOnlineCommandsUseAdminV1WithoutDatabaseCredentials(t *testing.T) {
 		t.Fatal(err)
 	}
 	commands := [][]string{
+		{"callers", "delete", "--router-url", server.URL, "--idempotency-key", "retire-alice", "alice"},
+		{"admin-resource", "GET", "--router-url", server.URL, "--path", "/admin/v1/projects/demo/memberships"},
+		{"admin-resource", "POST", "--router-url", server.URL, "--path", "/admin/v1/projects/demo/memberships", "--body", `{"user_id":"alice"}`},
+		{"admin-resource", "DELETE", "--router-url", server.URL, "--path", "/admin/v1/projects/demo/memberships/alice"},
 		{"callers", "update", "--router-url", server.URL, "--file", patchPath, "alice"},
 		{"config", "diff", "--api", "--router-url", server.URL},
 		{"config", "import", "--router-url", server.URL, "--yaml", yamlPath, "--name", "demo"},
@@ -86,6 +93,8 @@ func TestOnlineCommandsUseAdminV1WithoutDatabaseCredentials(t *testing.T) {
 		{"config", "rollback", "--router-url", server.URL, "--set-id", "set-1"},
 		{"groups", "list", "--router-url", server.URL},
 		{"groups", "show", "--router-url", server.URL, "default"},
+		{"groups", "put", "--router-url", server.URL, "--strategy", "static", "--target", "openai/model", "default"},
+		{"groups", "delete", "--router-url", server.URL, "default"},
 		{"groups", "history", "--router-url", server.URL, "default"},
 		{"groups", "set-targets", "--router-url", server.URL, "--target", "openai/model", "default"},
 		{"groups", "add-target", "--router-url", server.URL, "--target", "openai/model", "default"},
@@ -100,10 +109,13 @@ func TestOnlineCommandsUseAdminV1WithoutDatabaseCredentials(t *testing.T) {
 		{"reports", "cfo", "--router-url", server.URL, "--format", "markdown"},
 	}
 	want := []string{
+		"DELETE /admin/v1/callers/alice",
+		"GET /admin/v1/projects/demo/memberships", "POST /admin/v1/projects/demo/memberships", "DELETE /admin/v1/projects/demo/memberships/alice",
 		"PATCH /admin/v1/callers/alice",
 		"GET /admin/v1/config/diff", "POST /admin/v1/config/sets", "GET /admin/v1/config/sets/active",
 		"POST /admin/v1/config/sets/set-1/activate", "POST /admin/v1/config/rollback",
 		"GET /admin/v1/config/groups", "GET /admin/v1/config/groups/default",
+		"PUT /admin/v1/config/groups/default", "DELETE /admin/v1/config/groups/default",
 		"GET /admin/v1/config/groups/default/history", "PUT /admin/v1/config/groups/default/targets",
 		"POST /admin/v1/config/groups/default/targets", "DELETE /admin/v1/config/groups/default/targets/openai/model",
 		"POST /admin/v1/config/groups/default/rollback", "POST /admin/v1/config/groups/default/shadow",

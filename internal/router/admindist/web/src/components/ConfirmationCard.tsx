@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { consoleURL } from "@/lib/consoleRoutes";
 import { AssistantStatusError, withAssistantCSRF } from "@/sandbox/read";
 
@@ -52,6 +53,7 @@ export function ConfirmationCard({ proposal }: { proposal: WriteProposal }) {
   const restored = proposal.state;
   const [phase, setPhase] = useState<"review" | "applying" | "applied" | "canceled" | "rejected">(restored === "confirmed" ? "applied" : restored === "canceled" ? "canceled" : restored === "expired" || restored === "outcome_unknown" || restored === "stale" ? "rejected" : "review");
   const phraseId = useId();
+  const [issued, setIssued] = useState("");
   const [typed, setTyped] = useState("");
   const [error, setError] = useState(restored === "outcome_unknown" ? "The operation outcome is unverified. Check the current resource and audit history." : restored === "expired" ? "This proposal expired." : restored === "stale" ? failure(412) : "");
   const active = useRef<AbortController | null>(null);
@@ -72,6 +74,13 @@ export function ConfirmationCard({ proposal }: { proposal: WriteProposal }) {
         body: cancel ? undefined : JSON.stringify({ proposal_id: proposal.id, confirmation: typed }),
       }), signal);
       if (!response.ok) throw new AssistantStatusError(response.status);
+      if (!cancel && proposal.operation === "issueCaller" && response.status === 201) {
+        const body = await response.text();
+        if (body) {
+          const { token } = JSON.parse(body);
+          if (typeof token === "string") setIssued(token);
+        }
+      }
       setPhase(cancel ? "canceled" : "applied");
       setTyped("");
     } catch (cause) {
@@ -92,6 +101,12 @@ export function ConfirmationCard({ proposal }: { proposal: WriteProposal }) {
     <div><h4 className="text-sm text-white/60">Proposed body</h4>
       <pre className="max-h-56 overflow-auto whitespace-pre-wrap break-all text-sm">{proposal.body || "No request body"}</pre>
     </div>
+    {issued && createPortal(
+      <aside aria-label="Issued caller token" className="fixed inset-x-4 bottom-4 z-50 space-y-3 rounded border bg-black p-4 text-white">
+        <p>Save this caller token now. It is shown once.</p>
+        <code className="block break-all">{issued}</code>
+        <button type="button" onClick={() => setIssued("")}>Dismiss token</button>
+      </aside>, document.body)}
     {error && <p role="alert">{error}</p>}
     {phase === "review" || phase === "applying" ? <>
       {proposal.destructive && <label className="block text-sm">

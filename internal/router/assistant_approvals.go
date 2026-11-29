@@ -116,8 +116,13 @@ func (s *Service) reviewApproval(r *http.Request, sub adminAuthSubject, row cons
 	}
 	op, ok := reg.Lookup(p.Operation)
 	policy := assistantOperationPolicies[p.Operation]
-	if !ok || policy.Class != assistantPropose || policy.Destructive != p.Destructive || !adminOperationMutates(op) || op.Concurrency != AdminConcurrencyRevision || op.SensitiveResponse || op.Method != p.Method {
+	if !ok || policy.Class != assistantPropose || policy.Destructive != p.Destructive || !adminOperationMutates(op) || op.Concurrency != AdminConcurrencyRevision || (op.SensitiveResponse != (op.ID == "issueCaller")) || op.Method != p.Method {
 		return p, false
+	}
+	if op.ID == "putProvider" {
+		if _, valid := providerFormBody(op, p.Body); !valid {
+			return p, false
+		}
 	}
 	var pattern, actual = strings.Split(op.Path, "/"), strings.Split(p.Path, "/")
 	if len(pattern) != len(actual) {
@@ -138,7 +143,7 @@ func (s *Service) reviewApproval(r *http.Request, sub adminAuthSubject, row cons
 		}
 	}
 	switch op.Domain {
-	case AdminDomainCallerTarget:
+	case AdminDomainCallerTarget, AdminDomainProject, AdminDomainProjectEnvironment:
 		current, err := AdminV1CallerResourceDomain(s.configControlPlane, s.cfg.Server.ConfigSource.RuntimeScope, target)
 		if err != nil || current == "" || current != row.TargetDomain || (sub.domain != AdminGlobalDomain && current != sub.domain) {
 			return p, false

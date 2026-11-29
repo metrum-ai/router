@@ -5,9 +5,15 @@ doc_type: reference
 
 # Upgrade Guide
 
+## Project-wide membership grants
+
+Existing memberships with an empty environment are available at `/admin/v1/projects/{project}/memberships` without a data migration. To delegate access, grant `admin:memberships` action `read` or `write` in the exact project domain. Environment-scoped grants continue to apply only to their environment.
+
 ## Caller metadata and scoped edits
 
 Existing callers load with empty descriptive labels. To delegate caller edits, grant the operator `admin:callers` action `update` on the intended project/environment and, for scoped API keys, enable `admin:callers:update`. Existing credentials continue to work. No database migration is required.
+
+To delegate retired caller deletion, grant `admin:callers` action `delete` in the caller’s project/environment and enable `admin:callers:delete` for scoped API keys. Revoke the caller before running `metrum-ai-routerctl callers delete [admin flags] CALLER_ID`.
 
 ## Breaking change for v5.0.0 callers without quotas
 
@@ -42,7 +48,7 @@ Authenticated discovery at `{root}/api/assistant/info` returns HTTP 202 with `ru
 
 To enable API key inventory in chat, grant `admin:assistant/use` and the operations needed by the operator. Caller inventory uses `admin:callers/list` in the selected domain. Quota details require `admin:quotas/read`. Admin client inventory requires the global `admin:clients/list` grant, detail requires `get`, and effective permission review requires `review`. Existing grants continue to apply.
 
-Set `server.admin_reports.assistant.allow_console_writes: true` on a database-backed deployment to enable proposals for caller edits, quota changes and revocations. The default is `false`. An operator needs the corresponding `admin:callers/update`, `admin:quotas/write` or `admin:callers/revoke` grant for the target domain. Quota changes also use a quota read to preserve the other limits. The confirmation card shows the operation, resource, revision and proposed values. Revocation requires typing the displayed phrase. If the revision changes, request a new proposal and review the updated values.
+Set `server.admin_reports.assistant.allow_console_writes: true` on a database-backed deployment to enable proposals for caller edits, quota changes and revocations. The default is `false`. An operator needs the corresponding `admin:callers/update`, `admin:quotas/write` or `admin:callers/revoke` grant for the target domain. Provider forms use this switch and the existing form migrations. Provision the provider credential in the service environment on each replica and supply the environment variable name in the form. Caller issuance uses the same switch and migrations. The operator needs caller issue in the target domain and global config read for model group choices. The confirming browser displays the token once. Quota changes also use a quota read to preserve the other limits. The confirmation card shows the operation, resource, revision and proposed values. Revocation requires typing the displayed phrase. If the revision changes, request a new proposal and review the updated values.
 
 ## v5.1.0 console bookmarks and proxy paths
 
@@ -1552,4 +1558,18 @@ The packaged production example binds to `127.0.0.1:8080`, enables security repo
 
 ### Assistant input forms
 
-For deployments using managed usage database migrations and confirmed console writes, apply `metrum-ai-router-migrate --scope assistant-inputs --action apply --config <bootstrap.yaml>` before enabling input forms. The independent scope creates the form table and indexes. Existing approvals remain usable before the form migration. Auto-safe deployments apply this migration at router startup.
+For deployments using managed usage database migrations and confirmed console writes, apply `metrum-ai-router-migrate --scope assistant-inputs --action apply --config <bootstrap.yaml>` before enabling input forms. The independent scope creates the form table and indexes. Schema version 2 removes the credential column from earlier preview databases. Configure provider credentials on each router host and supply their references. Existing approvals remain usable before the form migration. Auto-safe deployments apply this migration at router startup.
+
+### Managing model groups
+
+In database mode, a global `config:write` grant permits `PUT` and `DELETE` on
+`/admin/v1/config/groups/{group}`. Use the active revision in `If-Match` and
+reuse the same `Idempotency-Key` when retrying the same request.
+Use `routerctl groups put --if-match REV --strategy static --target provider/model_ref NAME`
+to create a group. The initial targets must pass the configured eligibility
+policy. For an existing group, supply only the attributes to change
+(`--strategy` or `--attempt-timeout-ms`), and use the target commands for
+subsequent target changes. Remove live references and stop active shadow runs
+before running `routerctl groups delete --if-match REV NAME`. A successful
+mutation activates a new canonical config revision. Previous config sets remain
+available for rollback.

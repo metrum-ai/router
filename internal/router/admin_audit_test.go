@@ -991,6 +991,11 @@ func prepareAdminAuditFixture(t *testing.T, harness *adminAuditHarness, op Opera
 		})
 	}
 	switch op.ID {
+	case "deleteCaller":
+		recorder := write(http.MethodPost, "/admin/v1/callers/alice/revoke", nil, "pre-delete-caller")
+		if recorder.Code != 200 {
+			t.Fatalf("revoke: %d %s", recorder.Code, recorder.Body)
+		}
 	case "removeConfigGroupTarget":
 		recorder := write(http.MethodPost, "/admin/v1/config/groups/agent-default/targets",
 			map[string]any{"target": map[string]any{"provider": "beta", "model_ref": "b-one"}}, "pre-remove")
@@ -1029,10 +1034,15 @@ func prepareAdminAuditFixture(t *testing.T, harness *adminAuditHarness, op Opera
 		if body.SetID != "" {
 			harness.preparedSetID = body.SetID
 		}
-	case "putProjectEnvironmentMembership":
+	case "putProjectEnvironmentMembership", "putProjectMembership":
 		recorder := write(http.MethodPut, "/admin/v1/projects/search", map[string]any{"name": "Search", "status": "active", "environments": []any{map[string]any{"id": "dev", "name": "Development", "status": "active"}}}, "pre-project")
 		if recorder.Code != http.StatusOK && recorder.Code != http.StatusCreated {
 			t.Fatalf("preparing membership: %d (%s)", recorder.Code, recorder.Body.String())
+		}
+	case "deleteConfigGroup":
+		w := write(http.MethodPut, "/admin/v1/config/groups/audit-unused", map[string]any{"strategy": "static", "targets": []any{map[string]any{"provider": "alpha", "model_ref": "a-one"}}}, "pre-delete-group")
+		if w.Code != 200 {
+			t.Fatalf("prepare group: %d %s", w.Code, w.Body)
 		}
 	case "deleteProject":
 		recorder := write(http.MethodPut, "/admin/v1/projects/audit-unused", map[string]any{"name": "Unused", "status": "active", "environments": []any{map[string]any{"id": "prod", "name": "Production", "status": "active"}}}, "pre-delete-project")
@@ -1044,12 +1054,16 @@ func prepareAdminAuditFixture(t *testing.T, harness *adminAuditHarness, op Opera
 		if recorder.Code != http.StatusOK && recorder.Code != http.StatusCreated {
 			t.Fatalf("preparing deleteProjectEnvironment: %d (%s)", recorder.Code, recorder.Body.String())
 		}
-	case "deleteProjectEnvironmentMembership":
+	case "deleteProjectEnvironmentMembership", "deleteProjectMembership":
 		recorder := write(http.MethodPut, "/admin/v1/projects/audit-unused", map[string]any{"name": "Unused", "status": "active", "environments": []any{map[string]any{"id": "dev", "name": "Development", "status": "active"}}}, "pre-delete-membership-project")
 		if recorder.Code != http.StatusOK && recorder.Code != http.StatusCreated {
 			t.Fatalf("preparing membership-delete project: %d (%s)", recorder.Code, recorder.Body.String())
 		}
-		recorder = write(http.MethodPost, "/admin/v1/projects/audit-unused/environments/dev/memberships", map[string]any{"user_id": "alice", "role": "member", "status": "active"}, "pre-delete-membership")
+		path := "/admin/v1/projects/audit-unused/environments/dev/memberships"
+		if op.ID == "deleteProjectMembership" {
+			path = "/admin/v1/projects/audit-unused/memberships"
+		}
+		recorder = write(http.MethodPost, path, map[string]any{"user_id": "alice", "role": "member", "status": "active"}, "pre-delete-membership")
 		if recorder.Code != http.StatusOK && recorder.Code != http.StatusCreated {
 			t.Fatalf("preparing membership delete: %d (%s)", recorder.Code, recorder.Body.String())
 		}
@@ -1077,11 +1091,15 @@ func adminAuditFixture(t *testing.T, harness *adminAuditHarness, op Operation) (
 		body = map[string]any{"owner_user": "u", "project": "p", "environment": "e", "key_slug": "honey", "honeytoken_label": "audit", "token_hash": generated.TokenHash, "token_id": generated.TokenID}
 	case "issueCaller":
 		body = map[string]any{"owner_user": "u", "project": "p", "environment": "e", "key_slug": "k", "allow": []string{"agent-default"}}
-	case "rotateCaller", "revokeCaller":
+	case "deleteCaller", "rotateCaller", "revokeCaller":
 		// The seeded caller exists in the harness configuration.
 		target = strings.ReplaceAll(op.Path, "{id}", "alice")
 	case "containCaller":
 		body = map[string]any{"caller_id": "alice", "action": "suspend", "reason": "security_test"}
+	case "putConfigGroup":
+		body = map[string]any{"attempt_timeout_ms": 500}
+	case "deleteConfigGroup":
+		target = "/admin/v1/config/groups/audit-unused"
 	case "replaceConfigGroupTargets", "validateConfigGroupTargets":
 		body = map[string]any{"targets": []any{map[string]any{"provider": "alpha", "model_ref": "a-two"}}, "dry_run": op.ID == "validateConfigGroupTargets"}
 	case "bulkConfigGroupTargets":
@@ -1119,7 +1137,7 @@ func adminAuditFixture(t *testing.T, harness *adminAuditHarness, op Operation) (
 		body = map[string]any{"base_url": "https://beta.example/v1", "dialect": "openai-chat", "api_key_env": "BETA_API_KEY", "models": map[string]any{"b-one": map[string]any{"model": "beta-model-1"}}}
 	case "validateProvider":
 		body = map[string]any{"base_url": "https://beta.example/v1", "dialect": "openai-chat", "models": map[string]any{"b-one": map[string]any{"model": "beta-model-1"}}}
-	case "putProjectEnvironmentMembership":
+	case "putProjectEnvironmentMembership", "putProjectMembership":
 		body = map[string]any{"user_id": "alice", "role": "member", "status": "active"}
 	case "putProject":
 		body = map[string]any{"name": "Search", "status": "active", "environments": []any{map[string]any{"id": "dev", "name": "Development", "status": "active"}}}
@@ -1127,7 +1145,7 @@ func adminAuditFixture(t *testing.T, harness *adminAuditHarness, op Operation) (
 		target = strings.ReplaceAll(op.Path, "{project}", "audit-unused")
 	case "deleteProjectEnvironment":
 		target = strings.ReplaceAll(strings.ReplaceAll(op.Path, "{project}", "audit-unused"), "{environment}", "dev")
-	case "deleteProjectEnvironmentMembership":
+	case "deleteProjectEnvironmentMembership", "deleteProjectMembership":
 		target = strings.ReplaceAll(strings.ReplaceAll(strings.ReplaceAll(op.Path, "{project}", "audit-unused"), "{environment}", "dev"), "{user_id}", "alice")
 	}
 	return op.Method, target, body

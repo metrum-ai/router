@@ -466,8 +466,13 @@ func (s *Service) serveAssistantRun(w http.ResponseWriter, r *http.Request, sub 
 	if len(disabled) > 0 {
 		ctx = context.WithValue(ctx, assistantDisabledReadsKey{}, disabled)
 	}
-	var inputOps []string
-	if registry, err := s.adminV1ProductionRegistry(); err == nil && s.consoleWriteEnabled() && s.consoleWrites.mux != nil {
+	var inputOps, registryProposals []string
+	if registry, err := s.adminV1ProductionRegistry(); err == nil && available != nil && s.consoleWriteEnabled() && s.consoleWrites.mux != nil {
+		registryProposals = s.assistantRegistryProposals(r, sub, registry)
+		if len(registryProposals) > 0 {
+			available[assistantRegistryProposalTool] = true
+			tools = append(tools, assistantRegistryProposalDefinition(registryProposals, registry))
+		}
 		inputOps = s.assistantInputOperations(r, sub, registry)
 		if len(inputOps) > 0 {
 			available[assistantInputTool] = true
@@ -542,9 +547,13 @@ func (s *Service) serveAssistantRun(w http.ResponseWriter, r *http.Request, sub 
 			result, err = s.assistantQuotaPivot(r.WithContext(ctx), sub, args)
 		} else if assistantIncidentOperation(name) {
 			result, err = s.assistantIncidentRead(r.WithContext(ctx), sub, name, args)
-		} else if assistantProposalOperation(name) != "" {
+		} else if name == assistantRegistryProposalTool || assistantProposalOperation(name) != "" {
 			var proposal consoleWriteProposal
-			proposal, err = s.assistantPrepareProposal(r.WithContext(ctx), sub, name, args)
+			if name == assistantRegistryProposalTool {
+				proposal, err = s.prepareRegistryProposal(r.WithContext(ctx), sub, registryProposals, args)
+			} else {
+				proposal, err = s.assistantPrepareProposal(r.WithContext(ctx), sub, name, args)
+			}
 			if err == nil {
 				event("CUSTOM", map[string]any{"name": "proposal", "value": proposal})
 				result = map[string]string{"status": "awaiting-user-confirmation"}
@@ -585,13 +594,13 @@ func (s *Service) serveAssistantRun(w http.ResponseWriter, r *http.Request, sub 
 		}
 		s.recordAdminSecurityAccess(r, sub, status, "", "admin:assistant", name)
 		safeArgs := string(args)
-		if name == assistantInputTool || name == "generateSandboxedUi" || assistantProposalOperation(name) != "" {
+		if name == assistantInputTool || name == assistantRegistryProposalTool || name == "generateSandboxedUi" || assistantProposalOperation(name) != "" {
 			safeArgs = "{}"
 		}
 		event("TOOL_CALL_ARGS", map[string]any{"toolCallId": id, "delta": safeArgs})
 		event("TOOL_CALL_END", map[string]any{"toolCallId": id})
 		event("TOOL_CALL_RESULT", map[string]any{"messageId": id + "-result", "toolCallId": id, "content": resultContent, "role": "tool"})
-		if err == nil && name != assistantInputTool && name != "generateSandboxedUi" && assistantProposalOperation(name) == "" {
+		if err == nil && name != assistantRegistryProposalTool && name != assistantInputTool && name != "generateSandboxedUi" && assistantProposalOperation(name) == "" {
 			browserResult := result
 			if detail, ok := result.(assistantKeyResult); ok && detail.EffectiveQuota != nil {
 				// The controlled table consumes the formatted rows; Pi also receives the field origins.

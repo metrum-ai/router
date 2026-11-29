@@ -43,20 +43,18 @@ func AdminV1CallerResourceDomain(db *gorm.DB, runtimeScope string, r *http.Reque
 	}
 	setID := sets[0].ID
 	switch {
-	case r.PathValue("project") != "" && r.PathValue("environment") != "":
+	case r.PathValue("project") != "":
 		project := normalizeAccountID(r.PathValue("project"))
 		environment := normalizeAccountID(r.PathValue("environment"))
-		if project == "" || environment == "" {
+		if project == "" || (r.PathValue("environment") != "" && environment == "") {
 			return "", errors.New("project and environment are required")
 		}
 		cfg, err := LoadActiveCanonicalConfig(db, scope)
 		if err != nil {
 			return "", err
 		}
-		for _, configuredProject := range cfg.Projects {
-			if normalizeAccountID(configuredProject.ID) == project && projectHasEnvironment(configuredProject, environment) {
-				return authzDomainForProjectEnvironment(project, environment), nil
-			}
+		if configuredMembershipDomain(cfg, project, environment) {
+			return authzDomainForProjectEnvironment(project, environment), nil
 		}
 		return "", nil
 	case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/issue"):
@@ -68,7 +66,7 @@ func AdminV1CallerResourceDomain(db *gorm.DB, runtimeScope string, r *http.Reque
 			return "", err
 		}
 		return authzDomainForProjectEnvironment(normalizeAccountID(body.Project), normalizeAccountID(body.Environment)), nil
-	case (r.Method == http.MethodPost || r.Method == http.MethodGet || r.Method == http.MethodPatch) && strings.TrimSpace(r.PathValue("id")) != "":
+	case (r.Method == http.MethodPost || r.Method == http.MethodGet || r.Method == http.MethodPatch || r.Method == http.MethodDelete) && strings.TrimSpace(r.PathValue("id")) != "":
 		callerID := strings.TrimSpace(r.PathValue("id"))
 		if callerID == "" {
 			return "", errors.New("caller id is required")
@@ -76,6 +74,19 @@ func AdminV1CallerResourceDomain(db *gorm.DB, runtimeScope string, r *http.Reque
 		var rows []callerRow
 		if err := db.Where("config_set_id = ? AND caller_id = ?", setID, callerID).Limit(1).Find(&rows).Error; err != nil {
 			return "", err
+		}
+		// A successful deletion removes the live domain lookup. For a keyed retry,
+		// authorize against the caller in the revision that the delete replaced.
+		if len(rows) == 0 && r.Method == http.MethodDelete && r.Header.Get("Idempotency-Key") != "" {
+			err := db.Raw(`SELECT c.project, c.environment FROM router_config_change_events e
+                    JOIN router_config_callers c ON c.config_set_id = e.prev_config_set_id
+                    WHERE e.runtime_scope = ? AND e.operation_id = 'deleteCaller' AND c.caller_id = ?
+                    AND NOT EXISTS (SELECT 1 FROM router_config_callers remaining
+                        WHERE remaining.config_set_id = e.config_set_id AND remaining.caller_id = c.caller_id)
+                    ORDER BY e.config_revision DESC LIMIT 1`, scope, callerID).Scan(&rows).Error
+			if err != nil {
+				return "", err
+			}
 		}
 		if len(rows) == 0 {
 			return "", nil

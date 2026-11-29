@@ -10,11 +10,13 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"gopkg.in/yaml.v3"
 	"gorm.io/gorm"
 )
 
@@ -126,6 +128,56 @@ func TestConfigAdminCallerQuotaWriteActivatesRevision(t *testing.T) {
 	}
 	if reloadCalls != 1 {
 		t.Fatalf("reload callback calls=%d, want 1", reloadCalls)
+	}
+}
+
+func TestMountedQuotaWritePreservesCanonicalDocument(t *testing.T) {
+	// The generated preview enables the Unix admin listener and inherits its TLS defaults.
+	raw := "admin: {enabled: true, unix_socket: {path: /tmp/admin.sock, mode: '0600'}}\n" + configAdminTestYAML
+	db := configAdminTestDBWithYAML(t, raw)
+	h := newAdminV1DBHarnessForDB(t, db, nil)
+	quota := QuotaConfig{Day: BudgetConfig{Requests: 137, Tokens: 300017}, Month: BudgetConfig{Requests: 800019, Tokens: 9000023}, SoftPct: 91}
+	resp := h.do(t, http.MethodPost, "/admin/v1/callers/alice/quota", adminCallerQuotaRequest{Quota: quota}, map[string]string{
+		"If-Match": AdminETagForRevision(1), "Idempotency-Key": "quota-write",
+	})
+	if resp.Code != http.StatusOK {
+		t.Fatalf("mounted quota write status %d", resp.Code)
+	}
+	revision, err := currentRevisionForScope(db, "prod")
+	if err != nil || revision != 2 {
+		t.Fatalf("active revision %d, error %v", revision, err)
+	}
+	after, err := LoadActiveCanonicalYAML(db, "prod")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var beforeDoc, afterDoc map[string]any
+	if err := yaml.Unmarshal([]byte(raw), &beforeDoc); err != nil {
+		t.Fatal(err)
+	}
+	if err := yaml.Unmarshal(after, &afterDoc); err != nil {
+		t.Fatal(err)
+	}
+	row := beforeDoc["callers"].([]any)[0].(map[string]any)
+	row["quota"] = map[string]any{
+		"day":      map[string]any{"requests": 137, "tokens": 300017},
+		"month":    map[string]any{"requests": 800019, "tokens": 9000023},
+		"soft_pct": 91,
+	}
+	if !reflect.DeepEqual(afterDoc, beforeDoc) {
+		t.Fatal("active document differs from the expected caller quota replacement")
+	}
+}
+
+func TestMountedCallerEditWithInheritedAdminDefaults(t *testing.T) {
+	raw := "admin: {enabled: true, unix_socket: {path: /tmp/admin.sock, mode: '0600'}}\n" + configAdminTestYAML
+	db := configAdminTestDBWithYAML(t, raw)
+	h := newAdminV1DBHarnessForDB(t, db, nil)
+	resp := h.do(t, http.MethodPatch, "/admin/v1/callers/alice", map[string]any{"labels": map[string]string{"team": "ops"}}, map[string]string{
+		"If-Match": AdminETagForRevision(1), "Idempotency-Key": "label-edit",
+	})
+	if resp.Code != http.StatusOK {
+		t.Fatalf("mounted caller edit status %d", resp.Code)
 	}
 }
 

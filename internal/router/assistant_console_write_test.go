@@ -252,12 +252,23 @@ func TestConsoleWriteMountedApply(t *testing.T) {
 	if err := db.Table("router_config_change_events").Where("actor_kind=? AND actor=? AND operation_id=?", "console", sub.subject, p.Operation).Count(&count).Error; err != nil || count != 1 {
 		t.Fatalf("committed audits=%d err=%v", count, err)
 	}
-	deletion, err := s.proposeConsoleWrite(origin, sub, "deleteProject", map[string]string{"project": "unused"}, nil)
+	registry, err := s.adminV1ProductionRegistry()
+	if err != nil {
+		t.Fatal(err)
+	}
+	operations := s.assistantRegistryProposals(origin, sub, registry)
+	deletion, err := s.prepareRegistryProposal(origin, sub, operations, json.RawMessage(`{"operation":"deleteProject","params":{"project":"unused"}}`))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !deletion.Destructive || apply(deletion, "", nil) != 400 {
 		t.Fatal("typed confirmation bypassed")
+	}
+	if _, err := s.prepareRegistryProposal(origin, sub, operations, json.RawMessage(`{"operation":"disableProvider","params":{"provider":"example"}}`)); !errors.Is(err, forbiddenTool) {
+		t.Fatal("ungranted registry proposal")
+	}
+	if _, err := s.prepareRegistryProposal(origin, sub, operations, json.RawMessage(`{"operation":"deleteProject","params":{"project":"unused"},"method":"POST"}`)); !errors.Is(err, invalidToolArgs) {
+		t.Fatal("accepted model-supplied method")
 	}
 	bad := sub
 	bad.source = "admin_key"

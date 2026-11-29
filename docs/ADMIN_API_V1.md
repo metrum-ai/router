@@ -43,7 +43,7 @@ The authorization domain is always an explicit target, never a request header.
 | Domain source | How it resolves | Operations |
 | --- | --- | --- |
 | plane-global | the shared `AdminGlobalDomain` value — the domain the existing global admin checks use, which is where v4.7 admin-key grants for plane-global objects are compiled | configuration (config sets, groups, shadow, status, diff), training, metrics, expired-capture purge |
-| caller target | the **stored** caller row's `<project>/<environment>`; `issueCaller` takes the requested project/environment from the request body and is authorized against that domain | `listCallers`, `issueCaller`, `updateCaller`, `rotateCaller`, `revokeCaller` |
+| caller target | the **stored** caller row's `<project>/<environment>`; `issueCaller` takes the requested project/environment from the request body and is authorized against that domain | `listCallers`, `issueCaller`, `updateCaller`, `deleteCaller`, `rotateCaller`, `revokeCaller` |
 | captured row | the domain of the captured row's originating caller; an unresolvable domain fails closed | `deleteContentCapture` |
 | handler | the reports handler's own per-domain decision (an administrator scoped to `example/prod` keeps that scope, and a whole-plane grant still works) | every `reports` operation |
 
@@ -292,6 +292,19 @@ created or updated with `POST` at that path. `DELETE` at the same path with
 target environment domain; unconfigured environments return `404` and an
 unauthorized target domain returns `403`.
 
+Project-wide memberships use `GET` and `POST /admin/v1/projects/{project}/memberships`
+and `DELETE /admin/v1/projects/{project}/memberships/{user_id}`. These operations
+select memberships with an empty environment and require `admin:memberships`
+read or write permission in the project domain. POST creates or replaces the
+role and status. Restore a deleted membership by posting its previous values.
+Writes use the active database configuration revision, If-Match and an idempotency key.
+
+```sh
+metrum-ai-routerctl admin-resource GET --path /admin/v1/projects/demo/memberships
+metrum-ai-routerctl admin-resource POST --path /admin/v1/projects/demo/memberships --body '{"user_id":"alice","role":"viewer","status":"active"}'
+metrum-ai-routerctl admin-resource DELETE --path /admin/v1/projects/demo/memberships/alice
+```
+
 Project writes may include `budget.daily_usd`, `budget.monthly_usd`, and
 `budget.alert_thresholds` (integer percentages from 1 through 100). Completed
 requests add their measured USD cost; each threshold emits one structured event
@@ -536,3 +549,7 @@ Honeytokens accept label edits only. A caller-domain update grant authorizes tha
 Labels replace the previous descriptive metadata. An empty object clears the labels. A caller may have up to 32 labels, with ASCII letters, digits, dots, underscores or hyphens in keys (1–64 bytes), and up to 128 bytes of text without control characters in each value. Existing credentials, roles, status, quota and project membership are preserved.
 
 Run `metrum-ai-routerctl callers update --file caller-patch.json --if-match '"rev-7"' --idempotency-key change-42 CALLER_ID` with the usual admin connection flags or environment. Success returns `caller_id`, `set_id` and `revision`. A stale revision requires a fresh read before retrying.
+
+## Delete a retired caller
+
+After revocation, send `DELETE /admin/v1/callers/{id}` with the reviewed revision in `If-Match` and a stable `Idempotency-Key`. The operator needs the `delete` action on `admin:callers` in the stored caller domain. An active or contained caller returns 409. Success returns the caller ID, new revision and set ID. Only the active directory changes. Prior configuration sets, usage history and audit events retain their records. To retry through the CLI, repeat `metrum-ai-routerctl callers delete --if-match '"rev-N"' --idempotency-key KEY CALLER_ID` with the original revision and key.
