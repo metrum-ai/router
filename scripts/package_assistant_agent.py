@@ -39,9 +39,8 @@ def package_files(folder, name):
     for base, dirs, names in os.walk(folder):
         dirs[:] = sorted(d for d in dirs if d != "node_modules")
         if name == "@earendil-works/pi-coding-agent" and Path(base) == folder / "dist":
-            # The SDK imports dist/index.js. The separately bundled CLI/RPC and Bun
-            # distributions duplicate the SDK and are never entry points here.
-            dirs[:] = [d for d in dirs if d not in {"bundle", "bun"}]
+            # The pinned Node CLI loads dist/bundle and its adjacent chunks.
+            dirs[:] = [d for d in dirs if d != "bun"]
         for filename in sorted(names):
             path = Path(base) / filename
             rel = path.relative_to(folder)
@@ -76,11 +75,14 @@ def build(work, target):
     sdk = lock["packages"]["node_modules/@earendil-works/pi-coding-agent"]
     if sdk["version"] != "1.6.0":
         raise ValueError("review SDK version and notices before upgrading")
+    manifest = json.loads((work / "node_modules/@earendil-works/pi-coding-agent/package.json").read_bytes())
+    if manifest["bin"]["pi"] != "dist/bundle/cli.js":
+        raise ValueError("review changed Pi CLI entry point")
     packages = []
     notices = []
     with target.open("wb") as out, gzip.GzipFile(filename="", mode="wb", fileobj=out, mtime=0) as gz:
         with tarfile.open(mode="w|", fileobj=gz, format=tarfile.GNU_FORMAT) as archive:
-            for name in ("adapter.mjs", "package.json"):
+            for name in ("router-extension.mjs", "package.json"):
                 add(archive, name, (AGENT / name).read_bytes())
             for skill in sorted((AGENT / "skills").glob("*/SKILL.md")):
                 add(archive, skill.relative_to(AGENT).as_posix(), skill.read_bytes())

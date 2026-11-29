@@ -57,9 +57,18 @@ func assistantRuntimeRoot(dataDir string) (string, error) {
 	return root, nil
 }
 
-func materializeAssistantAgent(dataDir string) (string, error) {
+func materializeAssistantRPC(dataDir string) (cli, extension string, err error) {
 	digest := sha256.Sum256(assistantAgentArchive)
-	return publishAssistantAsset(dataDir, fmt.Sprintf("%x", digest), "adapter.mjs", processAssistantArchive)
+	extension, err = publishAssistantAsset(dataDir, fmt.Sprintf("%x", digest), "router-extension.mjs", processAssistantArchive)
+	if err != nil {
+		return "", "", err
+	}
+	return filepath.Join(filepath.Dir(extension), filepath.FromSlash(assistantCLIEntry)), extension, nil
+}
+
+func materializeAssistantAgent(dataDir string) (string, error) {
+	cli, _, err := materializeAssistantRPC(dataDir)
+	return cli, err
 }
 
 // Publish a complete tree by atomic rename; concurrent starters verify the winner.

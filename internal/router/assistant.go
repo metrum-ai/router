@@ -289,7 +289,11 @@ func (s *Service) handleAssistant(w http.ResponseWriter, r *http.Request, prefix
 			s.handleAdminSecurityCSRFToken(w, r, prefix)
 			return
 		}
-		writeJSON(w, 200, map[string]any{"version": "1.90.2", "mode": "sse", "agents": map[string]any{"default": map[string]string{"name": "Router assistant", "description": "Read authorized router reports"}}})
+		health, ok := s.assistantRPCHealth.available(w, r)
+		if !ok {
+			return
+		}
+		writeJSON(w, 200, map[string]any{"version": "1.90.2", "mode": "sse", "runtime": health, "agents": map[string]any{"default": map[string]string{"name": "Router assistant", "description": "Read authorized router reports"}}})
 	case "/api/assistant/run", "/api/assistant/agent/default/run":
 		if r.Method != "POST" {
 			w.Header().Set("Allow", "POST")
@@ -298,6 +302,9 @@ func (s *Service) handleAssistant(w http.ResponseWriter, r *http.Request, prefix
 		}
 		if !s.validAdminReportsCSRF(w, r, r.URL.Path) {
 			noteAssistantFailure(r, assistantFailure{class: "csrf-invalid", reason: "The console security token was rejected."})
+			return
+		}
+		if _, ok := s.assistantRPCHealth.available(w, r); !ok {
 			return
 		}
 		s.serveAssistantRun(w, r, sub, a)

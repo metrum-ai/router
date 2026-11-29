@@ -12,20 +12,21 @@ import (
 )
 
 // Source builds use an explicitly configured, operator-owned development checkout.
-func materializeAssistantAgent(_ string) (string, error) {
+func materializeAssistantRPC(_ string) (string, string, error) {
 	dir := os.Getenv("ROUTER_ASSISTANT_DEV_DIR")
 	if !filepath.IsAbs(dir) {
-		return "", errors.New("set ROUTER_ASSISTANT_DEV_DIR to the absolute path of the prepared agent directory")
+		return "", "", errors.New("set ROUTER_ASSISTANT_DEV_DIR to the absolute path of the prepared agent directory")
 	}
-	entry := filepath.Join(dir, "adapter.mjs")
-	for _, file := range []string{entry, filepath.Join(dir, "node_modules", "@earendil-works", "pi-coding-agent", "package.json")} {
+	entry := filepath.Join(dir, filepath.FromSlash(assistantCLIEntry))
+	extension := filepath.Join(dir, "router-extension.mjs")
+	for _, file := range []string{entry, extension} {
 		st, err := os.Stat(file)
 		if err != nil {
-			return "", err
+			return "", "", err
 		}
 		if !st.Mode().IsRegular() {
-			return "", errors.New("invalid development Pi installation")
+			return "", "", errors.New("invalid development Pi installation")
 		}
 	}
-	return entry, nil
+	return entry, extension, nil
 }

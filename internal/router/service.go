@@ -60,6 +60,7 @@ var defaultImageURLLookup egressLookupIPFunc = func(ctx context.Context, host st
 type Service struct {
 	assistantDrain     assistantDrain
 	assistantLimits    assistantLimits
+	assistantRPCHealth *assistantRPCHealth
 	identifiers        IdentifierTransform
 	cfg                *Config
 	mux                *http.ServeMux
@@ -634,6 +635,9 @@ func newServiceWithUsageStore(cfg *Config, openUsageStore func(UsageDBConfig) (*
 	if cfg.Server.ProviderUsageReconciliation.Enabled {
 		s.startProviderUsageReconciliation()
 	}
+	if cfg.Server.AdminReports.Enabled && cfg.Server.AdminReports.Assistant.Enabled {
+		s.assistantRPCHealth = startAssistantRPCHealth(cfg.Server.AdminReports.Assistant)
+	}
 	return s, nil
 }
 
@@ -665,6 +669,10 @@ func (s *Service) TLSManager() *tlsacme.Manager {
 }
 
 func (s *Service) Close() {
+	if h := s.assistantRPCHealth; h != nil {
+		h.cancel()
+		<-h.done
+	}
 	s.closeAdminCredentialAuditCounters()
 	if s.adminClientMonitorStop != nil {
 		close(s.adminClientMonitorStop)

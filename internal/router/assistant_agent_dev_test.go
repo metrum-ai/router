@@ -29,22 +29,23 @@ func TestAssistantDevelopmentRuntime(t *testing.T) {
 	}
 	for _, dir := range []string{"", "relative", root} {
 		t.Setenv("ROUTER_ASSISTANT_DEV_DIR", dir)
-		if _, err := materializeAssistantAgent(root); err == nil {
+		if _, _, err := materializeAssistantRPC(root); err == nil {
 			t.Fatalf("accepted unprepared development directory %q", dir)
 		}
 	}
-	sdk := filepath.Join(root, "node_modules", "@earendil-works", "pi-coding-agent")
+	entry := filepath.Join(root, filepath.FromSlash(assistantCLIEntry))
+	sdk := filepath.Dir(entry)
 	if err := os.MkdirAll(sdk, 0700); err != nil {
 		t.Fatal(err)
 	}
-	entry := filepath.Join(root, "adapter.mjs")
-	for _, path := range []string{entry, filepath.Join(sdk, "package.json")} {
+	extension := filepath.Join(root, "router-extension.mjs")
+	for _, path := range []string{entry, extension} {
 		if err := os.WriteFile(path, nil, 0600); err != nil {
 			t.Fatal(err)
 		}
 	}
-	got, err := materializeAssistantAgent(root)
-	if err != nil || got != entry {
+	got, ext, err := materializeAssistantRPC(root)
+	if err != nil || got != entry || ext != extension {
 		t.Fatalf("development entry %q: %v", got, err)
 	}
 }

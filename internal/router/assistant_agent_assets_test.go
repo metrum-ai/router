@@ -19,8 +19,6 @@ import (
 	"testing"
 )
 
-func requireAssistantIntegration(t *testing.T) { t.Helper() }
-
 func TestMaterializeAssistantAgent(t *testing.T) {
 	dataDir := t.TempDir()
 	var wg sync.WaitGroup
@@ -38,20 +36,24 @@ func TestMaterializeAssistantAgent(t *testing.T) {
 		t.Fatal("concurrent starts published different runtimes")
 	}
 	entry := entries[0]
-	dir := filepath.Dir(entry)
+	cli, extension, err := materializeAssistantRPC(dataDir)
+	if err != nil || cli != entry {
+		t.Fatalf("RPC paths: %q %q %v", cli, extension, err)
+	}
+	dir := filepath.Dir(extension)
 	for _, name := range []string{"sbom.spdx.json", "THIRD_PARTY_NOTICES.txt", "node_modules/@earendil-works/pi-coding-agent/package.json"} {
 		if _, err := os.Stat(filepath.Join(dir, name)); err != nil {
 			t.Fatal(err)
 		}
 	}
-	// This also catches a stale embedded payload after editing the adapter.
-	want, err := os.ReadFile("../../agent/adapter.mjs")
+	// This also catches a stale embedded payload after editing the extension.
+	want, err := os.ReadFile("../../agent/router-extension.mjs")
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := os.ReadFile(entry)
+	got, err := os.ReadFile(extension)
 	if err != nil || !bytes.Equal(want, got) {
-		t.Fatal("regenerate the embedded assistant asset after changing the adapter")
+		t.Fatal("regenerate the embedded assistant asset after changing the extension")
 	}
 	lock, err := os.ReadFile("../../agent/package-lock.json")
 	if err != nil {
@@ -67,20 +69,16 @@ func TestMaterializeAssistantAgent(t *testing.T) {
 	if err := json.Unmarshal(manifest, &sbom); err != nil || !strings.HasSuffix(sbom.DocumentNamespace, fmt.Sprintf("/%x", sha256.Sum256(lock))) {
 		t.Fatal("embedded dependency payload is stale")
 	}
-	t.Run("system Node import", func(t *testing.T) {
+	t.Run("system Node CLI", func(t *testing.T) {
 		node, err := exec.LookPath("node")
 		if err != nil {
 			t.Skip("system Node unavailable")
 		}
-		cmd := exec.Command(node, "--input-type=module", "-e", `
- await import("./adapter.mjs");
- const sdk = await import("@earendil-works/pi-coding-agent");
- if (typeof sdk.createAgentSession !== "function") throw Error("missing createAgentSession");
- `)
+		cmd := exec.Command(node, cli, "--version")
 		cmd.Dir = dir
 		cmd.Env = []string{"HOME=" + t.TempDir(), "PI_OFFLINE=1"}
-		if b, err := cmd.CombinedOutput(); err != nil {
-			t.Fatalf("import: %v: %s", err, b)
+		if b, err := cmd.CombinedOutput(); err != nil || strings.TrimSpace(string(b)) != "1.6.0" {
+			t.Fatalf("CLI version: %v: %s", err, b)
 		}
 	})
 	extra := filepath.Join(dir, "unexpected.mjs")
@@ -110,3 +108,5 @@ func TestMaterializeAssistantAgentRejectsLinkedRuntime(t *testing.T) {
 		t.Fatal("accepted symlink instead of private agent directory")
 	}
 }
+
+func requireAssistantIntegration(t *testing.T) { t.Helper() }
