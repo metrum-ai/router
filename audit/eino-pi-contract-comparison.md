@@ -54,3 +54,15 @@ The embedded encoder now sends the trusted Router instruction as a developer mes
 A repeat capture of three synthetic requests per backend showed the same developer role and structurally identical input arrays following the instruction on every round. The second request replayed reasoning item rs_fixture, function item fc_1 and its output correlated by scoped1. The third retained those items and added fc_2 and its output correlated by scoped2. Both offered tools on the first two requests and withdrew them on the third. Both requested medium reasoning. The instruction bodies, reasoning-summary preference and token-cap differences described above remain.
 
 On 2026-11-29 the opt-in embedded conformance test against the official OpenAI Responses endpoint passed with gpt-6-luna, medium effort and store=false. It completed two requests, one synthetic tool call and a correct continuation, recording 1,798 aggregate tokens. The live probe retained no model content.
+
+## External Responses output-cap follow-up
+
+Pi 1.6.0 documents `before_provider_request` as receiving the serialized provider payload and permitting a replacement. For the OpenAI Responses adapter with inline input and `store=false`, the extension now lowers only `max_output_tokens`. Each tool-enabled turn reserves the smaller of 512 tokens or one quarter of the initial run budget (rounded up). Completed assistant turns debit reported output. The answer-only turn can use the remainder. An existing smaller positive operator cap always wins. Go independently meters usage and enforces output, round and tool-call limits.
+
+| Captured provider requests | First tool round | Retry tool round | Final answer |
+|---|---:|---:|---:|
+| Eino, run budget 128 | 96 | 95 | 126 |
+| Pi 1.6.0, run budget 128, operator cap 256 | 96 | 95 | 126 |
+| Pi 1.6.0, run budget 128, operator cap 16 | 16 | 16 | 16 |
+
+Each run used the same synthetic loopback Responses exchange, with one output token reported per turn. The extension leaves other adapters and stateful payloads alone. This closes the previously measured stateless Responses cap difference.

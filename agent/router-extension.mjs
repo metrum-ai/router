@@ -67,11 +67,28 @@ export default async function routerExtension(pi) {
   }
   const toolRounds = Number(process.env.ROUTER_TOOL_ROUNDS);
   const toolCalls = Number(process.env.ROUTER_TOOL_CALLS);
+  let remaining = Number(process.env.ROUTER_OUTPUT_TOKENS);
+  const reserve = Math.min(512, Math.ceil(remaining / 4));
+  pi.on("before_provider_request", ({payload}, ctx) => {
+    // Only the stateless Responses adapter has this reviewed payload contract.
+    if (ctx.model?.api !== "openai-responses" || !object(payload) ||
+        payload.store !== false || !Array.isArray(payload.input) ||
+        payload.previous_response_id != null || payload.conversation != null ||
+        (payload.tools !== undefined && !Array.isArray(payload.tools)) ||
+        !Number.isSafeInteger(remaining) || remaining <= 0) return;
+    const operatorCap = payload.max_output_tokens;
+    if (operatorCap !== undefined && (!Number.isSafeInteger(operatorCap) || operatorCap <= 0)) return;
+    const cap = remaining - (payload.tools?.length ? reserve : 0);
+    if (cap > 0) return {...payload, max_output_tokens: Math.min(operatorCap ?? cap, cap)};
+  });
   let calls = 0;
   let rounds = 0;
-  pi.on("turn_end", () => {
+  pi.on("turn_end", ({message}) => {
+    if (message?.api === "openai-responses" && Number.isSafeInteger(message.usage?.output) && message.usage.output >= 0) {
+      remaining -= message.usage.output;
+    }
     rounds++;
-    if (rounds >= toolRounds || calls >= toolCalls) pi.setActiveTools([]);
+    if (rounds >= toolRounds || calls >= toolCalls || (message?.api === "openai-responses" && remaining <= reserve)) pi.setActiveTools([]);
   });
   let ready = false;
   for (const { function: fn } of definitions) {
@@ -84,12 +101,13 @@ export default async function routerExtension(pi) {
       },
     });
   }
-  pi.on("session_start", async () => {
+  pi.on("session_start", async (_event, ctx) => {
     ready = false;
     const tools = pi.getActiveTools();
     await call("/ready", { tools }, AbortSignal.timeout(10000));
     ready = tools.length === names.size && new Set(tools).size === names.size &&
       tools.every(name => names.has(name));
     if (!ready) throw unavailable();
+    if (ctx?.model?.api === "openai-responses" && remaining <= reserve) pi.setActiveTools([]);
   });
 }

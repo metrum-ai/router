@@ -93,6 +93,32 @@ test("private bridge checks active tools, returns classified results, and cancel
     JSON.stringify(c.body)===JSON.stringify({name:fn.name,arguments:{metric:"requests"}})));
 });
 
+test("stateless Responses caps reserve final output and respect the operator cap", async t => {
+  const endpoint = await host(t, (_req, res) => res.end());
+  for (const [key, value] of Object.entries({
+    ROUTER_TOOL_SOCKET: endpoint.socket, ROUTER_TOOL_TOKEN: token, ROUTER_OUTPUT_TOKENS: "128",
+  })) {
+    const old = process.env[key];
+    process.env[key] = value;
+    t.after(() => { if (old === undefined) delete process.env[key]; else process.env[key] = old; });
+  }
+  const handlers = new Map();
+  await routerExtension({registerTool(){}, on(name, fn){handlers.set(name, fn);}, setActiveTools(){}});
+  const payload = {store:false, input:[], tools:[fn], max_output_tokens:256};
+  const project = (body, api="openai-responses") => handlers.get("before_provider_request")({payload:body}, {model:{api}});
+  assert.equal(project(payload).max_output_tokens, 96);
+  assert.equal(project({...payload,max_output_tokens:16}).max_output_tokens, 16);
+  assert.equal(project(payload, "anthropic-messages"), undefined);
+  assert.equal(project({...payload,store:true}), undefined);
+  assert.equal(project({...payload,previous_response_id:"resp_prior"}), undefined);
+  const finish = () => handlers.get("turn_end")({message:{api:"openai-responses",usage:{output:1}}});
+  finish();
+  assert.equal(project(payload).max_output_tokens, 95);
+  finish();
+  assert.equal(project({...payload,tools:[]}).max_output_tokens, 126);
+  assert.equal(payload.max_output_tokens, 256);
+});
+
 for (const [rounds, calls] of [[1, 2], [2, 1], [2, 2]]) test(
   `pinned Pi continues after a tool call with round limit ${rounds} and call limit ${calls}`, {timeout:20000}, async t => {
   const ready = Promise.withResolvers();

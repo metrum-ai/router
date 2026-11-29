@@ -287,7 +287,7 @@ func executeAssistantRPC(ctx context.Context, dataDir string, run assistantPiRun
 	cmd := exec.CommandContext(ctx, run.external.Executable, args...)
 	cmd.Dir = work
 	cmd.Env = append(env, "ROUTER_TOOL_SOCKET="+socket, "ROUTER_TOOL_TOKEN="+callback.token,
-		"ROUTER_TOOL_ROUNDS="+strconv.Itoa(run.MaxRounds), "ROUTER_TOOL_CALLS="+strconv.Itoa(run.MaxToolCalls))
+		"ROUTER_OUTPUT_TOKENS="+strconv.Itoa(run.MaxTokens), "ROUTER_TOOL_ROUNDS="+strconv.Itoa(run.MaxRounds), "ROUTER_TOOL_CALLS="+strconv.Itoa(run.MaxToolCalls))
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		return errPiUnavailable
@@ -355,7 +355,7 @@ func executeAssistantRPC(ctx context.Context, dataDir string, run assistantPiRun
 			*run.usage += total
 			output += n
 			rounds++
-			if output > run.MaxTokens {
+			if output > run.MaxTokens || (toolUse && output == run.MaxTokens) {
 				return errAssistantTokens
 			}
 			if rounds > run.MaxRounds+1 || (toolUse && rounds > run.MaxRounds) {
