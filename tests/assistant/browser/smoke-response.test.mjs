@@ -62,3 +62,19 @@ test("default smoke requires a plotted chart now and a single-turn visible alter
     assert.ok(evaluate(spec,changed).length);
   }
 });
+
+test("upstream reasoning rejects explicit truncation despite complete catalog rows and RUN_FINISHED",()=>{
+  const spec=JSON.parse(readFileSync(new URL("../cases/upstream-reasoning.yaml",import.meta.url)));
+  const rows=[["mock","demo-large","openai",true,"opt_in","effort_enum"]];
+  const table={source:"list Model Catalog",headers:["provider","model","dialect","reasoning","mode","control"],
+    rows:rows.map(row=>row.map(String))};
+  const run=(reply,extra="")=>evaluate(spec,{truth:{rows},access:{},turns:[{
+    started:true,terminal:"RUN_FINISHED",completeReply:reply,text:reply,
+    calls:[{name:"listModelCatalog",args:{},ended:true,result:"OK"}],results:[],
+    dom:{text:reply+extra,answer:reply,alerts:[],tables:[table],charts:[],cards:[],forms:[],downloads:[]}
+  }]});
+  const answer="The catalog shows opt-in reasoning for demo-large.";
+  assert.deepEqual(run(answer),[]);
+  assert.deepEqual(run(answer+"\nAnswer truncated."),["assertion-3"]);
+  assert.deepEqual(run(answer,"\nAnswer truncated"),["assertion-3"]);
+});

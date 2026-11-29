@@ -61,9 +61,13 @@
     },
     {
       "op": "complete_visible_reply"
+    },
+    {
+      "op": "jq",
+      "select": "all(.turns[]; ([.text, .dom.answer, .dom.text] | map(. // \"\") | join(\"\\n\") | test(\"\\\\banswer\\\\s+truncated\\\\b\"; \"i\") | not))"
     }
   ],
-  "change_reason": "Gate the verbatim catalog smoke on a completed visible reply and every scoped provider/model, dialect, reasoning capability, mode and control.",
+  "change_reason": "Gate the verbatim catalog smoke on a completed visible reply and every scoped provider/model, dialect, reasoning capability, mode and control. An explicit truncation notice fails this normal-budget read even after RUN_FINISHED.",
   "bugs": [
     "https://github.com/metrum-ai/router/issues/1254"
   ],
