@@ -19,7 +19,8 @@ export function usageGroupTable(evidence, failedTool) {
   const ordered=rows=>rows.map(r=>JSON.stringify(r)).sort();
   const matches=rows=>equal(ordered(rows),ordered(want));
   const counters=["fallbacks","inputTokens","outputTokens"];
-  if (v.scope && !equal(v.scope,{kind:"global"}) || v.population && v.population!=="all_requests") return false;
+  if (Object.keys(v).some(k=>!["from","to","scope","population","rows","step","group_by"].includes(k)) ||
+      v.scope && !equal(v.scope,{kind:"global"}) || v.population && v.population!=="all_requests") return false;
   if (v.group_by!=="model_group" || v.step!=="total" || Date.parse(v.to)-Date.parse(v.from)!==86400000 ||
       !Array.isArray(v.rows) || v.rows.some(r=>Object.keys(r).some(k=>!["modelGroup","requests","errors","tokens","spendUsd",...counters].includes(k)) ||
         typeof r.modelGroup!=="string" || !r.modelGroup.trim() || ![r.requests,r.errors,r.tokens].every(n=>Number.isSafeInteger(n) && n>=0) ||
@@ -44,6 +45,15 @@ export function usageGroupTable(evidence, failedTool) {
   let prose=turn.dom.answer.replace(/^Assistant:\s*/i,"").replace("[Table: "+title+"]","")+" "+title;
   for (const t of tables.filter(t=>t.source==="assistant-answer")) {
     prose=prose.replace([t.headers.map(h=>h.toUpperCase()),...t.rows].map(r=>r.join("\t")).join("\n"),"");
+  }
+  // An explicit population caption is evidence only when both its interval
+  // and its access boundary are present in this specific read.
+  if (v.population==="all_requests" && equal(v.scope,{kind:"global"})) {
+    const stamp=(d,precision)=>new Date(d).toISOString().replace("T"," ").slice(0,precision);
+    const instant="(\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}(?::\\d{2})?)";
+    const caption=new RegExp("^\\s*(?:last|rolling) 24 hours \\("+instant+"[–—]"+instant+" UTC\\), all requests(?: in (?:the )?global scope)?\\.?\\s*$","gim");
+    prose=prose.replace(caption,(line,from,to)=>
+      from===stamp(v.from,from.length) && to===stamp(v.to,to.length) ? " " : line);
   }
   prose=stripUsageWindow(prose,v.from,v.to);
   // Chromium can show a compact UTC range. Consume it only if both
