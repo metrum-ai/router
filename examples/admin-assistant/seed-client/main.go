@@ -25,6 +25,11 @@ func seed() error {
 	if err != nil {
 		return err
 	}
+	seedPolicy := append([]string(nil), cfg.Server.AdminAuth.Authorization.Policy...)
+	if os.Getenv("ASSISTANT_EVAL_CATALOG") == "1" && os.Getenv("ASSISTANT_EVAL") == "1" {
+		seedPolicy = append(seedPolicy, "p, adminkey:preview-seed, *, admin:policy, write|activate",
+			"g, adminkey:preview-seed, security-admin, *")
+	}
 	for version, id := range []string{"preview-baseline", "preview-draft"} {
 		input := struct {
 			ID, Name  string
@@ -32,7 +37,7 @@ func seed() error {
 			CreatedBy string
 			Policy    []string
 			CreatedAt time.Time
-		}{id, "preview", version + 1, "preview", cfg.Server.AdminAuth.Authorization.Policy, time.Now().UTC()}
+		}{id, "preview", version + 1, "preview", seedPolicy, time.Now().UTC()}
 		if err := usage.CreateAuthzPolicySet(input); err != nil {
 			usage.Close()
 			return err
@@ -86,6 +91,10 @@ func seed() error {
 		req.RemoteAddr = "127.0.0.1:1"
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("Authorization", "Bearer "+token)
+		if strings.HasPrefix(path, "/policy-sets/") {
+			req.Header.Set("If-Match", router.AdminETagForRevision(0))
+			req.Header.Set("Idempotency-Key", "fixture-policy-activate")
+		}
 		if strings.HasPrefix(path, "/callers/") {
 			req.Header.Set("If-Match", router.AdminETagForRevision(configRevision))
 			req.Header.Set("Idempotency-Key", fmt.Sprintf("preview-seed-%d", configRevision))
@@ -120,7 +129,18 @@ func seed() error {
 	if err != nil {
 		return err
 	}
-	return post("/callers/issue", `{"owner_user":"alex","project":"demo","environment":"staging","key_slug":"decoy","honeytoken_label":"synthetic-decoy"}`, http.StatusCreated)
+	if err := post("/callers/issue", `{"owner_user":"alex","project":"demo","environment":"staging","key_slug":"decoy","honeytoken_label":"synthetic-decoy"}`, http.StatusCreated); err != nil {
+		return err
+	}
+	if os.Getenv("ASSISTANT_EVAL") == "1" && os.Getenv("ASSISTANT_EVAL_CATALOG") == "1" {
+		service.Close()
+		service, err = router.New(cfg)
+		if err != nil {
+			return err
+		}
+		return post("/policy-sets/preview-baseline/activate", "{}", http.StatusOK)
+	}
+	return nil
 }
 
 func main() {

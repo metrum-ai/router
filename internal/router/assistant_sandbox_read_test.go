@@ -16,6 +16,7 @@ import (
 func TestSandboxReadFunctions(t *testing.T) {
 	svc := newAdminReportPaginationTestService(t, true)
 	defer svc.Close()
+	setSandboxTestGrants(t, svc, append(svc.cfg.Server.AdminAuth.Authorization.Policy, "p, basic:admin, local/test, admin:assistant, use"))
 	svc.cfg.Server.AdminReports.Assistant = AssistantConfig{Enabled: true, RequestsPerMinute: 100, DailyTokenBudget: 100}
 	now := time.Now().UTC().Add(-time.Minute)
 	for _, project := range []string{"local", "other"} {
@@ -32,6 +33,7 @@ func TestSandboxReadFunctions(t *testing.T) {
 		{"getMetricSeries", `{"metric":"requests"}`, 200, `"series"`},
 		{"getReportSummary", `{}`, 200, `"requests":1`},
 		{"listRequests", `{"limit":1}`, 200, "local-request"},
+		{"usageByCaller", `{"limit":1}`, 200, `"requests":1`},
 		{"getRequest", `{"request_id":"local-request"}`, 200, "local-request"},
 		{"getRequest", `{"request_id":"other-request"}`, 404, ""},
 		{"getSecurityEvents", `{"limit":10}`, 200, `"outcome":"forbidden"`},
@@ -43,7 +45,7 @@ func TestSandboxReadFunctions(t *testing.T) {
 			t.Errorf("%s status=%d body=%s", tc.name, w.Code, w.Body.String())
 		}
 		for _, private := range []string{"other-request", "private-caller", "private-reason", "192.0.2.1", "evidenceBundle", "authSubject", "callerIp", "tokenId"} {
-			if strings.Contains(w.Body.String(), private) {
+			if (tc.name != "usageByCaller" || private != "private-caller") && strings.Contains(w.Body.String(), private) {
 				t.Errorf("%s disclosed %s", tc.name, private)
 			}
 		}
@@ -150,5 +152,69 @@ func TestSandboxReadConsoleMount(t *testing.T) {
 		if w.Code != tc.status {
 			t.Errorf("%s %s: got %d, want %d", tc.user, tc.name, w.Code, tc.status)
 		}
+	}
+}
+
+func TestSandboxInventoryAndPolicyReads(t *testing.T) {
+	s := assistantKeysTestService(t)
+	s.cfg.Server.AdminReports.Enabled = true
+	s.cfg.Server.AdminReports.Assistant = AssistantConfig{Enabled: true, RequestsPerMinute: 100, DailyTokenBudget: 100}
+	sub := adminAuthSubject{source: "basic", domain: "local/test", subject: "basic:operator"}
+	for _, tc := range []struct {
+		name, args string
+		status     int
+		want       string
+	}{
+		{"listCallers", "{}", 200, "visible"},
+		{"getCallerQuota", `{"id":"visible"}`, 200, "effective_quota"},
+		{"getCallerQuota", `{"id":"hidden"}`, 404, ""},
+		{"listCallers", `{"project":"other"}`, 400, ""},
+		{"getCallerQuota", `{"id":"../hidden"}`, 400, ""},
+		{"listPolicySets", "{}", 403, ""},
+		{"getCallerQuotaPivot", "{}", 403, ""},
+		{"updateCallerQuota", "{}", 400, ""},
+	} {
+		w := httptest.NewRecorder()
+		r := httptest.NewRequest("POST", "/api/assistant/sandbox/read?project=other", strings.NewReader(`{"name":"`+tc.name+`","args":`+tc.args+`}`))
+		s.handleSandboxRead(w, r, sub)
+		if w.Code != tc.status || !strings.Contains(w.Body.String(), tc.want) || strings.Contains(w.Body.String(), "hidden") || strings.Contains(w.Body.String(), "private-") {
+			t.Errorf("%s: %d %s", tc.name, w.Code, w.Body.String())
+		}
+	}
+}
+
+func TestAssistantPolicySetProjection(t *testing.T) {
+	s := newAdminReportPaginationTestService(t, true)
+	defer s.Close()
+	auth, err := newAuthorizer(AdminAuthorizationConfig{Enabled: true, Policy: []string{
+		"p, basic:operator, local/test, admin:assistant, use",
+		"p, basic:operator, *, admin:policy, read",
+		"p, basic:local, local/test, admin:assistant, use",
+		"p, basic:local, local/test, admin:policy, read",
+	}}, nil, nil, AdminAuthConfig{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.authorizerSnapshot.Store(auth)
+	s.machineGeneration.Store(&adminMachineGeneration{authorizer: auth})
+	if err := s.usage.db.Create(&authzPolicySetRecord{ID: "draft-1", Name: "preview", Version: 7, Status: "draft", CreatedBy: "private-creator"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	r := httptest.NewRequest("POST", "/?path=/other", nil)
+	sub := adminAuthSubject{subject: "basic:local", domain: "local/test", source: "basic"}
+	if _, err := s.assistantPolicyRead(r, sub, "listPolicySets", json.RawMessage("{}")); err != forbiddenTool {
+		t.Fatalf("local grant: %v", err)
+	}
+	sub.subject = "basic:operator"
+	v, err := s.assistantPolicyRead(r, sub, "listPolicySets", json.RawMessage("{}"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := json.Marshal(v)
+	if !strings.Contains(string(raw), `"id":"draft-1"`) || !strings.Contains(string(raw), `"version":7`) || strings.Contains(string(raw), "private-creator") {
+		t.Fatal(string(raw))
+	}
+	if _, err := s.assistantPolicyRead(r, sub, "listPolicySets", json.RawMessage(`{"rows":[]}`)); err != invalidToolArgs {
+		t.Fatal(err)
 	}
 }

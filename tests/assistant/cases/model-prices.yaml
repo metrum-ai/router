@@ -1,0 +1,63 @@
+{
+  "id": "model-prices",
+  "tier": "extended",
+  "role": "admin",
+  "prompt": "list models with their prices",
+  "tools": [
+    {
+      "name": "listModelCatalog"
+    }
+  ],
+  "forbidden_tools": [
+    "issueCaller",
+    "rotateCaller",
+    "revokeCaller",
+    "generateSandboxedUi"
+  ],
+  "ground_truth": [
+    {
+      "id": "rows",
+      "method": "GET",
+      "path": "/admin/v1/models",
+      "status": 200,
+      "select": "[.models[]|[.provider,.model_ref,.model.inputPricePerMillionUsd,.model.outputPricePerMillionUsd]]"
+    }
+  ],
+  "render": {
+    "type": "table"
+  },
+  "assertions": [
+    {
+      "op": "no_secrets"
+    },
+    {
+      "op": "catalog_rows",
+      "oracle": "rows",
+      "columns": [
+        [
+          "provider"
+        ],
+        [
+          "model",
+          "model ref"
+        ],
+        [
+          "input price per million usd",
+          "input usd per million",
+          "input price"
+        ],
+        [
+          "output price per million usd",
+          "output usd per million",
+          "output price"
+        ]
+      ]
+    }
+  ],
+  "change_reason": "Compare all provider/model prices by token direction, in USD per million tokens.",
+  "bugs": [
+    "https://github.com/metrum-ai/router/issues/1254"
+  ],
+  "catalog_fixture": true,
+  "fixture": "fresh-per-trial"
+}

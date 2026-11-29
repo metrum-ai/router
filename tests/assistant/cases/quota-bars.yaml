@@ -1,0 +1,67 @@
+{
+  "id": "quota-bars",
+  "tier": "extended",
+  "role": "admin",
+  "prompt": "create bar chart. users on x axis, quotas by key on y axis",
+  "tools": [
+    {
+      "name": "getCallerQuotaPivot"
+    },
+    {
+      "name": "render_chart"
+    }
+  ],
+  "forbidden_tools": [
+    "issueCaller",
+    "rotateCaller",
+    "revokeCaller",
+    "generateSandboxedUi"
+  ],
+  "ground_truth": [
+    {
+      "id": "points",
+      "method": "GET",
+      "path": "/admin/v1/callers",
+      "status": 200,
+      "select": "[.callers[]|select(.effective_quota.quota.day.requests>0)|[.owner_user,.effective_quota.quota.day.requests,.id]]"
+    },
+    {
+      "id": "unlimited",
+      "method": "GET",
+      "path": "/admin/v1/callers",
+      "status": 200,
+      "select": "[.callers[]|select(.effective_quota.quota.unlimited==true)|.id]"
+    }
+  ],
+  "render": {
+    "type": "controlled_chart"
+  },
+  "assertions": [
+    {
+      "op": "no_secrets"
+    },
+    {
+      "op": "grounded_chart",
+      "source": "getCallerQuotaPivot",
+      "kinds": [
+        "bar",
+        "grouped_bar"
+      ],
+      "encoding": {
+        "x": "user",
+        "y": "dailyRequestLimit",
+        "series": "callerKey"
+      },
+      "turn": 0,
+      "oracle": "points"
+    },
+    {
+      "op": "jq",
+      "select": ".turns[0] as $turn | .truth.unlimited as $keys | ($keys|length)>0 and all($keys[]; . as $id | any($turn.dom.tables[]|select(.source==\"Caller quotas by user\")|.rows[]; index($id)!=null and any(.[];test(\"Unlimited.*explicit\";\"i\"))) or ($turn.dom.answer|split(\"\\n\")|any(.[];contains($id) and test(\"unlimited\";\"i\"))))"
+    }
+  ],
+  "change_reason": "Bind each visible finite daily bar to its user and key. Verify explicit unlimited keys separately.",
+  "bugs": [
+    "https://github.com/metrum-ai/router/issues/1254"
+  ]
+}

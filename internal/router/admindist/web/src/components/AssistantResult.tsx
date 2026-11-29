@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useState } from "react";
+import { AssistantChart, readAssistantChart, type AssistantChartData } from "./AssistantChart";
 import { DataTable } from "./DataTable";
 import { MetricGrid } from "./MetricGrid";
 import { ReportCharts } from "./ReportCharts";
@@ -77,6 +78,7 @@ const metadataKeys = new Set(metadataColumns.map(column => column.key));
 const metrics = ["requests", "errors", "totalTokens", "totalCostUsd", "avgLatencyMs", "fallbacks"];
 
 export type ReadResult =
+  | { kind: "render_chart"; chart: AssistantChartData }
   | { kind: "metadata"; groupBy?: string; title: string; columns: typeof metadataColumns; rows: ReportRow[] }
   | { kind: "chart"; chart: Chart; href: string }
   | { kind: "summary"; summary: ReportSummary; rows: ReportRow[]; providers: ReportRow[]; href: string };
@@ -97,12 +99,17 @@ function reportLink(period: unknown) {
 
 export function readResult(name: string, value: unknown): ReadResult | undefined {
   if (!record(value)) return;
+  if (name === "render_chart") {
+    const chart = readAssistantChart(value);
+    return chart ? {kind:"render_chart", chart} : undefined;
+  }
   if (name === "getCallerQuotaPivot") {
     if (Object.keys(value).length !== 1 || !Array.isArray(value.rows) || value.rows.length > 250) return;
     const count = (n: unknown) => n === null || (typeof n === "number" && Number.isSafeInteger(n) && n >= 0);
     const rows: ReportRow[] = [];
     for (const row of value.rows) {
-      if (!record(row) || Object.keys(row).some(k => k !== "unlimited" && !pivotColumns.some(c => c.key === k)) ||
+      if (!record(row) || Object.keys(row).some(k => k !== "unlimited" && k !== "status" && !pivotColumns.some(c => c.key === k)) ||
+          (row.status !== undefined && !(typeof row.status === "string" && /^[a-z][a-z0-9_-]{0,31}$/.test(row.status))) ||
           !shortText(row.user) || !row.user.trim() || !shortText(row.callerKey) || !row.callerKey.trim() ||
           !shortText(row.source) || !(["key", "project_default", "global_default"].includes(row.source) || (row.source === "" && row.scope === "" && !row.unlimited && row.dailyRequestLimit === null)) ||
           !shortText(row.scope) || typeof row.unlimited !== "boolean" ||
@@ -206,6 +213,7 @@ export function readResult(name: string, value: unknown): ReadResult | undefined
 
 export function AssistantResult({ result }: { result: ReadResult }) {
   const [showData, setShowData] = useState(false);
+  if (result.kind === "render_chart") return <AssistantChart chart={result.chart}/>;
   if (result.kind === "metadata") return <section aria-label={result.title} className="my-3 min-w-0 space-y-3 rounded-xl border border-white/15 bg-black/30 p-3 sm:p-4">
     <h3 className="font-display text-lg">{result.title}</h3>
     <DataTable rows={result.rows} columns={result.columns} groupBy={result.groupBy} allowLocalCsv={false} />

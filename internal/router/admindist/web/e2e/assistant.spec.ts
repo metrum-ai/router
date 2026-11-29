@@ -167,6 +167,9 @@ test("native activity renderer reads through an opaque frame using session CSRF"
       getReportSummary: { requests: 23, errors: 0, tokens: 500, costUsd: 7 },
       getMetricSeries: { metric: "requests", series: [{ name: "total", points: [{ x: "today", y: 23 }] }] },
       listRequests: { requests: [row] }, getRequest: row,
+      listPolicySets: { rows: [{ id: "live", name: "Production policy", status: "active", version: 12 }] },
+      getProvider: { rows: [{ id: "pool", dialect: "openai-chat" }] },
+      getCallerQuotaPivot: { rows: [{ user: "operator", callerKey: "client-a", dailyRequestLimit: null, remainingRequests: null, unlimited: false, source: "global_default", scope: "router", bounds: [{ dimension: "month.tokens", amount: 12345, unit: "tokens", source: "global_default", scope: "router" }] }] },
       getSecurityEvents: { events: [{ timeUtc: row.timeUtc, status: 403, outcome: "denied" }] },
     };
     return route.fulfill({ json: replies[call.name] });
@@ -176,6 +179,8 @@ test("native activity renderer reads through an opaque frame using session CSRF"
     { name: "getReportSummary", args: { since: "6h" } }, { name: "getMetricSeries", args: { metric: "tokens", group_by: "provider" } },
     { name: "listRequests", args: { limit: 1 } }, { name: "getRequest", args: { request_id: "sample" } },
     { name: "getSecurityEvents", args: { since: "1h" } },
+    { name: "listPolicySets", args: {} }, { name: "getProvider", args: { provider: "pool" } },
+    { name: "getCallerQuotaPivot", args: {} },
   ];
   let runs = 0;
   await page.route("**/api/assistant/agent/default/run", route => {
@@ -202,9 +207,13 @@ test("native activity renderer reads through an opaque frame using session CSRF"
   await expect(frame).toHaveAttribute("src", baseURL + prefix + "/api/assistant/sandbox/frame");
   const body = frame.contentFrame().locator("body");
   await expect(body).toContainText("Token usage by provider");
-  await expect(body.getByRole("table")).toHaveCount(5);
+  await expect(body.getByRole("table")).toHaveCount(bindings.length);
   await expect(body.getByRole("table").first()).toContainText("500");
   await expect(body).toContainText("denied");
+  await expect(body).toContainText("Production policy");
+  await expect(body).toContainText("openai-chat");
+  await expect(body).toContainText("No daily request limit");
+  await expect(body).toContainText("month.tokens 12345 global_default router");
   expect(await body.evaluate(async () => {
     const policy = new Promise<string>(resolve => window.addEventListener("securitypolicyviolation", event => resolve(event.effectiveDirective), { once: true }));
     await fetch(location.href).catch(() => {});
@@ -307,7 +316,7 @@ test("scoped results group caller quotas and render security drill-down and prov
   const requestId = "fixture-request-7";
   const quota = (user: string, callerKey: string, dailyRequestLimit: number | null, remainingRequests: number | null) =>
     ({ user, callerKey, dailyRequestLimit, remainingRequests, unlimited: false, source: "key", scope: callerKey });
-  const quotas = [{...quota("Ada", "writer", null, null), unlimited:true, source:"global_default", scope:"global"}, {...quota("Pat", "disabled", null, null), bounds:[{dimension:"month.requests",amount:4500,unit:"requests",source:"key",scope:"disabled"}]}, {...quota("Ada", "exhausted", 9, 0),source:"global_default",scope:"global", bounds:[
+  const quotas = [{...quota("Ada", "writer", null, null), unlimited:true, status:"active", source:"global_default", scope:"global"}, {...quota("Pat", "disabled", null, null), bounds:[{dimension:"month.requests",amount:4500,unit:"requests",source:"key",scope:"disabled"}]}, {...quota("Ada", "exhausted", 9, 0),source:"global_default",scope:"global", bounds:[
     {dimension:"day.tokens",amount:100,unit:"tokens",source:"key",scope:"exhausted"},
     {dimension:"month.tokens",amount:800,unit:"tokens",source:"project_default",scope:"demo"},
     {dimension:"lifetime_tokens",amount:10000,unit:"tokens",source:"global_default",scope:"global"},
@@ -395,3 +404,48 @@ test("failed discovery shows an error and keeps reports accessible", async ({ pa
   await expect(page.getByRole("link", {name:"Reports", exact:true})).toBeVisible();
   await expect(page.getByLabel("Message to assistant")).toHaveCount(0);
 });
+
+for (const kind of ["bar", "grouped_bar", "stacked_bar", "line", "area", "pie", "donut", "scatter", "heatmap", "table"]) {
+  test("render_chart displays " + kind + " from the controlled event", async ({ page }) => {
+    const errors: string[] = [];
+    page.on("pageerror", e => errors.push(e.message));
+    const columns = ["bucket","provider","modelGroup","requests","errors","spendUsd"].map(key=>({key,label:key}));
+    const rows = [
+      {bucket:"09:00",provider:"alpha",modelGroup:"fast",requests:3,errors:0,spendUsd:0.000123},
+      {bucket:"10:00",provider:"beta",modelGroup:"deep",requests:7,errors:1,spendUsd:12345.678901},
+    ];
+    const chart = {kind,title:"Scoped usage",columns,rows,x:kind==="scatter"?"requests":"bucket",
+      y:kind==="heatmap"?"provider":"spendUsd",...(kind==="heatmap"?{value:"spendUsd"}:{}),
+      ...(["grouped_bar","stacked_bar","area","line","scatter"].includes(kind)?{series:"provider"}:{})};
+    await page.route("**/api/assistant/csrf", route => route.fulfill({json:{csrf_token:"fixture"}}));
+    await page.route("**/api/assistant/agent/default/run", route => {
+      const {threadId,runId}=route.request().postDataJSON();
+      const events=[{type:"RUN_STARTED",threadId,runId},
+        {type:"CUSTOM",name:"render_chart",value:{...chart,title:"Invalid result",rows:[{...rows[0],options:{}}]}},
+        {type:"CUSTOM",name:"render_chart",value:chart},{type:"RUN_FINISHED",threadId,runId}];
+      return route.fulfill({contentType:"text/event-stream",body:events.map(e=>"data: "+JSON.stringify(e)+"\n\n").join("")});
+    });
+    await page.goto(prefix + "/");
+    await page.getByLabel("Message to assistant").fill("Show scoped usage");
+    await page.getByRole("button",{name:"Send",exact:true}).click();
+    const result=page.getByRole("region",{name:"Scoped usage",exact:true});
+    await expect(result).toHaveAttribute("data-chart-kind",kind);
+    await expect(page.getByText("Invalid result")).toHaveCount(0);
+    if (kind === "heatmap") {
+      await expect(result.getByTitle("09:00 / alpha: 0.000123")).toHaveText("0.000123");
+      await expect(result.getByTitle("10:00 / beta: 12345.678901")).toHaveText("12345.678901");
+    } else if (kind !== "table") {
+      const canvas=result.getByRole("img",{name:"Scoped usage"});
+      await expect(canvas).toBeVisible();
+      await expect.poll(()=>canvas.evaluate(el=>{
+        const c=el as HTMLCanvasElement;
+        return c.getContext("2d")!.getImageData(0,0,c.width,c.height).data.some(n=>n!==0);
+      })).toBe(true);
+    }
+    if (kind !== "table") await result.getByRole("button",{name:"View chart data"}).click();
+    await expect(result.getByRole("columnheader")).toHaveCount(6);
+    await expect(result.getByRole("cell")).toHaveText(["09:00","alpha","fast","3","0","0.000123","10:00","beta","deep","7","1","12345.678901"]);
+    await expect(result.getByRole("link")).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
+}

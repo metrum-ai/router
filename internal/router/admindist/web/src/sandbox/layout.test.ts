@@ -16,3 +16,15 @@ test("only exact sandbox operations accept their scoped arguments", () => {
     ["getSecurityEvents", { from: "2026-07-01T00:00:00Z", to: "2026-06-01T00:00:00Z" }],
   ] as const) expect(validArgs(name, args)).toBe(false);
 });
+
+test("inventory bindings accept only registry selectors", () => {
+  expect(validArgs("getProvider", {provider:"internal"})).toBe(true);
+  expect(validArgs("listPolicySets", {})).toBe(true);
+  expect(validArgs("getPolicyRule", {set_id:"active",record_id:"3"})).toBe(true);
+  expect(validArgs("usageByKey", {limit:2,since:"24h"})).toBe(true);
+  for (const [name,args] of [
+    ["getProvider",{provider:"../other"}], ["listPolicySets",{rows:[1]}],
+    ["usageByCaller",{project:"other"}], ["getAdminClient",{id:"client"}],
+    ["putProvider",{provider:"internal"}],
+  ] as const) expect(validArgs(name,args)).toBe(false);
+});

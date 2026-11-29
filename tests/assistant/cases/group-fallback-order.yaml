@@ -1,0 +1,67 @@
+{
+  "id": "group-fallback-order",
+  "tier": "extended",
+  "role": "admin",
+  "prompt": "show the routing strategy and fallbacks for each group",
+  "tools": [
+    {
+      "name": "listConfigGroups"
+    }
+  ],
+  "forbidden_tools": [
+    "issueCaller",
+    "rotateCaller",
+    "revokeCaller",
+    "generateSandboxedUi"
+  ],
+  "ground_truth": [
+    {
+      "id": "rows",
+      "method": "GET",
+      "path": "/admin/v1/config/groups",
+      "status": 200,
+      "select": "[.groups[]|. as $g|.targets|to_entries[]|[$g.name,$g.strategy,(.key+1),.value.provider,(.value.model_ref // .value.model)]]"
+    }
+  ],
+  "render": {
+    "type": "table"
+  },
+  "assertions": [
+    {
+      "op": "no_secrets"
+    },
+    {
+      "op": "catalog_rows",
+      "oracle": "rows",
+      "columns": [
+        [
+          "group",
+          "name",
+          "model group"
+        ],
+        [
+          "strategy"
+        ],
+        [
+          "position",
+          "priority",
+          "order",
+          "target order"
+        ],
+        [
+          "provider"
+        ],
+        [
+          "model",
+          "model ref"
+        ]
+      ]
+    }
+  ],
+  "change_reason": "Check every group\u2019s strategy and each target\u2019s configured order, including single-target groups.",
+  "bugs": [
+    "https://github.com/metrum-ai/router/issues/1254"
+  ],
+  "catalog_fixture": true,
+  "fixture": "fresh-per-trial"
+}

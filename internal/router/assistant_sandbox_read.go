@@ -22,7 +22,13 @@ const (
 )
 
 func sandboxPermission(name string) (string, string, bool) {
+	if assistantRegistryReadOperation(name) || assistantKeyOperation(name) {
+		op, ok := sandboxRegistryRead(name)
+		return op.Object, op.Action, ok
+	}
 	switch name {
+	case "getCallerQuotaPivot":
+		return authzObjectAdminQuotas, authzActionRead, true
 	case "getMetricSeries", "getReportSummary", "listRequests":
 		return authzObjectAdminReports, authzActionRead, true
 	case "getRequest":
@@ -75,7 +81,9 @@ func (s *Service) handleSandboxRead(w http.ResponseWriter, r *http.Request, subj
 		return
 	}
 	audit = "sandbox-" + name
-	if status, _, denied := s.reportsAuthorize(r, subject, object, action, false); denied {
+	op, registered := sandboxRegistryRead(name)
+	requireGlobal := registered && op.Domain == AdminDomainGlobal
+	if status, _, denied := s.reportsAuthorize(r, subject, object, action, requireGlobal); denied {
 		http.Error(w, "read denied", status)
 		return
 	}
@@ -90,7 +98,7 @@ func (s *Service) handleSandboxRead(w http.ResponseWriter, r *http.Request, subj
 		http.Error(w, "invalid read arguments", 400)
 		return
 	}
-	if s.usage == nil || (name == "getSecurityEvents" && !cfg.Security.Enabled) {
+	if (s.usage == nil && !assistantKeyOperation(name) && !assistantRegistryReadOperation(name) && name != "getCallerQuotaPivot") || (name == "getSecurityEvents" && !cfg.Security.Enabled) {
 		http.Error(w, "read unavailable", 503)
 		return
 	}
@@ -138,6 +146,22 @@ func sandboxText(value string) string {
 }
 
 func (s *Service) sandboxReadResult(r *http.Request, sub adminAuthSubject, global bool, name string, args json.RawMessage) (any, int) {
+	var result any
+	var readErr error
+	switch {
+	case assistantKeyOperation(name):
+		result, readErr = s.assistantKeyRead(r, sub, name, args)
+	case assistantRegistryReadOperation(name):
+		result, readErr = s.assistantRegistryRead(r, sub, name, args)
+	case name == "getCallerQuotaPivot":
+		result, readErr = s.assistantQuotaPivot(r, sub, args)
+	}
+	if readErr != nil {
+		return nil, assistantSandboxStatus(readErr)
+	}
+	if result != nil {
+		return result, 200
+	}
 	if name == "getReportSummary" || name == "getMetricSeries" {
 		tool := "getAdminReportSummary"
 		if name == "getMetricSeries" {
@@ -248,4 +272,22 @@ func (s *Service) sandboxReadResult(r *http.Request, sub adminAuthSubject, globa
 		return rows[0], 200
 	}
 	return map[string]any{"requests": rows}, 200
+}
+
+func assistantSandboxStatus(err error) int {
+	if err == nil {
+		return http.StatusOK
+	}
+	switch classifyAssistantToolError(err).Class {
+	case "forbidden":
+		return http.StatusForbidden
+	case "not-found":
+		return http.StatusNotFound
+	case "invalid-arguments":
+		return http.StatusBadRequest
+	case "unavailable":
+		return http.StatusServiceUnavailable
+	default:
+		return http.StatusInternalServerError
+	}
 }

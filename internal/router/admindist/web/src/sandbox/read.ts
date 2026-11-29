@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { consoleURL } from "@/lib/consoleRoutes";
+import registry from "./registry.json";
 import { validArgs, type Operation } from "./layout";
 
 const invalid = () => { throw new Error("Sandbox read unavailable"); };
@@ -22,6 +23,50 @@ function table(name: Operation, data: unknown) {
       return s.points.map(p => record(p) ? [label(s.name), label(p.x), number(p.y)] : invalid());
     });
     return { columns: ["Series","Bucket","Value"], rows };
+  }
+  if (Object.hasOwn(registry,name)) {
+    const columns = registry[name as keyof typeof registry].fields.map(f => f.startsWith("#") ? f.slice(1) + "Count" : f.split(".").at(-1)!);
+    if (!Array.isArray(data.rows) || data.rows.length > 100) return invalid();
+    return { columns, rows: data.rows.map(row => {
+      if (!record(row)) return invalid();
+      return columns.map(key => {
+        const value = row[key];
+        if (value === undefined) return "";
+        if (typeof value === "boolean") return String(value);
+        return typeof value === "number" ? number(value) : label(value);
+      });
+    }) };
+  }
+  const inventory = {
+    listCallers: ["id","owner","project","environment","status","groups"],
+    getCallerQuota: ["id","project","environment","quota"],
+    listAdminClients: ["id","kind","owner","status","expiry"],
+    getAdminClient: ["id","kind","owner","status","expiry","permissions"],
+    getAdminClientAccessReview: ["id","kind","owner","status","expiry","permissions"],
+  } as const;
+  if (Object.hasOwn(inventory, name)) {
+    const columns = inventory[name as keyof typeof inventory];
+    if (!Array.isArray(data.rows) || data.rows.length > 100) return invalid();
+    return { columns, rows: data.rows.map(row => {
+      if (!record(row)) return invalid();
+      return columns.map(key => {
+        if (["version","requests","totalTokens","costUsd"].includes(key)) return number(row[key]);
+        const value = row[key];
+        return typeof value === "string" && value.length <= 4096 ? value : invalid();
+      });
+    }) };
+  }
+  if (name === "getCallerQuotaPivot") {
+    if (!Array.isArray(data.rows) || data.rows.length > 100) return invalid();
+    const rows = data.rows.map(row => {
+      if (!record(row) || typeof row.unlimited !== "boolean") return invalid();
+      const bounds: unknown = row.bounds ?? [];
+      if (!Array.isArray(bounds) || bounds.length > 4) return invalid();
+      const limits = bounds.map(b => record(b) ? [label(b.dimension), number(b.amount), label(b.source), label(b.scope)].join(" ") : invalid());
+      const daily = row.unlimited ? "Unlimited (explicit)" : row.dailyRequestLimit === null ? "No daily request limit" : number(row.dailyRequestLimit);
+      return [label(row.user), label(row.callerKey), daily, row.remainingRequests === null ? "—" : number(row.remainingRequests), limits.join("; "), label(row.source), label(row.scope)];
+    });
+    return { columns: ["User","Caller key","Daily requests","Remaining","Other limits","Source","Scope"], rows };
   }
   const events = name === "getSecurityEvents";
   const items = events ? data.events : name === "getRequest" ? [data] : data.requests;

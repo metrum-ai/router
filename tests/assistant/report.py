@@ -60,6 +60,26 @@ def preview_gate(candidate, baseline):
             "baseline_passed": len(before[1]), "candidate_passed": len(after[1]), "lost": lost}
 
 
+def paired_metrics(candidate, baseline):
+    """Compare identical real case IDs and trial numbers, retaining missing measurements."""
+    def index(report):
+        return {(t["case"], t["trial"]): t for t in report["trials"]}
+    left, right = index(baseline), index(candidate)
+    keys = sorted(left.keys() & right.keys())
+    def metrics(rows):
+        def total(key):
+            values = [r.get(key) for r in rows]
+            return sum(values) if values and None not in values else None
+        elapsed = total("latency_ms")
+        return dict(trials=len(rows), passed=sum(r["passed"] for r in rows),
+                    mean_latency_ms=elapsed / len(rows) if elapsed is not None else None,
+                    **{key: total(key) for key in ("input_tokens", "output_tokens",
+                       "reasoning_tokens", "estimated_cost_usd")})
+    return {"baseline": metrics([left[k] for k in keys]),
+            "candidate": metrics([right[k] for k in keys]),
+            "unmatched_candidate_trials": len(right.keys() - left.keys())}
+
+
 def write_report(folder, metadata, cases, trials, baseline=None):
     results = summarize(cases, trials, metadata["mode"])
     counts = {}
@@ -68,9 +88,13 @@ def write_report(folder, metadata, cases, trials, baseline=None):
         counts[tier] = dict(passed=sum(c["passed"] for c in selected), total=len(selected))
     ok = bool(results) and all(c["passed"] for c in results)
     usage = {}
-    for key in ("input_tokens", "output_tokens", "estimated_cost_usd"):
+    for key in ("input_tokens", "output_tokens", "reasoning_tokens", "cached_tokens", "model_requests", "estimated_cost_usd"):
         values = [t.get(key) for t in trials]
         usage[key] = sum(values) if values and all(v is not None for v in values) else None
+    if metadata["mode"] == "real":
+        for item in results:
+            measured = [t.get("latency_ms") for t in trials if t["case"] == item["id"]]
+            item["mean_latency_ms"] = sum(measured) / len(measured) if measured and None not in measured else None
     changes = [{"id": c["id"], "reason": c["change_reason"], "issues": c["bugs"]}
                for c in cases if "change_reason" in c]
     fixture_note = ("Real evaluations use a daily budget of 4,000,000 model tokens and 90 requests per minute. "
@@ -90,6 +114,8 @@ def write_report(folder, metadata, cases, trials, baseline=None):
             "reason": "Authenticate and wait for explicit startup before the first attempt on each fresh fixture.",
             "issue": "https://github.com/metrum-ai/router/issues/1274",
         }
+    if baseline and baseline.get("mode") == metadata["mode"] == "real":
+        document["paired_metrics"] = paired_metrics(document, baseline)
     gate = preview_gate(document, baseline)
     document.update(preview_eligible=gate["eligible"], preview_gate=gate)
     def write(name, data):
@@ -120,5 +146,13 @@ def write_report(folder, metadata, cases, trials, baseline=None):
     md.extend(["", "## Model usage", ""])
     for k,v in usage.items():
         md.append(f"- {k}: {v if v is not None else 'unavailable'}")
+    if "paired_metrics" in document:
+        pairs = document["paired_metrics"]
+        md.extend(["", "## Matched real trials", "",
+                   "| Measure | Baseline | Candidate |", "|---|---:|---:|"])
+        for key, value in pairs["baseline"].items():
+            right = pairs["candidate"][key]
+            md.append(f"| {key} | {value if value is not None else 'unavailable'} | {right if right is not None else 'unavailable'} |")
+        md.append(f"Unmatched candidate trials: {pairs['unmatched_candidate_trials']}")
     write("report.md", "\n".join(md) + "\n")
     return ok

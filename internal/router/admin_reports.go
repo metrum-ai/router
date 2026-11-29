@@ -1077,6 +1077,10 @@ func (s *Service) dispatchAdminReport(w http.ResponseWriter, r *http.Request, pr
 		s.serveAdminReportAsset(w, r, "index.html")
 		return
 	}
+	s.serveAuthorizedAdminReport(w, r, prefix, relPath, subject, globalReports)
+}
+
+func (s *Service) serveAuthorizedAdminReport(w http.ResponseWriter, r *http.Request, prefix, relPath string, subject adminAuthSubject, globalReports bool) {
 	// Keep query parsing and the operation handlers on their existing internal paths.
 	r = r.Clone(r.Context())
 	r.URL.Path = prefix + relPath

@@ -19,6 +19,8 @@ import (
 )
 
 type AssistantConfig struct {
+	API                string `yaml:"api,omitempty" json:"api,omitempty"`
+	ReasoningEffort    string `yaml:"reasoning_effort,omitempty" json:"reasoning_effort,omitempty"`
 	ShutdownGrace      string `yaml:"shutdown_grace,omitempty" json:"shutdown_grace,omitempty"`
 	Runtime            string `yaml:"runtime,omitempty" json:"runtime,omitempty"`
 	Enabled            bool   `yaml:"enabled" json:"enabled"`
@@ -51,6 +53,15 @@ func (a *AssistantConfig) defaults() {
 	if a.Provider == "" {
 		a.Provider = "openai"
 	}
+	if a.API == "" {
+		a.API = "openai-completions"
+		if a.Provider == "openai" {
+			a.API = "openai-responses"
+		}
+	}
+	if a.ReasoningEffort == "" {
+		a.ReasoningEffort = "medium"
+	}
 	if a.BaseURL == "" {
 		switch a.Provider {
 		case "openai":
@@ -65,7 +76,7 @@ func (a *AssistantConfig) defaults() {
 	if a.APIKeyEnv == "" {
 		if a.Provider == "openrouter" {
 			a.APIKeyEnv = "OPENROUTER_API_KEY"
-		} else {
+		} else if a.Provider == "openai" {
 			a.APIKeyEnv = "OPENAI_API_KEY"
 		}
 	}
@@ -90,6 +101,16 @@ func (a AssistantConfig) validate() error {
 	if grace, err := time.ParseDuration(a.ShutdownGrace); err != nil || grace <= 0 || grace > 5*time.Minute {
 		return errors.New("assistant.shutdown_grace must be positive and at most 5m")
 	}
+	switch a.API {
+	case "openai-responses", "openai-completions":
+	default:
+		return errors.New("invalid assistant.api")
+	}
+	switch a.ReasoningEffort {
+	case "low", "medium", "high":
+	default:
+		return errors.New("assistant.reasoning_effort must be low, medium or high")
+	}
 	switch a.Runtime {
 	case "", "auto", "embedded", "system":
 	default:
@@ -99,6 +120,15 @@ func (a AssistantConfig) validate() error {
 	u, e := url.Parse(a.BaseURL)
 	if err != nil || timeout <= 0 || timeout > 5*time.Minute || e != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") || u.User != nil || a.MaxRounds < 1 || a.MaxRounds > 12 || a.MaxToolCalls < 1 || a.MaxToolCalls > 24 || a.MaxTokens <= 0 || a.MaxTokens > 32768 || a.RequestsPerMinute <= 0 || a.DailyTokenBudget <= 0 {
 		return errors.New("invalid server.admin_reports.assistant endpoint, timeout or limits")
+	}
+	if a.APIKeyEnv == "" || u.RawQuery != "" || u.Fragment != "" {
+		return errors.New("invalid assistant provider endpoint or credential")
+	}
+	// Built-in provider credentials are bound to the official HTTPS origin.
+	// Operators can configure a distinct key for a compatible endpoint.
+	official := map[string]string{"OPENAI_API_KEY": "api.openai.com", "OPENROUTER_API_KEY": "openrouter.ai"}
+	if host := official[a.APIKeyEnv]; host != "" && (u.Scheme != "https" || !strings.EqualFold(u.Host, host)) {
+		return errors.New("assistant provider key requires its official HTTPS origin")
 	}
 	return nil
 }
@@ -363,7 +393,7 @@ func (s *Service) serveAssistantRun(w http.ResponseWriter, r *http.Request, sub 
 	defer cancel()
 	tools := []map[string]any{}
 	if _, _, denied := s.reportsAuthorize(r, sub, authzObjectAdminReports, "read", false); !denied {
-		tools = append(assistantReadToolDefinitions(), assistantVisualDefinition())
+		tools = append(assistantReadToolDefinitions(), assistantVisualDefinition(), assistantUsageDefinition())
 	}
 	if s.assistantQuotaPivotGrants(r, sub) {
 		tools = append(tools, assistantQuotaPivotDefinition())
@@ -388,6 +418,22 @@ func (s *Service) serveAssistantRun(w http.ResponseWriter, r *http.Request, sub 
 			}
 		}
 	}
+	available := make(map[string]bool, len(tools))
+	for _, tool := range tools {
+		available[tool["function"].(map[string]any)["name"].(string)] = true
+	}
+	for _, tool := range s.assistantRegistryReadDefinitions(r, sub) {
+		name := tool["function"].(map[string]any)["name"].(string)
+		if !available[name] {
+			tools = append(tools, tool)
+			available[name] = true
+		}
+	}
+	if len(tools) > 0 {
+		tools = append(tools, assistantChartDefinition())
+		available["render_chart"] = true
+	}
+	readResults := make(map[string]assistantChartRead)
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("X-Accel-Buffering", "no")
 	event := func(kind string, fields map[string]any) {
@@ -408,8 +454,8 @@ func (s *Service) serveAssistantRun(w http.ResponseWriter, r *http.Request, sub 
 		event("TEXT_MESSAGE_CONTENT", map[string]any{"messageId": textID, "delta": delta})
 	}
 	used, err := s.runAssistantPi(ctx, a, messages, tools, func(name string, args json.RawMessage) (any, error) {
-		if name != "getAdminReportSummary" && name != "chart_metrics" && name != "generateSandboxedUi" && !assistantKeyOperation(name) && name != "getCallerQuotaPivot" && !assistantIncidentOperation(name) {
-			return nil, errors.New("unavailable tool")
+		if !available[name] {
+			return nil, forbiddenTool
 		}
 		sequence++
 		id := fmt.Sprintf("%s-tool-%d", input.RunID, sequence)
@@ -419,14 +465,33 @@ func (s *Service) serveAssistantRun(w http.ResponseWriter, r *http.Request, sub 
 		if name == "generateSandboxedUi" {
 			err = emitAssistantVisual(args, id+"-activity", event)
 			result = map[string]string{"status": "rendered"}
+		} else if name == "render_chart" {
+			var ref struct {
+				ID string `json:"source_tool_call_id"`
+			}
+			if json.Unmarshal(args, &ref) != nil || ref.ID == "" {
+				err = invalidToolArgs
+			} else if source, ok := readResults[ref.ID]; ok {
+				result, err = renderAssistantChart(source.name, source.data, args)
+			} else {
+				err = assistantToolError{"not-found", "Read the data in this turn, then use its source_tool_call_id."}
+			}
+		} else if name == "getUsageBreakdown" {
+			result, err = s.assistantUsageBreakdown(r.WithContext(ctx), sub, args)
 		} else if name == "getCallerQuotaPivot" {
 			result, err = s.assistantQuotaPivot(r.WithContext(ctx), sub, args)
 		} else if assistantIncidentOperation(name) {
 			result, err = s.assistantIncidentRead(r.WithContext(ctx), sub, name, args)
 		} else if assistantKeyOperation(name) {
 			result, err = s.assistantKeyRead(r.WithContext(ctx), sub, name, args)
+		} else if assistantRegistryReadOperation(name) && name != "getAdminReportSummary" {
+			result, err = s.assistantRegistryRead(r.WithContext(ctx), sub, name, args)
 		} else {
 			result, err = s.assistantReadTool(r.WithContext(ctx), sub, name, args)
+		}
+		modelResult := result
+		if err == nil && (name == "getAdminReportSummary" || name == "chart_metrics" || name == "getUsageBreakdown" || name == "getCallerQuotaPivot" || assistantKeyOperation(name) || assistantIncidentOperation(name) || assistantRegistryReadOperation(name)) {
+			modelResult, err = rememberAssistantRead(readResults, id, name, result)
 		}
 		status := 200
 		resultContent := "OK"
@@ -453,7 +518,7 @@ func (s *Service) serveAssistantRun(w http.ResponseWriter, r *http.Request, sub 
 			}
 			event("CUSTOM", map[string]any{"name": name, "value": browserResult})
 		}
-		return result, err
+		return modelResult, err
 	}, onText)
 	if textOpen {
 		event("TEXT_MESSAGE_END", map[string]any{"messageId": textID})

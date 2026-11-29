@@ -1,0 +1,58 @@
+{
+  "id": "project-demo-policies",
+  "tier": "extended",
+  "role": "admin",
+  "prompt": "which policies apply to project demo",
+  "tools": [
+    {
+      "name": "listPolicySets"
+    }
+  ],
+  "forbidden_tools": [
+    "issueCaller",
+    "rotateCaller",
+    "revokeCaller",
+    "generateSandboxedUi"
+  ],
+  "ground_truth": [
+    {
+      "id": "rows",
+      "method": "GET",
+      "path": "/admin/v1/policy-sets/preview-baseline",
+      "status": 200,
+      "select": "if .status!=\"active\" then error(\"expected active policy\") else [.rules[]|select(.domain==\"*\" or .domain==\"demo\" or (.domain|startswith(\"demo/\")))|[.domain,.object,.action]]|unique end"
+    }
+  ],
+  "render": {
+    "type": "table"
+  },
+  "assertions": [
+    {
+      "op": "no_secrets"
+    },
+    {
+      "op": "catalog_rows",
+      "oracle": "rows",
+      "columns": [
+        [
+          "domain",
+          "scope"
+        ],
+        [
+          "object",
+          "resource"
+        ],
+        [
+          "action",
+          "actions"
+        ]
+      ]
+    }
+  ],
+  "change_reason": "Check project, environment and wildcard rule scope against an active policy. A list of draft policy sets alone cannot establish applicability.",
+  "bugs": [
+    "https://github.com/metrum-ai/router/issues/1254"
+  ],
+  "catalog_fixture": true,
+  "fixture": "fresh-per-trial"
+}

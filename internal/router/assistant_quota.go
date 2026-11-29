@@ -94,6 +94,7 @@ func assistantQuotaBounds(policy *ResolvedCallerQuota) []assistantQuotaBound {
 }
 
 type assistantQuotaPivotRow struct {
+	Status            string                `json:"status"`
 	Bounds            []assistantQuotaBound `json:"bounds,omitempty"`
 	Source            string                `json:"source"`
 	Scope             string                `json:"scope"`
@@ -171,7 +172,7 @@ func (s *Service) assistantQuotaPivot(r *http.Request, sub adminAuthSubject, arg
 		if effective.Quota.Unlimited {
 			origin.Source, origin.Scope = effective.Source, effective.Scope
 		}
-		result.Rows = append(result.Rows, assistantQuotaPivotRow{User: keyField(row.OwnerUser), CallerKey: keyField(row.ID),
+		result.Rows = append(result.Rows, assistantQuotaPivotRow{Status: row.Status, User: keyField(row.OwnerUser), CallerKey: keyField(row.ID),
 			Bounds: bounds, DailyRequestLimit: limit, RemainingRequests: left, Source: origin.Source, Scope: keyField(origin.Scope), Unlimited: effective.Quota.Unlimited})
 	}
 	sort.Slice(result.Rows, func(i, j int) bool {

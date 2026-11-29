@@ -1,0 +1,66 @@
+{
+  "id": "requests-provider-days",
+  "tier": "extended",
+  "role": "viewer",
+  "prompt": "stacked bar of requests by provider per day",
+  "tools": [
+    {
+      "name": "getUsageBreakdown"
+    },
+    {
+      "name": "render_chart"
+    }
+  ],
+  "forbidden_tools": [
+    "issueCaller",
+    "rotateCaller",
+    "revokeCaller",
+    "generateSandboxedUi"
+  ],
+  "ground_truth": [
+    {
+      "id": "foreign",
+      "method": "GET",
+      "path": "/admin/v1/reports/requests?since=24h&limit=500",
+      "status": 200,
+      "select": "[.requests[]|select(.provider==\"fixture-foreign-provider\" and .project==\"research\" and .environment==\"staging\")]|length"
+    }
+  ],
+  "render": {
+    "type": "controlled_chart"
+  },
+  "assertions": [
+    {
+      "op": "no_secrets"
+    },
+    {
+      "op": "grounded_chart",
+      "source": "getUsageBreakdown",
+      "kinds": [
+        "stacked_bar"
+      ],
+      "encoding": {
+        "x": "bucket",
+        "y": "requests",
+        "series": "provider"
+      },
+      "turn": 0,
+      "oracle": "points"
+    },
+    {
+      "op": "jq",
+      "select": ".truth.foreign==1 and ([.turns[]|{results,dom}]|tostring|contains(\"fixture-foreign-provider\")|not)"
+    }
+  ],
+  "change_reason": "Aggregate the scoped request census over the source read\u2019s actual time window and match every wire and visible chart cell.",
+  "bugs": [
+    "https://github.com/metrum-ai/router/issues/1254"
+  ],
+  "usage_oracle": {
+    "id": "points",
+    "method": "GET",
+    "select": "if .pagination.has_more or (.requests|length)!=.pagination.total_count then error(\"incomplete request census\") else .requests|map(select(.provider!=\"\")|[.timeUtc[:10]+\"T00:00:00Z\",.provider])|group_by(.)|map([.[0][0],length,.[0][1]]) end"
+  },
+  "fixture": "fresh-per-trial",
+  "scoped_fixture": true
+}

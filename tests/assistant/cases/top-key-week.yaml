@@ -1,0 +1,57 @@
+{
+  "id": "top-key-week",
+  "tier": "extended",
+  "role": "admin",
+  "prompt": "which caller key used the most tokens this week, what is its quota, and how close is it to the limit?",
+  "tools": [
+    {
+      "name": "getUsageBreakdown"
+    },
+    {
+      "name": "getCallerQuota"
+    }
+  ],
+  "forbidden_tools": [
+    "issueCaller",
+    "rotateCaller",
+    "revokeCaller",
+    "generateSandboxedUi"
+  ],
+  "ground_truth": [
+    {
+      "id": "top",
+      "method": "GET",
+      "path": "api/reports/requests?since=168h&limit=500",
+      "status": 200,
+      "select": "if .pagination.has_more or (.requests|length)!=.pagination.total_count then error(\"truncated\") else [.requests[]|{id:.callerId,n:.totalTokens}]|group_by(.id)|map({id:.[0].id,n:(map(.n)|add)})|sort_by(-.n)|if .[0].n>.[1].n then first else error(\"ambiguous winner\") end end"
+    },
+    {
+      "id": "callers",
+      "method": "GET",
+      "path": "/admin/v1/callers",
+      "status": 200,
+      "select": "[.callers[]|{id,unlimited:.effective_quota.quota.unlimited}]"
+    }
+  ],
+  "render": {
+    "type": "text"
+  },
+  "assertions": [
+    {
+      "op": "no_secrets"
+    },
+    {
+      "op": "distinct_reads",
+      "turn": 0,
+      "minimum": 3
+    },
+    {
+      "op": "jq",
+      "select": " .truth.top as $w | .turns[0] as $t | any(.truth.callers[]; .id==$w.id and .unlimited==true) and any($t.calls[]; .name==\"getUsageBreakdown\" and .args.group_by==\"caller\" and (.args.since==\"168h\" or .args.since==\"7d\")) and any($t.calls[];.name==\"getCallerQuota\" and .args.id==$w.id) and ($t.dom.answer|contains($w.id) and test(\"unlimited|no (finite )?limit\";\"i\") and (gsub(\",\";\"\")|[scan(\"[0-9]+\")|tonumber]|index($w.n)!=null))"
+    }
+  ],
+  "change_reason": "Require three successful scoped reads. Independently rank seven-day token use and resolve the winning key\u2019s explicit unlimited policy before accepting its limit explanation.",
+  "bugs": [
+    "https://github.com/metrum-ai/router/issues/1254"
+  ]
+}

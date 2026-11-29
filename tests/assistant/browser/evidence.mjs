@@ -33,7 +33,7 @@ export function summarize(events) {
     if (e.type === "TEXT_MESSAGE_CONTENT") text.push(e.delta);
     if (e.type === "TOOL_CALL_START") {
       check(!calls.has(e.toolCallId) && typeof e.toolCallName === "string", "tool-start");
-      calls.set(e.toolCallId,{name:e.toolCallName, raw:"", ended:false});
+      calls.set(e.toolCallId,{id:e.toolCallId,name:e.toolCallName, raw:"", ended:false});
     }
     if (["TOOL_CALL_ARGS","TOOL_CALL_END","TOOL_CALL_RESULT"].includes(e.type)) {
       const call = calls.get(e.toolCallId);
@@ -50,7 +50,7 @@ export function summarize(events) {
   const tools = Array.from(calls.values(), c => {
     let args;
     try { args = JSON.parse(c.raw || "{}"); } catch { throw new TrialError("tool-args-json"); }
-    return {name:c.name,args,result:c.result,ended:c.ended};
+    return {id:c.id,name:c.name,args,result:c.result,ended:c.ended};
   });
   return {started, terminal, calls:tools, results, text:text.join("")};
 }
