@@ -33,6 +33,14 @@ For the real-model browser check, install the console Playwright dependencies, s
 
 On SIGTERM the router gives active assistant runs up to `server.admin_reports.assistant.shutdown_grace` (default `60s`, maximum `5m`). For this supervised example, use systemd `KillMode=mixed` and `TimeoutStopSec=80s` so the supervisor can signal the router and Pi can finish before systemd terminates the control group.
 
+### Catalog and access review
+
+Normal and evaluation instances expose the same 16 upstream provider configurations and 54 model entries from the repository’s `config.example.yaml`, in addition to the local mocks. The catalog includes the configured prices, dialects, modalities and reasoning settings. It contains no upstream credentials. The example routes synthetic requests to the local mock through the summary and analysis groups. The analysis group gives the two mock targets weights of 3 and 1.
+
+The normal instance opens a private machine socket at `DATA_DIR/admin.sock` (mode `0600`). A disabled machine-key descriptor initializes the grant resolver needed for access review. It has no verifier. Only evaluation instances generate an oracle bearer. The demo admin can read the catalog, configuration, providers, projects and applicable policies.
+
+On first startup with an existing fixture database, the launcher merges missing providers into the active revision, preserves customized routing targets, and activates a new fixture policy only when the previous store contains the two original draft sets. A store with an active policy keeps it. Later restarts honor the operator’s changes. For an external-Pi verification against a disposable running instance, supply `PORT` and `ASSISTANT_TEST_PASSWORD` and run `python3 examples/admin-assistant/tests/catalog_reads.py`.
+
 ### Upgrading an existing preview database
 
 Stop the previous preview and any other database writers. Start the new example

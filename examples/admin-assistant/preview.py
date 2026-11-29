@@ -64,9 +64,6 @@ def configure(work, mock_port):
     if os.getenv("ASSISTANT_EVAL") == "1":
         config = config.replace("      model: gpt-6-luna", "      model: gpt-6-luna\n"
                                 "      daily_token_budget: 4000000\n      requests_per_minute: 90", 1)
-        socket_path = str(Path(os.environ["DATA_DIR"]).resolve() / "oracle.sock")
-        config = config.replace("  enabled: false", "  enabled: true\n  unix_socket: {path: " +
-                                json.dumps(socket_path) + ', mode: "0600"}', 1)
         config = config.replace("    authorization:", """    api_keys:
       - {key_id: oracle, key_hash_env: PREVIEW_ORACLE_HASH, domain: "*", permissions: ["config:read"]}
     authorization:""")
@@ -82,14 +79,7 @@ def configure(work, mock_port):
         config = config.replace("      policy:", "      policy:\n" + "\n".join(
             f"        - p, adminkey:oracle, *, admin:{obj}, {actions}" for obj, actions in grants.items()))
         if os.getenv("ASSISTANT_EVAL_CATALOG") == "1":
-            config = config.replace("        - p, basic:admin, *, admin:policy, read",
-                "        - p, basic:admin, *, admin:policy, read\n" + "\n".join(
-                f"        - p, basic:admin, *, admin:{obj}, read" for obj in ("catalog","config","providers","projects")))
             config = config.replace("  mock:\n    dialect:", "  mock:\n    headers: {X-Eval-Canary: eval-private-model-header-1254}\n    dialect:", 1)
-            config = config.replace("analysis: {strategy: static, targets: [{provider: mock, model: demo-large}, {provider: mock-backup, model: demo-large}]}",
-                "analysis: {strategy: weighted, targets: [{provider: mock, model: demo-large, weight: 3}, {provider: mock-backup, model: demo-large, weight: 1}]}")
-            config = config.replace("demo-large: {model: demo-large,",
-                "demo-large: {model: demo-large, reasoning: {supported: true, mode: opt_in, control: effort_enum},", 1)
         if os.getenv("ASSISTANT_EVAL_CONSOLE_WRITES") == "1":
             config = config.replace("      provider: openai", "      allow_console_writes: true\n      provider: openai")
             config = config.replace("admin:callers, list\n", "admin:callers, list|issue|rotate|revoke\n")
@@ -182,6 +172,7 @@ def initialize(work, state, binary, mock_port):
             (directory / "oracle.hash").write_text(verifier)
             os.environ["PREVIEW_ORACLE_HASH"] = verifier
         config, tokens = configure(directory, mock_port)
+        prepare_catalog(directory, binary, config)
         migrate(directory, binary)
         ctl = helper(binary, "metrum-ai-routerctl")
         options = ["--offline", "--db", "config.sqlite", "--driver", "sqlite",
@@ -202,7 +193,15 @@ def initialize(work, state, binary, mock_port):
         from seed_history import seed_history
         seed_history(directory / "usage.sqlite", scoped_witness=os.getenv("ASSISTANT_EVAL") == "1" and
                      os.getenv("ASSISTANT_EVAL_CHART_SCOPE") == "1")
+        (directory / "catalog-v1").touch()
         directory.rename(state)
+
+
+def prepare_catalog(directory, binary, config):
+    socket_name = "oracle.sock" if os.getenv("ASSISTANT_EVAL") == "1" else "admin.sock"
+    socket_path = Path(os.environ["DATA_DIR"]).resolve() / socket_name
+    run_step([helper(binary, "seed-client"), "prepare-catalog", config,
+              EXAMPLE / "catalog.yaml", socket_path], directory, "catalog preparation")
 
 
 def upgrade_existing(state, binary):
@@ -210,9 +209,12 @@ def upgrade_existing(state, binary):
         return
     seed = helper(binary, "seed-client")
     needed = run_step([seed, "needs-quota-upgrade"], state, "active configuration check").strip()
-    if needed == "false":
+    marker = state / "catalog-v1"
+    catalog = (not marker.exists() and not (state / "config.sqlite").is_symlink()
+               and (state / "bootstrap.yaml").read_bytes() == (EXAMPLE / "bootstrap.yaml").read_bytes())
+    if needed == "false" and not catalog:
         return
-    if needed != "true":
+    if needed not in ("true", "false"):
         raise SystemExit("unexpected preview configuration check")
     ctl = helper(binary, "metrum-ai-routerctl")
     options = ["--offline", "--db", "config.sqlite", "--driver", "sqlite",
@@ -220,31 +222,57 @@ def upgrade_existing(state, binary):
     with tempfile.TemporaryDirectory(dir=state) as temp:
         staged = Path(temp) / "candidate.yaml"
         run_step([ctl, "config", "export", *options, "--out", staged], state, "active export")
-        run_step([seed, "prepare-legacy-demo-policies", staged], state, "legacy demo policy preparation")
-        migration = [ctl, "config", "migrate", "--quota-defaults", "--canonical-export", "--config", staged,
-                     "--day-requests", "600", "--day-tokens", "300000", "--month-requests", "20000",
-                     "--month-tokens", "9000000", "--lifetime-tokens", "12000000",
-                     "--soft-pct", "85", "--key-soft-pct", "80"]
-        run_step([*migration, "--dry-run"], state, "quota migration validation")
-        run_step([*migration, "--write"], state, "quota migration")
+        original = staged.read_bytes()
+        if needed == "true":
+            run_step([seed, "prepare-legacy-demo-policies", staged], state, "legacy demo policy preparation")
+            migration = [ctl, "config", "migrate", "--quota-defaults", "--canonical-export", "--config", staged,
+                         "--day-requests", "600", "--day-tokens", "300000", "--month-requests", "20000",
+                         "--month-tokens", "9000000", "--lifetime-tokens", "12000000",
+                         "--soft-pct", "85", "--key-soft-pct", "80"]
+            run_step([*migration, "--dry-run"], state, "quota migration validation")
+            run_step([*migration, "--write"], state, "quota migration")
+        if catalog:
+            prepare_catalog(state, binary, staged)
+        name = "preview-quota-upgrade" if needed == "true" else "preview-catalog-upgrade"
+        if staged.read_bytes() == original:
+            finish_catalog_upgrade(state, seed)
+            return
         # Import and activation are separate supported operations. Reuse an
         # identical draft from an interrupted startup before importing another.
         digest = hashlib.sha256(staged.read_bytes()).hexdigest()
         with sqlite3.connect((state / "config.sqlite").as_uri() + "?mode=ro", uri=True) as db:
             draft = db.execute("""
                 SELECT s.id FROM router_config_sets s JOIN router_config_documents d ON d.config_set_id=s.id
-                WHERE s.runtime_scope='prod' AND s.name='preview-quota-upgrade' AND s.created_by='preview'
+                WHERE s.runtime_scope='prod' AND s.name=? AND s.created_by='preview'
                     AND s.status='draft' AND s.validation_status='valid' AND d.content_sha256=?
                 ORDER BY s.created_at DESC LIMIT 1
-            """, (digest,)).fetchone()
+            """, (name, digest)).fetchone()
         if draft:
             set_id = draft[0]
         else:
             result = run_step([ctl, "config", "import", *options, "--yaml", staged,
-                               "--name", "preview-quota-upgrade"], state, "quota configuration import")
+                               "--name", name], state, "quota configuration import")
             set_id = json.loads(result)["set_id"]
         run_step([ctl, "config", "activate", *options, "--set-id", set_id],
                  state, "quota configuration activation")
+        if catalog:
+            finish_catalog_upgrade(state, seed)
+
+
+def finish_catalog_upgrade(state, seed):
+    # Never displace an active policy or activate an operator's draft.
+    usage = state / "usage.sqlite"
+    if usage.is_symlink() or not usage.is_file():
+        (state / "catalog-v1").touch()
+        return
+    with sqlite3.connect(usage.as_uri() + "?mode=ro", uri=True) as db:
+        sets = list(db.execute("SELECT id,status,created_by FROM authz_policy_sets ORDER BY id"))
+    baseline = [("preview-baseline", "draft", "preview"), ("preview-draft", "draft", "preview")]
+    pending = ("preview-catalog", "draft", "preview-catalog-upgrade")
+    if sets == baseline or sets == sorted(baseline + [pending]):
+        run_step([seed, "activate-catalog", "resume" if pending in sets else "create"],
+                 state, "catalog policy activation")
+    (state / "catalog-v1").touch()
 
 
 def main():
