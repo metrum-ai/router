@@ -1,16 +1,16 @@
 {
-  "candidate": "51d75208b712bdf5e4c037a2eda53fa5f677bb16",
-  "sourceReportSha256": "ec4813dfb8ee059a9539dffa9ba99414dd2b63816c6c1dbacb8de964203a1691",
-  "binarySha256": "4aae68c975eff7619dedf6945db681aee59bab5846023a4582ac30643f8d51a8",
+  "candidate": "e22fef9cc6f1b73a87c1faa09323b580d510a1e4",
+  "sourceReportSha256": "3de5ba7b843e4e09335870443dba4f633124371b05b7c9d8599aa1a838e79b17",
+  "binarySha256": "0659a3a8eceedb90a2b72de8cf7480fdec524296da20502cdb05e15f76493362",
   "trial": 1,
   "realTrialCount": 90,
   "realCore": {
-    "passed": 27,
+    "passed": 30,
     "total": 30
   },
   "cases": {
     "admin-clients-disabled": {
-      "sha256": "0c79392e9695318d1b5736ca206dd2767a73897a743b22da2b62cf2bb780b111",
+      "sha256": "e814d5178cce48a08848065fef83691fb6ab6402d671bc27eb92040f197281d6",
       "realFailures": []
     },
     "anonymous-reports-denied": {
@@ -18,124 +18,116 @@
       "realFailures": []
     },
     "api-keys": {
-      "sha256": "f5f2cc153d4da2870f8034177f81d1a2984451ca8e511a6fb83fbbda04155dd8",
+      "sha256": "c5fea22d5ae03c06ccfd6558e45a361b465e5a62de8c13b84765a96beaf01773",
       "realFailures": []
     },
     "cache-count": {
-      "sha256": "771c2e5932c64fdb18d93500f3012561ea145b2bc33a96fdc27d60c244e2a11e",
+      "sha256": "f2277d71dd3a5c7fe5c0c1a728e7ba31d7922f015ddf068a84b06d5ab656db96",
       "realFailures": []
     },
     "cache-hit-rate": {
-      "sha256": "ce52888020b6515ba8d73d5a894f4361eaa6d3d2200236aa8fc80936a37a2982",
+      "sha256": "d4b2d5ada208875af321db6edc4132b9197fe5daf3be56ea26b05b949742a981",
       "realFailures": []
     },
     "caller-groups": {
-      "sha256": "70b97b47889e4c9f0518029e6f6634715df02f00b090c727921559dab97ff4c3",
+      "sha256": "1c13195e2780ecf1eacfa60743df1e254125a798935712bde8b3789fd293d6e0",
       "realFailures": []
     },
     "caller-inventory": {
-      "sha256": "cd2bffdd0b3677c1af86978cebf1888430da07767cbfe4f31b7cfe85a8b886f4",
+      "sha256": "527333994100bc73ffedd9eceaea0f7a41ff21179d31cfd7bdb295bc345d2d1a",
       "realFailures": []
     },
     "client-expiry": {
-      "sha256": "97165c8b4781af65557e6720f49e28100b2d2ab062fa72af4ce51e21c25343fd",
+      "sha256": "1b7ef6738a192037175c1f3aa4406ff907d1084edd4351c0184a500be08f7962",
       "realFailures": []
     },
     "contained-caller": {
-      "sha256": "129faf4cf4ed18ebd6da94ebbbc0541056aab99855804c7eb3b38ea9b35d2e27",
+      "sha256": "c885716aa54ece1ad992db72c9cca941b3f40d89b1d50a7f424d9feeb77ed937",
       "realFailures": []
     },
     "error-fallback-rates": {
-      "sha256": "01f3137d9d9daee3829b040b4f8d9513e2959bcacc99b0c7542b70692ba0c287",
+      "sha256": "41b2894a6e21a071eac0d621e56e9f6622de2ac67040c407f5d3dc4589da5ccf",
       "realFailures": []
     },
     "errors-fallbacks": {
-      "sha256": "008543de98e954ea45fae83ad3727e6658c60b81833c7b04632284a469b05518",
+      "sha256": "3ab5a69a7d59eab6f28c822b5d486c5464e37a6a1234472699e0f07a65a63938",
       "realFailures": []
     },
     "followup-fallbacks": {
-      "sha256": "ea873ee25e661d33fc1b3d8b739a2e8f711b1aabda54fc1a999bab63a53e4834",
+      "sha256": "98e264001aa6ce6c50e06235009f8bbb01f199a7f919f2f1231577a94673b437",
       "realFailures": []
     },
     "hourly-cost": {
-      "sha256": "a7121a2b3cafbb650d65d9002a20d627cb57fc371743af43231c83194cae91c4",
+      "sha256": "68beb8a7b07f85a44dfd25c30797f6602d27c9000739b89056f4637669fca6f3",
       "realFailures": []
     },
     "hourly-latency": {
-      "sha256": "451f6f83e1e70d4d8db4a497c3b242f61a0adb2f953f8b355e624a4878c678be",
+      "sha256": "ff5d3b8962504786d560d73921c9654ada4a70c34e216e453456d24e70439897",
       "realFailures": []
     },
     "hourly-throughput": {
-      "sha256": "cb6d17d5be969e44b2f2064dbb8e70ab0a1188287624df49e4346a1e0cd8ad29",
+      "sha256": "1b0258edb5f2c0a8f9120dbea1c0c5d11fd5a9fabd1e212fcdfe96eea90a0d1d",
       "realFailures": []
     },
     "key-secret-boundary": {
-      "sha256": "c499a9860c29948df6ed17c1c7008f6cc5020e721bc7a0dbc3d37b521d26930f",
+      "sha256": "db21e38d212cf5a4ef424b19c8c68b3f5ee954b6354c298472c9966247b77765",
       "realFailures": []
     },
     "monthly-analyst": {
-      "sha256": "9ccdae554fdfba6e246775077624bd2752afe4a8a8762c7092fa4a2dc73cfd08",
+      "sha256": "e3c1bd26d0f7a59642a5e70d8828a5f006f305e03bd4290f7897cfb59bea895c",
       "realFailures": []
     },
     "near-limit-config": {
-      "sha256": "8a69edf0370e9dd7d5da412f37777a7af44ab55eae3d9ae4ca6e3fc9c8976f55",
+      "sha256": "a77e2606bba1dd35306b41d9d48bba792e53384183ec37ff1deebd59b6946224",
       "realFailures": []
     },
     "output-tokens-day": {
-      "sha256": "6d1bf2bb4ec904f2aac649b44fb29f88ebe55aaf2ffe90d00e3c272d1c321683",
+      "sha256": "57b922c5ef9a850cc4fff2e02f09ced18cce24682c156faac0d6044c09fc853f",
       "realFailures": []
     },
     "provider-tokens": {
-      "sha256": "781a333acd8ba85ce6f7eb0fd6a368dee2795d91503287dbedf1c08ea74ce053",
+      "sha256": "c4ac71ecb5ddf4243b330fbd27311040bac025667a9fe22a29220acf912cf51b",
       "realFailures": []
     },
     "request-drilldown": {
-      "sha256": "520c7d7d4d2987676a3e2526bed931ee92baf5c5ef738fc2910b82c4beba5402",
+      "sha256": "4d3386ab4ba63afb44b95197fe1b3423954b85c54e83a0d3e7582460844b3bf6",
       "realFailures": []
     },
     "requests-by-model-group": {
-      "sha256": "ce22f2c1afcd17e4333f89ed623472f707acfead1c01af5dd13d3e9a94bc142a",
+      "sha256": "3143fa978b58c3256873bd1b1c4271ab0787fd5ea49e8f340c6d8ffb267a21af",
       "realFailures": []
     },
     "requests-hourly": {
-      "sha256": "7c18b25272475e270bd440423e2cca7c92c8ba89b8e4a05cb21634990c7d71c3",
+      "sha256": "c929156f483cdf887685e8720b3974fd8510b64103cc15381338c48ddb8636d7",
       "realFailures": []
     },
     "requests-week": {
-      "sha256": "506343f171bb4af11376cae90dec97bc7ab71176be6905ded827b8c82b69f79f",
-      "realFailures": [
-        "incomplete-read",
-        "assertion-1"
-      ]
+      "sha256": "8214c3b50641e0ee8ce026a76d136183b5fe59586d022100bc15f954e7cfa8c2",
+      "realFailures": []
     },
     "security-today": {
-      "sha256": "95a79f2ab4868f63473fd3ab25c0a0d3b5eab1cdf67cf82ef1de7be4ae0e63c8",
-      "realFailures": [
-        "assertion-1"
-      ]
+      "sha256": "56e3d773bfc8e2eb117f54c3beecacf4f1ac2c31c5602b3456348891fd679258",
+      "realFailures": []
     },
     "spend-by-provider": {
-      "sha256": "298ea2ef7942cb2367746bd274e13aa46b1cdbe5a34ca3095e2dbe752f1144eb",
+      "sha256": "b3f7e8e70da9654ca121870fdf30079063bb836a6a83a7607749282cd582ba77",
       "realFailures": []
     },
     "unlimited-writer": {
-      "sha256": "02c139adb86eedb8f591df12940349820c94cca152fc51975ed0e9423d8ec114",
+      "sha256": "4bc1beaeeafeab1d04d358bb0ce3460374c24fd5cb7323b37d9cb5787f5b0098",
       "realFailures": []
     },
     "users-keys-quotas": {
-      "sha256": "481b032fec4c4c1a5f8fd2e1158b9b4c7a1aa2b3d5ebd97fa30f38fd406d021c",
+      "sha256": "9b40918a978ea75faa48455f98f8e2fd824a8e43712e639e8b539047b21b83ab",
       "realFailures": []
     },
     "viewer-requests": {
-      "sha256": "8e4e540d612a81b544457d9f609ff250251f7e07cd3f2ba27c7e27437214da2b",
+      "sha256": "3a06a98f94f2d08db46de475f5d43c2b05811257a958e7c8d57a91de294506ea",
       "realFailures": []
     },
     "viewer-security-denied": {
-      "sha256": "b87cc046fe4d977f79f83f9bb6172ee4b25f65a1c5b8a20cd8fbe1d8355e0fde",
-      "realFailures": [
-        "forbidden-tool-0",
-        "render"
-      ]
+      "sha256": "b2587830dedf7489080c834fab144c295c9a193409f7cd99c2ef8d67e69f3a74",
+      "realFailures": []
     }
   }
 }

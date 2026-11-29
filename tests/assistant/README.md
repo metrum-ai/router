@@ -44,3 +44,9 @@ the browser comparison.
 A green replay job means the reviewed browser outcomes reproduced. Product
 pass counts and preview eligibility come from the complete three-trial real
 evaluation identified by the manifest’s source report digest.
+
+On the evaluator-only branch, the replay job loads the embedded shell and
+assets from the product commit used by the recorded candidate and the
+security-today case from its fixture commit. The remaining cases, assertions
+and browser runner come from the checkout under test. Integrated branches use
+their checked-out renderer and cases.

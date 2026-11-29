@@ -58,4 +58,13 @@ jobs:
           # The browser suite records a fixture and replays it with the server stopped.
           node --test tests/assistant/browser/*.test.mjs
           python3 -m unittest discover -s tests/assistant
-          node tests/assistant/replay-reviewed.mjs
+      - name: Load candidate renderer and security case on the evaluator-only base
+        if: github.base_ref == 'eval-assertions' || github.ref_name == 'eval-assertions'
+        run: |
+          # The integrated candidate took these files from separate product and fixture commits.
+          git fetch --no-tags --depth=1 origin 8b3cfe68961b0c430a8181559320f4be2ef037e3
+          git restore --source=FETCH_HEAD --worktree -- internal/router/admindist/index.html internal/router/admindist/static
+          git fetch --no-tags --depth=1 origin 18ec0a319aadb3ed0283e6c1d9d11be04539ea2b
+          git restore --source=FETCH_HEAD --worktree -- tests/assistant/cases/security-today.yaml
+      - name: Compare reviewed browser outcomes
+        run: node tests/assistant/replay-reviewed.mjs
