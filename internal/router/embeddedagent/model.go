@@ -91,6 +91,44 @@ func (m *libraryModel) Stream(ctx context.Context, msgs []*schema.Message, opts 
 		}
 		payload["tools"] = tools
 	}
+	res, err := m.request(ctx, path, payload)
+	if err != nil {
+		return nil, err
+	}
+	reader, writer := schema.Pipe[*schema.Message](4)
+	go func() {
+		defer writer.Close()
+		defer res.Body.Close()
+		err := decode(res.Body, writer)
+		if err == errResponsesEOF && len(bound) > 0 && m.cfg.API == "openai-responses" && ctx.Err() == nil && m.relay.FinalPending != nil && m.relay.FinalPending() {
+			// The local relay only arms this handoff after charging validated
+			// incomplete usage. The original messages contain completed rounds;
+			// never replay the interrupted response or any of its calls.
+			delete(payload, "tools")
+			payload["input"] = append(libraryResponsesInput(msgs), map[string]string{"role": "developer", "content": "Give a concise final answer using only completed reads. Explain any missing information. The interrupted draft is not a completed result."})
+			if writer.Send(schema.AssistantMessage("\n\nThe previous response was cut short. Final summary from completed reads:\n\n", nil), nil) {
+				return
+			}
+			var last *http.Response
+			last, err = m.request(ctx, path, payload)
+			if err == nil {
+				defer last.Body.Close()
+				err = decodeLibraryResponses(last.Body, writer, true)
+			}
+		}
+		if err == errResponsesEOF {
+			err = ErrModel
+		}
+		if err != nil {
+			writer.Send(nil, err)
+		} else if final {
+			writer.Send(schema.AssistantMessage("\n\nThis answer uses the data gathered before the run limit.", nil), nil)
+		}
+	}()
+	return reader, nil
+}
+
+func (m *libraryModel) request(ctx context.Context, path string, payload map[string]any) (*http.Response, error) {
 	raw, err := json.Marshal(payload)
 	if err != nil || len(raw) > assistantModelBytes {
 		return nil, ErrSize
@@ -113,20 +151,18 @@ func (m *libraryModel) Stream(ctx context.Context, msgs []*schema.Message, opts 
 		res.Body.Close()
 		return nil, ErrModel
 	}
-	reader, writer := schema.Pipe[*schema.Message](4)
-	go func() {
-		defer writer.Close()
-		defer res.Body.Close()
-		if err := decode(res.Body, writer); err != nil {
-			writer.Send(nil, err)
-		} else if final {
-			writer.Send(schema.AssistantMessage("\n\nThis answer uses the data gathered before the run limit.", nil), nil)
-		}
-	}()
-	return reader, nil
+	return res, nil
 }
 
 func readLibraryResponses(body io.Reader, out *schema.StreamWriter[*schema.Message]) error {
+	return decodeLibraryResponses(body, out, false)
+}
+
+var errResponsesEOF = errors.New("relay stream ended before response.completed")
+
+func decodeLibraryResponses(body io.Reader, out *schema.StreamWriter[*schema.Message], finalOnly bool) error {
+	var calls []schema.ToolCall
+	visible := false
 	scan := bufio.NewScanner(body)
 	scan.Buffer(make([]byte, 4096), assistantModelBytes)
 	// Publish native items together. Eino concatenates string metadata across
@@ -155,8 +191,16 @@ func readLibraryResponses(body io.Reader, out *schema.StreamWriter[*schema.Messa
 		var chunk *schema.Message
 		switch ev.Type {
 		case "response.output_text.delta":
+			visible = visible || strings.TrimSpace(ev.Delta) != ""
 			pendingText.WriteString(ev.Delta)
 			chunk = schema.AssistantMessage(ev.Delta, nil)
+		case "response.function_call_arguments.delta", "response.function_call_arguments.done", "response.output_item.added":
+			if finalOnly {
+				var item struct{ Type string }
+				if strings.HasPrefix(ev.Type, "response.function_call_arguments.") || json.Unmarshal(ev.Item, &item) != nil || item.Type == "function_call" {
+					return ErrModel
+				}
+			}
 		case "response.output_item.done":
 			var item struct {
 				Type, Name, Arguments string
@@ -178,11 +222,17 @@ func readLibraryResponses(body io.Reader, out *schema.StreamWriter[*schema.Messa
 				if item.ID == "" || item.Name == "" {
 					return ErrModel
 				}
-				chunk = schema.AssistantMessage("", []schema.ToolCall{{ID: item.ID, Type: "function", Function: schema.FunctionCall{Name: item.Name, Arguments: item.Arguments}}})
+				if finalOnly {
+					return ErrModel
+				}
+				calls = append(calls, schema.ToolCall{ID: item.ID, Type: "function", Function: schema.FunctionCall{Name: item.Name, Arguments: item.Arguments}})
 			}
 		case "response.completed":
 			flushText()
-			if len(items) > 0 && out.Send(&schema.Message{Role: schema.Assistant, Extra: map[string]any{"router_response_items": items}}, nil) {
+			if finalOnly && !visible {
+				return ErrModel
+			}
+			if len(items) > 0 && out.Send(&schema.Message{Role: schema.Assistant, ToolCalls: calls, Extra: map[string]any{"router_response_items": items}}, nil) {
 				return context.Canceled
 			}
 			// The local relay terminates the HTTP body after validating usage
@@ -199,7 +249,10 @@ func readLibraryResponses(body io.Reader, out *schema.StreamWriter[*schema.Messa
 			return context.Canceled
 		}
 	}
-	return ErrModel
+	if scan.Err() != nil {
+		return ErrNetwork
+	}
+	return errResponsesEOF
 }
 
 func emitLibraryStream(output *adk.MessageVariant, text func(string)) error {

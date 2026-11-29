@@ -44,7 +44,7 @@ func (s *Service) runEmbeddedAssistant(ctx context.Context, cfg AssistantConfig,
 		EncodeAnthropic: func(body map[string]any) ([]byte, error) {
 			return encodeAnthropicPassthrough(cfg.Model, &IRRequest{Raw: body}, Target{})
 		}}
-	scoped := embeddedagent.Relay{Transport: relay.embeddedTransport, URL: relay.URL, Token: relay.Token, Usage: relay.Usage, Failure: relay.Failure, Final: func() bool {
+	scoped := embeddedagent.Relay{Transport: relay.embeddedTransport, URL: relay.URL, Token: relay.Token, Usage: relay.Usage, Failure: relay.Failure, FinalPending: relay.finalizationPending, Final: func() bool {
 		relay.mu.Lock()
 		defer relay.mu.Unlock()
 		return relay.rounds >= cfg.MaxRounds || relay.remaining <= min(512, (cfg.MaxTokens+3)/4)
