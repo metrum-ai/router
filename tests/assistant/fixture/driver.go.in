@@ -441,7 +441,29 @@ func TestTrustedFileDriver(t *testing.T) {
 			t.Fatal("missing or unexpected checkpoint backend")
 		}
 		var messages []assistantMessage
-		if json.Unmarshal(state.Checkpoint, &messages) != nil || !reflect.DeepEqual(messages, []assistantMessage{{Role: "user", Content: turn.Question}, {Role: "assistant", Content: turn.Answer}}) {
+		if state.Backend == "external_process" {
+			for _, line := range bytes.Split(bytes.TrimSpace(state.Checkpoint), []byte{'\n'}) {
+				var entry struct {
+					Type    string
+					Message struct {
+						Role    string
+						Content []struct{ Type, Text string }
+					}
+				}
+				if json.Unmarshal(line, &entry) != nil {
+					t.Fatal("invalid Pi checkpoint")
+				}
+				if entry.Type == "message" {
+					if len(entry.Message.Content) != 1 || entry.Message.Content[0].Type != "text" {
+						t.Fatal("invalid Pi message")
+					}
+					messages = append(messages, assistantMessage{Role: entry.Message.Role, Content: entry.Message.Content[0].Text})
+				}
+			}
+		} else if json.Unmarshal(state.Checkpoint, &messages) != nil {
+			t.Fatal("invalid embedded checkpoint")
+		}
+		if !reflect.DeepEqual(messages, []assistantMessage{{Role: "user", Content: turn.Question}, {Role: "assistant", Content: turn.Answer}}) {
 			t.Fatal("checkpoint does not match this turn")
 		}
 		if bytes.Contains(state.Checkpoint, []byte(marker)) {

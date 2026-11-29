@@ -15,7 +15,8 @@
 <h2>Upload</h2>
 <label>JSON, YAML, or quota CSV <input type="file" id="file" accept=".json,.yaml,.yml,.csv"></label>
 <button id="preview" disabled>Preview</button>
-<pre id="report" aria-live="polite"></pre>
+<p id="report" role="status"></p>
+<table hidden id="results"><thead><tr><th>ID</th><th>Action</th><th>Status</th></tr></thead><tbody></tbody></table>
 <section hidden id="review"><label><span id="phrase"></span> <input id="confirm" autocomplete="off"></label>
 <button id="apply" disabled>Apply</button></section>
 <p>Protect downloaded credentials. Each secret is delivered once. Review each record’s result before retrying failed records in a new file.</p>

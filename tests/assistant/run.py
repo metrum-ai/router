@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import re
+import secrets
 import subprocess
 import tempfile
 import time
@@ -38,7 +39,7 @@ def read_cases(selected, staging=None):
         case = json.loads(path.read_text())
         if not CODE.fullmatch(case["id"]) or "/" in case["id"] or case["tier"] not in ("core", "extended", "heldout"):
             raise ValueError(f"Invalid case identity in {path.name}")
-        if selected == "all" or selected in (cohort(case), case["id"]) or (selected == "holdout" and case["id"] in SEALED_IDS):
+        if (selected == "structured-files" and case["id"].startswith("structured-file-")) or selected == "all" or selected in (cohort(case), case["id"]) or (selected == "holdout" and case["id"] in SEALED_IDS):
             cases.append((case, path))
     if not cases or len({case["id"] for case, _ in cases}) != len(cases):
         raise ValueError("No matching cases or duplicate IDs")
@@ -136,7 +137,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--backend", choices=("embedded", "external_process"), default="embedded")
     parser.add_argument("--mode", choices=("real", "replay"), default="real")
-    parser.add_argument("--select", default="all", help="all, core, extended, heldout, or one case ID")
+    parser.add_argument("--select", default="all", help="all, core, extended, heldout, structured-files, or one case ID")
     parser.add_argument("--binary", type=Path)
     parser.add_argument("--output", type=Path, required=False)
     parser.add_argument("--recordings", type=Path, default=HERE/"recordings")
@@ -207,10 +208,18 @@ def execute(args, baseline_bytes, baseline, staging):
                             fixture_env = dict(fixture_env, ASSISTANT_EVAL_CHART_SCOPE="1")
                         if case.get("write_action") or case.get("form_action"):
                             fixture_env = dict(fixture_env, ASSISTANT_EVAL_CONSOLE_WRITES="1")
+                        if case["id"].startswith("structured-file-"):
+                            fixture_env = dict(fixture_env, ASSISTANT_EVAL_FILES="1", ASSISTANT_EVAL_CONSOLE_WRITES="1")
                         if case.get("form_action"):
                             fixture_env = dict(fixture_env, ASSISTANT_EVAL_FORM_ACTION=case["form_action"])
                         trial_env = trial.enter_context(fixture(binary, Path(directory), meter, fixture_env))
-                    observation = trial.enter_context(meter.trial()) if meter else None
+                    marker = counts = None
+                    if meter and case["id"] == "structured-file-private":
+                        marker = "EVAL_" + secrets.token_hex(12).upper()
+                        counts = Path(directory) / "file-observations.json"
+                        trial_env = dict(trial_env, ASSISTANT_FILE_MARKER=marker, ASSISTANT_FILE_COUNTS=str(counts),
+                                         ASSISTANT_FILE_DATABASE=str(Path(directory) / "database/usage.sqlite"))
+                    observation = trial.enter_context(meter.trial(marker, counts)) if meter else None
                     started = time.monotonic()
                     result = browser_trial(path, args.mode, destination, trial_env)
                     latency_ms = round((time.monotonic() - started) * 1000)

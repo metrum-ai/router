@@ -50,6 +50,18 @@ routerctl --file providers.json
 routerctl structured apply --file providers.json --confirm 'APPLY 1 ProviderCredentials'
 ```
 
+To rotate one caller key, edit the input to contain the caller ID, the action `rotate`, and an empty `body`. Use the configured admin endpoint or pass the socket and a protected admin key file explicitly.
+
+```sh
+routerctl structured template --kind CallerKeys --file callers.json
+# Edit callers.json, then review the IDs and confirmation phrase.
+routerctl --file callers.json
+routerctl structured apply --file callers.json --confirm 'APPLY 1 CallerKeys' \
+  --socket /run/router/admin.sock --admin-key-file ./operator.key --out ./issued-keys.json
+```
+
+Choose a new output path. The CLI creates the credential file with mode 0600. For quota CSV, run `routerctl --file quotas.csv` to check the complete file locally before applying it.
+
 A file may contain up to 1,000 records and occupy up to 1 MiB. Validation finishes before the first mutation. Each machine call commits independently and reports its record ID and outcome. On a denial, correct the grant or omit that record. On a timeout or reload failure, check the active resource and revision before retrying. Retry only unresolved records, retaining the original CLI batch idempotency key when supplied.
 
 Database-backed replicas can verify the same preview receipt after a restart or load-balancer handoff. The database retains a blinded verification record. The browser retains the proof and the file. File-mode previews use a process-local receipt. Receipts expire after five minutes or the configured idempotency retention period, whichever comes first. If the receipt expires or the configuration advances, preview again before confirming.

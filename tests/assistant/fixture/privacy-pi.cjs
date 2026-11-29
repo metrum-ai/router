@@ -35,6 +35,14 @@ readline.createInterface({input: process.stdin}).on("line", line => {
       fs.appendFileSync(process.env.FILE_EVAL_COUNTS, JSON.stringify({
         expected: message === "Summarize my file preview.", exposed
       }) + "\n", {mode: 0o600});
+      const stamp = new Date().toISOString();
+      const entries = [
+        {type: "message", id: "fileuser", parentId: null, timestamp: stamp,
+          message: {role: "user", content: [{type: "text", text: message}]}},
+        {type: "message", id: "fileanswer", parentId: "fileuser", timestamp: stamp,
+          message: {role: "assistant", content: [{type: "text", text: "Preview complete."}]}}
+      ];
+      fs.appendFileSync(value("--session"), entries.map(entry => JSON.stringify(entry)).join("\n") + "\n");
       reply({disposition: "started"});
       send({type: "message_update", assistantMessageEvent: {type: "text_delta", delta: "Preview complete."}});
       send({type: "message_end", message: {role: "assistant", stopReason: "stop", usage: {totalTokens: 20, output: 3}}});

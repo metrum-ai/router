@@ -4,6 +4,11 @@
 const element = id => document.getElementById(id);
 const file = element("file"), confirm = element("confirm"), report = element("report");
 let review;
+const results = element("results");
+function clearResults() {
+  results.hidden = true;
+  results.tBodies[0].replaceChildren();
+}
 
 function templates() {
   const base = "api/files/template?kind=" + encodeURIComponent(element("kind").value);
@@ -20,7 +25,7 @@ function reset() {
   element("apply").disabled = true;
   element("preview").disabled = !file.files.length;
 }
-file.onchange = () => { reset(); report.textContent = ""; };
+file.onchange = () => { reset(); clearResults(); report.textContent = ""; };
 confirm.oninput = () => { element("apply").disabled = confirm.value !== review?.confirmation; };
 
 function download(blob, name) {
@@ -57,8 +62,15 @@ async function submit(apply) {
       result = JSON.parse(parts.get("report"));
       download(parts.get("credentials"), "credentials.json");
     } else result = await response.json();
-    report.textContent = [result.kind, ...Object.entries(result.counts).map(([action,count]) => action + ": " + count),
-      ...result.records.map(row => [row.id, row.action, row.status].filter(Boolean).join(" · "))].join("\n");
+    report.textContent = [result.kind, ...Object.entries(result.counts).map(([action,count]) => action + ": " + count)].join(" · ");
+    clearResults();
+    for (const record of result.records) {
+      const row = results.tBodies[0].insertRow();
+      for (const value of [record.id, record.action, record.status || "Pending"]) {
+        row.insertCell().textContent = value;
+      }
+    }
+    results.hidden = false;
     reset();
     if (!apply) {
       review = {...result, digest:response.headers.get("X-File-Digest"), etag:response.headers.get("ETag")};

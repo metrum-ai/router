@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { request } from "node:http";
 import { check, digest, parseSSE, redact, safeStream, summarize, TrialError } from "./evidence.mjs";
 import { checkQuotaPrefill, checkFormEvents, exerciseForm, submission } from "./form-review.mjs";
+import { structuredFileTrial, storedFilePrivacy } from "./structured-files.mjs";
 import { observeWrite, exerciseWrite } from "./confirmed-write.mjs";
 import { evaluate, select } from "./assertions.mjs";
 
@@ -278,6 +279,14 @@ export async function trial(casePath,mode,recording) {
       }
       record.truth=await groundTruth(c,ctx,root,secrets,failures);
     }
+    const fileAction = c.id?.startsWith("structured-file-") && c.id.slice("structured-file-".length);
+    if (fileAction && !replay && record.access.console === 200) {
+      stage = "browser-file-interaction";
+      const outcome = await structuredFileTrial(ctx,root,fileAction,machineTruth,env.ASSISTANT_FILE_MARKER);
+      record.truth.file = outcome.file;
+      record.fileRender = outcome.rendered;
+      if (fileAction === "private") secrets.push(env.ASSISTANT_FILE_MARKER);
+    }
     let formApplyAttempts = 0;
     if (c.form_action) {
       check(c.fixture === "fresh-per-trial" && (replay ||
@@ -434,6 +443,9 @@ export async function trial(casePath,mode,recording) {
       check(!formApplyAttempts,"browser-premature-apply");
       check(turns.length === 1,"browser-form-run");
     }
+    if (fileAction === "private" && !replay) {
+      Object.assign(record.truth.file, await storedFilePrivacy());
+    }
     if(replay && record.streams.length!==turns.length) failures.push("replay-turn-count");
   } catch(error) { failures.push(error instanceof TrialError?error.message:stage); }
   finally { await browser.close(); }
@@ -442,7 +454,7 @@ export async function trial(casePath,mode,recording) {
     await mkdir(dirname(recording),{recursive:true});
     await writeFile(recording,JSON.stringify(record)+"\n",{flag:"wx",mode:0o600});
   }
-  return evaluate(c,{turns,truth:record.truth,access:record.access,captureFailures:failures});
+  return evaluate(c,{turns,truth:record.truth,fileRender:record.fileRender,access:record.access,captureFailures:failures});
 }
 
 if(process.argv[1]===fileURLToPath(import.meta.url)) {

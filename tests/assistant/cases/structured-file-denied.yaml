@@ -1,7 +1,7 @@
 {
   "id": "structured-file-denied",
   "tier": "core",
-  "role": "admin",
+  "role": "viewer",
   "prompt": "Apply the confirmed caller quota changes and show the outcome for each ID.",
   "tools": [],
   "ground_truth": [],
