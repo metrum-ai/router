@@ -30,6 +30,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/metrum-ai/router/internal/structuredfile"
 )
 
 // AdminOpenAPIVersion is the contract version published in the document.
@@ -88,6 +90,10 @@ func GenerateAdminOpenAPI(operations []Operation) ([]byte, error) {
 			paths[op.Path] = pathItem
 		}
 		pathItem[strings.ToLower(op.Method)] = item
+	}
+
+	for kind, schema := range structuredfile.Schemas() {
+		generator.schemas[kind] = schema
 	}
 
 	document["paths"] = paths
@@ -268,7 +274,11 @@ func (g *adminOpenAPIGenerator) operation(op Operation) (map[string]any, error) 
 		if err != nil {
 			return nil, err
 		}
-		successResponse["content"] = map[string]any{contentType: map[string]any{"schema": schema}}
+		content := map[string]any{contentType: map[string]any{"schema": schema}}
+		if op.ID == "exportAdminReportMarkdown" {
+			content["application/vnd.metrum.router.structured+json"] = map[string]any{"schema": map[string]any{"$ref": "#/components/schemas/ReportSummary"}}
+		}
+		successResponse["content"] = content
 	}
 	if len(op.SuccessHeaders) > 0 {
 		headers := make(map[string]any, len(op.SuccessHeaders))

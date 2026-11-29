@@ -39,7 +39,13 @@ func main() {
 		return
 	}
 	if len(os.Args) < 2 {
-		die("usage: metrum-ai-routerctl <version|config|audit|callers|contain|release|honeytoken|adminkeys|policies|groups|providers|models|admin-resource|control-plane|status|usage|reports|blueprint|emergency> [flags]")
+		die("usage: metrum-ai-routerctl <version|config|structured|audit|callers|contain|release|honeytoken|adminkeys|policies|groups|providers|models|admin-resource|control-plane|status|usage|reports|blueprint|emergency> [flags]")
+	}
+	if os.Args[1] == "--file" || strings.HasPrefix(os.Args[1], "--file=") {
+		if err := structuredCommand(os.Args[1:], os.Stdout); err != nil {
+			die("%v", err)
+		}
+		return
 	}
 	switch os.Args[1] {
 	case "version":
@@ -48,6 +54,10 @@ func main() {
 		verifyReleaseCommand(os.Args[2:])
 	case "config":
 		configCommand(os.Args[2:])
+	case "structured":
+		if err := structuredCommand(os.Args[2:], os.Stdout); err != nil {
+			die("%v", err)
+		}
 	case "audit":
 		auditCommand(os.Args[2:])
 	case "callers":

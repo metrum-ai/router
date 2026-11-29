@@ -12,6 +12,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Database-backed admins can create, edit and delete model groups with revision checks through the v1 config API and routerctl.
 
 - Added list, upsert and delete operations for project-wide memberships through the admin API and routerctl.
+
+- The console and `routerctl structured` now validate versioned bulk files for provider references, caller quotas, caller keys and administrator credentials. Editable examples and schemas are available for each input kind. The console and CLI can also download redacted report counters and provider configuration summaries.
+- The `putProvider` operation accepts `reference_only=true` to update an existing provider’s environment reference while preserving its endpoint, models and other settings.
+
 - Database-backed admins can edit caller model groups, rate limits and descriptive labels through `updateCaller` and `routerctl callers update`.
 
 ### Breaking

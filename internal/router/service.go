@@ -117,6 +117,7 @@ type Service struct {
 	// adminAuthorizeFn is the authorization seam the admin listener installs; the reports
 	// surface uses it so its per-domain decisions carry the request context.
 	adminAuthorizeFn       func(context.Context, Principal, string, string, string) error
+	structuredFileDispatch fileDispatch
 	adminIdempotency       atomic.Value
 	trafficShape           *trafficShapeManager
 	bridgeSessions         *bridgeSessionBackends

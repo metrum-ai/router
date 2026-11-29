@@ -9,6 +9,10 @@ doc_type: reference
 
 Existing memberships with an empty environment are available at `/admin/v1/projects/{project}/memberships` without a data migration. To delegate access, grant `admin:memberships` action `read` or `write` in the exact project domain. Environment-scoped grants continue to apply only to their environment.
 
+## Structured provider credential files
+
+Upgrade the admin listener before applying a `ProviderCredentials` file. Each record changes the environment variable name used by an existing provider. Provision the named variable on every router replica before applying the file. To restore the previous reference, reapply its name using the current configuration revision. Existing configuration files and database records require no migration.
+
 ## Caller metadata and scoped edits
 
 Existing callers load with empty descriptive labels. To delegate caller edits, grant the operator `admin:callers` action `update` on the intended project/environment and, for scoped API keys, enable `admin:callers:update`. Existing credentials continue to work. No database migration is required.

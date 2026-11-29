@@ -33,6 +33,149 @@
         },
         "type": "object"
       },
+      "AdminCredentials": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "examples": [
+          {
+            "apiVersion": "metrum.ai/router/v1",
+            "kind": "AdminCredentials",
+            "records": [
+              {
+                "action": "issue",
+                "body": {
+                  "expires_at": "2030-01-01T00:00:00Z"
+                },
+                "id": "example-issue"
+              },
+              {
+                "action": "rotate",
+                "body": {
+                  "overlap": "5m"
+                },
+                "id": "example-rotate"
+              }
+            ]
+          }
+        ],
+        "properties": {
+          "apiVersion": {
+            "const": "metrum.ai/router/v1"
+          },
+          "kind": {
+            "const": "AdminCredentials"
+          },
+          "records": {
+            "items": {
+              "oneOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "action": {
+                      "const": "issue"
+                    },
+                    "body": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "expires_at": {
+                          "format": "date-time",
+                          "minLength": 1,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "expires_at"
+                      ],
+                      "type": "object"
+                    },
+                    "id": {
+                      "minLength": 1,
+                      "pattern": "^[A-Za-z0-9_~:@.-]*[A-Za-z0-9_~:@-][A-Za-z0-9_~:@.-]*$|^\\.{3,}$",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "action",
+                    "body"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "action": {
+                      "const": "rotate"
+                    },
+                    "body": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "overlap": {
+                          "minLength": 1,
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "id": {
+                      "minLength": 1,
+                      "pattern": "^[A-Za-z0-9_~:@.-]*[A-Za-z0-9_~:@-][A-Za-z0-9_~:@.-]*$|^\\.{3,}$",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "action",
+                    "body"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "action": {
+                      "const": "issued"
+                    },
+                    "body": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "secret": {
+                          "minLength": 1,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "secret"
+                      ],
+                      "type": "object"
+                    },
+                    "id": {
+                      "minLength": 1,
+                      "pattern": "^[A-Za-z0-9_~:@.-]*[A-Za-z0-9_~:@-][A-Za-z0-9_~:@.-]*$|^\\.{3,}$",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "action",
+                    "body"
+                  ],
+                  "type": "object"
+                }
+              ]
+            },
+            "maxItems": 1000,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "apiVersion",
+          "kind",
+          "records"
+        ],
+        "type": "object"
+      },
       "AdminProblem": {
         "properties": {
           "code": {
@@ -173,6 +316,333 @@
         "required": [
           "requests",
           "tokens"
+        ],
+        "type": "object"
+      },
+      "CallerKeys": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "examples": [
+          {
+            "apiVersion": "metrum.ai/router/v1",
+            "kind": "CallerKeys",
+            "records": [
+              {
+                "action": "issue",
+                "body": {
+                  "allow": [
+                    "example-group"
+                  ],
+                  "environment": "example",
+                  "key_slug": "example",
+                  "owner_user": "example",
+                  "project": "example"
+                },
+                "id": "example-issue"
+              },
+              {
+                "action": "rotate",
+                "body": {},
+                "id": "example-rotate"
+              }
+            ]
+          }
+        ],
+        "properties": {
+          "apiVersion": {
+            "const": "metrum.ai/router/v1"
+          },
+          "kind": {
+            "const": "CallerKeys"
+          },
+          "records": {
+            "items": {
+              "oneOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "action": {
+                      "const": "issue"
+                    },
+                    "body": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "allow": {
+                          "items": {
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "minItems": 1,
+                          "type": "array"
+                        },
+                        "content_admin": {
+                          "type": "boolean"
+                        },
+                        "environment": {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "key_slug": {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "metrics_admin": {
+                          "type": "boolean"
+                        },
+                        "owner_user": {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "project": {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "rate": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "concurrent": {
+                              "maximum": 9223372036854775807,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            "rpm": {
+                              "maximum": 9223372036854775807,
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            "tpm": {
+                              "maximum": 9223372036854775807,
+                              "minimum": 0,
+                              "type": "integer"
+                            }
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "owner_user",
+                        "project",
+                        "environment",
+                        "allow"
+                      ],
+                      "type": "object"
+                    },
+                    "id": {
+                      "minLength": 1,
+                      "pattern": "^[A-Za-z0-9_~:@.-]*[A-Za-z0-9_~:@-][A-Za-z0-9_~:@.-]*$|^\\.{3,}$",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "action",
+                    "body"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "action": {
+                      "const": "rotate"
+                    },
+                    "body": {
+                      "additionalProperties": false,
+                      "properties": {},
+                      "type": "object"
+                    },
+                    "id": {
+                      "minLength": 1,
+                      "pattern": "^[A-Za-z0-9_~:@.-]*[A-Za-z0-9_~:@-][A-Za-z0-9_~:@.-]*$|^\\.{3,}$",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "action",
+                    "body"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "action": {
+                      "const": "issued"
+                    },
+                    "body": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "token": {
+                          "minLength": 1,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "token"
+                      ],
+                      "type": "object"
+                    },
+                    "id": {
+                      "minLength": 1,
+                      "pattern": "^[A-Za-z0-9_~:@.-]*[A-Za-z0-9_~:@-][A-Za-z0-9_~:@.-]*$|^\\.{3,}$",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "action",
+                    "body"
+                  ],
+                  "type": "object"
+                }
+              ]
+            },
+            "maxItems": 1000,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "apiVersion",
+          "kind",
+          "records"
+        ],
+        "type": "object"
+      },
+      "CallerQuotas": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "examples": [
+          {
+            "apiVersion": "metrum.ai/router/v1",
+            "kind": "CallerQuotas",
+            "records": [
+              {
+                "action": "update",
+                "body": {
+                  "quota": {
+                    "day": {
+                      "requests": 100,
+                      "tokens": 10000
+                    },
+                    "month": {
+                      "requests": 3000,
+                      "tokens": 300000
+                    },
+                    "soft_pct": 80
+                  }
+                },
+                "id": "example-update"
+              }
+            ]
+          }
+        ],
+        "properties": {
+          "apiVersion": {
+            "const": "metrum.ai/router/v1"
+          },
+          "kind": {
+            "const": "CallerQuotas"
+          },
+          "records": {
+            "items": {
+              "oneOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "action": {
+                      "const": "update"
+                    },
+                    "body": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "quota": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "day": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "requests": {
+                                  "maximum": 9223372036854775807,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                "tokens": {
+                                  "maximum": 9223372036854775807,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                }
+                              },
+                              "required": [
+                                "requests",
+                                "tokens"
+                              ],
+                              "type": "object"
+                            },
+                            "month": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "requests": {
+                                  "maximum": 9223372036854775807,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                "tokens": {
+                                  "maximum": 9223372036854775807,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                }
+                              },
+                              "required": [
+                                "requests",
+                                "tokens"
+                              ],
+                              "type": "object"
+                            },
+                            "soft_pct": {
+                              "maximum": 100,
+                              "minimum": 0,
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "day",
+                            "month",
+                            "soft_pct"
+                          ],
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "quota"
+                      ],
+                      "type": "object"
+                    },
+                    "id": {
+                      "minLength": 1,
+                      "pattern": "^[A-Za-z0-9_~:@.-]*[A-Za-z0-9_~:@-][A-Za-z0-9_~:@.-]*$|^\\.{3,}$",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "action",
+                    "body"
+                  ],
+                  "type": "object"
+                }
+              ]
+            },
+            "maxItems": 1000,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "apiVersion",
+          "kind",
+          "records"
         ],
         "type": "object"
       },
@@ -321,6 +791,143 @@
           "name",
           "status",
           "description"
+        ],
+        "type": "object"
+      },
+      "ProviderConfiguration": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "apiVersion": {
+            "const": "metrum.ai/router/v1"
+          },
+          "kind": {
+            "const": "ProviderConfiguration"
+          },
+          "records": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "action": {
+                  "const": "export"
+                },
+                "body": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "dialect": {
+                      "pattern": "^[A-Za-z0-9_.-]*$",
+                      "type": "string"
+                    },
+                    "model_count": {
+                      "maximum": 9223372036854775807,
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "dialect",
+                    "model_count"
+                  ],
+                  "type": "object"
+                },
+                "id": {
+                  "minLength": 1,
+                  "pattern": "^[A-Za-z0-9_~:@.-]*[A-Za-z0-9_~:@-][A-Za-z0-9_~:@.-]*$|^\\.{3,}$",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "action",
+                "body"
+              ],
+              "type": "object"
+            },
+            "maxItems": 1000,
+            "minItems": 0,
+            "type": "array"
+          }
+        },
+        "readOnly": true,
+        "required": [
+          "apiVersion",
+          "kind",
+          "records"
+        ],
+        "type": "object"
+      },
+      "ProviderCredentials": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "examples": [
+          {
+            "apiVersion": "metrum.ai/router/v1",
+            "kind": "ProviderCredentials",
+            "records": [
+              {
+                "action": "update",
+                "body": {
+                  "api_key_env": "EXAMPLE_PROVIDER_KEY"
+                },
+                "id": "example-update"
+              }
+            ]
+          }
+        ],
+        "properties": {
+          "apiVersion": {
+            "const": "metrum.ai/router/v1"
+          },
+          "kind": {
+            "const": "ProviderCredentials"
+          },
+          "records": {
+            "items": {
+              "oneOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "action": {
+                      "const": "update"
+                    },
+                    "body": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "api_key_env": {
+                          "minLength": 1,
+                          "pattern": "^[A-Z_][A-Z0-9_]*$",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "api_key_env"
+                      ],
+                      "type": "object"
+                    },
+                    "id": {
+                      "minLength": 1,
+                      "pattern": "^[A-Za-z0-9_~:@.-]*[A-Za-z0-9_~:@-][A-Za-z0-9_~:@.-]*$|^\\.{3,}$",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "action",
+                    "body"
+                  ],
+                  "type": "object"
+                }
+              ]
+            },
+            "maxItems": 1000,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "apiVersion",
+          "kind",
+          "records"
         ],
         "type": "object"
       },
@@ -616,6 +1223,116 @@
             "type": "boolean"
           }
         },
+        "type": "object"
+      },
+      "ReportSummary": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "apiVersion": {
+            "const": "metrum.ai/router/v1"
+          },
+          "kind": {
+            "const": "ReportSummary"
+          },
+          "records": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "action": {
+                  "const": "export"
+                },
+                "body": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "attempts": {
+                      "maximum": 9223372036854775807,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "errors": {
+                      "maximum": 9223372036854775807,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "estimatedInputTokens": {
+                      "maximum": 9223372036854775807,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "estimatedOutputTokens": {
+                      "maximum": 9223372036854775807,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "estimatedRequests": {
+                      "maximum": 9223372036854775807,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "fallbacks": {
+                      "maximum": 9223372036854775807,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "inputTokens": {
+                      "maximum": 9223372036854775807,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "outputTokens": {
+                      "maximum": 9223372036854775807,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "requests": {
+                      "maximum": 9223372036854775807,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "streams": {
+                      "maximum": 9223372036854775807,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "tokens": {
+                      "maximum": 9223372036854775807,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "totalTokens": {
+                      "maximum": 9223372036854775807,
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "requests"
+                  ],
+                  "type": "object"
+                },
+                "id": {
+                  "const": "summary"
+                }
+              },
+              "required": [
+                "id",
+                "action",
+                "body"
+              ],
+              "type": "object"
+            },
+            "maxItems": 1,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "readOnly": true,
+        "required": [
+          "apiVersion",
+          "kind",
+          "records"
+        ],
         "type": "object"
       },
       "RequestShapeSupport": {
@@ -9679,6 +10396,17 @@
             }
           },
           {
+            "description": "Update only the existing provider’s api_key_env reference.",
+            "in": "query",
+            "name": "reference_only",
+            "schema": {
+              "enum": [
+                "true"
+              ],
+              "type": "string"
+            }
+          },
+          {
             "description": "Strong ETag of the resource's current state. Required: 428 when missing, 412 when stale.",
             "in": "header",
             "name": "If-Match",
@@ -10015,6 +10743,11 @@
         "responses": {
           "200": {
             "content": {
+              "application/vnd.metrum.router.structured+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportSummary"
+                }
+              },
               "text/markdown": {
                 "schema": {
                   "type": "string"

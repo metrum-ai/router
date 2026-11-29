@@ -38,7 +38,7 @@ import (
 	"gorm.io/gorm"
 )
 
-//go:embed admindist/index.html admindist/static
+//go:embed admindist/index.html admindist/files.html admindist/static
 var embeddedAdminReports embed.FS
 
 type adminReportFilters struct {
@@ -1010,6 +1010,10 @@ func (s *Service) dispatchAdminReport(w http.ResponseWriter, r *http.Request, pr
 		s.recordAdminSecurityAccess(r, adminAuthSubject{}, http.StatusUnauthorized, "unauthorized", authzObjectAdminReports, authzActionRead)
 		return
 	}
+	if structuredFileRoute(relPath, r.Method) {
+		s.handleStructuredFile(w, r, prefix, relPath, subject)
+		return
+	}
 	if assistantAPIPath(relPath) {
 		s.handleAssistant(w, r, prefix, relPath, subject)
 		return
@@ -1716,7 +1720,7 @@ func (s *Service) serveAdminReportAsset(w http.ResponseWriter, r *http.Request, 
 	if strings.HasPrefix(name, "static/assets/admin-") {
 		w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
 	}
-	if name == "index.html" {
+	if name == "index.html" || name == "files.html" {
 		data, err := fs.ReadFile(sub, name)
 		if err != nil {
 			http.NotFound(w, r)
@@ -2728,6 +2732,11 @@ func evidenceReason(present bool, presentReason, absentReason string) string {
 func (s *Service) handleAdminReportMarkdown(w http.ResponseWriter, r *http.Request, subject adminAuthSubject, global bool) {
 	if !s.cfg.Server.AdminReports.ExportMarkdown {
 		http.NotFound(w, r)
+		return
+	}
+	w.Header().Add("Vary", "Accept")
+	if r.Header.Get("Accept") == structuredExportMedia {
+		s.exportStructuredReportSummary(w, r, subject, global)
 		return
 	}
 	filters, ok := s.parseAdminReportFilters(w, r, false, subject, global)
