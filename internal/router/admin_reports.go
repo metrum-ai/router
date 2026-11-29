@@ -5869,9 +5869,6 @@ func adminSeriesFromAggValue(key string, a agg, baselineCost float64, hasBaselin
 }
 
 func adminChartsFromSeries(filters adminReportFilters, generatedAt string, series []adminReportSeries, providers []adminReportTableRow, hasBaseline bool) []adminReportChart {
-	hitRate := adminChartSeriesFromTimeRows("Hit rate", "percent", "success", series, func(row adminReportSeries) float64 { return row.CacheHitRatePct })
-	// ratioPct returns -1 when there are no measured hits or misses.
-	hitRate.Points = slices.DeleteFunc(hitRate.Points, func(point adminReportChartPoint) bool { return point.Y < 0 })
 	charts := []adminReportChart{
 		adminTimeChart(filters, generatedAt, "requests", "Requests", "Requests", "count", []adminReportChartSeries{
 			adminChartSeriesFromTimeRows("Requests", "count", "magenta", series, func(row adminReportSeries) float64 { return float64(row.Requests) }),
@@ -5888,10 +5885,10 @@ func adminChartsFromSeries(filters adminReportFilters, generatedAt string, serie
 			adminChartSeriesFromTimeRows("Downstream duration", "ms", "text", series, func(row adminReportSeries) float64 { return float64(row.DownstreamMS) }),
 		}),
 		adminTimeChart(filters, generatedAt, "throughput", "Throughput", "Tokens per second", "tokens_per_sec", []adminReportChartSeries{
-			adminChartSeriesFromTimeRows("Upstream output", "tokens_per_sec", "blue", series, func(row adminReportSeries) float64 { return row.UpstreamOutputTPS }),
-			adminChartSeriesFromTimeRows("Upstream total", "tokens_per_sec", "magenta", series, func(row adminReportSeries) float64 { return row.UpstreamTotalTPS }),
-			adminChartSeriesFromTimeRows("Downstream output", "tokens_per_sec", "success", series, func(row adminReportSeries) float64 { return row.DownstreamOutputTPS }),
-			adminChartSeriesFromTimeRows("Downstream total", "tokens_per_sec", "warning", series, func(row adminReportSeries) float64 { return row.DownstreamTotalTPS }),
+			adminMeasuredChartSeries("Upstream output", "tokens_per_sec", "blue", series, func(row adminReportSeries) float64 { return row.UpstreamOutputTPS }),
+			adminMeasuredChartSeries("Upstream total", "tokens_per_sec", "magenta", series, func(row adminReportSeries) float64 { return row.UpstreamTotalTPS }),
+			adminMeasuredChartSeries("Downstream output", "tokens_per_sec", "success", series, func(row adminReportSeries) float64 { return row.DownstreamOutputTPS }),
+			adminMeasuredChartSeries("Downstream total", "tokens_per_sec", "warning", series, func(row adminReportSeries) float64 { return row.DownstreamTotalTPS }),
 		}),
 		adminTimeChart(filters, generatedAt, "cache", "Cache", "Requests", "count", []adminReportChartSeries{
 			adminChartSeriesFromTimeRows("Hits", "count", "success", series, func(row adminReportSeries) float64 { return float64(row.CacheHits) }),
@@ -5899,7 +5896,7 @@ func adminChartsFromSeries(filters adminReportFilters, generatedAt string, serie
 			adminChartSeriesFromTimeRows("Bypass", "count", "text", series, func(row adminReportSeries) float64 { return float64(row.CacheBypass) }),
 		}),
 		adminTimeChart(filters, generatedAt, "cache_hit_rate", "Cache Hit Rate", "Percent", "percent", []adminReportChartSeries{
-			hitRate,
+			adminMeasuredChartSeries("Hit rate", "percent", "success", series, func(row adminReportSeries) float64 { return row.CacheHitRatePct }),
 		}),
 		adminCategoryChart(filters, generatedAt, "provider_tokens", "Provider token volume", "Provider / model", "Token count", "tokens", []adminReportChartSeries{
 			adminChartSeriesFromTableRows("Input Tokens", "tokens", "blue", providers, func(row adminReportTableRow) float64 { return float64(row.InputTokens) }),
@@ -5964,6 +5961,13 @@ func adminChartSeriesFromTimeRows(name, unit, colorKey string, rows []adminRepor
 		points = append(points, adminReportChartPoint{X: row.TimeUTC, XUnixMs: adminReportTimeUnixMs(row.TimeUTC), Y: value(row)})
 	}
 	return adminReportChartSeries{Name: name, Unit: unit, ColorKey: colorKey, Points: points}
+}
+
+// Throughput and cache hit rate aggregates use -1 for missing measurements.
+func adminMeasuredChartSeries(name, unit, colorKey string, rows []adminReportSeries, value func(adminReportSeries) float64) adminReportChartSeries {
+	series := adminChartSeriesFromTimeRows(name, unit, colorKey, rows, value)
+	series.Points = slices.DeleteFunc(series.Points, func(point adminReportChartPoint) bool { return point.Y < 0 })
+	return series
 }
 
 func adminReportTimeUnixMs(value string) *int64 {
