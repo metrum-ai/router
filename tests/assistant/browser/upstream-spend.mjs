@@ -21,7 +21,8 @@ export function upstreamSpend(turn,want,failed) {
       !equal({...read.args,step:read.args.step??"total"},{group_by:"provider_upstream_model",step:"total",since:"24h"}) ||
       source?.name!==read.name || turn.calls.length!==(render?2:1) || turn.results.length!==turn.calls.length) return false;
   const v=source.value;
-  if (v.group_by!=="provider_upstream_model" || v.step!=="total" || Date.parse(v.to)-Date.parse(v.from)!==86400000 ||
+  if ((v.population!==undefined && v.population!=="requests_with_provider_and_upstream_model") ||
+      v.group_by!=="provider_upstream_model" || v.step!=="total" || Date.parse(v.to)-Date.parse(v.from)!==86400000 ||
       v.rows.some(r=>"modelGroup" in r || "bucket" in r) || !matches(tuples(v.rows),identified)) return false;
   const dom=turn.dom, plots=dom.controlledCharts??[], supplemental=dom.tables.filter(t=>t.source!=="assistant-answer");
   if (dom.charts.length || dom.otherVisuals || turn.activityCount || plots.length!==(render?1:0) || supplemental.length!==plots.length) return false;
@@ -51,7 +52,18 @@ export function upstreamSpend(turn,want,failed) {
     });
     if (!matches(rows,positive)) return false;
   }
-  let prose=stripUsageWindow(dom.answer,v.from,v.to)
+  let answer=dom.answer;
+  if (v.population==="requests_with_provider_and_upstream_model") {
+    // The handler excludes missing provider/model pairs before grouping.
+    // Consume a standalone population statement only for this exact projection.
+    answer=answer.replace(/^(?:These totals cover requests with both a provider and an upstream model recorded|This covers requests with a recorded provider and upstream model)\.[ \t]*$/gim,"");
+  }
+  // Keep all reported fractional digits. Date.parse would discard sub-millisecond differences.
+  if ([v.from,v.to].every(bound=>/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{1,9}Z$/.test(bound))) {
+    const utc=bound=>bound.replace("T"," ").slice(0,-1);
+    answer=answer.replace("(UTC), "+utc(v.from)+"–"+utc(v.to)+":"," ");
+  }
+  let prose=stripUsageWindow(answer,v.from,v.to)
     .replace(/\bgrouped by (provider|upstream model) (?:and|then) (provider|upstream model)\b/gi,
       (claim,a,b)=>a.toLowerCase()!==b.toLowerCase() ? " " : claim)
     .replace(/\bscope:\s*|\bwindow\b/gi," ");

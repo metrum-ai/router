@@ -38,7 +38,7 @@
       "op": "provider_spend"
     }
   ],
-  "change_reason": "Accept a complete 24-hour upstream-model breakdown only when its exact incurred pairs agree with the independent oracle and the answer displays each exact USD amount to six or more places. Verify optional UTC range and endpoint claims against the actual upstream-model read, and numeric formatting claims against the observed source and displayed decimals. Bind explicit counts of provider/model combinations incurring spend to the positive-cost source rows, and require an all-pairs claim to cover every identified pair.",
+  "change_reason": "Accept a complete 24-hour upstream-model breakdown only when its exact incurred pairs agree with the independent oracle and the answer displays each exact USD amount to six or more places. Verify optional UTC range and endpoint claims against the actual upstream-model read, and numeric formatting claims against the observed source and displayed decimals. Bind explicit counts of provider/model combinations incurring spend to the positive-cost source rows, and require an all-pairs claim to cover every identified pair. Match an explicit provider/model population to the source metadata and full fractional UTC endpoints to the exact report interval.",
   "bugs": [
     "https://github.com/metrum-ai/router/issues/1265"
   ]
