@@ -1019,3 +1019,8 @@ assistant-eval:
 
 assistant-eval-compare:
 	python3 tests/assistant/compare_backends.py --embedded "$(EMBEDDED_REPORT)" --external "$(EXTERNAL_REPORT)" --output "$(COMPARISON_DIR)"
+
+# Linux acceptance check. Requires strace and permission to trace child processes.
+.PHONY: test-embedded-network
+test-embedded-network:
+	python3 scripts/check_embedded_network.py

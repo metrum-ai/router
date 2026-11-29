@@ -37,7 +37,7 @@ func (h *configAdminHandler) handleListProviders(w http.ResponseWriter, r *http.
 	sort.Strings(names)
 	providers := make([]map[string]any, 0, len(names))
 	for _, name := range names {
-		providers = append(providers, map[string]any{"id": name, "provider": safeAdminProvider(cfg.Provider[name])})
+		providers = append(providers, map[string]any{"id": name, "provider": adminProviderReadView(cfg.Provider[name])})
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, map[string]any{"providers": providers, "set_id": setID, "revision": revision})
@@ -60,7 +60,7 @@ func (h *configAdminHandler) handleGetProvider(w http.ResponseWriter, r *http.Re
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, http.StatusOK, map[string]any{"id": name, "provider": safeAdminProvider(provider), "set_id": setID, "revision": revision})
+	writeJSON(w, http.StatusOK, map[string]any{"id": name, "provider": adminProviderReadView(provider), "set_id": setID, "revision": revision})
 }
 
 func (h *configAdminHandler) handleListModelCatalog(w http.ResponseWriter, r *http.Request) {
@@ -1019,6 +1019,20 @@ func writeAdminDocumentRevision(db *gorm.DB, runtimeScope, actor string, expecte
 		return adminConfigWriteResult{}, err
 	}
 	return result, nil
+}
+
+// Classify the resolved API key without returning its value or reference name.
+func adminProviderReadView(provider ProviderConfig) map[string]any {
+	view := safeAdminProvider(provider)
+	present := strings.TrimSpace(provider.APIKey) != ""
+	source := "none"
+	if provider.APIKeyEnv != "" {
+		source = "environment"
+	} else if present {
+		source = "configuration"
+	}
+	view["keyPresent"], view["keySource"] = present, source
+	return view
 }
 
 func safeAdminProvider(provider ProviderConfig) map[string]any {
