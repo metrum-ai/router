@@ -12,7 +12,7 @@ class ReadinessFailure(Exception):
     """Only bounded diagnostic codes cross into trial recordings."""
 
 
-def wait_for_assistant(root, username, password, timeout=60):
+def wait_for_assistant(root, username, password, timeout=60, expected_backend=None):
     url = urlsplit(root)
     if url.scheme != "http" or url.hostname != "127.0.0.1" or url.username or url.password:
         raise ValueError("Readiness requires the loopback fixture")
@@ -55,6 +55,9 @@ def wait_for_assistant(root, username, password, timeout=60):
             info = object_body(body)
             runtime = info.get("runtime", {})
             if not isinstance(runtime, dict) or ("state" in runtime and runtime["state"] != "ready"):
+                raise ReadinessFailure("browser-readiness-state")
+            if expected_backend and runtime.get("mode") != {"embedded":"embedded-rpc",
+                    "external_process":"external-rpc"}[expected_backend]:
                 raise ReadinessFailure("browser-readiness-state")
             agents = info.get("agents")
             if not isinstance(agents, dict) or not isinstance(agents.get("default"), dict):

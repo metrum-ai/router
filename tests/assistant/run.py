@@ -10,12 +10,13 @@ from pathlib import Path
 import re
 import socket
 import subprocess
-import tarfile
 import tempfile
 import time
 from urllib.error import HTTPError, URLError
 from urllib.request import urlopen
 
+from case_bank import SEALED_COMMIT, SEALED_IDS, case_files, cohort
+from operator_pi import install_pi, operator_env
 from meter import Meter
 from readiness import ReadinessFailure, wait_for_assistant
 from report import write_report
@@ -35,14 +36,15 @@ def free_port():
         return sock.getsockname()[1]
 
 
-def read_cases(selected):
-    files = sorted((HERE / "cases").glob("*.yaml"))
+def read_cases(selected, staging=None):
+    include = selected in ("all","holdout","heldout") or selected in SEALED_IDS
+    files = case_files(HERE / "cases", staging, include)
     cases = []
     for path in files:
         case = json.loads(path.read_text())
-        if not CODE.fullmatch(case["id"]) or "/" in case["id"] or case["tier"] not in ("core", "extended"):
+        if not CODE.fullmatch(case["id"]) or "/" in case["id"] or case["tier"] not in ("core", "extended", "heldout"):
             raise ValueError(f"Invalid case identity in {path.name}")
-        if selected == "all" or selected in (case["tier"], case["id"]):
+        if selected == "all" or selected in (cohort(case), case["id"]) or (selected == "holdout" and case["id"] in SEALED_IDS):
             cases.append((case, path))
     if not cases or len({case["id"] for case, _ in cases}) != len(cases):
         raise ValueError("No matching cases or duplicate IDs")
@@ -52,9 +54,14 @@ def read_cases(selected):
 @contextmanager
 def fixture(binary, directory, meter, env):
     port = free_port()
-    child = dict(env, OPENAI_API_KEY=meter.token, DATA_DIR=str(directory),
+    child = dict(env, DATA_DIR=str(directory),
                  ROUTER_BIN=str(binary), PORT=str(port), ROUTER_ADMIN_PASSWORD_HASH=TEST_HASH,
                  ASSISTANT_EVAL="1", ASSISTANT_EVAL_MODEL_URL=meter.base_url)
+    if env.get("ASSISTANT_EVAL_BACKEND") == "external_process":
+        child.update(operator_env(directory, meter))
+        child.pop("ASSISTANT_EVAL_MODEL_URL")
+    else:
+        child["ASSISTANT_EVAL_RELAY_TOKEN"] = meter.token
     proc = subprocess.Popen([ROOT / "examples/admin-assistant/start.sh"], cwd=ROOT,
                             env=child, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
@@ -73,7 +80,7 @@ def fixture(binary, directory, meter, env):
                 pass
             time.sleep(0.25)
         try:
-            wait_for_assistant(url, "admin", TEST_PASSWORD)
+            wait_for_assistant(url, "admin", TEST_PASSWORD, expected_backend=env.get("ASSISTANT_EVAL_BACKEND"))
         except ReadinessFailure as exc:
             env = dict(env, ASSISTANT_FIXTURE_FAILURE=str(exc))
         yield dict(env, ASSISTANT_CONSOLE_URL=url, ASSISTANT_TEST_PASSWORD=TEST_PASSWORD,
@@ -99,16 +106,6 @@ def browser_trial(path, mode, recording, env):
     return result
 
 
-def model_rates():
-    archive = ROOT / "internal/router/assistantassets/pi-agent.tar.gz"
-    if not archive.is_file():
-        subprocess.run(["make", "assistant-release-pi"], cwd=ROOT, check=True)
-    with tarfile.open(archive, "r:gz") as payload:
-        catalog = payload.extractfile("node_modules/@earendil-works/pi-ai/dist/providers/data/openai.json")
-        model = json.load(catalog)["openai-responses"]["chat:gpt-6-luna"]
-    return model["cost"]
-
-
 def estimated_cost(calls, rates):
     total = 0
     for call in calls:
@@ -128,8 +125,9 @@ def estimated_cost(calls, rates):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--backend", choices=("external_process",), default="external_process")
     parser.add_argument("--mode", choices=("real", "replay"), default="real")
-    parser.add_argument("--select", default="all", help="all, core, extended, or one case ID")
+    parser.add_argument("--select", default="all", help="all, core, extended, heldout, or one case ID")
     parser.add_argument("--binary", type=Path)
     parser.add_argument("--output", type=Path, required=False)
     parser.add_argument("--recordings", type=Path, default=HERE/"recordings")
@@ -137,9 +135,14 @@ def main():
     args = parser.parse_args()
     baseline_bytes = args.accepted_baseline.read_bytes() if args.accepted_baseline else None
     baseline = json.loads(baseline_bytes) if baseline_bytes is not None else None
-    pairs = read_cases(args.select)
+    with tempfile.TemporaryDirectory(prefix="sealed-eval-") as staging:
+        return execute(args, baseline_bytes, baseline, Path(staging))
+
+
+def execute(args, baseline_bytes, baseline, staging):
+    pairs = read_cases(args.select, staging)
     output = args.output or ROOT/"build/assistant-eval"/time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
-    output.mkdir(parents=True, exist_ok=False)
+    output.mkdir(parents=True, exist_ok=False, mode=0o700)
     cases = [case for case, _ in pairs]
     env = {key: os.environ[key] for key in CHILD_ENV if key in os.environ}
     commit = subprocess.check_output(["git","rev-parse","HEAD"], cwd=ROOT, text=True).strip()
@@ -147,6 +150,10 @@ def main():
                     selection=args.select, case_sha256=hashlib.sha256(b"".join(p.read_bytes() for _,p in pairs)).hexdigest())
     if baseline_bytes is not None:
         metadata["baseline_sha256"] = hashlib.sha256(baseline_bytes).hexdigest()
+    metadata["backend"] = args.backend
+    metadata["heldout_commit"] = SEALED_COMMIT
+    metadata["case_manifest"] = {case["id"]: {"tier": cohort(case), "threshold_tier": case["tier"],
+        "sha256": hashlib.sha256(path.read_bytes()).hexdigest()} for case, path in pairs}
     trials = []
     with ExitStack() as stack:
         shared_env = env
@@ -156,8 +163,7 @@ def main():
             binary = args.binary
             if binary is None:
                 binary = private/"router"
-                subprocess.run(["make","assistant-release-assets"], cwd=ROOT, check=True)
-                subprocess.run(["go","build","-tags","assistant_embed","-ldflags",
+                subprocess.run(["go","build","-ldflags",
                                 f"-X github.com/metrum-ai/router/internal/buildinfo.Commit={commit}",
                                 "-o",binary,"./cmd/metrum-ai-router"], cwd=ROOT, check=True)
             binary = binary.resolve(strict=True)
@@ -168,10 +174,17 @@ def main():
             metadata["build_commit"] = match[1]
             metadata["binary_sha256"] = hashlib.sha256(binary.read_bytes()).hexdigest()
             subprocess.run(["make","prepare-admin-assistant-example"],cwd=ROOT,check=True)
-            rates = model_rates()
+            prefix = private / "operator-install"
+            cli, metadata["operator_pi"] = install_pi(HERE/"operator", prefix)
+            catalog = prefix / "node_modules/@earendil-works/pi-ai/dist/providers/data/openai.json"
+            rates = json.loads(catalog.read_text())["openai-responses"]["chat:gpt-6-luna"]["cost"]
             metadata["usd_per_million_tokens"] = rates
-            metadata["price_source"] = "locked Pi OpenAI model catalog (estimate)"
-            meter = stack.enter_context(Meter())
+            metadata["price_source"] = "locked operator Pi OpenAI model catalog (estimate)"
+            env["ASSISTANT_EVAL_BACKEND"] = args.backend
+            metadata["operator_auth_check"] = json.loads(subprocess.check_output(
+                ["python3", HERE/"check_operator.py", cli], cwd=ROOT, text=True))
+            env["ASSISTANT_EVAL_PI_CLI"] = str(cli)
+            meter = stack.enter_context(Meter(backend=args.backend))
             if any(case.get("fixture") != "fresh-per-trial" for case in cases):
                 shared_env = stack.enter_context(fixture(binary, private, meter, env))
             (output/"recordings").mkdir()
@@ -195,16 +208,28 @@ def main():
                     if not usage["requests"] and case["render"]["type"] not in ("none", "refusal"):
                         result["failures"].append("no-model-request")
                         result["passed"] = False
-                    result.update(input_tokens=usage["prompt_tokens"], output_tokens=usage["completion_tokens"],
+                    if usage["relay_attempts"]:
+                        result["failures"].append("external-used-router-relay")
+                        result["passed"] = False
+                    result.update(operator_provider_requests=usage["requests"] if args.backend == "external_process" else 0,
+                                  router_relay_requests=usage["relay_attempts"] if args.backend == "external_process" else usage["requests"],
+                                  input_tokens=usage["prompt_tokens"], output_tokens=usage["completion_tokens"],
                                   reasoning_tokens=usage["reasoning_tokens"], cached_tokens=usage["cached_tokens"],
                                   model_requests=usage["requests"], latency_ms=latency_ms,
                                   transports=usage["transports"], reasoning_efforts=usage["reasoning_efforts"],
                                   estimated_cost_usd=estimated_cost(usage["calls"], rates))
                 result.update(case=case["id"],trial=n)
+                if meter:
+                    metadata["unexpected_router_relay_requests"] = meter.relay_attempts
                 trials.append(result)
                 write_report(output,metadata,cases,trials,baseline)
                 print(case["id"],n,"PASS" if result["passed"] else "FAIL",flush=True)
-    return 0 if write_report(output,metadata,cases,trials,baseline) else 1
+    passed = write_report(output,metadata,cases,trials,baseline)
+    if args.mode == "real" and args.select == "all":
+        gate = subprocess.run(["python3", HERE/"compare_backends.py","--external",output/"report.json",
+                               "--output",output/"certification"], check=False)
+        passed = passed and gate.returncode == 0
+    return 0 if passed else 1
 
 
 if __name__ == "__main__":

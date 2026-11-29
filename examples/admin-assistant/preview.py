@@ -95,7 +95,16 @@ def configure(work, mock_port):
             config = config.replace("admin:callers, list\n", "admin:callers, list|issue|rotate|revoke\n")
             config = config.replace("basic:admin, *, admin:quotas, read", "basic:admin, *, admin:quotas, read|write")
         model_url = os.getenv("ASSISTANT_EVAL_MODEL_URL")
+        if os.getenv("ASSISTANT_EVAL_BACKEND") == "external_process":
+            config = config.replace("      api_key_env: OPENAI_API_KEY\n", "")
+            cli = Path(os.environ["ASSISTANT_EVAL_PI_CLI"]).resolve(strict=True)
+            skills = sorted(str(p.parent) for p in (Path(__file__).resolve().parents[2] / "agent/skills").glob("*/SKILL.md"))
+            backend = {"mode": "external_process", "external_process": {
+                "executable": str(cli), "pass_env": ["PI_CODING_AGENT_DIR", "PI_CODING_AGENT_SESSION_DIR"],
+                "skill_dirs": skills}}
+            config = config.replace("      provider: openai", "      provider: openai\n      backend: " + json.dumps(backend))
         if model_url:
+            config = config.replace("      api_key_env: OPENAI_API_KEY", "      api_key_env: ASSISTANT_EVAL_RELAY_TOKEN")
             parsed = urlsplit(model_url)
             if (parsed.scheme != "http" or parsed.hostname not in ("127.0.0.1", "::1", "localhost")
                     or parsed.username or parsed.password or parsed.query or parsed.fragment

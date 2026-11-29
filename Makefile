@@ -1040,6 +1040,10 @@ clean:
 prepare-admin-assistant-example:
 	GOOS=$(GOOS) GOARCH=$(GOARCH) go build -trimpath -buildvcs=false -ldflags "$(BUILD_LDFLAGS)" -o examples/admin-assistant/bin/ ./cmd/metrum-ai-routerctl ./cmd/metrum-ai-router-migrate ./examples/admin-assistant/seed-client
 
-.PHONY: assistant-eval
+BACKEND ?= external_process
+.PHONY: assistant-eval assistant-eval-compare
 assistant-eval:
-	python3 tests/assistant/run.py $(ASSISTANT_EVAL_ARGS)
+	python3 tests/assistant/run.py --backend "$(BACKEND)" $(ASSISTANT_EVAL_ARGS)
+
+assistant-eval-compare:
+	python3 tests/assistant/compare_backends.py $(if $(EMBEDDED_REPORT),--embedded "$(EMBEDDED_REPORT)") --external "$(EXTERNAL_REPORT)" --output "$(COMPARISON_DIR)"
