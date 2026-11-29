@@ -424,6 +424,10 @@ type callerAdminListResponse struct {
 }
 
 func (h *callerAdminHandler) handleList(w http.ResponseWriter, r *http.Request) {
+	h.listWithDomainChecks(w, r, adminPlaneAuthorized(r))
+}
+
+func (h *callerAdminHandler) listWithDomainChecks(w http.ResponseWriter, r *http.Request, adminPlane bool) {
 	if !h.authorize(w, r, authzActionList) {
 		return
 	}
@@ -450,7 +454,6 @@ func (h *callerAdminHandler) handleList(w http.ResponseWriter, r *http.Request) 
 		ConfigSetID:  set.ID,
 		Callers:      []callerAdminCallerView{},
 	}
-	adminPlane := adminPlaneAuthorized(r)
 	for _, row := range rows {
 		var allowed []callerAllowedGroupRow
 		if err := h.deps.DB.Where("config_set_id = ? AND caller_id = ?", set.ID, row.CallerID).Order("group_name ASC").Find(&allowed).Error; err != nil {

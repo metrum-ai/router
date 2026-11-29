@@ -36,7 +36,16 @@ func TestAssistantConsoleTurn(t *testing.T) {
 		}
 		turn := map[string]any{"role": "assistant", "content": "Hello."}
 		if len(req.Messages) == 2 {
-			if len(req.Tools) != 4 {
+			offered := map[string]bool{}
+			for _, tool := range req.Tools {
+				var d struct{ Function struct{ Name string } }
+				if json.Unmarshal(tool, &d) != nil {
+					t.Error("invalid tool definition")
+					return
+				}
+				offered[d.Function.Name] = true
+			}
+			if !offered["requestedModels"] || !offered["getAdminReportSummary"] || offered["getProvider"] || offered["render_chart"] {
 				t.Error("missing read discovery")
 			}
 			turn = map[string]any{"role": "assistant", "tool_calls": []any{map[string]any{"id": "call-1", "type": "function", "function": map[string]string{"name": "requestedModels", "arguments": "{}"}}}}
@@ -89,7 +98,9 @@ func TestAssistantConsoleTurn(t *testing.T) {
 		Pagination struct {
 			HasMore *bool `json:"has_more"`
 		}
-		Rows []assistantAggregateRow
+		Rows []struct {
+			OutputTokens *int64 `json:"outputTokens"`
+		}
 	}
 	if json.Unmarshal([]byte(raw), &projected) != nil || projected.Scope["kind"] != "domain" || projected.Scope["project"] != "local" || projected.Scope["environment"] != "test" || projected.Period.From == "" || projected.Period.To == "" || projected.Pagination.HasMore == nil || *projected.Pagination.HasMore || len(projected.Rows) != 1 || projected.Rows[0].OutputTokens == nil || *projected.Rows[0].OutputTokens != 4 {
 		t.Fatalf("unexpected scoped report: %s", raw)

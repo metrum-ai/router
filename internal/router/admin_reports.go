@@ -1068,6 +1068,10 @@ func (s *Service) dispatchAdminReport(w http.ResponseWriter, r *http.Request, pr
 	if !containmentWrite {
 		s.recordAdminSecurityAccess(r, subject, http.StatusOK, "", object, action)
 	}
+	s.serveAuthorizedAdminReport(w, r, prefix, relPath, subject, globalReports)
+}
+
+func (s *Service) serveAuthorizedAdminReport(w http.ResponseWriter, r *http.Request, prefix, relPath string, subject adminAuthSubject, globalReports bool) {
 	if consolePage(relPath) {
 		s.serveAdminReportAsset(w, r, "index.html")
 		return

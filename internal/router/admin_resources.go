@@ -37,7 +37,7 @@ func (h *configAdminHandler) handleListProviders(w http.ResponseWriter, r *http.
 	sort.Strings(names)
 	providers := make([]map[string]any, 0, len(names))
 	for _, name := range names {
-		providers = append(providers, map[string]any{"id": name, "provider": safeAdminProvider(cfg.Provider[name])})
+		providers = append(providers, map[string]any{"id": name, "provider": adminProviderReadView(cfg.Provider[name])})
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, map[string]any{"providers": providers, "set_id": setID, "revision": revision})
@@ -60,7 +60,7 @@ func (h *configAdminHandler) handleGetProvider(w http.ResponseWriter, r *http.Re
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, http.StatusOK, map[string]any{"id": name, "provider": safeAdminProvider(provider), "set_id": setID, "revision": revision})
+	writeJSON(w, http.StatusOK, map[string]any{"id": name, "provider": adminProviderReadView(provider), "set_id": setID, "revision": revision})
 }
 
 func (h *configAdminHandler) handleListModelCatalog(w http.ResponseWriter, r *http.Request) {
@@ -740,6 +740,10 @@ func (h *configAdminHandler) handleUpdateCallerQuota(w http.ResponseWriter, r *h
 }
 
 func (h *configAdminHandler) handleGetCallerQuota(w http.ResponseWriter, r *http.Request) {
+	h.readCallerQuota(w, r, nil)
+}
+
+func (h *configAdminHandler) readCallerQuota(w http.ResponseWriter, r *http.Request, allows func(CallerConfig) bool) {
 	subject, ok := h.authenticate(w, r)
 	if !ok || !h.authorize(w, r, subject, adminPermissionQuotasRead) {
 		return
@@ -755,7 +759,7 @@ func (h *configAdminHandler) handleGetCallerQuota(w http.ResponseWriter, r *http
 		return
 	}
 	for _, caller := range cfg.Callers {
-		if caller.ID == callerID {
+		if caller.ID == callerID && (allows == nil || allows(caller)) {
 			w.Header().Set("Cache-Control", "no-store")
 			writeJSON(w, http.StatusOK, map[string]any{"caller_id": callerID, "quota": caller.Quota, "revision": revision, "set_id": setID})
 			return
@@ -854,7 +858,7 @@ func (h *configAdminHandler) handleValidateProvider(w http.ResponseWriter, r *ht
 		writeConfigAdminError(w, http.StatusUnprocessableEntity, "config-invalid", "the proposed provider or model capabilities are invalid")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"valid": true, "provider": safeAdminProvider(cfg.Provider[name])})
+	writeJSON(w, http.StatusOK, map[string]any{"valid": true, "provider": adminProviderReadView(cfg.Provider[name])})
 }
 
 func (h *configAdminHandler) handleDisableProvider(w http.ResponseWriter, r *http.Request) {
@@ -994,6 +998,20 @@ func writeAdminConfigRevisionWithEncoder(db *gorm.DB, runtimeScope, actor string
 		return adminConfigWriteResult{}, err
 	}
 	return result, nil
+}
+
+// Classify the resolved API key without returning its value or reference name.
+func adminProviderReadView(provider ProviderConfig) map[string]any {
+	view := safeAdminProvider(provider)
+	present := strings.TrimSpace(provider.APIKey) != ""
+	source := "none"
+	if provider.APIKeyEnv != "" {
+		source = "environment"
+	} else if present {
+		source = "configuration"
+	}
+	view["keyPresent"], view["keySource"] = present, source
+	return view
 }
 
 func safeAdminProvider(provider ProviderConfig) map[string]any {

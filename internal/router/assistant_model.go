@@ -12,6 +12,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/metrum-ai/router/internal/router/embeddedagent"
@@ -217,7 +218,7 @@ func (s *Service) runAssistantModelWithReads(ctx context.Context, cfg AssistantC
 				if err != nil {
 					return "", err
 				}
-				if publish != nil {
+				if publish != nil && slices.Contains(assistantAggregateReads, call.Function.Name) {
 					ref = rand.Text()
 					sourceName = call.Function.Name
 					source = json.RawMessage(result)
@@ -239,7 +240,7 @@ func (s *Service) runAssistantModelWithReads(ctx context.Context, cfg AssistantC
 				transcript = append(transcript, map[string]any{"role": "assistant", "tool_calls": turn.ToolCalls}, map[string]string{"role": "tool", "tool_call_id": call.ID, "content": result})
 				payload["messages"] = transcript
 				payload["max_completion_tokens"] = remaining
-				if publish != nil {
+				if ref != "" {
 					payload["tools"] = []any{assistantChartDefinition()}
 				} else {
 					delete(payload, "tools")
