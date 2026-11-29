@@ -84,13 +84,12 @@ Each deployment should follow the organization's security process for:
 
 - container image vulnerability scanning;
 - dependency scanning for packaged docs and runtime dependencies;
-- verification that release images are built with the pinned Docker builder Go patch version, not a floating language image tag;
 - secret scanning of release artifacts;
 - security review for external policy services;
 - review of third-party script dependencies before packaging;
 - verification that the router does not install packages or fetch dependency code at runtime.
 
-The Docker builder image is pinned to a patched Go toolchain tag so reachable Go standard-library advisories are controlled by the image patch version used for the release build.
+Record the Go toolchain version used to build the release binaries.
 
 Release reviews should include dependency and artifact scan evidence for the shipped package. If a release has a residual documentation-build or packaging advisory that does not affect the router request path, record the residual in the private release evidence and keep authored documentation inputs trusted until a patched dependency path is available.
 

@@ -6,7 +6,7 @@
   `/docs/terms`.
 - `docs/LICENSE.md` is the package copy of the Apache License 2.0 notice for all
   Metrum AI Router first-party content. It is included in
-  binary and Docker packages as `docs/LICENSE.md`.
+  binary packages as `docs/LICENSE.md`.
 
 The product has no EULA. Terms of Use govern only the public website and do not
 limit rights granted for Apache-covered materials. A runtime `license.json` is
@@ -19,7 +19,7 @@ Before publishing a release that changes either document:
 1. Obtain legal approval for Terms changes, including the complete text,
    effective date, legal entity, governing law, and liability limits.
 2. Build Docusaurus and confirm `/docs/terms` renders with no EULA route.
-3. Build binary and Docker packages and confirm `docs/LICENSE.md` is present in
+3. Build binary packages and confirm `docs/LICENSE.md` is present in
    every package archive.
 4. Record the approved document revision with the release evidence.
 

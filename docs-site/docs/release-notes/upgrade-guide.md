@@ -5,6 +5,10 @@ doc_type: reference
 
 # Upgrade Guide
 
+## Upgrading a former Compose installation to v5.1.0
+
+The source tree no longer includes the Compose bundles or their upgrade scripts. Before retiring an existing stack, record the configuration and database locations, drain traffic, and back up the configuration, credentials and usage database. Install the [release binary](/docs/installation/binary) and point it at the existing configuration and persistent storage. Complete the migration checks and verify readiness before switching traffic. Kubernetes deployments continue to supply their own router image.
+
 ## v5.0.0 - 2026-11-18
 
 This guide covers the v5.0.0 GA release dated 2026-11-18. Read the

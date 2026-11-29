@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # Edge tier of the layered deployment reference (#434).
-# Every environment reference here comes from the .env file (compose env_file
-# or the operator's secret store); the router expands the brace form only and
+# Supply the variables listed in env.example through the service environment
+# or the operator's secret store. The router expands the brace form only and
 # has no default-value syntax.
 server:
   listen: 0.0.0.0:8080

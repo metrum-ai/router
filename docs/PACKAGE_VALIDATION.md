@@ -50,7 +50,7 @@ Packaged CLIs (`metrum-ai-router`, `metrum-ai-routerctl`, and related
 runtime tools) are prebuilt ELF binaries only. Operator and customer hosts
 must not require a Go toolchain or product source tree to run them. Leftover
 `license.json` files must not appear
-in customer runtime Docker images.
+in release archives.
 
 ## Runtime Health Checks
 
