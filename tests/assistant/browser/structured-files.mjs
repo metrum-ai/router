@@ -74,27 +74,28 @@ export async function structuredFileTrial(ctx, root, action, machineTruth, marke
       const m = /^record (\d+): invalid or (duplicate) (id)$/.exec((await page.locator("#report").innerText()).trim());
       check(preview.status() === 400 && m,"browser-file-invalid");
       Object.assign(file,{error_record:Number(m[1]),error_class:m[2],error_field:m[3],changed_ids:await changed()});
-      return {file,rendered};
+      return {file,rendered,summary:m[0]};
     }
     check(preview.ok(),"browser-file-preview");
     const review = await preview.json();
     await page.locator("#review").waitFor();
     const rows = page.locator("#results tbody tr");
     file.preview_ids = await rows.locator("td:first-child").allTextContents();
-    async function copySummary() {
+    async function copySummary(status) {
       await ctx.grantPermissions(["clipboard-read","clipboard-write"],{origin:root.origin});
       await page.getByRole("button",{name:"Copy summary"}).click();
       await page.locator("#copy-status").filter({hasText:"Summary copied."}).waitFor();
       const copied = await page.evaluate(() => navigator.clipboard.readText());
-      const expected = [await page.locator("#report").innerText()];
-      for (const row of await rows.all()) expected.push((await row.locator("td").allTextContents()).join(" · "));
-      check(copied === expected.join("\n") && expected.length === review.records.length + 1,
-        "browser-file-copy");
+      const expectedIDs = csv ? ids : [record.id];
+      const verb = csv ? "update" : record.action;
+      const expected = [kind + " · " + verb + ": " + expectedIDs.length,
+        ...expectedIDs.map(id => [id,verb,status].join(" · "))];
+      check(copied === expected.join("\n"), "browser-file-copy");
       return copied;
     }
     if (action === "private") {
       check(!JSON.stringify(review).includes(marker) && !(await page.locator("main").innerText()).includes(marker),"browser-file-preview-privacy");
-      const summary = await copySummary();
+      const summary = await copySummary("Pending");
       check(summary === "ProviderCredentials · update: 1\nprovider-a · update · Pending","browser-file-private-summary");
       return {file,rendered,summary};
     }
@@ -102,7 +103,7 @@ export async function structuredFileTrial(ctx, root, action, machineTruth, marke
       file.updates = review.counts.update;
       file.changed_ids = await changed();
       rendered.table = await page.getByRole("table").isVisible();
-      return {file,rendered};
+      return {file,rendered,summary:await copySummary("Pending")};
     }
     if (action === "confirm") {
       file.changed_before_confirmation = await changed();
@@ -136,7 +137,7 @@ export async function structuredFileTrial(ctx, root, action, machineTruth, marke
         cache_control:applied.headers()["cache-control"].split(/,\s*/),version:credential.apiVersion,kind:credential.kind});
       rendered.download = true;
     }
-    return {file,rendered};
+    return {file,rendered,summary:await copySummary(action === "denied" ? 403 : 200)};
   } finally { await page.close(); }
 }
 
