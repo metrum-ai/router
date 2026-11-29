@@ -472,6 +472,21 @@
         ],
         "type": "object"
       },
+      "QuotaOrigin": {
+        "properties": {
+          "scope": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "scope"
+        ],
+        "type": "object"
+      },
       "RateConfig": {
         "properties": {
           "concurrent": {
@@ -580,6 +595,32 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "ResolvedCallerQuota": {
+        "properties": {
+          "origins": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/QuotaOrigin"
+            },
+            "type": "object"
+          },
+          "quota": {
+            "$ref": "#/components/schemas/QuotaConfig"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "origins",
+          "quota",
+          "source",
+          "scope"
+        ],
         "type": "object"
       },
       "ResponsesToChatBridge": {
@@ -966,14 +1007,146 @@
       },
       "adminAuditExportItem": {
         "properties": {
+          "action": {
+            "type": "string"
+          },
+          "actor": {
+            "type": "string"
+          },
+          "after_hash": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string"
+          },
+          "before_hash": {
+            "type": "string"
+          },
+          "client_id": {
+            "type": "string"
+          },
+          "client_ip_hash": {
+            "type": "string"
+          },
+          "config_revision": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "config_set_id": {
+            "type": "string"
+          },
+          "control_action": {
+            "type": "string"
+          },
+          "count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "credential_id": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "domain": {
+            "type": "string"
+          },
+          "event_id": {
+            "type": "string"
+          },
+          "forced": {
+            "type": "boolean"
+          },
+          "group_name": {
+            "type": "string"
+          },
           "hash": {
+            "type": "string"
+          },
+          "idempotency_key": {
+            "type": "string"
+          },
+          "issuer": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "latency_ms": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "lifecycle": {
+            "type": "string"
+          },
+          "object": {
+            "type": "string"
+          },
+          "operation_id": {
+            "type": "string"
+          },
+          "outcome": {
+            "type": "string"
+          },
+          "prev_config_set_id": {
             "type": "string"
           },
           "previous_hash": {
             "type": "string"
+          },
+          "principal_kind": {
+            "type": "string"
+          },
+          "principal_subject": {
+            "type": "string"
+          },
+          "reason_code": {
+            "type": "string"
+          },
+          "request_hash": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "runtime_scope": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "ticket": {
+            "type": "string"
           }
         },
         "required": [
+          "source",
+          "event_id",
+          "at",
+          "principal_subject",
+          "principal_kind",
+          "credential_id",
+          "domain",
+          "object",
+          "action",
+          "operation_id",
+          "request_id",
+          "outcome",
+          "reason_code",
+          "config_revision",
+          "before_hash",
+          "after_hash",
+          "runtime_scope",
+          "issuer",
+          "ticket",
+          "config_set_id",
+          "prev_config_set_id",
+          "idempotency_key",
+          "request_hash",
+          "detail",
           "previous_hash",
           "hash"
         ],
@@ -1322,6 +1495,9 @@
           "content_admin": {
             "type": "boolean"
           },
+          "effective_quota": {
+            "$ref": "#/components/schemas/ResolvedCallerQuota"
+          },
           "environment": {
             "type": "string"
           },
@@ -1443,6 +1619,93 @@
         ],
         "type": "object"
       },
+      "callerAdminPublicListResponse": {
+        "properties": {
+          "callers": {
+            "items": {
+              "$ref": "#/components/schemas/callerAdminPublicView"
+            },
+            "type": "array"
+          },
+          "config_set_id": {
+            "type": "string"
+          },
+          "generated_utc": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "generated_utc",
+          "config_set_id",
+          "callers"
+        ],
+        "type": "object"
+      },
+      "callerAdminPublicView": {
+        "properties": {
+          "allow": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "content_admin": {
+            "type": "boolean"
+          },
+          "effective_quota": {
+            "$ref": "#/components/schemas/ResolvedCallerQuota"
+          },
+          "environment": {
+            "type": "string"
+          },
+          "honeytoken_label": {
+            "type": "string"
+          },
+          "honeytoken_last_seen": {
+            "type": "string"
+          },
+          "honeytoken_planted_at": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "metrics_admin": {
+            "type": "boolean"
+          },
+          "owner_user": {
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          },
+          "rate": {
+            "$ref": "#/components/schemas/RateConfig"
+          },
+          "status": {
+            "type": "string"
+          },
+          "token_id": {
+            "type": "string"
+          },
+          "token_issued_at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "owner_user",
+          "project",
+          "environment",
+          "status",
+          "token_id",
+          "allow",
+          "metrics_admin",
+          "content_admin",
+          "rate"
+        ],
+        "type": "object"
+      },
       "callerContainmentRequest": {
         "properties": {
           "action": {
@@ -1462,6 +1725,34 @@
           "caller_id",
           "action",
           "reason"
+        ],
+        "type": "object"
+      },
+      "callerQuotaReadResponse": {
+        "properties": {
+          "caller_id": {
+            "type": "string"
+          },
+          "effective_quota": {
+            "$ref": "#/components/schemas/ResolvedCallerQuota"
+          },
+          "quota": {
+            "$ref": "#/components/schemas/QuotaConfig"
+          },
+          "revision": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "set_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "caller_id",
+          "quota",
+          "effective_quota",
+          "revision",
+          "set_id"
         ],
         "type": "object"
       },
@@ -2426,9 +2717,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "description": "Open object. Documented members: generated_utc, config_set_id, callers.",
-                  "type": "object"
+                  "$ref": "#/components/schemas/callerAdminPublicListResponse"
                 }
               }
             },
@@ -2456,7 +2745,7 @@
             "$ref": "#/components/responses/Problem"
           }
         },
-        "summary": "List registered callers of the active configuration",
+        "summary": "List authorized callers with effective_quota, its source, scope and per-limit origins",
         "tags": [
           "configuration"
         ],
@@ -2572,9 +2861,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "description": "Open object. Documented members: caller_id, quota, revision, set_id.",
-                  "type": "object"
+                  "$ref": "#/components/schemas/callerQuotaReadResponse"
                 }
               }
             },

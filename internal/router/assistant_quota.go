@@ -6,6 +6,7 @@ package router
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"sort"
 	"strings"
@@ -14,21 +15,26 @@ import (
 
 var quotaStatusUnavailable = assistantToolError{"unavailable", "Current quota status could not be matched to the configured caller."}
 
-func assistantQuotaSummary(c CallerConfig) string {
-	label := func(limit int64, unit string) string {
+func assistantQuotaSummary(effective ResolvedCallerQuota) string {
+	if effective.Quota.Unlimited {
+		return fmt.Sprintf("Unlimited (explicit) (%s, %s).", effective.Source, effective.Scope)
+	}
+	q := effective.Quota
+	label := func(dimension string, limit int64, unit string) string {
 		if limit <= 0 {
-			return "unlimited " + unit
+			return "no cap on " + unit
 		}
-		return fmt.Sprintf("%d %s", limit, unit)
+		origin := effective.Origins[dimension]
+		return fmt.Sprintf("%d %s (%s, %s)", limit, unit, origin.Source, origin.Scope)
 	}
-	parts := []string{"Daily: " + label(c.Quota.Day.Requests, "requests") + ", " + label(c.Quota.Day.Tokens, "tokens"),
-		"monthly: " + label(c.Quota.Month.Requests, "requests") + ", " + label(c.Quota.Month.Tokens, "tokens"),
-		"lifetime: " + label(c.Key.LifetimeTokens, "tokens")}
-	if c.Quota.SoftPct > 0 {
-		parts = append(parts, fmt.Sprintf("quota soft threshold: %d%%", c.Quota.SoftPct))
+	parts := []string{"Daily: " + label("day.requests", q.Day.Requests, "requests") + ", " + label("day.tokens", q.Day.Tokens, "tokens"),
+		"monthly: " + label("month.requests", q.Month.Requests, "requests") + ", " + label("month.tokens", q.Month.Tokens, "tokens"),
+		"lifetime: " + label("lifetime_tokens", q.LifetimeTokens, "tokens")}
+	if q.SoftPct > 0 {
+		parts = append(parts, fmt.Sprintf("quota soft threshold: %d%%", q.SoftPct))
 	}
-	if c.Key.SoftPct > 0 {
-		parts = append(parts, fmt.Sprintf("lifetime soft threshold: %d%%", c.Key.SoftPct))
+	if q.KeySoftPct > 0 {
+		parts = append(parts, fmt.Sprintf("lifetime soft threshold: %d%%", q.KeySoftPct))
 	}
 	return strings.Join(parts, "; ") + "."
 }
@@ -62,6 +68,9 @@ func (s *Service) assistantQuotaDomainAllows(r *http.Request, sub adminAuthSubje
 }
 
 type assistantQuotaPivotRow struct {
+	Source            string `json:"source"`
+	Scope             string `json:"scope"`
+	Unlimited         bool   `json:"unlimited"`
 	User              string `json:"user"`
 	CallerKey         string `json:"callerKey"`
 	DailyRequestLimit *int64 `json:"dailyRequestLimit"`
@@ -72,7 +81,7 @@ type assistantQuotaPivotResult struct {
 }
 
 func assistantQuotaPivotDefinition() map[string]any {
-	return map[string]any{"type": "function", "function": map[string]any{"name": "getCallerQuotaPivot", "description": "For a grouped inventory spanning multiple users and keys, build the users × caller keys pivot with configured daily request limits and live remaining requests, grouped by user. Null means unlimited.", "parameters": map[string]any{"type": "object", "properties": map[string]any{}, "additionalProperties": false}}}
+	return map[string]any{"type": "function", "function": map[string]any{"name": "getCallerQuotaPivot", "description": "For a grouped inventory spanning multiple users and keys, build the users × caller keys pivot with configured daily request limits and live remaining requests, grouped by user. Source and scope describe the displayed daily limit. Only unlimited=true means Unlimited (explicit).", "parameters": map[string]any{"type": "object", "properties": map[string]any{}, "additionalProperties": false}}}
 }
 
 // The pivot joins three independently authorized reads in the selected domain.
@@ -98,10 +107,6 @@ func (s *Service) assistantQuotaPivot(r *http.Request, sub adminAuthSubject, arg
 	if s.configControlPlane == nil {
 		return nil, callerDirectoryFileMode
 	}
-	cfg, setID, err := s.assistantQuotaConfig(r)
-	if err != nil {
-		return nil, err
-	}
 	h := newCallerAdminHandler(CallerAdminDeps{DB: s.configControlPlane.WithContext(r.Context()), RuntimeScope: s.cfg.Server.ConfigSource.RuntimeScope})
 	directory, failure := h.listCallers(func(domain string) bool {
 		if sub.domain != AdminGlobalDomain && sub.domain != domain {
@@ -111,7 +116,7 @@ func (s *Service) assistantQuotaPivot(r *http.Request, sub adminAuthSubject, arg
 		scoped.domain = domain
 		return s.assistantQuotaPivotGrants(r, scoped)
 	}, true)
-	if failure != nil || directory.ConfigSetID != setID {
+	if failure != nil {
 		return nil, callerDirectoryUnavailable
 	}
 	if s.quota == nil {
@@ -120,23 +125,23 @@ func (s *Service) assistantQuotaPivot(r *http.Request, sub adminAuthSubject, arg
 	if len(directory.Callers) > assistantKeyMaxRows {
 		return nil, assistantToolError{"unavailable", "The authorized inventory exceeds the pivot row limit."}
 	}
-	callers := make(map[string]CallerConfig, len(cfg.Callers))
-	for _, c := range cfg.Callers {
-		callers[c.ID] = c
-	}
 	result := assistantQuotaPivotResult{Rows: []assistantQuotaPivotRow{}}
 	now := time.Now().UTC()
 	for _, row := range directory.Callers {
-		c, ok := callers[row.ID]
-		if !ok || c.Project != row.Project || c.Environment != row.Environment {
+		effective := row.EffectiveQuota
+		if effective == nil {
 			return nil, quotaStatusUnavailable
 		}
-
-		limit, left, err := s.quota.assistantDailyRequests(c, now)
+		limit, left, err := s.quota.assistantDailyRequests(row, now)
 		if err != nil {
 			return nil, err
 		}
-		result.Rows = append(result.Rows, assistantQuotaPivotRow{keyField(row.OwnerUser), keyField(row.ID), limit, left})
+		origin := effective.Origins["day.requests"]
+		if effective.Quota.Unlimited {
+			origin.Source, origin.Scope = effective.Source, effective.Scope
+		}
+		result.Rows = append(result.Rows, assistantQuotaPivotRow{User: keyField(row.OwnerUser), CallerKey: keyField(row.ID),
+			DailyRequestLimit: limit, RemainingRequests: left, Source: origin.Source, Scope: keyField(origin.Scope), Unlimited: effective.Quota.Unlimited})
 	}
 	sort.Slice(result.Rows, func(i, j int) bool {
 		a, b := result.Rows[i], result.Rows[j]
@@ -158,12 +163,14 @@ func (s *Service) assistantQuotaPivot(r *http.Request, sub adminAuthSubject, arg
 
 // Match live counters to the same caller, domain, and configured daily limit
 // before using the quota-status calculation. A missing status fails the read.
-func (q *quotaStore) assistantDailyRequests(c CallerConfig, now time.Time) (*int64, *int64, error) {
+func (q *quotaStore) assistantDailyRequests(c callerAdminCallerView, now time.Time) (*int64, *int64, error) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	live := q.callers[c.ID]
-	limit := c.Quota.Day.Requests
-	if live == nil || live.cfg.Project != c.Project || live.cfg.Environment != c.Environment || live.cfg.Quota.Day.Requests != limit {
+	limit := c.EffectiveQuota.Quota.Day.Requests
+	if live == nil || live.cfg.Project != c.Project || live.cfg.Environment != c.Environment || live.effectiveQuota.Quota != c.EffectiveQuota.Quota ||
+		live.effectiveQuota.Source != c.EffectiveQuota.Source || live.effectiveQuota.Scope != c.EffectiveQuota.Scope ||
+		!maps.Equal(live.effectiveQuota.Origins, c.EffectiveQuota.Origins) {
 		return nil, nil, quotaStatusUnavailable
 	}
 	if limit <= 0 {

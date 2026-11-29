@@ -51,6 +51,12 @@ func assistantKeysTestService(t *testing.T) *Service {
       day: {requests: 42, tokens: 100}
       month: {requests: 80, tokens: 999}
     key: {lifetime_tokens: 5000}
+  - id: hidden
+    status: disabled
+    owner_user: alice
+    project: other
+    environment: test
+    quota: {unlimited: true}
 `
 	if err := s.configControlPlane.Exec("UPDATE router_config_documents SET canonical_yaml=? WHERE config_set_id='set-1'", doc).Error; err != nil {
 		t.Fatal(err)
