@@ -1803,3 +1803,12 @@ The admin console uses the headless v2 entry point of
 `@ag-ui/client` and `@ag-ui/core` 1.0.5 (MIT). The console build emits the
 bundled dependency notices in
 [third-party-licenses.md](internal/router/admindist/static/assets/third-party-licenses.md).
+
+The console sandbox uses the frame bootstrap from `@jetbrains/websandbox` 1.4.3, distributed under Apache License 2.0. Its source map reference is omitted from the embedded file. The upstream license and copyright notice accompany the bootstrap in `internal/router/assistantassets/LICENSE.txt`.
+
+The custom report visual uses CopilotKit’s native
+`OpenGenerativeUIActivityRenderer` from the pinned package. The console builds
+its renderer, context and HTML helper from the sources published in that
+package’s source map. The standalone frame uses the Apache-2.0 bootstrap from
+`@jetbrains/websandbox` 1.4.3. The host adapter and the fixed frame rendering
+script are part of the router.

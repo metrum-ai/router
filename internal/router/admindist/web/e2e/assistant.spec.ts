@@ -144,3 +144,84 @@ test("stream and HTTP failures show local classifications and clear on retry", a
   }
   expect(consoleMessages.join("\n")).not.toContain(privateText);
 });
+
+test("native activity renderer reads through an opaque frame using session CSRF", async ({ page, baseURL }) => {
+  const { readFileSync } = await import("node:fs");
+  const script = readFileSync("../../assistantassets/frame.js", "utf8");
+  const upstream = readFileSync("node_modules/@jetbrains/websandbox/dist/frame.js", "utf8").split("//# sourceMappingURL")[0];
+  expect(script.endsWith(upstream)).toBe(true);
+  const urls: string[] = [];
+  const reads: unknown[] = [];
+  page.on("request", req => urls.push(req.url()));
+  await page.route("**/api/assistant/sandbox/frame", route => route.fulfill({
+    contentType: "text/html", headers: { "Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; img-src data:; font-src data:; form-action 'none'; base-uri 'none'; frame-src 'none'; object-src 'none'; frame-ancestors 'self'; sandbox allow-scripts" },
+    body: "<!doctype html><html><head></head><body><script>" + script + "</script></body></html>",
+  }));
+  await page.route("**/api/assistant/sandbox/read", route => {
+    expect(route.request().method()).toBe("POST");
+    expect(route.request().headers()["x-csrf-token"]).toBe("test-csrf");
+    const call = route.request().postDataJSON();
+    reads.push(call);
+    const row = { requestId: "sample", timeUtc: "2026-11-29T00:00:00Z", status: 200, latencyMs: 12, tokens: 42 };
+    const replies: Record<string, unknown> = {
+      getReportSummary: { requests: 23, errors: 0, tokens: 500, costUsd: 7 },
+      getMetricSeries: { metric: "requests", series: [{ name: "total", points: [{ x: "today", y: 23 }] }] },
+      listRequests: { requests: [row] }, getRequest: row,
+      getSecurityEvents: { events: [{ timeUtc: row.timeUtc, status: 403, outcome: "denied" }] },
+    };
+    return route.fulfill({ json: replies[call.name] });
+  });
+  await page.route("**/api/assistant/csrf", route => route.fulfill({ json: { csrf_token: "test-csrf" } }));
+  const bindings = [
+    { name: "getReportSummary", args: { since: "6h" } }, { name: "getMetricSeries", args: { metric: "requests" } },
+    { name: "listRequests", args: { limit: 1 } }, { name: "getRequest", args: { request_id: "sample" } },
+    { name: "getSecurityEvents", args: { since: "1h" } },
+  ];
+  let runs = 0;
+  await page.route("**/api/assistant/agent/default/run", route => {
+    const { threadId, runId } = route.request().postDataJSON();
+    const html = runs++ === 0 ? "<section><h2>Summary</h2>" + bindings.map(b => `<div data-source="${b.name}" data-args='${JSON.stringify(b.args)}'></div>`).join("") + "</section>" :
+      '<section><a href="https://example.invalid">Overview</a></section>';
+    const activity = { messageId: runId + "-visual", activityType: "open-generative-ui" };
+    const events = [
+      { type: "RUN_STARTED", threadId, runId },
+      { type: "ACTIVITY_SNAPSHOT", ...activity, content: { generating: true, initialHeight: 240 } },
+      { type: "ACTIVITY_DELTA", ...activity, patch: [
+        { op: "add", path: "/html", value: [html] },
+        { op: "add", path: "/htmlComplete", value: true },
+        { op: "replace", path: "/generating", value: false },
+      ] },
+      { type: "RUN_FINISHED", threadId, runId },
+    ];
+    return route.fulfill({ contentType: "text/event-stream", body: events.map(e => "data: " + JSON.stringify(e) + "\n\n").join("") });
+  });
+  await page.goto(prefix + "/");
+  await page.getByRole("button", { name: "Chart request volume" }).click();
+  const frame = page.locator('iframe[title="Router report visual"]');
+  await expect(frame).toHaveAttribute("sandbox", "allow-scripts");
+  await expect(frame).toHaveAttribute("src", baseURL + prefix + "/api/assistant/sandbox/frame");
+  const body = frame.contentFrame().locator("body");
+  await expect(body).toContainText("Summary");
+  await expect(body.getByRole("table")).toHaveCount(5);
+  await expect(body.getByRole("table").first()).toContainText("500");
+  await expect(body).toContainText("denied");
+  expect(await body.evaluate(async () => {
+    const policy = new Promise<string>(resolve => window.addEventListener("securitypolicyviolation", event => resolve(event.effectiveDirective), { once: true }));
+    await fetch(location.href).catch(() => {});
+    return policy;
+  })).toBe("connect-src");
+  expect(await body.evaluate(() => {
+    let storage = "allowed";
+    try { localStorage.getItem("probe"); } catch { storage = "denied"; }
+    return { origin: self.origin, storage };
+  })).toEqual({ origin: "null", storage: "denied" });
+  expect(await frame.evaluate(el => (el as HTMLIFrameElement).contentDocument === null)).toBe(true);
+  const href = await page.getByRole("link", { name: "Open full report" }).first().getAttribute("href");
+  expect(new URL(href!).searchParams.get("since")).toBe("6h");
+  await page.getByLabel("Message to assistant").fill("Show a second visual");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(page.getByRole("log")).toContainText("Visual unavailable.");
+  await expect(frame).toHaveCount(1);
+  expect(reads).toEqual(bindings);
+  expect(urls.every(url => new URL(url).origin === baseURL)).toBe(true);
+});

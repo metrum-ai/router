@@ -34,7 +34,7 @@ func TestAssistantConsoleTurn(t *testing.T) {
 				Content string
 			}
 		}
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Model != "gpt-6-luna" || len(req.Tools) != 2 {
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Model != "gpt-6-luna" || len(req.Tools) != 3 {
 			t.Error("invalid model request")
 			w.WriteHeader(400)
 			return

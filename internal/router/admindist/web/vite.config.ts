@@ -1,13 +1,14 @@
 // Copyright 2026 Metrum AI
 // SPDX-License-Identifier: Apache-2.0
 
+import { nativeRenderer } from "./native-renderer";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 import path from "node:path";
 
 export default defineConfig({
   base: "./",
-  plugins: [react(), {
+  plugins: [nativeRenderer(), react(), {
     name: "metrum-copyright",
     generateBundle(_options, bundle) {
       for (const output of Object.values(bundle)) {
@@ -26,6 +27,7 @@ export default defineConfig({
   }],
   resolve: {
     alias: {
+      "@jetbrains/websandbox": path.resolve(import.meta.dirname, "./src/sandbox/websandbox.ts"),
       "@copilotkit/learning": path.resolve(import.meta.dirname, "./src/lib/disabledCapture.ts"),
       "phoenix": path.resolve(import.meta.dirname, "./src/lib/disabledCapture.ts"),
       "@tanstack/devtools-event-client": path.resolve(import.meta.dirname, "./src/lib/disabledDevtools.ts"),

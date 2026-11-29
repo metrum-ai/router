@@ -69,6 +69,8 @@ before upgrading from v4.8.0.
 
 ### Added
 
+- The admin assistant can render validated custom report layouts with audited session-scoped reads in an isolated frame.
+
 - Add an optional admin Unix socket with configurable owner/mode and `metrum-ai-routerctl --socket` transport; existing authentication and authorization stay in force.
 - Governed per-domain fine-tuning operator workflow: opt-in encrypted capture, DLP-filtered export, external training and preregistered gates, bounded shadow, audited promotion, one-call rollback, and independent retention for copied datasets.
 - Add release-only OpenAI Chat, OpenAI Responses, and Anthropic Messages SDK client cells to the bounded tool-call workflow. A manual `cell_set=release` dispatch on `main` attaches the sanitized report to release checks.

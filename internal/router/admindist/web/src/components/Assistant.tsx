@@ -1,13 +1,19 @@
 // Copyright 2026 Metrum AI
 // SPDX-License-Identifier: Apache-2.0
 
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { HttpAgent, randomUUID } from "@ag-ui/client";
-import { CopilotKitCoreReact, useAgent } from "@copilotkit/react-core/v2/headless";
+import { CopilotKitCoreReact, useAgent, useCopilotKit } from "@copilotkit/react-core/v2/headless";
 import { CopilotKitContext, EMPTY_SET } from "@copilotkit/react-core/v2/context";
 import { AssistantResult, readResult, type ReadResult } from "./AssistantResult";
 import { consoleURL } from "@/lib/consoleRoutes";
 
+import type { ActivityMessage } from "@ag-ui/core";
+import { z } from "zod";
+import { visualEvents, visualType } from "@/sandbox/activity";
+import { withAssistantCSRF, AssistantStatusError } from "@/sandbox/read";
+
+const Visual = lazy(() => import("@/sandbox/Visual"));
 const genericFailure = "Assistant request failed. Try again.";
 const runErrors = new Map<string, string>([
   ["assistant-run-failed", "The assistant could not complete this run."],
@@ -52,13 +58,14 @@ class AssistantHTTPError extends Error {
 
 async function runRequest(_url: RequestInfo | URL, init?: RequestInit) {
   const options = { credentials: "same-origin", redirect: "error", mode: "same-origin", signal: init?.signal } as const;
-  const csrf = await fetch(consoleURL("api/assistant/csrf"), { ...options, cache: "no-store" });
-  if (!csrf.ok) throw new AssistantHTTPError(csrf.status);
-  const csrf_token = await csrf.json().then(body => body?.csrf_token).catch(() => undefined);
-  if (typeof csrf_token !== "string" || !csrf_token) throw new Error("Missing CSRF token");
-  const headers = new Headers(init?.headers);
-  headers.set("X-CSRF-Token", csrf_token);
-  const response = await fetch(consoleURL("api/assistant/agent/default/run"), { ...init, ...options, method: "POST", headers });
+  const response = await withAssistantCSRF(token => {
+    const headers = new Headers(init?.headers);
+    headers.set("X-CSRF-Token", token);
+    return fetch(consoleURL("api/assistant/agent/default/run"), { ...init, ...options, method: "POST", headers });
+  }, init?.signal).catch(error => {
+    if (error instanceof AssistantStatusError) throw new AssistantHTTPError(error.status);
+    throw error;
+  });
   if (!response.ok) throw new AssistantHTTPError(response.status, response.headers.get("X-Assistant-Error-Class"));
   return response;
 }
@@ -71,17 +78,33 @@ function Chat() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [results, setResults] = useState<{ turn: string; result: ReadResult }[]>([]);
+  const { copilotkit } = useCopilotKit();
+  const Renderer = copilotkit.renderActivityMessages.find(r => r.activityType === visualType)?.render;
+  const [visuals, setVisuals] = useState<{ turn: string; message: ActivityMessage }[]>([]);
   const transcript = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
   useEffect(() => {
     if (follow.current && transcript.current) transcript.current.scrollTop = transcript.current.scrollHeight;
-  }, [agent.messages, results, busy]);
+  }, [agent.messages, results, visuals, busy]);
   useEffect(() => {
     const subscription = agent.subscribe({
+      onMessagesChanged({ messages }) {
+        let turn = "";
+        const live: typeof visuals = [];
+        for (const message of messages) {
+          if (message.role === "user") turn = message.id;
+          if (turn && message.role === "activity" && message.activityType === visualType) live.push({ turn, message });
+        }
+        if (live.length) setVisuals(previous => [...previous.filter(old => !live.some(item => item.message.id === old.message.id)), ...live].slice(-8));
+      },
       onCustomEvent({ event, input }) {
         const turn = [...input.messages].reverse().find(m => m.role === "user")?.id;
         const result = readResult(event.name, event.value);
         if (turn && result) setResults(current => [...current.slice(-15), { turn, result }]);
+      },
+      onRunFinalized() {
+        setVisuals(current => current.map(v => v.message.content.generating === true ?
+          { ...v, message: { ...v.message, content: { generating: false } } } : v));
       },
       onRunErrorEvent({ event }) {
         const reason = runErrors.get(event.code ?? "");
@@ -132,6 +155,9 @@ function Chat() {
       {turns.map(turn => <article key={turn.id} aria-label="Conversation turn" className="mb-8 space-y-3">
         <p className="ml-auto w-fit max-w-[90%] whitespace-pre-wrap wrap-anywhere rounded-2xl bg-white/10 px-4 py-3"><span className="sr-only">You: </span>{turn.question}</p>
         {turn.answers.map((answer, i) => <p key={i} className="whitespace-pre-wrap wrap-anywhere"><span className="sr-only">Assistant: </span>{answer}</p>)}
+        {Renderer && visuals.filter(v => v.turn === turn.id).map(v => <Suspense key={v.message.id} fallback={<p>Loading visual…</p>}>
+          <Renderer activityType={visualType} content={v.message.content} message={v.message} agent={agent} />
+        </Suspense>)}
         {results.filter(item => item.turn === turn.id).map((item, i) => <AssistantResult key={i} result={item.result} />)}
       </article>)}
       {busy && <p role="status" className="text-sm text-white/65">Working…</p>}
@@ -148,8 +174,8 @@ function Chat() {
 
 export default function Assistant() {
   const [context] = useState(() => ({
-    copilotkit: new CopilotKitCoreReact({ agents__unsafe_dev_only: {
-      default: new HttpAgent({ url: consoleURL("api/assistant/agent/default/run"), fetch: runRequest }),
+    copilotkit: new CopilotKitCoreReact({ renderActivityMessages: [{ activityType: visualType, content: z.record(z.unknown()), render: Visual }], agents__unsafe_dev_only: {
+      default: new HttpAgent({ url: consoleURL("api/assistant/agent/default/run"), fetch: runRequest }).use(visualEvents),
     } }),
     executingToolCallIds: EMPTY_SET,
     showIntelligenceIndicator: false,

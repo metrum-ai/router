@@ -145,7 +145,7 @@ type assistantRunStateKey struct{}
 
 func assistantAPIPath(path string) bool {
 	switch path {
-	case "/api/assistant/info", "/api/assistant/csrf", "/api/assistant/run", "/api/assistant/agent/default/run":
+	case "/api/assistant/info", "/api/assistant/csrf", "/api/assistant/run", "/api/assistant/agent/default/run", "/api/assistant/sandbox/read", "/api/assistant/sandbox/frame":
 		return true
 	}
 	return false
@@ -249,6 +249,23 @@ func (s *Service) handleAssistant(w http.ResponseWriter, r *http.Request, prefix
 		return
 	}
 	switch path {
+	case "/api/assistant/sandbox/frame":
+		if r.Method != http.MethodGet {
+			w.Header().Set("Allow", "GET")
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+		serveAssistantFrame(w)
+	case "/api/assistant/sandbox/read":
+		if r.Method != http.MethodPost {
+			w.Header().Set("Allow", "POST")
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+		if !s.validAdminReportsCSRF(w, r, r.URL.Path) {
+			return
+		}
+		s.handleSandboxRead(w, r, sub)
 	case "/api/assistant/info", "/api/assistant/csrf":
 		if r.Method != "GET" {
 			w.Header().Set("Allow", "GET")
@@ -324,7 +341,7 @@ func (s *Service) serveAssistantRun(w http.ResponseWriter, r *http.Request, sub 
 	defer cancel()
 	tools := []map[string]any{}
 	if _, _, denied := s.reportsAuthorize(r, sub, authzObjectAdminReports, "read", false); !denied {
-		tools = assistantReadToolDefinitions()
+		tools = append(assistantReadToolDefinitions(), assistantVisualDefinition())
 	}
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("X-Accel-Buffering", "no")
@@ -337,22 +354,33 @@ func (s *Service) serveAssistantRun(w http.ResponseWriter, r *http.Request, sub 
 	event("RUN_STARTED", map[string]any{"threadId": input.ThreadID, "runId": input.RunID})
 	sequence := 0
 	text, used, err := s.runAssistantModel(ctx, a, messages, tools, func(name string, args json.RawMessage) (any, error) {
-		if name != "getAdminReportSummary" && name != "chart_metrics" {
+		if name != "getAdminReportSummary" && name != "chart_metrics" && name != "generateSandboxedUi" {
 			return nil, errors.New("unavailable tool")
 		}
 		sequence++
 		id := fmt.Sprintf("%s-tool-%d", input.RunID, sequence)
-		result, err := s.assistantReadTool(r.WithContext(ctx), sub, name, args)
+		event("TOOL_CALL_START", map[string]any{"toolCallId": id, "toolCallName": name})
+		var result any
+		var err error
+		if name == "generateSandboxedUi" {
+			err = emitAssistantVisual(args, id+"-activity", event)
+			result = map[string]string{"status": "rendered"}
+		} else {
+			result, err = s.assistantReadTool(r.WithContext(ctx), sub, name, args)
+		}
 		status := 200
 		if err != nil {
 			status = 403
 		}
 		s.recordAdminSecurityAccess(r, sub, status, "", "admin:assistant", name)
-		event("TOOL_CALL_START", map[string]any{"toolCallId": id, "toolCallName": name})
-		event("TOOL_CALL_ARGS", map[string]any{"toolCallId": id, "delta": string(args)})
+		safeArgs := string(args)
+		if name == "generateSandboxedUi" {
+			safeArgs = "{}"
+		}
+		event("TOOL_CALL_ARGS", map[string]any{"toolCallId": id, "delta": safeArgs})
 		event("TOOL_CALL_END", map[string]any{"toolCallId": id})
 		event("TOOL_CALL_RESULT", map[string]any{"messageId": id + "-result", "toolCallId": id, "content": http.StatusText(status), "role": "tool"})
-		if err == nil {
+		if err == nil && name != "generateSandboxedUi" {
 			event("CUSTOM", map[string]any{"name": name, "value": result})
 		}
 		return result, err
