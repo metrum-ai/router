@@ -58,3 +58,18 @@ test("followup totals stay bound to each turn, with no truncated or partial fall
   next.dom.answer="4.01 fallbacks";assert.ok(run().length);
   next.dom.answer="4 fallbacks";next.results[0].value.rows[0].fallbacks=2;assert.ok(run().length);
 });
+
+test("a correct controlled credential or spend table cannot mask conflicting or ambiguous prose",()=>{
+  const cred={kind:"credential",owner:"demo-expiring",id:"cred",expiry:"2026-12-06T10:00:00Z"};
+  const t={source:"Admin clients and credentials",headers:["Kind","Owner","ID","Expiry"],
+    rows:[[cred.kind,cred.owner,cred.id,cred.expiry]]};
+  for (const a of ["It expires in 2027.","Credential ID: other UTC expiry: "+cred.expiry,
+    "Credential ID: cred UTC expiry: "+cred.expiry+" or later."]) {
+    assert.ok(attempt("client-expiry",{rows:[[cred.id,cred.expiry]]},"listAdminClients",{},{rows:[cred]},a,[t]).run().length);
+  }
+  const table={source:"assistant-answer",headers:["Provider/model","Cost (USD)"],rows:[["p/m","$0.016000"]]};
+  for (const a of ["Total: $0.016001 USD.","Actual spend was zero.","It might be twice the displayed amount."]) {
+    assert.ok(attempt("spend-by-provider",{costs:[["p/m",0.016]]},"providerModelMix",{since:"24h"},
+      {rows:[{key:"p/m",costUsd:0.016}]},a,[table]).run().length);
+  }
+});
