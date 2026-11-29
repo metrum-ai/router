@@ -58,7 +58,7 @@ func (t libraryTool) InvokableRun(ctx context.Context, args string, _ ...tool.Op
 
 func (s *Service) runEmbeddedAssistant(ctx context.Context, cfg AssistantConfig, history []assistantMessage, defs []map[string]any, call func(string, json.RawMessage) (any, error), onText func(string)) (int, error) {
 	cfg.defaults()
-	relay, err := s.newAssistantRelay(ctx, cfg)
+	relay, err := s.startAssistantRelay(ctx, cfg, true)
 	if err != nil {
 		return 0, err
 	}

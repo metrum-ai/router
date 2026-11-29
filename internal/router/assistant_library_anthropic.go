@@ -39,7 +39,7 @@ func (m *libraryModel) streamAnthropic(ctx context.Context, msgs []*schema.Messa
 	}
 	req.Header.Set("Authorization", "Bearer "+m.relay.Token)
 	req.Header.Set("Content-Type", "application/json")
-	client := http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	client := http.Client{Transport: m.relay.embeddedTransport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	resp, err := client.Do(req)
 	if err != nil {
 		if ctx.Err() != nil {
