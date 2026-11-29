@@ -14,6 +14,15 @@ import (
 
 var assistantMetrics = []string{"requests", "cost", "latency", "throughput", "cache", "cache_hit_rate", "tokens", "errors_fallbacks", "error_fallback_rates"}
 
+// Only the summary and its breakdown tables belong in a summary tool result.
+// Chart series and individual requests have separate scoped read tools.
+type assistantReportSummary struct {
+	Period     adminReportPeriod     `json:"period"`
+	Summary    adminReportSummary    `json:"summary"`
+	ByGroup    []adminReportTableRow `json:"byGroup"`
+	ByProvider []adminReportTableRow `json:"byProvider"`
+}
+
 func assistantReadToolDefinitions() []map[string]any {
 	var defs []map[string]any
 	for _, name := range []string{"getAdminReportSummary", "chart_metrics"} {
@@ -102,12 +111,16 @@ func (s *Service) assistantReadTool(r *http.Request, subject adminAuthSubject, n
 	if w.Code != http.StatusOK {
 		return nil, assistantToolHTTPError(w.Code)
 	}
+	if name == "getAdminReportSummary" {
+		var result assistantReportSummary
+		if err := json.Unmarshal(w.Body.Bytes(), &result); err != nil {
+			return nil, err
+		}
+		return result, nil
+	}
 	var report adminReportResponse
 	if err := json.Unmarshal(w.Body.Bytes(), &report); err != nil {
 		return nil, err
-	}
-	if name == "getAdminReportSummary" {
-		return report, nil
 	}
 	for _, chart := range report.Charts {
 		if chart.ChartID == metric {
