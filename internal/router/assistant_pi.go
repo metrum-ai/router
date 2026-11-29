@@ -30,15 +30,17 @@ var (
 const assistantCLIEntry = "node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js"
 
 type assistantPiRun struct {
-	Type         string             `json:"type"`
-	Model        string             `json:"model"`
-	BaseURL      string             `json:"baseURL"`
-	Token        string             `json:"token"`
-	Messages     []assistantMessage `json:"messages"`
-	Tools        []map[string]any   `json:"tools"`
-	MaxTokens    int                `json:"maxTokens"`
-	MaxRounds    int                `json:"maxRounds"`
-	MaxToolCalls int                `json:"maxToolCalls"`
+	API             string             `json:"api,omitempty"`
+	ReasoningEffort string             `json:"reasoningEffort,omitempty"`
+	Type            string             `json:"type"`
+	Model           string             `json:"model"`
+	BaseURL         string             `json:"baseURL"`
+	Token           string             `json:"token"`
+	Messages        []assistantMessage `json:"messages"`
+	Tools           []map[string]any   `json:"tools"`
+	MaxTokens       int                `json:"maxTokens"`
+	MaxRounds       int                `json:"maxRounds"`
+	MaxToolCalls    int                `json:"maxToolCalls"`
 }
 
 func (s *Service) runAssistantPi(ctx context.Context, cfg AssistantConfig, messages []assistantMessage, tools []map[string]any, call func(string, json.RawMessage) (any, error), onText func(string)) (int, error) {
@@ -94,7 +96,7 @@ func (s *Service) runAssistantPi(ctx context.Context, cfg AssistantConfig, messa
 		tools = []map[string]any{}
 	}
 	run := assistantPiRun{
-		Type: "run", Model: cfg.Model, BaseURL: relay.URL, Token: relay.Token,
+		API: cfg.API, ReasoningEffort: cfg.ReasoningEffort, Type: "run", Model: cfg.Model, BaseURL: relay.URL, Token: relay.Token,
 		Messages: filtered, Tools: tools, MaxTokens: cfg.MaxTokens,
 		MaxRounds: cfg.MaxRounds, MaxToolCalls: cfg.MaxToolCalls,
 	}
@@ -102,13 +104,12 @@ func (s *Service) runAssistantPi(ctx context.Context, cfg AssistantConfig, messa
 		defer relay.Close()
 		return executeAssistantRPC(ctx, node, cli, extension, dataDir, run, call, onText)
 	}()
-	if err != nil {
-		if ctx.Err() != nil {
-			err = ctx.Err()
-		} else if failure := relay.Failure(); failure != nil {
-			err = failure
-		}
+	if ctx.Err() != nil {
+		err = ctx.Err()
+	} else if failure := relay.Failure(); failure != nil {
+		err = failure
 	}
+
 	return relay.Usage(), err
 }
 
@@ -134,7 +135,7 @@ func seedAssistantRPCSession(path, work string, run assistantPiRun) error {
 			msg["content"] = []map[string]string{{"type": "text", "text": m.Content}}
 			msg["model"] = run.Model
 			msg["provider"] = "router-relay"
-			msg["api"] = "openai-completions"
+			msg["api"] = run.API
 			msg["stopReason"] = "stop"
 			msg["usage"] = map[string]any{"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "totalTokens": 0, "cost": map[string]int{"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "total": 0}}
 		}
@@ -194,6 +195,12 @@ func assistantCLIHandshake(ctx context.Context, node, cli, work string, env []st
 }
 
 func executeAssistantRPC(ctx context.Context, node, cli, extension, dataDir string, run assistantPiRun, call func(string, json.RawMessage) (any, error), onText func(string)) (result error) {
+	if run.API == "" {
+		run.API = "openai-completions"
+	}
+	if run.ReasoningEffort == "" {
+		run.ReasoningEffort = "medium"
+	}
 	root, err := assistantAgentRoot(dataDir)
 	if err != nil {
 		return errPiUnavailable
@@ -213,8 +220,8 @@ func executeAssistantRPC(ctx context.Context, node, cli, extension, dataDir stri
 	if err := seedAssistantRPCSession(session, work, run); err != nil {
 		return errPiUnavailable
 	}
-	model := map[string]any{"id": run.Model, "name": run.Model, "input": []string{"text"}, "contextWindow": 128000, "maxTokens": run.MaxTokens}
-	config := map[string]any{"providers": map[string]any{"router-relay": map[string]any{"api": "openai-completions", "baseUrl": run.BaseURL, "apiKey": "$ROUTER_MODEL_TOKEN", "models": []any{model}}}}
+	model := map[string]any{"reasoning": run.API == "openai-responses", "id": run.Model, "name": run.Model, "input": []string{"text"}, "contextWindow": 128000, "maxTokens": run.MaxTokens}
+	config := map[string]any{"providers": map[string]any{"router-relay": map[string]any{"api": run.API, "baseUrl": run.BaseURL, "apiKey": "$ROUTER_MODEL_TOKEN", "models": []any{model}}}}
 	raw, err := json.Marshal(config)
 	if err != nil || os.WriteFile(filepath.Join(agent, "models.json"), raw, 0600) != nil {
 		return errPiUnavailable
@@ -264,6 +271,9 @@ func executeAssistantRPC(ctx context.Context, node, cli, extension, dataDir stri
 		systemPrompt += " This session lacks permission to read security events. If asked for security events, respond directly: You do not have permission to view security events. Do not call charts, reports, or other tools to infer events."
 	}
 	args := []string{cli, "--mode", "rpc", "--offline", "--no-approve", "--no-builtin-tools", "--no-mcp", "--no-extensions", "--no-skills", "--skill", filepath.Join(filepath.Dir(extension), "skills", "api-key-inventory", "SKILL.md"), "--no-context-files", "--no-themes", "--no-prompt-templates", "--extension", extension, "--provider", "router-relay", "--model", run.Model, "--session-dir", sessions, "--session", session, "--system-prompt", systemPrompt}
+	if run.API == "openai-responses" {
+		args = append(args, "--thinking", run.ReasoningEffort)
+	}
 	if hasAgentDirFlag {
 		args = append(args, "--agent-dir", agent)
 	}
@@ -311,6 +321,9 @@ func executeAssistantRPC(ctx context.Context, node, cli, extension, dataDir stri
 		return err
 	}
 	if info.Provider != "router-relay" || info.Model != run.Model {
+		return errPiProtocol
+	}
+	if run.API == "openai-responses" && (info.API != run.API || info.ThinkingLevel != run.ReasoningEffort) {
 		return errPiProtocol
 	}
 	select {

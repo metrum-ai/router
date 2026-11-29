@@ -48,8 +48,8 @@ type rpcRun struct {
 }
 
 type assistantRPCInfo struct {
-	Version, Provider, Model string
-	Commands                 []string
+	Version, Provider, Model, API, ThinkingLevel string
+	Commands                                     []string
 }
 
 func newAssistantRPCClient(stdout io.ReadCloser, stdin io.WriteCloser) *assistantRPCClient {
@@ -220,7 +220,10 @@ func (c *assistantRPCClient) Probe(ctx context.Context, version string) (assista
 	if err != nil {
 		return info, err
 	}
-	var state struct{ Model struct{ Provider, ID string } }
+	var state struct {
+		Model         struct{ Provider, ID, API string }
+		ThinkingLevel string `json:"thinkingLevel"`
+	}
 	if json.Unmarshal(raw, &state) != nil {
 		return info, errPiProtocol
 	}
@@ -232,7 +235,7 @@ func (c *assistantRPCClient) Probe(ctx context.Context, version string) (assista
 	if json.Unmarshal(raw, &list) != nil || list.Commands == nil || len(list.Commands) > 512 {
 		return info, errPiProtocol
 	}
-	info = assistantRPCInfo{Version: version, Provider: state.Model.Provider, Model: state.Model.ID}
+	info = assistantRPCInfo{Version: version, Provider: state.Model.Provider, Model: state.Model.ID, API: state.Model.API, ThinkingLevel: state.ThinkingLevel}
 	for _, cmd := range list.Commands {
 		if cmd.Name == "" || len(cmd.Name) > 256 {
 			return assistantRPCInfo{}, errPiProtocol

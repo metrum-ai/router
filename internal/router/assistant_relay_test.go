@@ -26,13 +26,13 @@ func TestAssistantRelayRunScope(t *testing.T) {
 			Cap    int    `json:"max_completion_tokens"`
 			Effort string `json:"reasoning_effort"`
 		}
-		if json.NewDecoder(r.Body).Decode(&p) != nil || p.Cap != 24 || p.Effort != "none" {
+		if json.NewDecoder(r.Body).Decode(&p) != nil || p.Cap != 24 || p.Effort != "medium" {
 			t.Errorf("unexpected forwarded options %+v", p)
 		}
 		fmt.Fprint(w, "data: {\"usage\":{\"completion_tokens\":2,\"total_tokens\":10}}\n\ndata: [DONE]\n\n")
 	}))
 	defer upstream.Close()
-	cfg := AssistantConfig{Enabled: true, Provider: "openai", Model: "gpt-6-luna", MaxTokens: 32, MaxRounds: 1, APIKeyEnv: "RELAY_TEST_KEY", BaseURL: upstream.URL + "/v1"}
+	cfg := AssistantConfig{API: "openai-completions", Enabled: true, Provider: "openai", Model: "gpt-6-luna", MaxTokens: 32, MaxRounds: 1, APIKeyEnv: "RELAY_TEST_KEY", BaseURL: upstream.URL + "/v1"}
 	t.Setenv(cfg.APIKeyEnv, "provider-fixture")
 	relay, err := (&Service{httpClient: upstream.Client()}).newAssistantRelay(context.Background(), cfg)
 	if err != nil {
@@ -73,7 +73,7 @@ func TestAssistantRelayCloseDrainsActiveRequest(t *testing.T) {
 		<-release
 		return nil, r.Context().Err()
 	})
-	cfg := AssistantConfig{Enabled: true, Provider: "openai", Model: "fixture", BaseURL: "http://localhost/v1", APIKeyEnv: "RELAY_TEST_KEY"}
+	cfg := AssistantConfig{API: "openai-completions", Enabled: true, Provider: "openai", Model: "fixture", BaseURL: "http://localhost/v1", APIKeyEnv: "RELAY_TEST_KEY"}
 	t.Setenv(cfg.APIKeyEnv, "fixture")
 	relay, err := (&Service{httpClient: &http.Client{Transport: transport}}).newAssistantRelay(ctx, cfg)
 	if err != nil {

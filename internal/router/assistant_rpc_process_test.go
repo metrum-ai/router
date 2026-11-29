@@ -29,7 +29,8 @@ func TestAssistantRPCProcessRecentHistory(t *testing.T) {
 			t.Error("missing parent-side provider authorization")
 		}
 		var req struct {
-			Messages []struct {
+			Reasoning struct{ Effort string }
+			Input     []struct {
 				Role    string
 				Content json.RawMessage
 			}
@@ -38,16 +39,19 @@ func TestAssistantRPCProcessRecentHistory(t *testing.T) {
 			t.Error(err)
 			return
 		}
-		if len(req.Messages) < 4 {
+		if r.URL.Path != "/responses" || req.Reasoning.Effort != "high" {
+			t.Error("wrong Responses route or reasoning level")
+		}
+		if len(req.Input) < 4 {
 			t.Error("native session lost history")
 		} else {
-			last := req.Messages[len(req.Messages)-3:]
+			last := req.Input[len(req.Input)-3:]
 			for i, m := range last {
 				if m.Role != history[i].Role || !strings.Contains(string(m.Content), history[i].Content) {
 					t.Errorf("incorrect history at %d", i)
 				}
 			}
-			if !strings.Contains(string(req.Messages[0].Content), "Use tool-backed tables and charts for report numbers.") {
+			if !strings.Contains(string(req.Input[0].Content), "Use tool-backed tables and charts for report numbers.") {
 				t.Error("missing report instructions")
 			}
 		}
@@ -77,10 +81,17 @@ func TestAssistantRPCProcessRecentHistory(t *testing.T) {
 			}
 		}
 		w.Header().Set("Content-Type", "text/event-stream")
-		fmt.Fprint(w, "data: "+`{"id":"fixture","choices":[{"index":0,"delta":{"role":"assistant","content":"Answered"},"finish_reason":"stop"}],"usage":{"prompt_tokens":10,"completion_tokens":1,"total_tokens":11}}`+"\n\ndata: [DONE]\n\n")
+		for _, event := range []string{
+			`{"type":"response.output_item.added","output_index":0,"item":{"type":"message","id":"msg_fixture","role":"assistant","content":[]}}`,
+			`{"type":"response.output_text.delta","output_index":0,"delta":"Answered"}`,
+			`{"type":"response.output_item.done","output_index":0,"item":{"type":"message","id":"msg_fixture","role":"assistant","content":[{"type":"output_text","text":"Answered","annotations":[]}]}}`,
+			`{"type":"response.completed","response":{"id":"resp_fixture","status":"completed","usage":{"input_tokens":8,"output_tokens":3,"total_tokens":11,"output_tokens_details":{"reasoning_tokens":2}}}}`,
+		} {
+			fmt.Fprintf(w, "data: %s\n\n", event)
+		}
 	}))
 	defer upstream.Close()
-	cfg := AssistantConfig{Enabled: true, BaseURL: upstream.URL, APIKeyEnv: "ASSISTANT_RPC_PROVIDER_KEY"}
+	cfg := AssistantConfig{Enabled: true, ReasoningEffort: "high", BaseURL: upstream.URL, APIKeyEnv: "ASSISTANT_RPC_PROVIDER_KEY"}
 	var text strings.Builder
 	used, err := (&Service{httpClient: upstream.Client(), instanceBaseDir: dir}).runAssistantPi(context.Background(), cfg, history, nil, nil, func(delta string) { text.WriteString(delta) })
 	if err != nil || used != 11 || text.String() != "Answered" {

@@ -47,7 +47,15 @@ func (a *assistantRelay) Usage() int     { a.mu.Lock(); defer a.mu.Unlock(); ret
 func (a *assistantRelay) Failure() error { a.mu.Lock(); defer a.mu.Unlock(); return a.failure }
 func (s *Service) newAssistantRelay(ctx context.Context, cfg AssistantConfig) (*assistantRelay, error) {
 	cfg.defaults()
-	endpoint, err := upstreamEndpoint(cfg.BaseURL, "openai-chat", Target{})
+	if err := cfg.validate(); err != nil {
+		return nil, errAssistantConfig
+	}
+	dialect, path := "openai-chat", "/v1/chat/completions"
+	responses := cfg.API == "openai-responses"
+	if responses {
+		dialect, path = cfg.API, "/v1/responses"
+	}
+	endpoint, err := upstreamEndpoint(cfg.BaseURL, dialect, Target{})
 	key := os.Getenv(cfg.APIKeyEnv)
 	if err != nil || key == "" || s.httpClient == nil || cfg.MaxTokens < 1 || cfg.MaxRounds < 1 {
 		return nil, errAssistantConfig
@@ -64,7 +72,7 @@ func (s *Service) newAssistantRelay(ctx context.Context, cfg AssistantConfig) (*
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	a.server = &http.Server{BaseContext: func(net.Listener) context.Context { return ctx }, ReadHeaderTimeout: 3 * time.Second, IdleTimeout: 5 * time.Second, MaxHeaderBytes: 8192}
 	a.server.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != "POST" || r.URL.RequestURI() != "/v1/chat/completions" || subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+a.Token)) != 1 {
+		if r.Method != "POST" || r.URL.RequestURI() != path || subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+a.Token)) != 1 {
 			http.NotFound(w, r)
 			return
 		}
@@ -78,6 +86,10 @@ func (s *Service) newAssistantRelay(ctx context.Context, cfg AssistantConfig) (*
 		var stream bool
 		if json.Unmarshal(p["model"], &model) != nil || model != cfg.Model || json.Unmarshal(p["stream"], &stream) != nil || !stream {
 			http.Error(w, "invalid model request", 400)
+			return
+		}
+		if responses && !prepareAssistantResponses(p, cfg.ReasoningEffort) {
+			http.Error(w, "invalid Responses request", 400)
 			return
 		}
 		a.mu.Lock()
@@ -116,6 +128,7 @@ func (s *Service) newAssistantRelay(ctx context.Context, cfg AssistantConfig) (*
 			close(a.active)
 			a.active = nil
 			if failure != nil {
+				a.closed = true
 				a.failure = failure
 			}
 			a.mu.Unlock()
@@ -123,17 +136,21 @@ func (s *Service) newAssistantRelay(ctx context.Context, cfg AssistantConfig) (*
 				_, _ = io.WriteString(w, "data: [DONE]\n\n")
 			}
 		}()
-		for _, k := range []string{"max_tokens", "max_completion_tokens"} {
+		for _, k := range []string{"max_tokens", "max_completion_tokens", "max_output_tokens"} {
 			var n int
 			if json.Unmarshal(p[k], &n) == nil && n > 0 {
 				cap = min(n, cap)
 			}
 			delete(p, k)
 		}
-		p["max_completion_tokens"], _ = json.Marshal(cap)
-		p["stream_options"] = json.RawMessage(`{"include_usage":true}`)
-		if cfg.Provider == "openai" && cfg.Model == "gpt-6-luna" && len(p["tools"]) > 0 {
-			p["reasoning_effort"] = json.RawMessage(`"none"`)
+		if responses {
+			p["max_output_tokens"], _ = json.Marshal(cap)
+		} else {
+			p["max_completion_tokens"], _ = json.Marshal(cap)
+			p["stream_options"] = json.RawMessage(`{"include_usage":true}`)
+			if cfg.Provider == "openai" && cfg.Model == "gpt-6-luna" {
+				p["reasoning_effort"], _ = json.Marshal(cfg.ReasoningEffort)
+			}
 		}
 		raw, _ = json.Marshal(p)
 		req, err := http.NewRequestWithContext(r.Context(), "POST", endpoint, bytes.NewReader(raw))
@@ -157,6 +174,15 @@ func (s *Service) newAssistantRelay(ctx context.Context, cfg AssistantConfig) (*
 			return
 		}
 		w.Header().Set("Content-Type", "text/event-stream")
+		if responses {
+			total, output, streamErr := streamAssistantResponses(w, resp.Body, cap)
+			a.mu.Lock()
+			a.remaining -= output
+			a.used += total
+			a.mu.Unlock()
+			failure = streamErr
+			return
+		}
 		scanner := bufio.NewScanner(resp.Body)
 		scanner.Buffer(make([]byte, 4096), assistantModelBytes)
 		total, completion, size := 0, 0, 0

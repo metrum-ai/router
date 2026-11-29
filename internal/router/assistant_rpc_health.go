@@ -80,7 +80,8 @@ func probeEmbeddedAssistantRPC(ctx context.Context, dir string, cfg AssistantCon
 	}
 	// Exercise the production launcher and scoped tool handshake without starting
 	// a provider relay, resolving a provider key, or sending a prompt.
-	run := assistantPiRun{Model: cfg.Model, BaseURL: "http://127.0.0.1:1/v1", Token: "probe-only",
+	cfg.defaults()
+	run := assistantPiRun{API: cfg.API, ReasoningEffort: cfg.ReasoningEffort, Model: cfg.Model, BaseURL: "http://127.0.0.1:1/v1", Token: "probe-only",
 		MaxTokens: cfg.MaxTokens, Tools: append(append(assistantReadToolDefinitions(), assistantVisualDefinition()), assistantKeyDefinitions()...)}
 	run.Tools = append(run.Tools, assistantQuotaPivotDefinition())
 	run.Tools = append(run.Tools, assistantIncidentDefinitions()...)

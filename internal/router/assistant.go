@@ -19,6 +19,8 @@ import (
 )
 
 type AssistantConfig struct {
+	API                string `yaml:"api,omitempty" json:"api,omitempty"`
+	ReasoningEffort    string `yaml:"reasoning_effort,omitempty" json:"reasoning_effort,omitempty"`
 	ShutdownGrace      string `yaml:"shutdown_grace,omitempty" json:"shutdown_grace,omitempty"`
 	Runtime            string `yaml:"runtime,omitempty" json:"runtime,omitempty"`
 	Enabled            bool   `yaml:"enabled" json:"enabled"`
@@ -51,6 +53,15 @@ func (a *AssistantConfig) defaults() {
 	if a.Provider == "" {
 		a.Provider = "openai"
 	}
+	if a.API == "" {
+		a.API = "openai-completions"
+		if a.Provider == "openai" {
+			a.API = "openai-responses"
+		}
+	}
+	if a.ReasoningEffort == "" {
+		a.ReasoningEffort = "medium"
+	}
 	if a.BaseURL == "" {
 		switch a.Provider {
 		case "openai":
@@ -65,7 +76,7 @@ func (a *AssistantConfig) defaults() {
 	if a.APIKeyEnv == "" {
 		if a.Provider == "openrouter" {
 			a.APIKeyEnv = "OPENROUTER_API_KEY"
-		} else {
+		} else if a.Provider == "openai" {
 			a.APIKeyEnv = "OPENAI_API_KEY"
 		}
 	}
@@ -90,6 +101,16 @@ func (a AssistantConfig) validate() error {
 	if grace, err := time.ParseDuration(a.ShutdownGrace); err != nil || grace <= 0 || grace > 5*time.Minute {
 		return errors.New("assistant.shutdown_grace must be positive and at most 5m")
 	}
+	switch a.API {
+	case "openai-responses", "openai-completions":
+	default:
+		return errors.New("invalid assistant.api")
+	}
+	switch a.ReasoningEffort {
+	case "low", "medium", "high":
+	default:
+		return errors.New("assistant.reasoning_effort must be low, medium or high")
+	}
 	switch a.Runtime {
 	case "", "auto", "embedded", "system":
 	default:
@@ -99,6 +120,15 @@ func (a AssistantConfig) validate() error {
 	u, e := url.Parse(a.BaseURL)
 	if err != nil || timeout <= 0 || timeout > 5*time.Minute || e != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") || u.User != nil || a.MaxRounds < 1 || a.MaxRounds > 12 || a.MaxToolCalls < 1 || a.MaxToolCalls > 24 || a.MaxTokens <= 0 || a.MaxTokens > 32768 || a.RequestsPerMinute <= 0 || a.DailyTokenBudget <= 0 {
 		return errors.New("invalid server.admin_reports.assistant endpoint, timeout or limits")
+	}
+	if a.APIKeyEnv == "" || u.RawQuery != "" || u.Fragment != "" {
+		return errors.New("invalid assistant provider endpoint or credential")
+	}
+	// Built-in provider credentials are bound to the official HTTPS origin.
+	// Operators can configure a distinct key for a compatible endpoint.
+	official := map[string]string{"OPENAI_API_KEY": "api.openai.com", "OPENROUTER_API_KEY": "openrouter.ai"}
+	if host := official[a.APIKeyEnv]; host != "" && (u.Scheme != "https" || !strings.EqualFold(u.Host, host)) {
+		return errors.New("assistant provider key requires its official HTTPS origin")
 	}
 	return nil
 }

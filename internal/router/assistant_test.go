@@ -44,7 +44,7 @@ func TestAssistantConsoleTurn(t *testing.T) {
 			w.WriteHeader(400)
 			return
 		}
-		if req.Effort != "none" {
+		if req.Effort != "medium" {
 			writeJSON(w, 400, map[string]any{"error": map[string]any{"type": "invalid_request_error", "param": "reasoning_effort", "code": nil}})
 			return
 		}
@@ -76,7 +76,7 @@ func TestAssistantConsoleTurn(t *testing.T) {
 	dir := t.TempDir()
 	cfg := testConfig(t, provider.URL, "fixture", dir)
 	cfg.Server.UsageDB = freshSQLiteUsageDBConfigForTest(filepath.Join(dir, "usage.sqlite"))
-	cfg.Server.AdminReports = AdminReportsConfig{Enabled: true, PathPrefix: "/admin/reports/ops", DefaultSince: "24h", MaxRange: "31d", MaxRows: 100, Assistant: AssistantConfig{Enabled: true, BaseURL: provider.URL, APIKeyEnv: "ASSISTANT_TEST_MODEL_KEY", RequestsPerMinute: 1}}
+	cfg.Server.AdminReports = AdminReportsConfig{Enabled: true, PathPrefix: "/admin/reports/ops", DefaultSince: "24h", MaxRange: "31d", MaxRows: 100, Assistant: AssistantConfig{API: "openai-completions", Enabled: true, BaseURL: provider.URL, APIKeyEnv: "ASSISTANT_TEST_MODEL_KEY", RequestsPerMinute: 1}}
 	cfg.Server.AdminReports.Assistant.defaults()
 	cfg.Server.AdminAuth.Basic = AdminBasicAuthConfig{Enabled: true, AllowInsecureHTTP: true, TrustedProxyCIDRs: []string{"127.0.0.1/32"}}
 	for _, user := range []string{"admin", "viewer"} {
