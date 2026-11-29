@@ -21,6 +21,7 @@ func migrateQuotaDefaults(args []string) error {
 	fs := flag.NewFlagSet("config migrate", flag.ContinueOnError)
 	path := fs.String("config", "", "explicit path to an offline copy of the router configuration")
 	migrate := fs.Bool("quota-defaults", false, "migrate global quota defaults")
+	canonical := fs.Bool("canonical-export", false, "migrate an offline exported canonical document for re-import")
 	dry := fs.Bool("dry-run", false, "validate and print the proposal")
 	write := fs.Bool("write", false, "apply the validated proposal")
 	var q router.QuotaConfig
@@ -65,7 +66,7 @@ func migrateQuotaDefaults(args []string) error {
 	} else {
 		req.Defaults = &q
 	}
-	plan, err := migrateQuotaFile(*path, req, *write)
+	plan, err := migrateQuotaFile(*path, req, *write, *canonical)
 	if err != nil {
 		return err
 	}
@@ -73,7 +74,7 @@ func migrateQuotaDefaults(args []string) error {
 	return nil
 }
 
-func migrateQuotaFile(path string, req router.QuotaMigrationRequest, write bool) (router.QuotaMigrationPlan, error) {
+func migrateQuotaFile(path string, req router.QuotaMigrationRequest, write, canonical bool) (router.QuotaMigrationPlan, error) {
 	var empty router.QuotaMigrationPlan
 	info, err := os.Lstat(path)
 	if err != nil {
@@ -94,8 +95,10 @@ func migrateQuotaFile(path string, req router.QuotaMigrationRequest, write bool)
 	if err != nil {
 		return empty, err
 	}
-	if err := router.RequireFileQuotaMigration(original); err != nil {
-		return empty, err
+	if !canonical {
+		if err := router.RequireFileQuotaMigration(original); err != nil {
+			return empty, err
+		}
 	}
 	plan, patched, err := router.PlanQuotaDefaultsMigration(original, req, time.Now())
 	if err != nil || !write || !plan.Changed {
@@ -116,8 +119,10 @@ func migrateQuotaFile(path string, req router.QuotaMigrationRequest, write bool)
 	if closeErr != nil {
 		return empty, closeErr
 	}
-	if _, err := router.LoadConfig(stage.Name()); err != nil {
-		return empty, errors.New("staged configuration failed runtime validation; original preserved")
+	if !canonical {
+		if _, err := router.LoadConfig(stage.Name()); err != nil {
+			return empty, errors.New("staged configuration failed runtime validation; original preserved")
+		}
 	}
 	current, err := os.ReadFile(path)
 	if err != nil {

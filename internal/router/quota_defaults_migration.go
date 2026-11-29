@@ -91,6 +91,9 @@ func (r QuotaMigrationRequest) proposal(now time.Time) (QuotaMigrationPlan, erro
 }
 
 func quotaMappingValue(node *yaml.Node, key string) (*yaml.Node, error) {
+	if node.Anchor != "" {
+		return nil, errors.New("expand anchored root or server mappings before migration")
+	}
 	if node.Kind != yaml.MappingNode {
 		return nil, errors.New("expected a configuration mapping")
 	}
