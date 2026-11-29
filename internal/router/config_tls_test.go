@@ -708,7 +708,12 @@ func TestInstanceACMECachePaths(t *testing.T) {
 
 func TestInstanceACMECacheDatabaseBootstrap(t *testing.T) {
 	t.Setenv("MOCK_API_KEY", "test-only")
-	path := serveAuthE2EDB(t)
+	dir := t.TempDir()
+	dataDir := filepath.Join(dir, "local-state")
+	if err := os.Mkdir(dataDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dataDir, "config.sqlite")
 	migrations, closeDB, err := ConfigControlPlaneMigrationRunner(UsageDBConfig{Driver: "sqlite", Path: path})
 	if err != nil {
 		t.Fatal(err)
@@ -723,8 +728,7 @@ func TestInstanceACMECacheDatabaseBootstrap(t *testing.T) {
 	if err := ActivateConfigSet(migrations.db, "staging", id, "test"); err != nil {
 		t.Fatal(err)
 	}
-	dir := t.TempDir()
-	bootstrap := strings.Replace(serveAuthBootstrapYAML(t, path, "staging"), "server:\n", "server:\n  data_dir: local-state\n", 1)
+	bootstrap := strings.Replace(serveAuthBootstrapYAML(t, "config.sqlite", "staging"), "server:\n", "server:\n  data_dir: local-state\n", 1)
 	configFile := filepath.Join(dir, "bootstrap.yaml")
 	if err := os.WriteFile(configFile, []byte(bootstrap), 0600); err != nil {
 		t.Fatal(err)
@@ -735,6 +739,10 @@ func TestInstanceACMECacheDatabaseBootstrap(t *testing.T) {
 	}
 	check := func(c *Config) {
 		t.Helper()
+		if c.Server.ConfigSource.Path != path || c.StatePath != filepath.Join(dataDir, "router-state.json") ||
+			c.Server.Logging.Path != filepath.Join(dataDir, "requests.jsonl") || c.Server.UsageDB.Path != filepath.Join(dataDir, "usage.sqlite") {
+			t.Fatal("bootstrap and active storage paths must resolve on this replica")
+		}
 		for _, listener := range []ListenerTLSConfig{c.Server.TLS.ListenerTLSConfig, c.Admin.TLS.ListenerTLSConfig} {
 			if got, want := listener.managerConfig("serving", "tls").CacheDir, filepath.Join(dir, "local-state", "tls"); got != want {
 				t.Fatalf("cache_dir = %q, want %q", got, want)
