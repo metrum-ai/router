@@ -35,7 +35,18 @@ func privateAssistantDir(parent, name string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if !st.IsDir() || !assistantRuntimeOwned(st) || st.Mode().Perm() != 0700 {
+	// Only the two managed directories could have lost traversal during a
+	// legacy socket bind. Never repair the instance base or an arbitrary path.
+	if (name == "agent" || name == "runtime") && st.Mode() == os.ModeDir|0600 {
+		if err := repairAssistantDir(path, st); err != nil {
+			return "", err
+		}
+		st, err = os.Lstat(path)
+		if err != nil {
+			return "", err
+		}
+	}
+	if st.Mode() != os.ModeDir|0700 || !assistantRuntimeOwned(st) {
 		return "", errors.New("assistant directory must be private and service-owned")
 	}
 	return path, nil
