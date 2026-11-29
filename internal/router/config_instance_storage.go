@@ -41,6 +41,9 @@ func (c *Config) resolveInstanceStoragePaths() {
 			resolve(&mtls.TrustDomains[i].CAFiles[j])
 		}
 	}
+	if c.declaredStatePath == "" {
+		c.declaredStatePath = c.StatePath
+	}
 	resolve(&c.StatePath)
 	resolve(&c.Server.Logging.Path)
 	resolve(&c.Server.Security.Events.Path)

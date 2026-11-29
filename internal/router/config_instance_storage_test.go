@@ -58,3 +58,27 @@ func TestServingConfigResolvesRelativeAdminSocket(t *testing.T) {
 		t.Fatalf("admin socket = %q, want %q", got, want)
 	}
 }
+
+func TestInstanceStoragePreservesSignedQuotaState(t *testing.T) {
+	legacy := &Config{StatePath: "counters.json"}
+	oldKey, oldID := quotaStateIntegrityKey(legacy)
+	raw, err := marshalIntegrityState(map[string]int{"requests": 95}, oldID, oldKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, base := range []string{t.TempDir(), t.TempDir()} {
+		cfg := *legacy
+		cfg.baseDir = base
+		cfg.resolveInstanceStoragePaths()
+		cfg.resolveInstanceStoragePaths()
+		key, id := quotaStateIntegrityKey(&cfg)
+		got, signed, err := unmarshalIntegrityState[map[string]int](raw, id, key)
+		if err != nil || !signed || got["requests"] != 95 || cfg.StatePath != filepath.Join(base, "counters.json") {
+			t.Fatalf("migrated state: signed=%v counts=%v err=%v", signed, got, err)
+		}
+		tampered := strings.Replace(string(raw), "95", "96", 1)
+		if _, _, err := unmarshalIntegrityState[map[string]int]([]byte(tampered), id, key); err == nil {
+			t.Fatal("accepted modified counters")
+		}
+	}
+}
