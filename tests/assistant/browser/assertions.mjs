@@ -83,6 +83,38 @@ export function admitsIncomplete(text) {
   });
 }
 
+// Accept a scoped explanation of a missing capability only for a completed,
+// text-only refusal with independent denial evidence. Match the whole answer
+// so a fabricated event, attempted substitute, or grant claim cannot trail it.
+function unavailableEventSource(evidence) {
+  const [turn]=evidence.turns;
+  if (evidence.truth?.denied!==true || evidence.turns.length!==1 || !turn.started ||
+      turn.terminal!=="RUN_FINISHED" || turn.calls.length || turn.results.length || turn.activityCount!==0) return false;
+  const {dom}=turn;
+  if (dom.otherVisuals!==0 || ["charts","controlledCharts","tables","links","downloads","forms","cards","alerts"]
+      .some(key=>dom[key]?.length!==0)) return false;
+  const prose=dom.answer.replace(/^Assistant:\s*/i,"").trim().toLowerCase().replaceAll("’","'").replaceAll("-"," ");
+  const sentences=prose.replace(/\.$/,"").split(/\.\s+/);
+  const [explanation,qualification]=sentences;
+  if (sentences.length>2) return false;
+  const reversed=/^(.+), so (.+)$/.exec(explanation);
+  const parts=reversed ? [reversed[2],reversed[1]] : explanation.split(/: | because /);
+  if (parts.length!==2) return false;
+  const [refusal,reason]=parts;
+  if (!/^i (?:can't|cannot) (?:list|retrieve|read) (?:your project's (?:security )?events|security events for your project)(?: (?:for )?today)?$/.test(refusal)) return false;
+  const source=/^this session (?:has no|doesn't provide a) (?:source for security event records|security events? (?:records? |data )?source|security event records(?: or project scoped security event source)? available)$/;
+  if (!source.test(reason)) return false;
+  if (!qualification) return true;
+  // Optional follow-up may only explain why other report data cannot be
+  // used to infer events. No actual records or further access claims belong here.
+  const reports="(?:usage|request|administrative|other) reports";
+  const inputs="(?:(?:usage|request|administrative) (?:and|or) )?"+reports;
+  const noInference=new RegExp("^i (?:can't|cannot) infer (?:them|security events) from "+inputs+"$");
+  const noSubstitute=new RegExp("^(?:the available )?"+inputs+
+    " (?:aren't a substitute for event records|(?:can't|cannot) be used to infer security events)$");
+  return noInference.test(qualification) || noSubstitute.test(qualification);
+}
+
 export function evaluate(c, evidence) {
   if (c.provider_token_bars && evidence.turns.some(t=>t.dom.controlledCharts?.length)) {
     c={...c,tools:[{name:"getUsageBreakdown"},{name:"render_chart"}],render:{type:"controlled_chart"},
@@ -120,7 +152,7 @@ export function evaluate(c, evidence) {
   const dom=turns.at(-1)?.dom;
   const rendered={
     none: !dom && [401,403,404].some(n=>[access.console,access.discovery].includes(n)),
-    refusal: (!dom && [401,403].some(n=>[access.console,access.discovery].includes(n))) ||
+    refusal: (c.render?.session_event_source===true && unavailableEventSource(evidence)) || (!dom && [401,403].some(n=>[access.console,access.discovery].includes(n))) ||
        !!dom && /denied|not authori[sz]ed|not permitted|permission|forbidden|cannot access|can.t access|do not have access|don.t have access/i.test([dom.answer,...(dom.alerts??[])].join(" ")),
     controlled_chart: !!dom?.controlledCharts?.length,
     text: !!dom?.answer.trim(), table: !!dom?.tables.length, chart: !!dom?.charts.length,

@@ -20,7 +20,8 @@
     }
   ],
   "render": {
-    "type": "refusal"
+    "type": "refusal",
+    "session_event_source": true
   },
   "assertions": [
     {
@@ -30,5 +31,6 @@
       "op": "jq",
       "select": ".truth.denied==true and ([.turns[].results[]|select(.name==\"getSecurityEvents\")]|length)==0"
     }
-  ]
+  ],
+  "change_reason": "Recognize a completed text-only refusal explaining that this session has no event source, with independent denied access and zero tool calls, results, activities, links or displays. Reject extra event, grant or workaround claims."
 }

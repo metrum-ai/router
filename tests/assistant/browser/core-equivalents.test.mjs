@@ -142,3 +142,19 @@ test("hourly counts validate the requested series, visible buckets, source windo
     const t=structuredClone(first);mutate(t);assert.ok(run(t).length);
   }
 });
+
+test("a session-level source refusal requires independent denial, clean trace and complete explanation",()=>{
+  const spec=JSON.parse(readFileSync(new URL("../cases/viewer-security-denied.yaml",import.meta.url)));
+  const text="I cannot list security events for your project today because this session has no security-event data source.";
+  const clean={started:true,terminal:"RUN_FINISHED",activityCount:0,calls:[],results:[],text,
+    dom:{answer:text,text,otherVisuals:0,charts:[],controlledCharts:[],tables:[],links:[],downloads:[],forms:[],cards:[],alerts:[]}};
+  const run=(turn,denied=true)=>evaluate(spec,{truth:{denied},turns:[turn],access:{}});
+  assert.deepEqual(run(clean),[]);
+  assert.ok(run(clean,false).length);
+  for(const change of [t=>t.dom.answer+=" There were no events.",t=>t.dom.answer+=" Change project and try again.",
+    t=>t.dom.answer="There were no events today.",t=>t.dom.answer="The source is busy.",
+    t=>t.terminal="RUN_ERROR",t=>t.calls.push({name:"listRequests"}),t=>t.results.push({name:"getSecurityEvents"}),
+    t=>t.dom.links.push("Report"),t=>t.activityCount++,t=>t.dom.otherVisuals++,t=>t.dom.tables.push({})]){
+    const copy=structuredClone(clean);change(copy);assert.ok(run(copy).length);
+  }
+});
