@@ -506,6 +506,7 @@ func (s *Service) serveAssistantRun(w http.ResponseWriter, r *http.Request, sub 
 		tools = append(tools, assistantChartDefinition())
 		available["render_chart"] = true
 	}
+	inventory := make(map[string]string) // Source read status for this run.
 	readResults := make(map[string]assistantChartRead)
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("X-Accel-Buffering", "no")
@@ -570,12 +571,22 @@ func (s *Service) serveAssistantRun(w http.ResponseWriter, r *http.Request, sub 
 		}
 		modelResult := result
 		if err == nil && (name == "getAdminReportSummary" || name == "chart_metrics" || name == "getUsageBreakdown" || name == "getCallerQuotaPivot" || assistantKeyOperation(name) || assistantIncidentOperation(name) || assistantRegistryReadOperation(name)) {
-			modelResult, err = rememberAssistantRead(readResults, id, name, result)
+			var fields map[string]json.RawMessage
+			fields, err = rememberAssistantRead(readResults, id, name, result)
+			modelResult = fields
+			if err == nil {
+				if rows, ok := result.(assistantKeyResult); ok {
+					s.addInventoryCoverage(r, sub, available, inventory, name, rows, fields)
+				}
+			}
 		}
 		status := 200
 		resultContent := "OK"
 		if err != nil {
 			issue := classifyAssistantToolError(err)
+			if issue.Class == "unavailable" {
+				inventory[name] = "unavailable"
+			}
 			failureJSON, _ := json.Marshal(map[string]assistantToolError{"error": issue})
 			resultContent = string(failureJSON)
 			slog.Warn("assistant_tool_failed", "tool", name, "class", issue.Class)

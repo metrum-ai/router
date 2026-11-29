@@ -21,9 +21,9 @@ type assistantKeyContract struct {
 var callerQuotaNotFound = assistantToolError{"not-found", "No visible caller matched that exact ID. If listCallers is available, match the requested status, environment and project against its rows. Retry getCallerQuota with the unique matching row’s id. If several match, ask which caller ID the user means. If none match or listing is unavailable, ask for the exact caller ID."}
 
 var assistantKeyContracts = []assistantKeyContract{
-	{"listCallers", authzObjectAdminCallers, authzActionList, "", "Inference API-key directory. Lists caller IDs, owners, status, environment, project and allowed model groups. Administrative client credentials belong to the separate admin-client directory.", false},
+	{"listCallers", authzObjectAdminCallers, authzActionList, "", "Inference API-key directory. Lists caller IDs, owners, status, environment, project and allowed model groups.", false},
 	{"getCallerQuota", authzObjectAdminQuotas, authzActionRead, "id", "Read one caller’s effective daily, monthly and lifetime policy by caller ID (id). For example, effective_quota.quota.month.requests is the monthly cap and effective_quota.origins[\"month.requests\"] gives its source and scope. Look up each requested dimension separately. For a descriptive reference or a not-found result, use listCallers to match status, environment and project. Retry with the matching row’s id, or ask which ID if several match.", false},
-	{"listAdminClients", adminClientsObject, "list", "", "Administrative API-key directory. Lists administrative clients and each credential ID with its owner, status and UTC expiry. Inference caller keys belong to the separate caller directory.", true},
+	{"listAdminClients", adminClientsObject, "list", "", "Administrative API-key directory. Lists administrative clients and each credential ID with its owner, status and UTC expiry.", true},
 	{"getAdminClient", adminClientsObject, "get", "client", "Read the authoritative detail for a named administrative client. Its credential rows contain credential IDs, status, creation, expiration and last use in UTC when recorded. The client argument is the administrative client ID.", true},
 	{"getAdminClientAccessReview", adminClientsObject, "review", "", "Review admin machine credentials and their effective permissions.", true},
 }
@@ -68,6 +68,7 @@ type assistantKeyRow struct {
 	Quota       string `json:"quota,omitempty"`
 }
 type assistantKeyResult struct {
+	truncated      bool
 	Rows           []assistantKeyRow    `json:"rows"`
 	EffectiveQuota *ResolvedCallerQuota `json:"effective_quota,omitempty"`
 }
@@ -173,6 +174,7 @@ func (s *Service) assistantCallerKeyRows(r *http.Request, sub adminAuthSubject, 
 		if failure != nil {
 			return result, callerDirectoryUnavailable
 		}
+		result.truncated = len(callers.Callers) > assistantKeyMaxRows
 		for _, caller := range callers.Callers {
 			row := assistantKeyRow{ID: keyField(caller.ID), Kind: "caller", Project: keyField(caller.Project), Environment: keyField(caller.Environment), Owner: keyField(caller.OwnerUser), Created: keyField(caller.TokenIssuedAt), Status: keyField(caller.Status), Groups: keyField(strings.Join(caller.Allow, ", "))}
 			scoped := sub
@@ -250,11 +252,16 @@ func (s *Service) assistantClientKeyRows(r *http.Request, name, id string) (assi
 		}
 	}
 	for _, client := range clients {
-		result.Rows = append(result.Rows, assistantKeyRow{ID: keyField(client.ID), Kind: "client", Status: client.Status, Created: keyTime(client.CreatedAt)})
 		if len(result.Rows) == assistantKeyMaxRows {
+			result.truncated = true
 			break
 		}
+		result.Rows = append(result.Rows, assistantKeyRow{ID: keyField(client.ID), Kind: "client", Status: client.Status, Created: keyTime(client.CreatedAt)})
 		for _, cred := range client.Credentials {
+			if len(result.Rows) == assistantKeyMaxRows {
+				result.truncated = true
+				return result, nil
+			}
 			row := assistantKeyRow{ID: keyField(cred.ID), Kind: "credential", Owner: keyField(client.ID), Status: cred.Status, Created: keyTime(cred.CreatedAt), Expiry: keyTime(cred.ExpiresAt)}
 			if cred.LastUsedAt != nil {
 				row.LastUsed = keyTime(*cred.LastUsedAt)
@@ -269,10 +276,44 @@ func (s *Service) assistantClientKeyRows(r *http.Request, name, id string) (assi
 				row.Permissions = keyField(strings.Join(perms, ", "))
 			}
 			result.Rows = append(result.Rows, row)
-			if len(result.Rows) == assistantKeyMaxRows {
-				return result, nil
-			}
 		}
 	}
 	return result, nil
+}
+
+// Inventory coverage is model context for the current run. The canonical rows
+// and chart references remain projections of the individual source.
+func (s *Service) addInventoryCoverage(r *http.Request, sub adminAuthSubject, offered map[string]bool, status map[string]string, name string, rows assistantKeyResult, fields map[string]json.RawMessage) {
+	if name != "listCallers" && name != "listAdminClients" {
+		return
+	}
+	status[name] = "read"
+	if rows.truncated {
+		status[name] = "truncated"
+	}
+	type source struct {
+		Scope     string `json:"scope"`
+		Operation string `json:"operation"`
+		Status    string `json:"status"`
+	}
+	var sources []source
+	complete := true
+	for _, entry := range []source{{Scope: "inference_callers", Operation: "listCallers"}, {Scope: "administrative_clients_and_credentials", Operation: "listAdminClients"}} {
+		if !offered[entry.Operation] {
+			continue
+		}
+		c, _ := assistantKeyContractFor(entry.Operation)
+		if _, _, denied := s.reportsAuthorize(r, sub, c.object, c.action, c.global); denied {
+			continue
+		}
+		entry.Status = status[entry.Operation]
+		if entry.Status == "" {
+			entry.Status = "unread"
+		}
+		complete = complete && entry.Status == "read"
+		sources = append(sources, entry)
+	}
+	if len(sources) > 0 {
+		fields["inventory_coverage"], _ = json.Marshal(map[string]any{"inventory": "api_keys", "current_operation": name, "granted_sources": sources, "complete_for_granted_sources": complete})
+	}
 }

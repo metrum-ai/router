@@ -12,7 +12,7 @@ type assistantChartRead struct {
 
 // A run owns its result map. Only successfully projected and filtered reads
 // enter the map, and each reference names the corresponding AG-UI tool call.
-func rememberAssistantRead(results map[string]assistantChartRead, id, name string, result any) (any, error) {
+func rememberAssistantRead(results map[string]assistantChartRead, id, name string, result any) (map[string]json.RawMessage, error) {
 	raw, err := json.Marshal(result)
 	if err != nil || len(raw) > assistantModelBytes {
 		return nil, internalToolError
