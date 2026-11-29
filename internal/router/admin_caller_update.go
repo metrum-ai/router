@@ -17,15 +17,19 @@ type adminCallerUpdateRequest struct {
 }
 
 type adminCallerRatePatch struct {
-	RPM        *int `json:"rpm,omitempty"`
-	TPM        *int `json:"tpm,omitempty"`
-	Concurrent *int `json:"concurrent,omitempty"`
+	Remove     []string `json:"remove,omitempty"`
+	RPM        *int     `json:"rpm,omitempty"`
+	TPM        *int     `json:"tpm,omitempty"`
+	Concurrent *int     `json:"concurrent,omitempty"`
 }
 
 func (body adminCallerUpdateRequest) apply(cfg *Config, caller *CallerConfig) error {
 	invalid := configAdminError(422, "invalid-caller-update", "caller groups, rate limits or labels are invalid")
 	if body.Allow == nil && body.Rate == nil && body.Labels == nil {
 		return invalid
+	}
+	if caller.Honeytoken != nil && (body.Allow != nil || body.Rate != nil) {
+		return configAdminError(422, "honeytoken-protected", "honeytoken allowed groups and rate limits cannot be edited")
 	}
 	if body.Allow != nil {
 		if len(*body.Allow) == 0 || len(*body.Allow) > 256 {
@@ -41,22 +45,29 @@ func (body adminCallerUpdateRequest) apply(cfg *Config, caller *CallerConfig) er
 		caller.Allow = *body.Allow
 	}
 	if rate := body.Rate; rate != nil {
-		if rate.RPM == nil && rate.TPM == nil && rate.Concurrent == nil {
+		if rate.RPM == nil && rate.TPM == nil && rate.Concurrent == nil && len(rate.Remove) == 0 {
 			return invalid
 		}
-		for _, value := range []*int{rate.RPM, rate.TPM, rate.Concurrent} {
-			if value != nil && *value < 0 {
+		fields := map[string]struct{ patch, stored *int }{
+			"rpm": {rate.RPM, &caller.Rate.RPM}, "tpm": {rate.TPM, &caller.Rate.TPM},
+			"concurrent": {rate.Concurrent, &caller.Rate.Concurrent},
+		}
+		for _, name := range rate.Remove {
+			field, ok := fields[name]
+			if !ok || field.patch != nil {
 				return invalid
 			}
+			*field.stored = 0
+			delete(fields, name) // A second removal of the same field is invalid.
 		}
-		if rate.RPM != nil {
-			caller.Rate.RPM = *rate.RPM
-		}
-		if rate.TPM != nil {
-			caller.Rate.TPM = *rate.TPM
-		}
-		if rate.Concurrent != nil {
-			caller.Rate.Concurrent = *rate.Concurrent
+		for _, field := range fields {
+			if field.patch == nil {
+				continue
+			}
+			if *field.patch <= 0 {
+				return invalid
+			}
+			*field.stored = *field.patch
 		}
 	}
 	if body.Labels != nil {
@@ -105,7 +116,7 @@ func (h *configAdminHandler) handleUpdateCaller(w http.ResponseWriter, r *http.R
 			if caller.ID != id {
 				continue
 			}
-			if authzDomainForProjectEnvironment(normalizeAccountID(caller.Project), normalizeAccountID(caller.Environment)) != subject.domain {
+			if subject.domain != AdminGlobalDomain && authzDomainForProjectEnvironment(normalizeAccountID(caller.Project), normalizeAccountID(caller.Environment)) != subject.domain {
 				return configAdminError(403, "admin-forbidden", "caller domain differs from the authorized target")
 			}
 			callerIndex = i
@@ -123,7 +134,11 @@ func (h *configAdminHandler) handleUpdateCaller(w http.ResponseWriter, r *http.R
 			return
 		}
 	}
-	writeJSON(w, 200, map[string]any{"caller_id": id, "revision": result.Revision, "set_id": result.SetID})
+	receipt := map[string]any{"caller_id": id, "revision": result.Revision, "set_id": result.SetID}
+	if body.Rate != nil && len(body.Rate.Remove) > 0 {
+		receipt["removed_rate_limits"] = body.Rate.Remove
+	}
+	writeJSON(w, 200, receipt)
 }
 
 // Change only keys owned by this operation. Re-encoding the entire typed Config
@@ -156,6 +171,9 @@ func (body adminCallerUpdateRequest) patchDocument(raw []byte, callerIndex int) 
 			if v != nil {
 				values[k] = *v
 			}
+		}
+		for _, field := range rate.Remove {
+			delete(values, field)
 		}
 		row["rate"] = values
 	}

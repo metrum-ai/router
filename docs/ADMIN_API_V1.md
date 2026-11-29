@@ -527,6 +527,12 @@ make admin-openapi-check  # drift + schema-coverage + registry integrity
 {"allow":["support"],"rate":{"rpm":120},"labels":{"team":"support"}}
 ```
 
-Supply at least one of these fields. An allow list replaces the previous list and accepts 1–256 distinct configured model groups. Rate fields are nonnegative integer limits for `rpm`, `tpm` and `concurrent`; omitted limits retain their values. Labels replace the previous descriptive metadata. An empty object clears the labels. A caller may have up to 32 labels, with ASCII letters, digits, dots, underscores or hyphens in keys (1–64 bytes), and up to 128 bytes of text without control characters in each value. Existing credentials, roles, status, quota and project membership are preserved.
+Supply at least one of these fields. An allow list replaces the previous list and accepts 1–256 distinct configured model groups.
+
+Set a positive integer for requests per minute (`rpm`), tokens per minute (`tpm`) or simultaneous in-flight requests (`concurrent`). Omitted limits retain their values. To remove a caller-level cap, send e.g. `{"rate":{"remove":["rpm","concurrent"]}}`. The success receipt echoes the names in `removed_rate_limits`. The quota status read shows zero for each removed cap. Other admission controls still apply. Zero, negative values, duplicate removal names and setting and removing the same limit are rejected.
+
+Honeytokens accept label edits only. A caller-domain update grant authorizes that domain. An administrator with a global caller-update grant can edit across domains.
+
+Labels replace the previous descriptive metadata. An empty object clears the labels. A caller may have up to 32 labels, with ASCII letters, digits, dots, underscores or hyphens in keys (1–64 bytes), and up to 128 bytes of text without control characters in each value. Existing credentials, roles, status, quota and project membership are preserved.
 
 Run `metrum-ai-routerctl callers update --file caller-patch.json --if-match '"rev-7"' --idempotency-key change-42 CALLER_ID` with the usual admin connection flags or environment. Success returns `caller_id`, `set_id` and `revision`. A stale revision requires a fresh read before retrying.

@@ -4,6 +4,7 @@
 package main
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -46,6 +47,14 @@ func TestOnlineCommandsUseAdminV1WithoutDatabaseCredentials(t *testing.T) {
 		}
 		requests = append(requests, r.Method+" "+r.URL.Path)
 		w.Header().Set("Content-Type", "application/json")
+		if key == "PATCH /admin/v1/callers/alice" {
+			var patch struct{ Rate struct{ Remove []string } }
+			if err := json.NewDecoder(r.Body).Decode(&patch); err != nil || len(patch.Rate.Remove) != 1 || patch.Rate.Remove[0] != "tpm" {
+				t.Error("CLI lost explicit removal")
+			}
+			_, _ = w.Write([]byte(`{"caller_id":"alice","revision":8,"removed_rate_limits":["tpm"]}`))
+			return
+		}
 		_, _ = w.Write([]byte(`{"ok":true}`))
 	}))
 	defer server.Close()
@@ -64,7 +73,7 @@ func TestOnlineCommandsUseAdminV1WithoutDatabaseCredentials(t *testing.T) {
 		t.Fatal(err)
 	}
 	patchPath := filepath.Join(dir, "caller.json")
-	if err := os.WriteFile(patchPath, []byte(`{"rate":{"rpm":10}}`), 0600); err != nil {
+	if err := os.WriteFile(patchPath, []byte(`{"rate":{"rpm":10,"remove":["tpm"]}}`), 0600); err != nil {
 		t.Fatal(err)
 	}
 	commands := [][]string{
@@ -140,6 +149,14 @@ func TestOnlineCommandsUseAdminV1WithoutDatabaseCredentials(t *testing.T) {
 		output, err := cmd.CombinedOutput()
 		if err != nil {
 			t.Fatalf("routerctl %v: %v: %s", args, err, output)
+		}
+		if args[0] == "callers" && args[1] == "update" {
+			var receipt struct {
+				Removed []string `json:"removed_rate_limits"`
+			}
+			if json.Unmarshal(output, &receipt) != nil || len(receipt.Removed) != 1 || receipt.Removed[0] != "tpm" {
+				t.Fatal("removed rate limit missing from CLI output")
+			}
 		}
 		if strings.Contains(string(output), token) {
 			t.Fatalf("routerctl %v leaked admin credential", args)

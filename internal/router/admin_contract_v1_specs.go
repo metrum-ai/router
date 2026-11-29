@@ -462,9 +462,9 @@ var adminV1OperationSpecs = []Operation{
 	{
 		ID: "updateCaller", Method: "PATCH", Path: "/admin/v1/callers/{id}",
 		Summary:     "Edit caller allowed model groups, rate limits and descriptive labels",
-		Description: "Replaces supplied allow and labels collections. Only supplied rate limits change. Identity, credentials, privileges, quota and containment are preserved.",
+		Description: "Replaces supplied allow and labels collections. Positive rpm, tpm and concurrent values set limits. rate.remove names limits to clear. The receipt lists removed_rate_limits. Honeytokens permit label edits only. Identity, credentials, privileges, quota and containment are preserved.",
 		Object:      authzObjectAdminCallers, Action: "update", Domain: AdminDomainCallerTarget,
-		Request: adminCallerUpdateRequest{}, Response: adminOpenObject{Members: []string{"caller_id", "revision", "set_id"}},
+		Request: adminCallerUpdateRequest{}, Response: adminOpenObject{Members: []string{"caller_id", "revision", "set_id", "removed_rate_limits"}},
 		Errors: []int{400, 403, 404, 409, 412, 422, 428, 503}, Concurrency: AdminConcurrencyRevision, Idempotency: AdminIdempotencyStore,
 		RateClass: AdminRateClassWrite, HandlerKey: "callers.update",
 	},

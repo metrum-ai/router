@@ -1121,6 +1121,12 @@
           "concurrent": {
             "type": "integer"
           },
+          "remove": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "rpm": {
             "type": "integer"
           },
@@ -2624,7 +2630,7 @@
     },
     "/admin/v1/callers/{id}": {
       "patch": {
-        "description": "Replaces supplied allow and labels collections. Only supplied rate limits change. Identity, credentials, privileges, quota and containment are preserved.",
+        "description": "Replaces supplied allow and labels collections. Positive rpm, tpm and concurrent values set limits. rate.remove names limits to clear. The receipt lists removed_rate_limits. Honeytokens permit label edits only. Identity, credentials, privileges, quota and containment are preserved.",
         "operationId": "updateCaller",
         "parameters": [
           {
@@ -2670,7 +2676,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "description": "Open object. Documented members: caller_id, revision, set_id.",
+                  "description": "Open object. Documented members: caller_id, revision, set_id, removed_rate_limits.",
                   "type": "object"
                 }
               }

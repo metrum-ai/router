@@ -358,8 +358,16 @@ func (m *adminV1Mount) wrap(op Operation, handler http.HandlerFunc) http.Handler
 		// Reports and the caller-directory listing keep the handler's own per-domain
 		// decisions authoritative, so no contract-layer gate runs here.
 		if op.Domain != AdminDomainHandler && op.HandlerKey != "callers.list" {
-			for _, domain := range domains {
-				if decisionErr := m.deps.Authorize(ctx, principal, domain, op.Object, op.Action); decisionErr != nil {
+			for i, domain := range domains {
+				decisionErr := m.deps.Authorize(ctx, principal, domain, op.Object, op.Action)
+				if op.ID == "updateCaller" && errors.Is(decisionErr, ErrAdminForbidden) && domain != AdminGlobalDomain && m.deps.domainFor(principal) == AdminGlobalDomain {
+					// Only an explicit global caller-update grant may edit across caller domains.
+					decisionErr = m.deps.Authorize(ctx, principal, AdminGlobalDomain, op.Object, op.Action)
+					if decisionErr == nil {
+						domains[i] = AdminGlobalDomain
+					}
+				}
+				if decisionErr != nil {
 					status, code := adminAuthorizationProblem(decisionErr)
 					if !m.recordDenial(ctx, AdminDenialRecord{
 						At: started, PrincipalKind: principal.Kind, PrincipalSubject: principal.Subject,
