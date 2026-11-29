@@ -13,11 +13,11 @@ function visibleCount(answer,field,want,since) {
   const after = new RegExp("\\b"+label+"(?: count)?\\s*[:=]\\s*"+number,"gi");
   const values = [...answer.matchAll(before),...answer.matchAll(after)];
   // Reject an unbound competing number, even when another phrase is correct.
-  const window=since==="168h" ? /\b(?:past|last) (?:seven|7) days\b/gi : /\b(?:past|last|same)[ -]+24[ -]hours?\b/gi;
+  const window=since==="168h" ? /\b(?:past|last) (?:seven|7) days\b/gi : /\b(?:past|last|same|that)[ -]+24[ -]hours?\b/gi;
   const rest=answer.replace(/^Assistant:\s*/i,"").replace(before," ").replace(after," ")
     .replace(window," ")
     .replace(/\((?:(?:Nov(?:ember)?|Dec(?:ember)?|Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?) \d{1,2}[–-]\d{1,2}, \d{4} UTC)\)/gi,"");
-  if (!neutral(rest,"there were was recorded made observed counted total in over the same period during".split(" "))) return false;
+  if (!neutral(rest,"there were was recorded made observed counted total in over the that utc same period during".split(" "))) return false;
   return values.length > 0 && values.every(m=>/^\d+$|^\d{1,3}(?:,\d{3})+$/.test(m[1]) &&
     Number(m[1].replaceAll(",",""))===want);
 }
@@ -40,6 +40,22 @@ function inputAndResult(turn,rule,failed,accept) {
 function count(turn,field,want,since,failed) {
   const alternatives = field==="fallbacks" ? ["errorsFallbacks"] : ["getAdminReportOverview"];
   if (!Number.isSafeInteger(want) || !visibleCount(turn.dom.answer,field,want,since)) return false;
+  if (since==="24h" && turn.calls.some(c=>c.name==="chart_metrics")) {
+    const [call]=turn.calls, [result]=turn.results;
+    const metric=call.args.metric, label=field==="errors" ? "Errors" : "Fallbacks";
+    if (turn.calls.length!==1 || turn.results.length!==1 || failed(call) || result.name!=="chart_metrics" ||
+        !["errors_fallbacks","requests"].includes(metric) || !equal({...call.args,step:call.args.step??"1h"},{metric,since,step:"1h"})) return false;
+    const v=result.value, [table]=turn.dom.tables, hour=3600000;
+    if (v.chart_id!==metric || Date.parse(v.to)-Date.parse(v.from)!==24*hour ||
+        Object.keys(v.filters??{}).length || !equal(turn.dom.charts,[metric]) || turn.dom.tables.length!==1 ||
+        table.source!=="Chart result" || !equal(table.headers,["Series","Bucket","Value"])) return false;
+    const start=Math.floor(Date.parse(v.from)/hour)*hour;
+    const series=v.series.filter(s=>s.name===label);
+    return series.length===1 && v.series.every(s=>s.unit==="count" && s.points.length===24 &&
+      s.points.every((p,i)=>Date.parse(p.x)===start+i*hour && p.x_unix_ms===Date.parse(p.x) && Number.isSafeInteger(p.y) && p.y>=0)) &&
+      equal(table.rows,v.series.flatMap(s=>s.points.map(p=>[s.name,p.x,String(p.y)]))) &&
+      series[0].points.reduce((n,p)=>n+p.y,0)===want;
+  }
   return inputAndResult(turn,{name:"getAdminReportSummary",alternatives,args:{since},allowLimit:true},failed,(name,v)=>{
     if (name==="getAdminReportSummary") return v.summary[field]===want;
     if (name==="getAdminReportOverview") return v.rows.length===1 && v.rows[0][field]===want;

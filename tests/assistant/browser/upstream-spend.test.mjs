@@ -47,3 +47,18 @@ for (const [index,path] of paths.entries()) test("recorded spend and independent
     reject(t=>{t.dom.controlledCharts[0].tables[0].rows[0][1]="0.015";});
   }
 });
+
+test("interval endpoints and decimal precision must match the source and displayed table",()=>{
+  const data=load(new URL("./fixtures/upstream-spend.json",import.meta.url));
+  const turn={...summarize(data.streams[0].events),dom:data.rendered[0]};
+  const evidence={...data,turns:[turn]}, value=turn.results[0].value;
+  const time=s=>new Date(s).toISOString().replace("T"," ").slice(0,19);
+  const base=turn.dom.answer;
+  const check=clause=>{turn.dom.answer=base+"\n\n"+clause;return evaluate(spec,evidence).length===0;};
+  assert.ok(check("Scope: the rolling 24-hour window ending "+time(value.to)+" UTC."));
+  assert.equal(check("Scope: the rolling 24-hour window ending "+time(value.from)+" UTC."),false);
+  assert.equal(check(time(value.to)+" UTC to "+time(value.from)+" UTC"),false);
+  assert.ok(check("The source reports costs to three decimal places; the values above are padded to six decimal places."));
+  assert.equal(check("The source reports costs to six decimal places."),false);
+  assert.equal(check("The values above are padded to three decimal places."),false);
+});

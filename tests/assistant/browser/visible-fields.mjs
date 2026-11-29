@@ -79,3 +79,19 @@ export function detailProse(text,oracle) {
     .replace(/(?<![\w.+-])(\d+(?:\.\d+)?)\s*(?:ms|milliseconds?)\b/gi,(_,n)=>check(n,String(oracle.latencyMs)));
   return claims>0 && !invalid && neutral(text,[...connective,"request","id","returned","took","latency","completed","status","code"]);
 }
+
+// Consume a UTC interval only in source order, or an explicitly labelled endpoint.
+export function stripUsageWindow(text,from,to) {
+  const formats = stamp => {
+    const d=new Date(stamp), iso=d.toISOString().replace("T"," ");
+    const month=d.toLocaleString("en-US",{month:"short",timeZone:"UTC"});
+    return [iso.slice(0,19),iso.slice(0,16),month+" "+d.getUTCDate()+", "+d.getUTCFullYear()+" "+iso.slice(11,16),
+      month+" "+d.getUTCDate()+", "+iso.slice(11,16)];
+  };
+  const start=formats(from), end=formats(to);
+  for (const [i,a] of start.entries()) {
+    const range=new RegExp(escape(a)+"(?: UTC)?(?:\\s+to\\s+|\\s*[–—]\\s*)"+escape(end[i])+"(?: UTC)?(?![\\d:])","gi");
+    text=text.replace(range," ").replace(new RegExp("\\bending "+escape(end[i])+"(?: UTC)?(?![\\d:])","gi")," ");
+  }
+  return text.replace(/\b(?:last|rolling|the) 24[ -]hours?\b/gi," ");
+}

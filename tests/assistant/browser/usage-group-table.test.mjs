@@ -25,3 +25,22 @@ for(const [index,path] of paths.entries()) test("recorded group table and negati
     assert.ok(evaluate(spec,e).length,mutate.toString());
   }
 });
+
+test("Markdown alone cannot substitute for a host table; every host measurement is bound",()=>{
+  const record=JSON.parse(readFileSync(new URL("./fixtures/group-requests.json",import.meta.url)));
+  const turn={...summarize(record.streams[0].events),dom:record.rendered[0]};
+  turn.calls.splice(1); turn.results.splice(1);
+  turn.dom.controlledCharts=[];
+  turn.dom.tables=turn.dom.tables.filter(t=>t.source==="assistant-answer");
+  const run=()=>evaluate(spec,{...record,turns:[turn]});
+  assert.ok(run().length);
+  const table={source:"Usage by model group",headers:["Model group","Requests","Errors","Tokens","Spend (USD)"],
+    rows:turn.results[0].value.rows.map(r=>[r.modelGroup,r.requests,r.errors,r.tokens,r.spendUsd].map(String))};
+  turn.dom.tables.push(table);
+  assert.deepEqual(run(),[]);
+  for (const col of [0,1,2,3,4]) {
+    const old=table.rows[0][col];table.rows[0][col]="incorrect";
+    assert.ok(run().length);table.rows[0][col]=old;
+  }
+  turn.dom.tables[0].rows[0][1]="0";assert.ok(run().length);
+});
