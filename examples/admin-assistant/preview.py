@@ -92,9 +92,7 @@ def configure(work, mock_port):
             backend = {"mode": "external_process", "external_process": {
                 "executable": str(cli), "pass_env": ["PI_CODING_AGENT_DIR", "PI_CODING_AGENT_SESSION_DIR"],
                 "skill_dirs": skills}}
-            config = config.replace("      provider: openai", "      provider: openai\n      backend: " + json.dumps(backend))
-        elif os.getenv("ASSISTANT_EVAL_BACKEND") == "embedded":
-            config = config.replace("      provider: openai", "      provider: openai\n      backend: {mode: embedded}")
+            config = config.replace("      backend: {mode: embedded}", "      backend: " + json.dumps(backend))
         if model_url:
             config = config.replace("      api_key_env: OPENAI_API_KEY", "      api_key_env: ASSISTANT_EVAL_RELAY_TOKEN")
             parsed = urlsplit(model_url)

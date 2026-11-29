@@ -243,7 +243,7 @@ export default function App() {
   const commitLabel = version?.commit && version.commit !== "unknown" ? version.commit.slice(0, 12) : "";
   const buildLabel = version?.build_date && version.build_date !== "unknown" ? version.build_date : "";
 
-  const footer = commitLabel && <footer className="font-mono text-xs text-white/66">Commit {commitLabel}</footer>;
+  const footer = commitLabel && <footer className="font-mono text-xs text-white/66"><span className="mr-2 rounded border border-white/25 px-1">beta</span>Commit {commitLabel}</footer>;
   if (home && identity !== null) {
     return <div className="flex h-dvh flex-col overflow-hidden bg-black text-white">
       <header className="flex min-h-14 shrink-0 items-center gap-4 border-b border-white/15 px-4 sm:px-8">

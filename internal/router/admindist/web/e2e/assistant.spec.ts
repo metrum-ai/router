@@ -61,6 +61,7 @@ test("chat attaches scoped router visuals to their own turn and preserves the re
   });
   await page.goto(prefix + "/");
   await expect(page.getByLabel("Signed-in user")).toHaveText("basic:operator");
+  await expect(page.getByRole("contentinfo").getByText("beta", { exact: true })).toBeVisible();
   await expect(page.getByRole("contentinfo")).toContainText("Commit fixturecommi");
   await page.getByRole("button", { name: "Chart request volume" }).click();
   const turns = page.getByRole("article", { name: "Conversation turn" });

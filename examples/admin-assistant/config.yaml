@@ -44,6 +44,7 @@ server:
     security: {enabled: true}
     assistant:
       enabled: true
+      backend: {mode: embedded}
       model: gpt-6-luna
       max_tokens: 8192
       provider: openai
