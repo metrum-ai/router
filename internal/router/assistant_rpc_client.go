@@ -297,7 +297,8 @@ func (c *assistantRPCClient) prompt(ctx context.Context, message string, onText 
 	if err != nil {
 		return err
 	}
-	accepted, settled, failed := false, false, false
+	accepted, settled := false, false
+	var lastAssistantError error
 	total, records, drained := 0, 0, 0
 	for !accepted || !settled {
 		var rec rpcRecord
@@ -358,7 +359,14 @@ func (c *assistantRPCClient) prompt(ctx context.Context, message string, onText 
 						return err
 					}
 				}
-				failed = rec.Message.StopReason == "error" || rec.Message.StopReason == "aborted"
+				switch rec.Message.StopReason {
+				case "error", "aborted":
+					lastAssistantError = errAssistantModel
+				case "length":
+					lastAssistantError = errAssistantTokens
+				default:
+					lastAssistantError = nil
+				}
 			}
 		case "agent_settled":
 			if rec.Aborted == nil {
@@ -375,8 +383,5 @@ func (c *assistantRPCClient) prompt(ctx context.Context, message string, onText 
 			}
 		}
 	}
-	if failed {
-		return errAssistantModel
-	}
-	return nil
+	return lastAssistantError
 }

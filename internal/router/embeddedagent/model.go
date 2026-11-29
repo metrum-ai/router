@@ -106,7 +106,7 @@ func (m *libraryModel) Stream(ctx context.Context, msgs []*schema.Message, opts 
 			// never replay the interrupted response or any of its calls.
 			delete(payload, "tools")
 			payload["input"] = append(libraryResponsesInput(msgs), map[string]string{"role": "developer", "content": "Give a concise final answer using only completed reads. Explain any missing information. The interrupted draft is not a completed result."})
-			if writer.Send(schema.AssistantMessage("\n\nThe previous response was cut short. Final summary from completed reads:\n\n", nil), nil) {
+			if writer.Send(schema.AssistantMessage("\n\nThe previous response was cut short.\n\n", nil), nil) {
 				return
 			}
 			var last *http.Response
