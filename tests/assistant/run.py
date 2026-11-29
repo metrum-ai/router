@@ -17,6 +17,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import urlopen
 
 from meter import Meter
+from readiness import ReadinessFailure, wait_for_assistant
 from report import write_report
 
 HERE = Path(__file__).resolve().parent
@@ -71,6 +72,10 @@ def fixture(binary, directory, meter, env):
             except (OSError, URLError):
                 pass
             time.sleep(0.25)
+        try:
+            wait_for_assistant(url, "admin", TEST_PASSWORD)
+        except ReadinessFailure as exc:
+            env = dict(env, ASSISTANT_FIXTURE_FAILURE=str(exc))
         yield dict(env, ASSISTANT_CONSOLE_URL=url, ASSISTANT_TEST_PASSWORD=TEST_PASSWORD,
                    ASSISTANT_VIEWER_PASSWORD=TEST_PASSWORD, ASSISTANT_ADMIN_SOCKET=str(directory/"oracle.sock"),
                    ASSISTANT_ADMIN_TOKEN=(directory/"database/oracle.key").read_text().strip())

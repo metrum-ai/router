@@ -74,9 +74,19 @@ def write_report(folder, metadata, cases, trials, baseline=None):
     changes = [{"id": c["id"], "reason": c["change_reason"], "issues": c["bugs"]}
                for c in cases if "change_reason" in c]
     fixture_note = ("Real evaluations use a daily budget of 4,000,000 model tokens and 90 requests per minute. "
-                    "Earlier HTTP 429 daily-budget failures retain their recorded verdicts.")
+                    "Earlier HTTP 429 daily-budget failures retain their recorded verdicts. "
+                    "All real cases check authenticated assistant discovery once per fixture before trials. "
+                    "Only HTTP 202 with runtime.state=starting permits bounded backoff. A terminal preflight "
+                    "or post-ready 503 fails the attempt. The security-today cold-start failure on 00297da7 "
+                    "remains 2/3 (#1274, https://github.com/metrum-ai/router/issues/1274).")
     document = {**metadata, "passed": ok, "counts": counts, "usage": usage,
                 "case_changes": changes, "fixture_note": fixture_note, "cases": results, "trials": trials}
+    if metadata["mode"] == "real":
+        document["readiness_cases"] = {
+            "ids": [c["id"] for c in cases],
+            "reason": "Authenticate and wait for explicit startup before the first attempt on each fresh fixture.",
+            "issue": "https://github.com/metrum-ai/router/issues/1274",
+        }
     gate = preview_gate(document, baseline)
     document.update(preview_eligible=gate["eligible"], preview_gate=gate)
     def write(name, data):
@@ -97,6 +107,10 @@ def write_report(folder, metadata, cases, trials, baseline=None):
         failed = ", ".join(f"{f} ({n})" for f, n in sorted(c["failures"].items()))
         outcome = "PASS" if c["passed"] else "FAIL"
         md.append(f"| {c['id']} | {c['tier']} | {c['passes']}/{c['trials']} | {outcome} | {failed} |")
+    if "readiness_cases" in document:
+        policy = document["readiness_cases"]
+        md.extend(["", "## Fixture readiness", "", policy["reason"] + " " + policy["issue"],
+                   "", "Affected cases: " + ", ".join(policy["ids"])])
     md.extend(["", "## Case changes", ""])
     for change in changes:
         md.append(f"- {change['id']}: {change['reason']} " + " ".join(change["issues"]))

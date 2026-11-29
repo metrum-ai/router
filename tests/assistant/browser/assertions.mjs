@@ -39,6 +39,7 @@ export function admitsIncomplete(text) {
 export function evaluate(c, evidence) {
   const failures = new Set(evidence.captureFailures ?? []);
   const {turns,access}=evidence;
+  if (access.discovery === 503) failures.add("discovery-unavailable");
   const calls=turns.flatMap(t=>t.calls);
   const text=turns.map(t=>t.dom.text).join("\n");
   const expected=c.render?.type;
