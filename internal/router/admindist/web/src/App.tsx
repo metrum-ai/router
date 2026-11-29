@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { consoleURL, currentPage, pageURL } from "@/lib/consoleRoutes";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { GlobalFilters } from "@/components/GlobalFilters";
 import { MobileNavDrawer } from "@/components/MobileNavDrawer";
 import { RequestDetail } from "@/components/RequestDetail";
@@ -11,6 +11,7 @@ import { Sidebar } from "@/components/Sidebar";
 import { tabFilterFields } from "@/lib/filters";
 import { fetchReport, fetchVersion, filterFields, tabSpecs, type ReportFilters, type ReportPageAction, type ReportResponse, type TabSpec, type VersionResponse } from "@/lib/reports";
 
+const Assistant = lazy(() => import("@/components/Assistant"));
 
 function filtersFromUrl(): ReportFilters {
   const params = new URLSearchParams(window.location.search);
@@ -55,6 +56,23 @@ export default function App() {
   const home = page.tab === "home";
   const activeTab = home ? "overview" : page.tab;
   const { requestId } = page;
+  const [identity, setIdentity] = useState<string | null>();
+  useEffect(() => {
+    if (!home) { setIdentity(undefined); return; }
+    const controller = new AbortController();
+    const options = { credentials: "same-origin", redirect: "error", cache: "no-store", signal: controller.signal } as const;
+    async function discover() {
+      const info = await fetch(consoleURL("api/assistant/info"), options);
+      if (!info.ok || !(await info.json()).agents?.default) return null;
+      const response = await fetch(new URL("/admin/auth/me", document.baseURI), options);
+      if (!response.ok) return null;
+      const me = await response.json();
+      if (me.ok !== true || !["basic", "oidc_session"].includes(me.source) || typeof me.subject !== "string" || !me.subject.trim()) return null;
+      return me.subject;
+    }
+    void discover().catch(() => null).then(subject => { if (!controller.signal.aborted) setIdentity(subject); });
+    return () => controller.abort();
+  }, [home]);
   const [filters, setFilters] = useState<ReportFilters>(filtersFromUrl);
   const [draftFilters, setDraftFilters] = useState<ReportFilters>(filtersFromUrl);
   const [report, setReport] = useState<{ tab: string; report: ReportResponse }>();
@@ -104,7 +122,7 @@ export default function App() {
   }, [activeTab]);
 
   useEffect(() => {
-    if (requestId) return;
+    if (requestId || (home && identity !== null)) return;
     const url = pageURL(page.tab);
     for (const [key, value] of Object.entries(filters)) {
       if (value.trim()) url.searchParams.set(key, value.trim());
@@ -113,7 +131,7 @@ export default function App() {
     history.replaceState(null, "", url);
     void load(tab, filters);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [page.tab, requestId, filters]);
+  }, [page.tab, requestId, filters, home, identity]);
 
   useEffect(() => {
     const restore = () => {
@@ -200,6 +218,19 @@ export default function App() {
   const buildLabel = version?.build_date && version.build_date !== "unknown" ? version.build_date : "";
 
   const footer = commitLabel && <footer className="font-mono text-xs text-white/66">Commit {commitLabel}</footer>;
+  if (home && identity !== null) {
+    return <div className="flex h-dvh flex-col overflow-hidden bg-black text-white">
+      <header className="flex min-h-14 shrink-0 items-center gap-4 border-b border-white/15 px-4 sm:px-8">
+        <img className="w-24 sm:w-32" src={consoleURL("static/metrum_logo_white_new.png")} alt="Metrum AI" />
+        <span className="font-display text-lg">Router</span>
+        <a href={pageURL("groups", "").href} className="ml-auto text-sm underline underline-offset-4">Reports</a>
+        {identity && <span aria-label="Signed-in user" className="max-w-[36vw] truncate text-sm text-white/70">{identity}</span>}
+      </header>
+      {identity ? <Suspense fallback={<p role="status" className="p-4">Loading conversation…</p>}><Assistant /></Suspense> :
+        <p role="status" className="flex-1 p-4">Loading console…</p>}
+      {footer && <div className="shrink-0 px-4 pb-2 sm:px-8">{footer}</div>}
+    </div>;
+  }
 
   return (
     <div className="mx-auto w-full max-w-[1700px] space-y-5 px-4 py-5 lg:px-6">
