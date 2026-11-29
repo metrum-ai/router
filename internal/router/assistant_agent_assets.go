@@ -50,7 +50,11 @@ func assistantRuntimeRoot(dataDir string) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		if !assistantRuntimeOwned(st) || !st.IsDir() || st.Mode().Perm()&0077 != 0 {
+		if st.Mode() == os.ModeDir|0600 {
+			if err := repairAssistantDir(root, st); err != nil {
+				return "", err
+			}
+		} else if !assistantRuntimeOwned(st) || !st.IsDir() || st.Mode().Perm()&0077 != 0 {
 			return "", fmt.Errorf("assistant runtime directory must be private: %s", root)
 		}
 	}
