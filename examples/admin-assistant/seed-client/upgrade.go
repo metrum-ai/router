@@ -186,10 +186,24 @@ func prepareAssistantSettings(path string) error {
 	if err := node.Decode(&settings); err != nil {
 		return err
 	}
-	if len(settings) != 4 || settings["enabled"] != true || settings["provider"] != "openai" || settings["model"] != "gpt-6-luna" || settings["api_key_env"] != "OPENAI_API_KEY" {
+	if settings["enabled"] != true || settings["provider"] != "openai" || settings["model"] != "gpt-6-luna" || settings["api_key_env"] != "OPENAI_API_KEY" {
 		return nil
 	}
-	node.Content = append(node.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "max_tokens"}, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!int", Value: "8192"})
+	// Accept only the two shipped example stanzas. Any operator-specific
+	// backend, budget or other assistant setting keeps the entire stanza intact.
+	switch len(settings) {
+	case 4:
+		node.Content = append(node.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "max_tokens"}, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!int", Value: "16384"})
+	case 6:
+		backend := field(node, "backend")
+		limit := field(node, "max_tokens")
+		if backend == nil || len(backend.Content) != 2 || scalar(backend, "mode") != "embedded" || limit == nil || limit.Value != "8192" {
+			return nil
+		}
+		limit.Value = "16384"
+	default:
+		return nil
+	}
 	out, err := yaml.Marshal(&doc)
 	if err != nil {
 		return err

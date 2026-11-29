@@ -50,7 +50,7 @@ func TestLegacyWriterKeepsOperatorQuotaAndScopedDefaults(t *testing.T) {
 }
 
 func TestPreviewAssistantSettingsUpgrade(t *testing.T) {
-	for _, extra := range []string{"", "max_tokens: 4096", "backend: {mode: external_service}", "requests_per_minute: 90"} {
+	for _, extra := range []string{"", "backend: {mode: embedded}\n      max_tokens: 8192", "backend: {mode: embedded}\n      max_tokens: 4096", "max_tokens: 4096", "backend: {mode: external_service}", "requests_per_minute: 90"} {
 		path := filepath.Join(t.TempDir(), "config.yaml")
 		raw := "server:\n  admin_reports:\n    assistant:\n      enabled: true\n      provider: openai\n      model: gpt-6-luna\n      api_key_env: OPENAI_API_KEY\n"
 		if extra != "" {
@@ -67,10 +67,11 @@ func TestPreviewAssistantSettingsUpgrade(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if extra != "" && string(out) != raw {
+			shipped := extra == "" || strings.Contains(extra, "max_tokens: 8192")
+			if !shipped && string(out) != raw {
 				t.Fatalf("changed override %q", extra)
 			}
-			if extra == "" && strings.Count(string(out), "max_tokens: 8192") != 1 {
+			if shipped && strings.Count(string(out), "max_tokens: 16384") != 1 {
 				t.Fatal("missing or duplicate limit")
 			}
 		}

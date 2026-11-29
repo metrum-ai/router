@@ -135,7 +135,7 @@ def exercise(old_example, old, candidate, eval_mode):
         upgraded = config(candidate,"export")
         assert b"Operator kept this display name" in upgraded and b"quota_defaults:" in upgraded and upgraded.count(b"unlimited: true") == 2
         if eval_mode == "0":
-            assert b"max_tokens: 8192" in upgraded
+            assert b"max_tokens: 16384" in upgraded
         with running(EXAMPLE,candidate,data,port,eval_mode):
             assert inventory() == after
         assert config(candidate,"export") == upgraded

@@ -203,7 +203,7 @@ def initialize(work, state, binary, mock_port):
         seed_history(directory / "usage.sqlite", scoped_witness=os.getenv("ASSISTANT_EVAL") == "1" and
                      os.getenv("ASSISTANT_EVAL_CHART_SCOPE") == "1")
         (directory / "catalog-v1").touch()
-        (directory / "assistant-settings-v1").touch()
+        (directory / "assistant-settings-v2").touch()
         directory.rename(state)
 
 
@@ -223,7 +223,7 @@ def upgrade_existing(state, binary):
     owned = (not (state / "config.sqlite").is_symlink()
                and (state / "bootstrap.yaml").read_bytes() == (EXAMPLE / "bootstrap.yaml").read_bytes())
     catalog = owned and not marker.exists()
-    settings_marker = state / "assistant-settings-v1"
+    settings_marker = state / "assistant-settings-v2"
     settings = owned and not settings_marker.exists()
     if needed == "false" and not catalog and not settings:
         return
