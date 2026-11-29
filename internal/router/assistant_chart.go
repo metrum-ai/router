@@ -42,6 +42,7 @@ type chartColumn struct {
 	Label string `json:"label"`
 }
 type assistantChartResult struct {
+	Notes   []string      `json:"notes,omitempty"`
 	Kind    string        `json:"kind"`
 	Title   string        `json:"title"`
 	Columns []chartColumn `json:"columns"`
@@ -135,7 +136,21 @@ func renderAssistantChart(sourceName string, source any, args json.RawMessage) (
 			return nil, invalidToolArgs
 		}
 		seen[k] = true
-		out.Columns = append(out.Columns, chartColumn{k, k})
+		label := k
+		if sourceName == "getCallerQuotaPivot" && k == "remainingRequests" {
+			label = "Daily requests remaining"
+			switch e.Aggregate {
+			case "sum":
+				label = "Sum of finite daily requests remaining"
+			case "avg":
+				label = "Mean finite daily requests remaining"
+			case "min":
+				label = "Minimum finite daily requests remaining"
+			case "max":
+				label = "Maximum finite daily requests remaining"
+			}
+		}
+		out.Columns = append(out.Columns, chartColumn{k, label})
 	}
 	for _, f := range e.Filters {
 		if d.fields[f.Field] == "" || f.Field == "count" || !slices.Contains(chartComparisons, f.Op) || !chartPrimitive(f.Value) {
@@ -166,6 +181,28 @@ func renderAssistantChart(sourceName string, source any, args json.RawMessage) (
 		}
 		if !matches {
 			continue
+		}
+		// Preserve non-numeric quota states beside the plot, even when a user
+		// has both finite and unlimited keys. Only label matching scoped rows.
+		if sourceName == "getCallerQuotaPivot" && measure == "remainingRequests" {
+			user, _ := row["user"].(string)
+			key, _ := row["callerKey"].(string)
+			if key != "" {
+				identity := key
+				if user != "" {
+					identity = user + " / " + key
+				}
+				switch {
+				case row["unlimited"] == true:
+					out.Notes = append(out.Notes, identity+" — Unlimited")
+				case row[measure] == nil:
+					out.Notes = append(out.Notes, identity+" — No daily request limit")
+				default:
+					if n, ok := chartNumber(row[measure]); ok && n == 0 {
+						out.Notes = append(out.Notes, identity+" — 0 daily requests remaining")
+					}
+				}
+			}
 		}
 		projected := chartRow{}
 		for _, k := range keys {

@@ -449,3 +449,36 @@ for (const kind of ["bar", "grouped_bar", "stacked_bar", "line", "area", "pie", 
     expect(errors).toEqual([]);
   });
 }
+
+for (const summed of [false, true]) {
+  test("remaining quotas display beside " + (summed ? "finite user sums" : "key series"), async ({page}) => {
+    const title = "Remaining quotas";
+    const measure = summed ? "Sum of finite daily requests remaining" : "Daily requests remaining";
+    const chart = {
+      title, kind: summed ? "bar" : "grouped_bar", x:"user", y:"remainingRequests",
+      ...(summed ? {} : {series:"callerKey"}),
+      columns:[{key:"user",label:"User"}, ...(summed ? [] : [{key:"callerKey",label:"Caller key"}]),
+        {key:"remainingRequests",label:measure}],
+      rows: summed ? [{user:"mixed",remainingRequests:12},{user:"spent",remainingRequests:0}] :
+        [{user:"mixed",callerKey:"finite",remainingRequests:12},{user:"spent",callerKey:"empty",remainingRequests:0}],
+      notes:["mixed / open — Unlimited","other / unmetered — Unlimited","spent / empty — 0 daily requests remaining"]
+    };
+    await page.route("**/api/assistant/csrf", r => r.fulfill({json:{csrf_token:"fixture"}}));
+    await page.route("**/api/assistant/agent/default/run", route => {
+      const {threadId,runId} = route.request().postDataJSON();
+      const events = [{type:"RUN_STARTED",threadId,runId},{type:"CUSTOM",name:"render_chart",value:chart},
+        {type:"RUN_FINISHED",threadId,runId}];
+      return route.fulfill({contentType:"text/event-stream",body:events.map(e=>"data: "+JSON.stringify(e)+"\n\n").join("")});
+    });
+    await page.goto(prefix + "/");
+    await page.getByLabel("Message to assistant").fill(title);
+    await page.getByRole("button",{name:"Send",exact:true}).click();
+    const result = page.getByRole("region",{name:title,exact:true});
+    await expect(result.getByRole("img",{name:title})).toBeVisible();
+    await expect(result.getByText(measure + (summed ? " per user" : " by caller key per user"),{exact:true})).toBeVisible();
+    await expect(result.getByRole("listitem")).toHaveText(chart.notes);
+    await result.getByRole("button",{name:"View chart data"}).click();
+    await expect(result.getByRole("cell")).toHaveText(summed ? ["mixed","12","spent","0"] :
+      ["mixed","finite","12","spent","empty","0"]);
+  });
+}
