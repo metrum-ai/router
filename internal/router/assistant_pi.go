@@ -83,6 +83,9 @@ func (s *Service) runAssistantTurn(ctx context.Context, cfg AssistantConfig, mes
 	if cfg.Backend.Mode == "" || cfg.Backend.Mode == "embedded" {
 		return s.runEmbeddedAssistant(ctx, cfg, filtered, tools, call, onText)
 	}
+	if cfg.Backend.Mode == "external_service" {
+		return 0, s.runAssistantService(ctx, cfg, filtered, tools, call, onText)
+	}
 	dataDir := s.instanceBaseDir
 	run := assistantPiRun{API: cfg.API, ReasoningEffort: cfg.ReasoningEffort, Model: cfg.Model, Messages: filtered, Tools: tools, MaxTokens: cfg.MaxTokens, MaxRounds: cfg.MaxRounds, MaxToolCalls: cfg.MaxToolCalls}
 	if cfg.Backend.Mode != "external_process" || cfg.Backend.ExternalProcess == nil {

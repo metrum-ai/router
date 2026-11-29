@@ -5,6 +5,7 @@ package router
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -213,6 +214,42 @@ func TestAssistantPolicySetProjection(t *testing.T) {
 	raw, _ := json.Marshal(v)
 	if !strings.Contains(string(raw), `"id":"draft-1"`) || !strings.Contains(string(raw), `"version":7`) || strings.Contains(string(raw), "private-creator") {
 		t.Fatal(string(raw))
+	}
+	if err := s.usage.db.Create(&authzPolicySetRecord{ID: "active-1", Name: "active", Status: "active", Version: 8}).Error; err != nil {
+		t.Fatal(err)
+	}
+	for i, domain := range []string{"*", "demo", "demo/dev", "demo-other/dev", "demo/dev"} {
+		if err := s.usage.db.Create(&authzPolicyRuleRecord{PolicySetID: "active-1", Sequence: i + 1, PType: "p", SubjectOrRole: "private-role", Domain: domain, Object: "admin:reports", Action: "read"}).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	v, err = s.assistantPolicyRead(r, sub, "listPolicySets", json.RawMessage(`{"project":"demo"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := v.(assistantRegistryRows).Rows
+	if len(rows) != 3 {
+		t.Fatalf("effective rules: %v", rows)
+	}
+	for i, domain := range []string{"*", "demo", "demo/dev"} {
+		if rows[i]["domain"] != domain || rows[i]["object"] != "admin:reports" || rows[i]["action"] != "read" {
+			t.Fatalf("rule %d: %v", i, rows[i])
+		}
+	}
+	var drafts []authzPolicySetRecord
+	for i := 0; i < 101; i++ {
+		id := fmt.Sprintf("000-draft-%03d", i)
+		drafts = append(drafts, authzPolicySetRecord{ID: id, Name: id, Status: "draft", Version: 1})
+	}
+	if err := s.usage.db.Create(&drafts).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := s.usage.db.Model(&policyMutationRevision{}).Where("id = ?", 1).Update("active_set_id", "active-1").Error; err != nil {
+		t.Fatal(err)
+	}
+	v, err = s.assistantPolicyRead(r, sub, "listPolicySets", json.RawMessage(`{"project":"demo"}`))
+	if err != nil || len(v.(assistantRegistryRows).Rows) != 3 {
+		t.Fatalf("active set beyond first page: %v %v", v, err)
 	}
 	if _, err := s.assistantPolicyRead(r, sub, "listPolicySets", json.RawMessage(`{"rows":[]}`)); err != invalidToolArgs {
 		t.Fatal(err)

@@ -24,7 +24,7 @@ server:
       timeout: 50s
 ```
 
-The default embedded backend runs in the router process. It uses the configured model provider and credential. To run Pi over RPC, configure the external process backend described below. Router releases ship without Node or Pi.
+The default embedded backend uses Eino’s Go agent runner inside the router process. Both backends use the same scoped tool contract. The in-process agent reads the six bundled administration skills as Markdown. To reuse a configured provider, set the assistant’s provider and model alias and omit the assistant endpoint and credential reference. The router resolves both from the same provider. An explicitly configured assistant endpoint requires its own credential reference. To run Pi over RPC, configure the external process backend described below. Router releases ship without Node or Pi.
 
 For OpenRouter, set `provider: openrouter`, `api_key_env: OPENROUTER_API_KEY`, and a model ID supported by your OpenRouter account. The default OpenRouter base URL is `https://openrouter.ai/api/v1`. Supply credentials through the router process environment. An unavailable key disables the assistant.
 
@@ -39,6 +39,8 @@ Request and token counters apply per router process. The minute counter uses UTC
 OpenAI defaults to `api: openai-responses`. The embedded backend uses the configured upstream reasoning effort. Supported levels are `low`, `medium` (default), and `high`. Reasoning tokens count toward the output limit and are included once in provider usage. Each request uses inline conversation and function results with `store: false`. Hosted tools, item references, and previous-response or conversation IDs are rejected. OpenRouter defaults to `api: openai-completions`. For a compatible endpoint, configure a dedicated credential environment variable. The built-in OpenAI and OpenRouter credential names are bound to their respective HTTPS origins. On failure, the console shows a reason such as provider rejection, timeout or rate limit. Look for `assistant_run_failed` in the router log. Its fields include the failure class, upstream HTTP status when available, and recognized provider error codes or parameter names. Prompt text, model output and provider error messages are excluded.
 
 The assistant can also create a custom report layout. The router validates the entire layout before the browser opens its sandbox. The frame accepts a small set of layout elements and predefined labels. Its data comes from session-authorized reads for metric series, summaries, requests, request details and security events. Each read checks the operation permission and domain, uses CSRF protection and records an audit event. The opaque frame blocks network connections and form submissions. Full report links open in the console outside the frame.
+
+For Anthropic Messages, set `provider: anthropic`, select an explicit model, and supply `ANTHROPIC_API_KEY`. The router keeps signed thinking blocks inside the provider conversation while sending answer text and controlled tool results to the browser.
 
 ### Verify a live Responses turn
 
@@ -74,3 +76,27 @@ server:
 An explicit absolute `agent_dir` takes precedence over an allow-listed `PI_CODING_AGENT_DIR`. Otherwise the run gets a private agent directory. The same precedence applies to `session_dir` and `PI_CODING_AGENT_SESSION_DIR`; a configured session parent must exist and receives a private, temporary child directory for each run. The router never writes a provider manifest into the operator's agent directory. Pass a provider credential name explicitly only when the operator's provider needs it. An executable whose shebang uses `env node` may need an explicit `PATH` containing Node 24.
 
 Each `skill_dirs` entry names one absolute directory containing a regular `SKILL.md`. The launcher passes both `--skill DIR` and `--append-system-prompt DIR/SKILL.md` in configuration order. Auto-discovery, filesystem tools, and MCP remain disabled. The router supplies its scoped RPC extension.
+
+### External AG-UI service
+
+Configure the HTTPS run endpoint and a dedicated shared signing key. The service owns its model configuration. Set the key in both processes to the same high-entropy value of at least 32 bytes. The router reads the key at the start of every browser turn. Coordinate key rotation with the service. The service timeout covers all requests and tool continuations in a turn. The shorter of this timeout and the assistant timeout applies.
+
+```yaml
+server:
+  admin_reports:
+    enabled: true
+    assistant:
+      enabled: true
+      backend:
+        mode: external_service
+        external_service:
+          url: https://assistant.example.org/ag-ui/run
+          signing_key_env: AGUI_SERVICE_SIGNING_KEY
+          timeout: 30s
+```
+
+The service receives an AG-UI run POST. Verify the HS256 bearer JWT with the dedicated key, then check issuer `router-assistant`, audience equal to the full configured URL, scope `ag-ui:run`, expiration, and `body_sha256` against the lowercase SHA-256 hex digest of the exact HTTP body. Require `sub == threadId` and `jti == runId`. Atomically reject reused run IDs until expiration. Each continuation gets a fresh assertion valid for at most one minute. The thread ID is random and private to the authorized browser request. The router sends fresh HTTP headers and rejects redirects. The assertion grants no access to router endpoints.
+
+Respond with `text/event-stream`. Echo the supplied thread and run IDs in `RUN_STARTED` and `RUN_FINISHED`. Return text with AG-UI text start/content/end events. Request tools with sequential tool call start/args/end events using unique call IDs and JSON object arguments. The router validates each complete round, executes only tools offered for the current console session, and sends their projected results in the next POST. The service cannot submit tool results, render UI events directly, or call back later. Browser credentials and CSRF tokens stay in the router. Disconnecting the browser cancels outstanding service requests.
+
+Discovery checks local credential availability. The run connects to the configured endpoint and verifies its TLS certificate. Since AG-UI does not require a token usage report, the router retains the conservative admission reservation for the turn.

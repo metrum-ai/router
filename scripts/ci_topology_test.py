@@ -363,6 +363,7 @@ def assert_arc_runners() -> None:
         "run3-gate-smoke.yml": {"gate"},
         "run3-gpu-safety-smoke.yml": {"gpu-safety"},
         "security-evidence.yml": {"secret-scan"},
+        "multi-instance.yml": {"instance-paths"},
         "source-headers.yml": {"validate"},
         "supplemental-checks.yml": {"generated-release-files", "contracts", "api-compat", "harbor", "d3", "changes"},
     }
@@ -381,6 +382,13 @@ def assert_arc_runners() -> None:
                         "the paid Harbor Docker job must use the hosted runner")
                 require("environment: evaluation" in body and "if: always() && github.ref == 'refs/heads/main'" in body,
                         "the hosted Harbor exception must remain main-only and protected")
+                continue
+            if path.name == "multi-instance.yml" and name == "two-users":
+                # This test creates real Unix accounts and checks kernel ownership isolation.
+                require(re.search(r"(?m)^    runs-on: ubuntu-24\.04$", body) is not None
+                        and "sudo useradd" in body and "tests/multi_instance/two_users.py" in body
+                        and "secrets." not in body,
+                        "two-user isolation requires the credential-free disposable VM")
                 continue
             if path.name == "admin-typecheck.yml" and name == "assistant-replay":
                 require(re.search(r"(?m)^    runs-on: ubuntu-24.04$", body) is not None

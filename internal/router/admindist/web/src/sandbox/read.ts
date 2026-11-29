@@ -13,10 +13,7 @@ const label = (v: unknown) => typeof v === "string" && v.length <= 128 ? v : inv
 // The browser uses the same projection manifest as the Go read handler.
 export function registryReadTable(name: string, data: unknown) {
   if (!Object.hasOwn(registry, name) || !record(data)) return invalid();
-  const fields = registry[name as keyof typeof registry].fields;
-  const columns = fields.map(field =>
-    field.startsWith("#") ? field.slice(1) + "Count" : field.split(".").at(-1)!
-  );
+  const columns = Object.keys(registry[name as keyof typeof registry].columns);
   if (!Array.isArray(data.rows) || data.rows.length > 100) return invalid();
   return { columns, rows: data.rows.map(row => {
     if (!record(row)) return invalid();

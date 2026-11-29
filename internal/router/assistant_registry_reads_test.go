@@ -172,3 +172,33 @@ func TestAssistantRegistryProjectionDropsUnreviewedFields(t *testing.T) {
 		t.Fatalf("schema drift: %#v, %v", got, err)
 	}
 }
+
+func TestAssistantRichCatalogRows(t *testing.T) {
+	cases := []struct {
+		name, data string
+		check      func([]map[string]any) bool
+	}{
+		{"listModelCatalog", `{"models":[{"provider":"east","model_ref":"m","dialect":"openai","model":{"model":"upstream","reasoning":{"supported":true,"mode":"budget","control":"effort"},"inputPricePerMillionUsd":0.00175,"outputPricePerMillionUsd":2,"cachedInputPricePerMillionUsd":0,"pricingNotes":"private-note"}},{"provider":"west","model_ref":"m2","model":{}}]}`, func(rows []map[string]any) bool {
+			return len(rows) == 2 && rows[0]["reasoningSupported"] == true && rows[0]["reasoningMode"] == "budget" && rows[0]["reasoningControl"] == "effort" && rows[0]["inputPricePerMillionUsd"] == json.Number("0.00175") && rows[0]["cachedInputPricePerMillionUsd"] == json.Number("0") && rows[1]["reasoningSupported"] == false && rows[1]["outputPricePerMillionUsd"] == nil
+		}},
+		{"listConfigGroups", `{"groups":[{"name":"analysis","strategy":"weighted","targets":[{"provider":"z","model_ref":"first","weight":7},{"provider":"a","model":"fallback","weight":2}]}]}`, func(rows []map[string]any) bool {
+			return len(rows) == 2 && rows[0]["position"] == json.Number("1") && rows[0]["weight"] == json.Number("7") && rows[1]["position"] == json.Number("2") && rows[1]["model_ref"] == "fallback" && rows[1]["targetsCount"] == json.Number("2")
+		}},
+	}
+	for _, tc := range cases {
+		data, err := richCatalogRows(tc.name, []byte(tc.data))
+		if err != nil {
+			t.Fatal(err)
+		}
+		proj := assistantReadProjections[tc.name]
+		proj.Root = "rows"
+		result, err := proj.project(data)
+		if err != nil || !tc.check(result.Rows) {
+			t.Fatalf("%s: %v %v", tc.name, result, err)
+		}
+		raw, _ := json.Marshal(result)
+		if strings.Contains(string(raw), "private-note") {
+			t.Fatal("unreviewed field escaped")
+		}
+	}
+}
