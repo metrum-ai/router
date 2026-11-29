@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The admin console assistant supports an operator-installed Pi CLI over RPC. Router builds ship without a Node or Pi runtime payload. Authorized operators can chart reports, inspect caller and admin credential metadata, and read configured quotas.
 - Authorized console input forms can be restored on another device and submitted for separate confirmation. Managed deployments can provision the optional `assistant-inputs` migration on SQLite or PostgreSQL.
 
+- The assistant can validate provider settings and catalog target lists through confirmed, read-only admin POSTs.
 - Authorized operators can create or edit providers through a confirmed form using a deployment-managed credential reference.
 - Authorized operators can issue a caller through an assistant form or rotate an existing caller with typed confirmation. The confirming browser receives the token once.
 - With console writes enabled, authenticated operators can review and confirm assistant proposals for caller edits, quota changes and revocation through the admin v1 API.

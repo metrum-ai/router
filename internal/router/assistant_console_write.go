@@ -17,6 +17,7 @@ import (
 )
 
 type consoleWriteProposal struct {
+	Valid       *bool           `json:"valid,omitempty"`
 	State       string          `json:"state,omitempty"`
 	ID          string          `json:"proposal_id"`
 	Operation   string          `json:"operation_id"`
@@ -156,7 +157,7 @@ func validIssueSlug(v string) bool {
 	return consoleResourceID.MatchString(v) && slugify(v) == v && !strings.HasPrefix(v, "sk-")
 }
 func validInputParams(op string, params map[string]string) bool {
-	if op == "putProvider" {
+	if op == "putProvider" || op == "validateProvider" {
 		return len(params) == 1 && consoleResourceID.MatchString(params["provider"])
 	}
 	if op == "putProjectEnvironmentMembership" || op == "issueCaller" {
@@ -164,11 +165,11 @@ func validInputParams(op string, params map[string]string) bool {
 	}
 	key := "id"
 	switch op {
-	case "rollbackConfigSet":
+	case "putRetentionPolicy", "rollbackConfigSet":
 		return len(params) == 0
-	case "bulkConfigGroupTargets", "startConfigGroupShadow", "putConfigGroup", "addConfigGroupTarget", "replaceConfigGroupTargets", "rollbackConfigGroup":
+	case "validateConfigGroupTargets", "bulkConfigGroupTargets", "startConfigGroupShadow", "putConfigGroup", "addConfigGroupTarget", "replaceConfigGroupTargets", "rollbackConfigGroup":
 		key = "group"
-	case "putProjectMembership":
+	case "putProject", "putProjectMembership":
 		key = "project"
 	}
 	return len(params) == 1 && consoleResourceID.MatchString(params[key])
@@ -180,6 +181,9 @@ func formWritePath(op Operation, params map[string]string) (string, bool) {
 	return consoleWritePath(op.Path, params)
 }
 func consoleWriteBody(op Operation, raw json.RawMessage) (json.RawMessage, bool) {
+	if partialConfigOperation(op.ID) {
+		return partialRequestBody(op, raw)
+	}
 	if fixedConsoleBody(op) {
 		return json.RawMessage("{}"), len(raw) == 0 || string(raw) == "{}"
 	}
@@ -192,7 +196,7 @@ func consoleWriteBody(op Operation, raw json.RawMessage) (json.RawMessage, bool)
 	if op.ID == "putConfigGroup" || op.ID == "putProjectMembership" || op.ID == "putProjectEnvironmentMembership" {
 		return matrixFormBody(op, raw)
 	}
-	if op.ID == "putProvider" {
+	if op.ID == "putProvider" || op.ID == "validateProvider" {
 		return providerFormBody(op, raw)
 	}
 	if op.ID == "issueCaller" {
@@ -307,7 +311,7 @@ func (s *Service) consoleQuotaDeclaration(r *http.Request, id string, raw json.R
 }
 
 func (s *Service) proposeConsoleWrite(r *http.Request, sub adminAuthSubject, operationID string, params map[string]string, body json.RawMessage) (consoleWriteProposal, error) {
-	if operationID == "issueCaller" || operationID == "putProvider" {
+	if operationID == "issueCaller" || operationID == "putProvider" || partialConfigOperation(operationID) || consoleValidation(operationID) {
 		return consoleWriteProposal{}, forbiddenTool
 	}
 	if operationID == "rotateCaller" {
@@ -346,7 +350,10 @@ func (s *Service) prepareConsoleWrite(r *http.Request, sub adminAuthSubject, ope
 	}
 	op, ok := registry.Lookup(operationID)
 	policy := assistantOperationPolicies[operationID]
-	if !ok || op.ETagSource == AdminETagPolicy || policy.Class != assistantPropose || !adminOperationMutates(op) || op.Concurrency != AdminConcurrencyRevision || (op.SensitiveResponse != (consoleCredentialStatus(op.ID) != 0)) {
+	if partialConfigOperation(operationID) && (!s.partialReadAllowed(r, sub, registry, operationID) || !partialProjectDomain(sub, operationID, params["project"])) {
+		return empty, "", forbiddenTool
+	}
+	if !ok || op.ETagSource == AdminETagPolicy || policy.Class != assistantPropose || !consoleProposalContract(op) || (op.SensitiveResponse != (consoleCredentialStatus(op.ID) != 0)) {
 		return empty, "", forbiddenTool
 	}
 	path, ok := formWritePath(op, params)
@@ -411,7 +418,7 @@ func (s *Service) prepareConsoleWrite(r *http.Request, sub adminAuthSubject, ope
 			return empty, "", unavailableTool
 		}
 	}
-	p := consoleWriteProposal{ID: consoleRandomID(), Operation: op.ID, Path: path, Method: op.Method, Body: canonical, ETag: etag, Destructive: policy.Destructive}
+	p := consoleWriteProposal{ID: consoleRandomID(), Operation: op.ID, Path: path, Method: op.Method, Body: canonical, ETag: etag, Destructive: policy.Destructive || partialTypedConfirmation(op.ID, canonical)}
 	if p.Destructive {
 		p.Phrase = op.Method + " " + path
 	}
@@ -512,7 +519,7 @@ func (s *Service) handleConsoleWriteApply(w http.ResponseWriter, r *http.Request
 		return
 	}
 	if entry.State == "confirmed" || entry.State == "stale" {
-		w.WriteHeader(entry.Status)
+		writeConsoleStatus(w, p.Operation, entry.Status)
 		return
 	}
 	claimed, err := s.claimApproval(r, owner, entry.ID)
@@ -533,14 +540,40 @@ func (s *Service) handleConsoleWriteApply(w http.ResponseWriter, r *http.Request
 	}
 	internal.RemoteAddr = r.RemoteAddr
 	internal.Header.Set("Content-Type", "application/json")
-	internal.Header.Set("If-Match", p.ETag)
-	internal.Header.Set("Idempotency-Key", entry.ReplayKey)
+	if !consoleValidation(p.Operation) {
+		internal.Header.Set("If-Match", p.ETag)
+		internal.Header.Set("Idempotency-Key", entry.ReplayKey)
+	}
 	result := consoleWriteOutcome{header: make(http.Header), credentialStatus: consoleCredentialStatus(p.Operation)}
 	if result.credentialStatus != 0 {
 		result.issued = new(bytes.Buffer)
 		defer func() { clear(result.issued.Bytes()) }()
 	}
-	s.consoleWrites.mux.ServeHTTP(&result, internal)
+	if consoleValidation(p.Operation) {
+		current, _, err := s.adminV1CurrentETag(internal)
+		if err != nil {
+			w.WriteHeader(503)
+			return
+		}
+		if current != p.ETag {
+			result.WriteHeader(412)
+		}
+	}
+	if result.status == 0 {
+		s.consoleWrites.mux.ServeHTTP(&result, internal)
+	}
+	// Dry-run contracts have no native If-Match precondition. Discard the
+	// outcome if the active revision changed while the handler was running.
+	if consoleValidation(p.Operation) && (result.status == 200 || result.status == 422) {
+		current, _, err := s.adminV1CurrentETag(internal)
+		if err != nil {
+			w.WriteHeader(503)
+			return
+		}
+		if current != p.ETag {
+			result.status = 412
+		}
+	}
 	if result.status == http.StatusConflict && result.header.Get("Retry-After") != "" {
 		w.Header().Set("Retry-After", result.header.Get("Retry-After"))
 		w.WriteHeader(http.StatusServiceUnavailable)
@@ -551,7 +584,7 @@ func (s *Service) handleConsoleWriteApply(w http.ResponseWriter, r *http.Request
 		return
 	}
 	state := ""
-	if result.status >= 200 && result.status < 300 {
+	if result.status >= 200 && result.status < 300 || (consoleValidation(p.Operation) && (result.status == 400 || result.status == 404 || result.status == 409 || result.status == 422)) {
 		state = "confirmed"
 	} else if result.status == 412 {
 		state = "stale"
@@ -573,5 +606,23 @@ func (s *Service) handleConsoleWriteApply(w http.ResponseWriter, r *http.Request
 		writeJSON(w, result.status, issued)
 		return
 	}
-	w.WriteHeader(result.status)
+	writeConsoleStatus(w, p.Operation, result.status)
+}
+
+// These POSTs follow the confirmed proposal policy but validate without changing configuration.
+func consoleValidation(id string) bool {
+	return id == "validateProvider" || id == "validateConfigGroupTargets"
+}
+func consoleProposalContract(op Operation) bool {
+	if consoleValidation(op.ID) {
+		return op.Method == http.MethodPost && op.NoSideEffect && op.Concurrency == AdminConcurrencyNone && !op.SensitiveResponse
+	}
+	return adminOperationMutates(op) && op.Concurrency == AdminConcurrencyRevision
+}
+func writeConsoleStatus(w http.ResponseWriter, id string, status int) {
+	if consoleValidation(id) && (status == 200 || status == 422) {
+		writeJSON(w, status, map[string]bool{"valid": status == 200})
+		return
+	}
+	w.WriteHeader(status)
 }

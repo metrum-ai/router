@@ -16,7 +16,7 @@ import (
 
 const assistantInputTool = "request_input"
 
-var assistantInputFormOperations = []string{"issueCaller", "putConfigGroup", "putProvider", "putProjectMembership", "putProjectEnvironmentMembership", "bulkConfigGroupTargets", "startConfigGroupShadow", "addConfigGroupTarget", "replaceConfigGroupTargets", "rollbackConfigGroup", "rollbackConfigSet", "updateCaller", "updateCallerQuota"}
+var assistantInputFormOperations = []string{"validateProvider", "validateConfigGroupTargets", "issueCaller", "putProject", "putRetentionPolicy", "putConfigGroup", "putProvider", "putProjectMembership", "putProjectEnvironmentMembership", "bulkConfigGroupTargets", "startConfigGroupShadow", "addConfigGroupTarget", "replaceConfigGroupTargets", "rollbackConfigGroup", "rollbackConfigSet", "updateCaller", "updateCallerQuota"}
 
 type assistantInputRequest struct {
 	Operation   string                     `json:"operation"`
@@ -36,6 +36,9 @@ func (s *Service) assistantInputOperations(r *http.Request, sub adminAuthSubject
 			continue
 		}
 		if op.Domain == AdminDomainProject && strings.Contains(sub.domain, "/") {
+			continue
+		}
+		if partialConfigOperation(id) && !s.partialReadAllowed(r, sub, registry, id) {
 			continue
 		}
 		readID := ""
@@ -66,6 +69,10 @@ func (s *Service) assistantInputOperations(r *http.Request, sub adminAuthSubject
 }
 
 var assistantInputHints = map[string]string{
+	"validateProvider":                "Supply provider. Request base_url and dialect. api_key_env is an optional host reference.",
+	"validateConfigGroupTargets":      "Supply group and request targets.",
+	"putProject":                      "Supply project. Request name, description, status, budget.daily_usd, budget.monthly_usd, budget.alert_thresholds or environments.<existing-id>.name, description or status.",
+	"putRetentionPolicy":              "Supply empty params. Request retention.enabled, retention.dry_run, retention.default_batch_size or retention.classes.<existing-data-class>.<enabled,retention_days,batch_size,require_finalized_rollup>.",
 	"issueCaller":                     "Supply project and environment. Request owner_user and allow. key_slug is optional.",
 	"putConfigGroup":                  "Supply group. Request strategy, attempt_timeout_ms or initial catalog targets for a new group.",
 	"putProjectMembership":            "Supply project. Request user_id and role. status is optional.",
@@ -161,7 +168,7 @@ func waitAssistantInput(ctx context.Context, interval time.Duration, outcome fun
 			return nil, err
 		}
 		switch state {
-		case "submitted", "cancelled", "expired":
+		case "submitted", "cancelled", "expired", "valid", "invalid", "stale", "unavailable":
 			return map[string]string{"status": state}, nil
 		case "":
 		default:

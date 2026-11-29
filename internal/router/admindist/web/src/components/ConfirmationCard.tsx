@@ -7,6 +7,7 @@ import { consoleURL } from "@/lib/consoleRoutes";
 import { AssistantStatusError, withAssistantCSRF } from "@/sandbox/read";
 
 export type WriteProposal = {
+  valid?: boolean;
   state?: "outcome_unknown" | "pending" | "applying" | "confirmed" | "expired" | "stale" | "canceled";
   id: string;
   operation: string;
@@ -33,7 +34,7 @@ export function readProposal(input: unknown): WriteProposal | undefined {
   if (body.length > 65536) return;
   const state = p.state;
   if (state !== undefined && state !== "outcome_unknown" && state !== "pending" && state !== "applying" && state !== "confirmed" && state !== "expired" && state !== "stale" && state !== "canceled") return;
-  return { state, id: p.proposal_id, operation: p.operation_id, method: p.method, path: p.path,
+  return { state, valid: typeof p.valid === "boolean" ? p.valid : undefined, id: p.proposal_id, operation: p.operation_id, method: p.method, path: p.path,
     body, etag: p.etag, destructive: p.destructive, phrase };
 }
 
@@ -51,6 +52,8 @@ function failure(status: number) {
 
 export function ConfirmationCard({ proposal }: { proposal: WriteProposal }) {
   const restored = proposal.state;
+  const validation = proposal.operation === "validateConfigGroupTargets" || proposal.operation === "validateProvider";
+  const [valid, setValid] = useState(proposal.valid);
   const [phase, setPhase] = useState<"review" | "applying" | "applied" | "canceled" | "rejected">(restored === "confirmed" ? "applied" : restored === "canceled" ? "canceled" : restored === "expired" || restored === "outcome_unknown" || restored === "stale" ? "rejected" : "review");
   const phraseId = useId();
   const [issued, setIssued] = useState("");
@@ -73,7 +76,11 @@ export function ConfirmationCard({ proposal }: { proposal: WriteProposal }) {
         headers: { "Content-Type": "application/json", "X-CSRF-Token": token },
         body: cancel ? undefined : JSON.stringify({ proposal_id: proposal.id, confirmation: typed }),
       }), signal);
-      if (!response.ok) throw new AssistantStatusError(response.status);
+      if (!cancel && validation && (response.status === 200 || response.status === 422)) {
+        const result = await response.json();
+        if (typeof result.valid !== "boolean" || result.valid !== response.ok) throw Error();
+        setValid(result.valid);
+      } else if (!response.ok) throw new AssistantStatusError(response.status);
       if (!cancel && ((proposal.operation === "issueCaller" && response.status === 201) ||
           (proposal.operation === "rotateCaller" && response.status === 200))) {
         const body = await response.text();
@@ -93,7 +100,7 @@ export function ConfirmationCard({ proposal }: { proposal: WriteProposal }) {
   }
 
   return <section aria-label="Proposed change" className="my-3 space-y-3 rounded-xl border border-white/20 bg-white/5 p-4">
-    <h3 className="font-display text-lg">Review proposed change</h3>
+    <h3 className="font-display text-lg">{validation ? "Review validation request" : "Review proposed change"}</h3>
     <p className="break-all font-mono text-sm">{proposal.method} {proposal.path}</p>
     <dl className="grid gap-1 text-sm">
       <dt className="text-white/60">Operation</dt><dd>{proposal.operation}</dd>
@@ -116,9 +123,9 @@ export function ConfirmationCard({ proposal }: { proposal: WriteProposal }) {
           disabled={phase === "applying"} autoComplete="off" spellCheck={false} className="mt-2 block w-full rounded border border-white/25 bg-black p-2" />
       </label>}
       <div className="flex gap-2">
-        <button type="button" onClick={() => void decide()} disabled={!matches || phase === "applying"} className="rounded bg-white px-3 py-2 text-black disabled:opacity-50">{phase === "applying" ? "Applying…" : "Confirm change"}</button>
+        <button type="button" onClick={() => void decide()} disabled={!matches || phase === "applying"} className="rounded bg-white px-3 py-2 text-black disabled:opacity-50">{phase === "applying" ? (validation ? "Validating…" : "Applying…") : validation ? "Run validation" : "Confirm change"}</button>
         <button type="button" disabled={phase === "applying"} onClick={() => void decide(true)} className="rounded border border-white/25 px-3 py-2">Cancel</button>
       </div>
-    </> : phase !== "rejected" && <p role="status">{phase === "applied" ? "Change applied." : "Proposal canceled."}</p>}
+    </> : phase !== "rejected" && <p role="status">{phase === "applied" ? (validation ? (valid === true ? "Validation passed." : valid === false ? "Validation failed." : "Validation result unavailable.") : "Change applied.") : "Proposal canceled."}</p>}
   </section>;
 }

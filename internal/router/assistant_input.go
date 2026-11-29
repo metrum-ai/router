@@ -217,8 +217,34 @@ func (s *Service) assistantInputOutcome(r *http.Request, sub adminAuthSubject, i
 	if err != nil {
 		return "", unavailableTool
 	}
-	if _, _, _, _, err = s.inputDescriptor(r, sub, row); err != nil {
+	in, _, _, _, err := s.inputDescriptor(r, sub, row)
+	if err != nil {
 		return "", err
+	}
+	if row.State == "submitted" && consoleValidation(in.Operation) {
+		var approval consoleApproval
+		if err := s.ownedApprovals(r, owner).Where("id = ?", row.ProposalID).Take(&approval).Error; err != nil {
+			return "", unavailableTool
+		}
+		switch approval.State {
+		case "confirmed":
+			if approval.Status == 200 {
+				return "valid", nil
+			}
+			if approval.Status == 422 {
+				return "invalid", nil
+			}
+			return "unavailable", nil
+		case "stale":
+			return "stale", nil
+		case "canceled":
+			return "cancelled", nil
+		default:
+			if time.Now().UnixMilli() >= min(row.Expires, approval.Expires) {
+				return "expired", nil
+			}
+			return "", nil
+		}
 	}
 	switch row.State {
 	case "submitted", "cancelled", "expired":

@@ -116,11 +116,14 @@ func (s *Service) reviewApproval(r *http.Request, sub adminAuthSubject, row cons
 	}
 	op, ok := reg.Lookup(p.Operation)
 	policy := assistantOperationPolicies[p.Operation]
-	if !ok || op.ETagSource == AdminETagPolicy || policy.Class != assistantPropose || policy.Destructive != p.Destructive || !adminOperationMutates(op) || op.Concurrency != AdminConcurrencyRevision || (op.SensitiveResponse != (consoleCredentialStatus(op.ID) != 0)) || op.Method != p.Method {
+	if !ok || op.ETagSource == AdminETagPolicy || policy.Class != assistantPropose || (policy.Destructive || partialTypedConfirmation(op.ID, p.Body)) != p.Destructive || !consoleProposalContract(op) || (op.SensitiveResponse != (consoleCredentialStatus(op.ID) != 0)) || op.Method != p.Method {
 		return p, false
 	}
-	if op.ID == "putProvider" {
-		if _, valid := providerFormBody(op, p.Body); !valid {
+	if p.Destructive && p.Phrase != op.Method+" "+p.Path {
+		return p, false
+	}
+	if op.ID == "putProvider" || consoleValidation(op.ID) {
+		if _, valid := consoleWriteBody(op, p.Body); !valid {
 			return p, false
 		}
 	}
@@ -144,6 +147,9 @@ func (s *Service) reviewApproval(r *http.Request, sub adminAuthSubject, row cons
 	if path, valid := consoleWritePath(op.Path, params); !valid || path != p.Path {
 		return p, false
 	}
+	if partialConfigOperation(op.ID) && (!s.partialReadAllowed(r, sub, reg, op.ID) || !partialProjectDomain(sub, op.ID, params["project"])) {
+		return p, false
+	}
 	switch op.Domain {
 	case AdminDomainCallerTarget, AdminDomainProject, AdminDomainProjectEnvironment:
 		current, err := AdminV1CallerResourceDomain(s.configControlPlane, s.cfg.Server.ConfigSource.RuntimeScope, target)
@@ -160,6 +166,15 @@ func (s *Service) reviewApproval(r *http.Request, sub adminAuthSubject, row cons
 	sub.domain = row.TargetDomain
 	if _, _, denied := s.reportsAuthorize(r, sub, op.Object, op.Action, false); denied {
 		return p, false
+	}
+	if op.ID == "validateConfigGroupTargets" {
+		catalog, ok := reg.Lookup("listModelCatalog")
+		if !ok {
+			return p, false
+		}
+		if _, _, denied := s.reportsAuthorize(r, sub, catalog.Object, catalog.Action, true); denied {
+			return p, false
+		}
 	}
 	var flags map[string]any
 	if len(p.Body) > 0 && json.Unmarshal(p.Body, &flags) != nil {
@@ -251,6 +266,10 @@ func (s *Service) handleConsoleApprovals(w http.ResponseWriter, r *http.Request,
 	for _, row := range rows {
 		if p, ok := s.reviewApproval(r, sub, row, reg); ok {
 			p.State = row.State
+			if row.State == "confirmed" && consoleValidation(p.Operation) && (row.Status == 200 || row.Status == 422) {
+				valid := row.Status == 200
+				p.Valid = &valid
+			}
 			if row.Expires <= time.Now().UnixMilli() {
 				switch row.State {
 				case "pending":

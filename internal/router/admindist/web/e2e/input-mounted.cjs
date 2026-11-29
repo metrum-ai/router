@@ -112,6 +112,20 @@ async function run() {
     await expect(provider).toContainText("BROWSER_PROVIDER_KEY");
     await provider.getByRole("button",{name:"Confirm change"}).click();
     await expect(provider.getByRole("status")).toHaveText("Change applied.");
+    for (const [index, operation] of ["validateProvider", "validateConfigGroupTargets"].entries()) {
+      await ask(first, index ? "Please validate targets" : "Please validate provider");
+      if (index) {
+        await pending.getByLabel("targets").selectOption("alpha/a-one");
+      } else {
+        await pending.getByLabel("Provider base URL").fill("https://preview.example/v1");
+        await pending.getByLabel("Provider dialect").selectOption("openai");
+      }
+      await pending.getByRole("button",{name:"Review validation"}).click();
+      const review = first.getByRole("region",{name:"Proposed change"}).filter({hasText:operation});
+      await review.getByRole("button",{name:"Run validation"}).click();
+      await expect(review.getByRole("status")).toHaveText("Validation passed.");
+      await expect(first.getByText("Validation succeeded.",{exact:true})).toHaveCount(index + 1,{timeout:30000});
+    }
   } finally { await browser.close(); }
 }
 run().catch(error=>{console.error(error);process.exitCode=1;});

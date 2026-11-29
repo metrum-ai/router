@@ -24,7 +24,7 @@ func fixedConsoleBody(op Operation) bool {
 }
 
 func targetFormOperation(id string) bool {
-	return id == "bulkConfigGroupTargets" || id == "addConfigGroupTarget" || id == "replaceConfigGroupTargets"
+	return id == "validateConfigGroupTargets" || id == "bulkConfigGroupTargets" || id == "addConfigGroupTarget" || id == "replaceConfigGroupTargets"
 }
 func rollbackFormOperation(id string) bool {
 	return id == "rollbackConfigSet" || id == "rollbackConfigGroup"
@@ -83,7 +83,7 @@ func canonicalResourceBody(op Operation, raw json.RawMessage) (json.RawMessage, 
 		}
 		targets = []catalogTarget{in.Target}
 		body = in
-	case "replaceConfigGroupTargets":
+	case "replaceConfigGroupTargets", "validateConfigGroupTargets":
 		var in struct {
 			Targets []catalogTarget `json:"targets"`
 		}

@@ -3,7 +3,7 @@
 
 # Confirmed conversation operations for #1237
 
-The console supports 26 of the 56 propose-class operations in the registry. Each path requires a mounted operation, an authenticated console session with assistant access, console writes enabled and the grants listed below.
+The console supports 30 of the 56 propose-class operations in the registry. Each path requires a mounted operation, an authenticated console session with assistant access, console writes enabled and the grants listed below.
 
 | Operation | Domain | Required object/action | Revision | Typed confirmation | Path or gap |
 |---|---|---|---|---|---|
@@ -36,11 +36,11 @@ The console supports 26 of the 56 propose-class operations in the registry. Each
 | `promoteConfigGroupShadow` | global | admin:shadow/write; admin:config/write (always); admin:config/force (body.force) | config | no | Fixed body |
 | `purgeExpiredContentCaptures` | global | content:capture/purge | none | yes | Capture purge |
 | `putConfigGroup` | global | admin:config/write | config | no | Form |
-| `putProject` | global | admin:projects/write; admin:budgets/write (body.budget) | config | no | Project replacement |
+| `putProject` | global | admin:projects/write; admin:budgets/write (body.budget) | config | conditional | Form |
 | `putProvider` | global | admin:providers/write | config | no | Host credential reference form |
 | `putProjectEnvironmentMembership` | project-environment | admin:memberships/write | config | no | Form |
 | `putProjectMembership` | project | admin:memberships/write | config | no | Form |
-| `putRetentionPolicy` | global | admin:retention/write; admin:retention/force (body.force) | config | no | Retention replacement |
+| `putRetentionPolicy` | global | admin:retention/write; admin:retention/force (body.force) | config | conditional | Form |
 | `removeConfigGroupTarget` | global | admin:config/write; admin:config/force (body.force) | config | no | Bodyless |
 | `replaceConfigGroupTargets` | global | admin:config/write; admin:config/force (body.force) | config | no | Form |
 | `replacePolicyRoleMembership` | global | admin:policy/write | policy | no | Policy transaction |
@@ -60,9 +60,9 @@ The console supports 26 of the 56 propose-class operations in the registry. Each
 | `updateAdminClient` | global | admin:clients/update | none | no | Client store |
 | `updateCaller` | caller-target | admin:callers/update | config | no | Form |
 | `updateCallerQuota` | caller-target | admin:quotas/write | config | no | Form |
-| `validateConfigGroupTargets` | global | admin:config/write | none | no | Preview |
+| `validateConfigGroupTargets` | global | admin:config/write | none | no | Confirmed validation form |
 | `validatePolicySet` | global | admin:policy/read | none | no | Preview |
-| `validateProvider` | global | admin:providers/write | none | no | Preview |
+| `validateProvider` | global | admin:providers/write | none | no | Confirmed validation form |
 
 ## Implemented surface
 
@@ -70,14 +70,16 @@ Forms take reviewed request fields from the registry prototype. Target additions
 
 Target removal accepts a provider and model reference with individually validated path segments. Approval review rebuilds the exact path before dispatch. Fixed-body proposals use path identifiers and a server-generated empty object. Promotion requires both shadow write and config write. Target changes and promotion use normal eligibility checks with force disabled. Activation and rollback keep their typed phrases. All writes dispatch to the canonical mount with the proposal revision. Group rollback and shadow start/stop compare it inside the transaction. Promotion passes it into the group writer and commits the shadow status with the new target list.
 
+Project forms edit an existing project’s name, description, status, budget ceilings and alert thresholds, or an existing environment’s name, description and status. They require the global project write grant and the project read grants (projects and budgets). The console session must match the project or be global. Budget fields also require budget write. A proposal that carries a budget or a non-active project or environment requires typed confirmation.
+
+Retention forms edit global settings and individual settings of existing retention classes. Config read grants access to the stored declarations. The router merges edits against the reviewed revision and derives the force flag with the canonical deletion-risk check. An increase in deletion authority requires retention force and typed confirmation. Both handlers preserve unrelated YAML declarations.
+
 ## Remaining dependencies
 
 - **Policy transaction.** The policy writer requires an authenticated machine principal in `authz_policy_mutation_tx.go`. Console dispatch also needs the policy revision source and governance access checks. Policy delete proposals previously passed discovery despite the machine-only guard. Keep these hidden until a console governance design covers the entire transaction.
 - **Preview.** Validation and simulation are side-effect-free POSTs. They need a scoped, bounded result projection and request adapter. The confirmation runner requires a revision and returns only mutation status. Provider input belongs with the provider-reference work.
 - **Client store.** These operations have no config revision. They need client-store preconditions and replay semantics, plus reviewed typed client metadata for create/update.
 - **Two domains.** Containment checks the global grant and the stored caller domain. Resume also checks the source of suspension and caller administration rights. Console dispatch binds one target domain.
-- **Project replacement.** The handler reconstructs the project. A partial scalar form can clear environments or other settings. Preserve omitted settings, model the environment list and apply the conditional budget grant before offering edits.
-- **Retention replacement.** The handler accepts a complete class collection. A preservation-aware typed editor must retain untouched classes and gate shortening with retention force.
 - **Async backup.** Preserve operation identity and status polling after the 202 response. The canonical operation has no revision.
 - **Capture row and capture purge.** Single deletion requires captured-row domain resolution. Both operations need replay and stale-target semantics independent of the config revision.
 - **Training outcome.** Requires a typed outcome and usage-store replay without a config revision.

@@ -34,6 +34,7 @@ type assistantFormSchema struct {
 	quota         QuotaConfig
 	issueScope    map[string]string
 	existingGroup *bool
+	partial       *partialConfigForm
 }
 
 // Follow the same request prototype and JSON tags used to generate the public
@@ -71,8 +72,8 @@ func (s *Service) assistantInputSchema(r *http.Request, sub adminAuthSubject, op
 	if _, _, denied := s.reportsAuthorize(r, sub, "admin:assistant", "use", false); denied {
 		return schema, forbiddenTool
 	}
-	if operation == "putProvider" {
-		return s.providerInputSchema(r, sub, params, fields, suggestions)
+	if operation == "putProvider" || operation == "validateProvider" {
+		return s.providerInputSchema(r, sub, operation, params, fields, suggestions)
 	}
 	if !slices.Contains(assistantInputFormOperations, operation) {
 		return schema, forbiddenTool
@@ -85,8 +86,11 @@ func (s *Service) assistantInputSchema(r *http.Request, sub adminAuthSubject, op
 		return schema, unavailableTool
 	}
 	op, ok := reg.Lookup(operation)
-	if !ok || (!targetFormOperation(operation) && len(op.ExtraChecks) != 0) || assistantOperationPolicies[operation].Class != assistantPropose {
+	if !ok || (!partialConfigOperation(operation) && !targetFormOperation(operation) && len(op.ExtraChecks) != 0) || assistantOperationPolicies[operation].Class != assistantPropose {
 		return schema, forbiddenTool
+	}
+	if partialConfigOperation(operation) {
+		return s.partialConfigSchema(r, sub, reg, op, params, fields, suggestions)
 	}
 	if operation == "startConfigGroupShadow" || targetFormOperation(operation) || rollbackFormOperation(operation) || operation == "putProjectEnvironmentMembership" || operation == "putProjectMembership" || operation == "putConfigGroup" {
 		return s.matrixInputSchema(r, sub, reg, op, params, fields, suggestions)
@@ -393,6 +397,13 @@ func (f assistantFormField) value(raw json.RawMessage) (any, string) {
 		}
 		return v, ""
 	case "number":
+		if strings.HasPrefix(f.Name, "budget.") {
+			var v float64
+			if json.Unmarshal(raw, &v) != nil || v < 0 || v > float64(*f.Max) {
+				return nil, "invalid-number"
+			}
+			return v, ""
+		}
 		if f.Name == "sample_rate" {
 			var v float64
 			if json.Unmarshal(raw, &v) != nil || v <= 0 || v > maxShadowSampleRate {
@@ -407,7 +418,7 @@ func (f assistantFormField) value(raw json.RawMessage) (any, string) {
 		return n, ""
 	case "multi-choice":
 		var values []string
-		if json.Unmarshal(raw, &values) != nil || len(values) == 0 || len(values) > 256 {
+		if json.Unmarshal(raw, &values) != nil || (len(values) == 0 && f.Name != "budget.alert_thresholds") || len(values) > 256 {
 			return nil, "invalid-choice"
 		}
 		seen := map[string]bool{}
@@ -492,6 +503,9 @@ func (schema assistantFormSchema) hasSecretField() bool {
 func (schema assistantFormSchema) validate(values map[string]json.RawMessage) (json.RawMessage, map[string]string) {
 	if schema.hasSecretField() {
 		return nil, map[string]string{"form": "private-input-required"}
+	}
+	if schema.partial != nil {
+		return schema.partial.validate(schema, values)
 	}
 	if schema.existingGroup != nil {
 		_, targets := values["targets"]

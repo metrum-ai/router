@@ -231,10 +231,11 @@ func (s *Service) matrixInputSchema(r *http.Request, sub adminAuthSubject, reg *
 // catalogFormFields defines the complete browser input for operations that
 // require a catalog selection. Field types are checked against op.Request.
 var catalogFormFields = map[string][]string{
-	"addConfigGroupTarget":      {"target"},
-	"replaceConfigGroupTargets": {"targets"},
-	"bulkConfigGroupTargets":    {"changes"},
-	"startConfigGroupShadow":    {"model_ref", "sample_rate", "max_requests"},
+	"addConfigGroupTarget":       {"target"},
+	"replaceConfigGroupTargets":  {"targets"},
+	"validateConfigGroupTargets": {"targets"},
+	"bulkConfigGroupTargets":     {"changes"},
+	"startConfigGroupShadow":     {"model_ref", "sample_rate", "max_requests"},
 }
 
 func catalogFormChoices(cfg *Config, bulk bool) ([]string, error) {
