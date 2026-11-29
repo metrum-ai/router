@@ -42,7 +42,7 @@ jobs:
   assistant-replay:
     if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     # Playwright needs Chromium system libraries. The lightweight ARC runner cannot install OS packages.
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -54,7 +54,7 @@ jobs:
       - name: Replay recorded assistant evaluations
         run: |
           npm ci --prefix internal/router/admindist/web --no-audit --no-fund
-          npx --prefix internal/router/admindist/web playwright install --with-deps --only-shell chromium
+          npx --prefix internal/router/admindist/web playwright install --only-shell chromium
           # The browser suite records a fixture and replays it with the server stopped.
           node --test tests/assistant/browser/*.test.mjs
           python3 -m unittest discover -s tests/assistant
