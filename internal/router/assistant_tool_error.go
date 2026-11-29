@@ -18,9 +18,9 @@ func (e assistantToolError) Error() string { return e.Message }
 
 var (
 	invalidToolArgs   = assistantToolError{"invalid-arguments", "Check the tool schema and retry with valid arguments."}
-	forbiddenTool     = assistantToolError{"forbidden", "This session cannot access the requested data."}
+	forbiddenTool     = assistantToolError{"forbidden", "This session cannot access the requested data. Explain the missing access; do not retry through another tool."}
 	missingToolData   = assistantToolError{"not-found", "The requested operation or report data was not found."}
-	unavailableTool   = assistantToolError{"unavailable", "The report service is unavailable."}
+	unavailableTool   = assistantToolError{"unavailable", "The report service is unavailable. Tell the user which read could not be completed, or retry that read later."}
 	internalToolError = assistantToolError{"internal", "The router could not complete the read."}
 )
 
@@ -33,7 +33,7 @@ func classifyAssistantToolError(err error) assistantToolError {
 		return forbiddenTool
 	}
 	if errors.Is(err, errVisualLayout) {
-		return assistantToolError{"invalid-arguments", "The layout was rejected. Use chart_metrics for standard provider-token or time-series charts."}
+		return assistantToolError{"invalid-arguments", "The custom layout was rejected. Correct its markup or use render_chart with the original authorized read. If its fields cannot express the request, explain the limitation and ask before showing another chart."}
 	}
 	return internalToolError
 }

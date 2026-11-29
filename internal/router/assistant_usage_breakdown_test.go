@@ -30,7 +30,7 @@ func TestScopedUsageBreakdownWindowAndDimensions(t *testing.T) {
 		{"wrong-env", "local", "prod", "foreign", "a", time.Minute, 500},
 		{"after", "local", "test", "p", "a", 2 * time.Hour, 500},
 	} {
-		emitUsageForTest(t, svc, logRecord{TS: start.Add(event.offset).Format(time.RFC3339), RequestID: event.id, CallerID: "key", CallerProject: event.project, CallerEnvironment: event.env, TargetProvider: event.provider, ResolvedGroup: event.model, Status: event.status, Usage: Usage{TotalTokens: 3}})
+		emitUsageForTest(t, svc, logRecord{TS: start.Add(event.offset).Format(time.RFC3339), RequestID: event.id, CallerID: "key", CallerProject: event.project, CallerEnvironment: event.env, TargetProvider: event.provider, ResolvedGroup: event.model, TargetModel: "upstream-" + event.model, Status: event.status, Usage: Usage{TotalTokens: 3}})
 	}
 	req := httptest.NewRequest("POST", "/assistant?caller_project=other", nil)
 	sub := adminAuthSubject{subject: "basic:admin", domain: "local/test", source: "basic"}
@@ -47,6 +47,10 @@ func TestScopedUsageBreakdownWindowAndDimensions(t *testing.T) {
 			t.Fatalf("wrong interval: %v", result)
 		}
 		return result
+	}
+	upstreams := read("provider_upstream_model", "total")["rows"].([]assistantUsageBucket)
+	if len(upstreams) != 3 || upstreams[0].ModelGroup != "" || upstreams[0].UpstreamModel != "upstream-a" || upstreams[0].Provider != "p" {
+		t.Fatalf("upstream identity: %+v", upstreams)
 	}
 	provider := read("provider", "1h")
 	want := []assistantUsageBucket{{Bucket: "2026-01-01T23:00:00Z", Provider: "p", Requests: 2, Errors: 1, Tokens: 6}, {Bucket: "2026-01-02T00:00:00Z", Provider: "q", Requests: 1, Tokens: 3}}

@@ -49,20 +49,20 @@ func assistantRegistryReadOperation(name string) bool {
 func (p assistantReadProjection) definition(op Operation) map[string]any {
 	props := map[string]any{}
 	for _, id := range slices.Concat(p.IDs, p.OptionalIDs) {
-		props[id] = map[string]any{"type": "string", "pattern": visualRequestID.String()}
+		props[id] = map[string]any{"type": "string", "pattern": visualRequestID.String(), "description": "Exact " + id + " identifier from the corresponding inventory."}
 	}
 	if p.Window {
-		props["since"] = map[string]any{"type": "string", "pattern": visualSince.String()}
+		props["since"] = map[string]any{"type": "string", "pattern": visualSince.String(), "description": "Lookback duration ending now, for example 24h. Use from/to for an absolute window."}
 		for _, key := range []string{"from", "to"} {
-			props[key] = map[string]any{"type": "string", "format": "date-time"}
+			props[key] = map[string]any{"type": "string", "format": "date-time", "description": "RFC3339 " + key + " boundary for the report window."}
 		}
-		props["limit"] = map[string]any{"type": "integer", "minimum": 1, "maximum": 100}
+		props["limit"] = map[string]any{"type": "integer", "minimum": 1, "maximum": 100, "description": "Maximum rows returned."}
 	}
 	params := map[string]any{"type": "object", "properties": props, "additionalProperties": false}
 	if len(p.IDs) > 0 {
 		params["required"] = p.IDs
 	}
-	description := op.Summary + ". Returns bounded rows of " + strings.Join(p.Fields, ", ") + "."
+	description := op.Summary + ". Returns bounded rows of " + strings.Join(slices.Sorted(maps.Keys(p.Columns)), ", ") + "."
 	if op.ID == "listPolicySets" {
 		description += " Supply project to list distinct applicable rules from the active set, including wildcard and project environment domains."
 	}

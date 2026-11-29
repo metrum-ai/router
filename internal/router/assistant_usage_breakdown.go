@@ -15,25 +15,26 @@ import (
 // Read only aggregate columns. Per-request content, addresses and credential
 // fields are never part of the projection.
 type assistantUsageBucket struct {
-	Bucket     string  `json:"bucket,omitempty"`
-	Provider   string  `json:"provider,omitempty"`
-	ModelGroup string  `json:"modelGroup,omitempty"`
-	CallerKey  string  `json:"callerKey,omitempty"`
-	Requests   int64   `json:"requests"`
-	Errors     int64   `json:"errors"`
-	Tokens     int64   `json:"tokens"`
-	SpendUSD   float64 `json:"spendUsd"`
+	Bucket        string  `json:"bucket,omitempty"`
+	Provider      string  `json:"provider,omitempty"`
+	UpstreamModel string  `json:"upstreamModel,omitempty"`
+	ModelGroup    string  `json:"modelGroup,omitempty"`
+	CallerKey     string  `json:"callerKey,omitempty"`
+	Requests      int64   `json:"requests"`
+	Errors        int64   `json:"errors"`
+	Tokens        int64   `json:"tokens"`
+	SpendUSD      float64 `json:"spendUsd"`
 }
 
 func assistantUsageDefinition() map[string]any {
 	return map[string]any{"type": "function", "function": map[string]any{
-		"name": "getUsageBreakdown", "description": "Read scoped aggregate rows for multi-dimensional usage charts. Group by provider, model group, caller key, provider and model group together, or time alone. step=1h or 1d adds a UTC bucket to each dimension. For an hourly provider error heatmap use group_by=provider and step=1h, then render_chart with x=bucket, y=provider, value=errors. Rows include requests, errors (HTTP status >=400), tokens and spendUsd. Provider-only rows cover assigned providers. Use the returned source_tool_call_id.",
+		"name": "getUsageBreakdown", "description": "Read scoped request and HTTP error counts, total tokens and USD spend grouped by selected dimensions. Errors count responses with status 400 or above. Rows include the period and a source reference for charting.",
 		"parameters": map[string]any{"type": "object", "additionalProperties": false, "properties": map[string]any{
 			"since":    map[string]any{"type": "string", "description": "Relative range, for example 24h or 168h."},
 			"from":     map[string]any{"type": "string", "format": "date-time", "description": "Inclusive RFC3339 start, exclusive with since."},
 			"to":       map[string]any{"type": "string", "format": "date-time", "description": "Exclusive RFC3339 end, defaults to now."},
-			"step":     map[string]any{"type": "string", "enum": []string{"1h", "1d", "total"}},
-			"group_by": map[string]any{"type": "string", "enum": []string{"provider", "model_group", "caller", "provider_model", "time"}},
+			"step":     map[string]any{"type": "string", "enum": []string{"1h", "1d", "total"}, "description": "UTC time bucket width, or total for the whole interval."},
+			"group_by": map[string]any{"type": "string", "enum": []string{"provider", "model_group", "caller", "provider_model_group", "provider_upstream_model", "time"}, "description": "Model groups are router routing groups. Upstream models are the models served by the selected provider. Caller identifies an inference key."},
 		}}}}
 }
 
@@ -94,7 +95,10 @@ func (s *Service) assistantUsageBreakdown(r *http.Request, sub adminAuthSubject,
 		return nil, invalidToolArgs
 	}
 	switch groupBy {
-	case "provider_model":
+	case "provider_upstream_model":
+		dimension("target_provider", "provider")
+		dimension("target_model", "upstream_model")
+	case "provider_model_group", "provider_model":
 		dimension("target_provider", "provider")
 		dimension("resolved_group", "model_group")
 	case "provider":
@@ -112,7 +116,10 @@ func (s *Service) assistantUsageBreakdown(r *http.Request, sub adminAuthSubject,
 	rows := make([]assistantUsageBucket, 0)
 	limit := min(filters.Limit, assistantKeyMaxRows)
 	query := s.usage.usageRowsQuery(filters.UsageReportOptions).WithContext(r.Context())
-	if groupBy == "provider" {
+	if groupBy == "provider_upstream_model" {
+		query = query.Where("target_model <> ?", "")
+	}
+	if groupBy == "provider" || groupBy == "provider_upstream_model" {
 		query = query.Where("target_provider <> ?", "")
 	}
 	group := strings.Join(groups, ", ")

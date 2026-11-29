@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
+	"maps"
 	"math"
 	"slices"
 	"sort"
@@ -58,7 +59,22 @@ func assistantChartDefinition() map[string]any {
 	enum := func(values []string) any { return map[string]any{"type": "string", "enum": values} }
 	props := map[string]any{"source_tool_call_id": str, "kind": enum(assistantChartKinds), "title": str, "x": str, "y": str, "series": str, "value": str, "source_table": enum([]string{"byProvider", "byGroup"}), "aggregate": enum(chartAggregates), "sort": enum([]string{"asc", "desc"}), "topN": map[string]any{"type": "integer", "minimum": 1, "maximum": 500}, "columns": map[string]any{"type": "array", "items": str, "maxItems": 16, "uniqueItems": true}}
 	props["filters"] = map[string]any{"type": "array", "maxItems": 8, "items": map[string]any{"type": "object", "additionalProperties": false, "required": []string{"field", "op", "value"}, "properties": map[string]any{"field": str, "op": enum(chartComparisons), "value": map[string]any{"type": []string{"string", "number", "boolean"}}}}}
-	return map[string]any{"type": "function", "function": map[string]any{"name": "render_chart", "description": "Render an authorized read by its returned toolCallId. Use exact source fields for x, y, optional series and filters. The quota pivot distinguishes dailyRequestLimit (configured cap) from remainingRequests (unused daily allowance). user and callerKey identify the owner and key. Quota bar charts automatically label unlimited keys alongside finite bars. Keep these rows in the source. Apply filters and topN only for a requested subset. For requests by day and provider use x=bucket, y=requests, series=provider. For errors by hour and provider use heatmap x=bucket, y=provider, value=errors. For spend by group use pie x=modelGroup, y=spendUsd. Heatmap uses two categories and a numeric value. Count rows with aggregate=count and measure=count. For report summaries choose source_table byGroup or byProvider. For table, optional columns select additional visible fields. Sort orders output rows by measure; topN defaults to descending measure. No inline data.", "parameters": map[string]any{"type": "object", "properties": props, "required": []string{"source_tool_call_id", "kind", "title", "x", "y"}, "additionalProperties": false}}}
+	for field, description := range map[string]string{
+		"source_tool_call_id": "Reference returned by the successful source read in this run.",
+		"x":                   "Category or time field. For a numeric scatter plot, the horizontal measure.",
+		"y":                   "Numeric measure, or the second category for a heatmap.",
+		"value":               "Numeric cell measure for a heatmap.",
+		"series":              "Optional category within the x grouping.",
+		"aggregate":           "Reduction within each x/series group. With none, each source record is one point.",
+		"source_table":        "Named row set when a report has multiple tables.",
+		"topN":                "Maximum number of output points after sorting. Omit for the whole population.",
+	} {
+		// Copy the schema: string fields share a template.
+		property := maps.Clone(props[field].(map[string]any))
+		property["description"] = description
+		props[field] = property
+	}
+	return map[string]any{"type": "function", "function": map[string]any{"name": "render_chart", "description": "Draw a chart or table from a previous authorized read. Encodings use source field names. Supply filters only for a requested subset. Quota bars label unlimited keys alongside finite balances. The host supplies all data.", "parameters": map[string]any{"type": "object", "properties": props, "required": []string{"source_tool_call_id", "kind", "title", "x", "y"}, "additionalProperties": false}}}
 }
 
 func renderAssistantChart(sourceName string, source any, args json.RawMessage) (any, error) {
@@ -72,6 +88,13 @@ func renderAssistantChart(sourceName string, source any, args json.RawMessage) (
 	d, err := chartSource(sourceName, source, e.Table)
 	if err != nil {
 		return nil, err
+	}
+	// List only fields declared by the reviewed source schema. Row values and
+	// model-supplied field names must never enter a diagnostic.
+	for _, field := range []string{e.X, e.Y, e.Series, e.Value} {
+		if field != "" && d.fields[field] == "" && !(e.Aggregate == "count" && field == "count") {
+			return nil, assistantToolError{"invalid-arguments", "Use fields from this source: " + strings.Join(slices.Sorted(maps.Keys(d.fields)), ", ") + ". Keep the requested measure and grouping."}
+		}
 	}
 	if e.Aggregate == "" {
 		e.Aggregate = "none"

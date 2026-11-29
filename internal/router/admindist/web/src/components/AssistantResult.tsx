@@ -100,6 +100,24 @@ function reportLink(period: unknown) {
 
 export function readResult(name: string, value: unknown): ReadResult | undefined {
   if (!record(value)) return;
+  if (["listRequests", "getRequest", "listAdminReportRequests", "getAdminReportRequest"].includes(name)) {
+    const detail = name === "getRequest" || name === "getAdminReportRequest";
+    const items = name === "getRequest" ? [value] :
+      Object.keys(value).length === 1 && (name === "listRequests" ? value.requests : value.rows);
+    if (detail && (!Array.isArray(items) || items.length !== 1)) return;
+    if (!Array.isArray(items) || items.length > 100) return;
+    const rows: ReportRow[] = [];
+    for (const row of items) {
+      if (!record(row) || Object.keys(row).some(k => !["requestId", "status", "timeUtc", "latencyMs", "tokens"].includes(k)) ||
+          !timeAndStatus(row) || (row.requestId !== undefined && !requestId(row.requestId)) ||
+          typeof row.latencyMs !== "number" || !Number.isSafeInteger(row.latencyMs) || row.latencyMs < 0 ||
+          typeof row.tokens !== "number" || !Number.isSafeInteger(row.tokens) || row.tokens < 0) return;
+      rows.push({ requestId: row.requestId, status: row.status, timeUtc: row.timeUtc, duration: row.latencyMs, tokens: row.tokens });
+    }
+    const columns = [{ key: "requestId", label: "Request ID" }, ...eventColumns.slice(0, 2),
+      { key: "duration", label: "Latency (ms)" }, { key: "tokens", label: "Tokens" }];
+    return { kind: "metadata", title: detail ? "Request details" : "Requests", rows, columns };
+  }
   if (isRegistryRead(name)) {
     try {
       const table = registryReadTable(name, value);
@@ -166,21 +184,6 @@ export function readResult(name: string, value: unknown): ReadResult | undefined
     }
     const columns = rows.some(row => row.requestId) ? [...eventColumns, { key: "requestId", label: "Request ID" }] : eventColumns;
     return { kind: "metadata", title: "Security events", rows, columns };
-  }
-  if (name === "listRequests" || name === "getRequest") {
-    const items = name === "getRequest" ? [value] : Object.keys(value).length === 1 && value.requests;
-    if (!Array.isArray(items) || items.length > 100) return;
-    const rows: ReportRow[] = [];
-    for (const row of items) {
-      if (!record(row) || Object.keys(row).some(k => !["requestId", "status", "timeUtc", "latencyMs", "tokens"].includes(k)) ||
-          !timeAndStatus(row) || (row.requestId !== undefined && !requestId(row.requestId)) ||
-          typeof row.latencyMs !== "number" || !Number.isSafeInteger(row.latencyMs) || row.latencyMs < 0 ||
-          typeof row.tokens !== "number" || !Number.isSafeInteger(row.tokens) || row.tokens < 0) return;
-      rows.push({ requestId: row.requestId, status: row.status, timeUtc: row.timeUtc, duration: row.latencyMs, tokens: row.tokens });
-    }
-    const columns = [{ key: "requestId", label: "Request ID" }, ...eventColumns.slice(0, 2),
-      { key: "duration", label: "Latency (ms)" }, { key: "tokens", label: "Tokens" }];
-    return { kind: "metadata", title: name === "getRequest" ? "Request details" : "Requests", rows, columns };
   }
   const title = metadataTitles.get(name);
   if (title) {
