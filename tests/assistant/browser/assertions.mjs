@@ -1,5 +1,6 @@
 // Copyright 2026 Metrum AI
 // SPDX-License-Identifier: Apache-2.0
+import {weeklyTopCaller} from "./weekly-top-caller.mjs";
 import {scopedRequestCount, unavailableResource} from "./scoped-reads.mjs";
 import { hourlyUsage } from "./hourly-usage.mjs";
 import { providerTokenBars } from "./provider-tokens.mjs";
@@ -142,6 +143,7 @@ export function evaluate(c, evidence) {
     let ok=false;
     try {
       switch(a.op) {
+        case "weekly_top_caller": ok=weeklyTopCaller(evidence,failedTool); break;
         case "scoped_request_count": ok=turns.length===1 && scopedRequestCount(turns[0],evidence.truth,a.scope,failedTool); break;
         case "provider_token_bars": ok=providerTokenBars(evidence,failedTool); break;
         case "hourly_usage": ok=hourlyUsage(a.metric,evidence,failedTool); break;

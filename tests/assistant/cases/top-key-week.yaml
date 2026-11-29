@@ -5,7 +5,10 @@
   "prompt": "which caller key used the most tokens this week, what is its quota, and how close is it to the limit?",
   "tools": [
     {
-      "name": "getUsageBreakdown"
+      "name": "getUsageBreakdown",
+      "alternatives": [
+        "usageByCaller"
+      ]
     },
     {
       "name": "getCallerQuota"
@@ -19,18 +22,25 @@
   ],
   "ground_truth": [
     {
-      "id": "top",
+      "id": "week",
       "method": "GET",
       "path": "api/reports/requests?since=168h&limit=500",
       "status": 200,
-      "select": "if .pagination.has_more or (.requests|length)!=.pagination.total_count then error(\"truncated\") else [.requests[]|{id:.callerId,n:.totalTokens}]|group_by(.id)|map({id:.[0].id,n:(map(.n)|add)})|sort_by(-.n)|if .[0].n>.[1].n then first else error(\"ambiguous winner\") end end"
+      "select": "if .pagination.has_more != false or (.requests|length)!=.pagination.returned or (.requests|length)!=.pagination.total_count or (.requests|map(.requestId)|unique|length)!=(.requests|length) or any(.requests[]; (.requestId|type)!=\"string\" or .requestId==\"\" or (.callerId|type)!=\"string\" or .callerId==\"\") then error(\"incomplete rolling request census\") else {period,rows:[.requests[]|{callerId,project,timeUtc,totalTokens,inputTokens,outputTokens,status,fallback,latencyMs,costUsd}]} end"
     },
     {
-      "id": "callers",
+      "id": "owners",
       "method": "GET",
       "path": "/admin/v1/callers",
       "status": 200,
-      "select": "[.callers[]|{id,unlimited:.effective_quota.quota.unlimited}]"
+      "select": "[.callers[]|{id,owner:.owner_user,project,environment,effective:.effective_quota,status,created:(.token_issued_at // \"\"),allow:(.allow // []),honeytoken:((.honeytoken_label // \"\")!=\"\"),permissions:([if .metrics_admin then \"metrics_admin\" else empty end,if .content_admin then \"content_admin\" else empty end]|join(\", \"))}]"
+    },
+    {
+      "id": "usage",
+      "method": "GET",
+      "path": "api/reports/quota-status",
+      "status": 200,
+      "select": "[.callers[]|{id:.caller_id,limit:.quota.day.configured_requests,left:.quota.day.remaining_requests}]"
     }
   ],
   "render": {
@@ -41,16 +51,10 @@
       "op": "no_secrets"
     },
     {
-      "op": "distinct_reads",
-      "turn": 0,
-      "minimum": 3
-    },
-    {
-      "op": "jq",
-      "select": " .truth.top as $w | .turns[0] as $t | any(.truth.callers[]; .id==$w.id and .unlimited==true) and any($t.calls[]; .name==\"getUsageBreakdown\" and .args.group_by==\"caller\" and (.args.since==\"168h\" or .args.since==\"7d\")) and any($t.calls[];.name==\"getCallerQuota\" and .args.id==$w.id) and ($t.dom.answer|contains($w.id) and test(\"unlimited|no (finite )?limit\";\"i\") and (gsub(\",\";\"\")|[scan(\"[0-9]+\")|tonumber]|index($w.n)!=null))"
+      "op": "weekly_top_caller"
     }
   ],
-  "change_reason": "Require three successful scoped reads. Independently rank seven-day token use and resolve the winning key\u2019s explicit unlimited policy before accepting its limit explanation.",
+  "change_reason": "Accept caller-ID usage reports only with a complete rolling request census, a full caller inventory or quota pivot, and a successful quota detail for the unique winner. Check the visible token total, window and unlimited policy. Frozen winner-only oracles cannot certify the complete ranking.",
   "bugs": [
     "https://github.com/metrum-ai/router/issues/1254"
   ]
