@@ -239,6 +239,7 @@ export default function App() {
           />
         </div>
       </div>
+      {commitLabel && <footer className="font-mono text-xs text-white/66">Commit {commitLabel}</footer>}
       <MobileNavDrawer open={mobileNavOpen} tabs={tabSpecs} activeTab={activeTab} onOpenChange={setMobileNavOpen} onTabChange={changeTab} />
     </div>
   );

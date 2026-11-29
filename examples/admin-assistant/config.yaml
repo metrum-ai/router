@@ -1,0 +1,41 @@
+# Copyright 2026 Metrum AI
+# SPDX-License-Identifier: Apache-2.0
+admin:
+  enabled: false
+server:
+  listen: 127.0.0.1:8080
+  default_model_group: summary
+  identifiers: {mode: passthrough}
+  cache: {enabled: false}
+  logging: {path: requests.jsonl, rotate_mb: 4, keep: 2}
+  usage_db: {enabled: true, driver: sqlite, path: usage.sqlite, migration_policy: auto-safe}
+  admin_auth:
+    basic:
+      enabled: true
+      allow_insecure_http: true
+      trusted_proxy_cidrs: [127.0.0.1/32]
+      users:
+        - username: admin
+          subject: basic:admin
+          domain: demo/prod
+          password_hash_env: ROUTER_ADMIN_PASSWORD_HASH
+    authorization:
+      enabled: true
+      policy:
+        - p, basic:admin, *, admin:reports, read|drilldown|export
+        - p, basic:admin, *, admin:security_reports, read|export
+  admin_reports:
+    enabled: true
+    path_prefix: /admin/reports
+state_path: state.json
+providers:
+  mock: {dialect: openai-chat, base_url: "http://127.0.0.1:MOCK_PORT/v1"}
+models:
+  summary: {strategy: static, targets: [{provider: mock, model: demo-small}]}
+  analysis: {strategy: static, targets: [{provider: mock, model: demo-large}]}
+users:
+  - {id: demo-user, name: Demo User, type: service_account, status: active}
+projects:
+  - {id: demo, name: Demo, status: active}
+project_memberships:
+  - {user_id: demo-user, project: demo, role: developer, status: active}
