@@ -37,7 +37,9 @@ export async function groundTruth(c, ctx, root, secrets, failures) {
       else {
         const path=q.path.replace(/^\/admin\/api\/reports\//,"api/reports/");
         const url=new URL(path,root);
-        check(url.origin===root.origin && url.pathname.startsWith(root.pathname+"api/reports/"),"oracle-path");
+        const allowed = url.pathname.startsWith(root.pathname+"api/reports/") ||
+          url.pathname === root.pathname+"api/security/events";
+        check(url.origin===root.origin && allowed,"oracle-path");
         const r=await ctx.request.get(url.href,{maxRedirects:0,timeout:10000});
         response={status:r.status(),body:await r.text()};
       }
@@ -66,6 +68,50 @@ async function snapshot(turn) {
       forms:nodes("form").map(n=>n.getAttribute("aria-label")||text(n)),
       cards:nodes('section[aria-label="Proposed change"]').map(text)};
   });
+}
+
+// Chromium's DevTools response body is not guaranteed to survive a streamed
+// fetch. Read a clone of the application's response as the bytes arrive.
+async function installCapture(page, endpoint) {
+  await page.addInitScript(({endpoint}) => {
+    const original = window.fetch;
+    const streams = [];
+    Object.defineProperty(window, "__assistantTrialStreams", {value: streams});
+    window.fetch = async function(input, init) {
+      const response = await original.call(this, input, init);
+      const url = input instanceof Request ? input.url : new URL(input, document.baseURI).href;
+      const method = init?.method ?? (input instanceof Request ? input.method : "GET");
+      if (url === endpoint && method.toUpperCase() === "POST") {
+        const stream = {status: response.status, complete: false, error: "", body: ""};
+        streams.push(stream);
+        if (!response.ok) stream.complete = true;
+        else {
+          const copy = response.clone();
+          void (async () => {
+            const reader = copy.body.getReader();
+            const decoder = new TextDecoder("utf-8", {fatal: true});
+            let size = 0;
+            try {
+              for (;;) {
+                const {done,value} = await reader.read();
+                if (done) break;
+                size += value.byteLength;
+                if (size > 2 * 1024 * 1024) {
+                  stream.error = "stream-size";
+                  void reader.cancel();
+                  return;
+                }
+                stream.body += decoder.decode(value, {stream: true});
+              }
+              stream.body += decoder.decode();
+            } catch { stream.error = "stream-read"; }
+            finally { stream.complete = true; reader.releaseLock(); }
+          })();
+        }
+      }
+      return response;
+    };
+  }, {endpoint});
 }
 
 function remap(events,input) {
@@ -115,7 +161,7 @@ export async function trial(casePath,mode,recording) {
     {version:1,caseHash:digest(c),streams:[],access:{},truth:{},rendered:[],captureFailures:[]};
   check(record.version===1 && record.caseHash===digest(c),"recording-case-mismatch");
   check(Array.isArray(record.captureFailures) && record.captureFailures.every(code=>
-    typeof code==="string" && /^(?:secret-in-(?:render|stream|oracle-\d+)|ground-truth-\d+|browser-trial|(?:stream|tool|event|duplicate)-[a-z-]+)$/.test(code)), "invalid-recording");
+    typeof code==="string" && /^(?:secret-in-(?:render|stream|oracle-\d+)|ground-truth-\d+|browser-[a-z-]+|(?:stream|tool|event|duplicate)-[a-z-]+)$/.test(code)), "invalid-recording");
   const failures=[...record.captureFailures];
   const role=c.role;
   check(["admin","viewer","none"].includes(role),"case-role");
@@ -124,12 +170,16 @@ export async function trial(casePath,mode,recording) {
   if(!replay && role!=="none") check(credentials.password,"role-credentials");
   const browser=await fromWeb("playwright").chromium.launch();
   const turns=[];
+  let stage="browser-context";
   try {
     const ctx=await browser.newContext({serviceWorkers:"block",...(replay||role==="none"?{}:
       {httpCredentials:{...credentials,origin:root.origin}})});
     const page=await ctx.newPage();
+    const endpoint = new URL("api/assistant/agent/default/run",root).href;
+    await installCapture(page,endpoint);
     if(replay) await intercept(page,root,record,prompts);
     else {
+      stage="browser-access";
       const shell=await ctx.request.get(root.href,{maxRedirects:0});
       record.access.console=shell.status();
       const info=await ctx.request.get(new URL("api/assistant/info",root).href,{maxRedirects:0});
@@ -137,19 +187,44 @@ export async function trial(casePath,mode,recording) {
       record.truth=await groundTruth(c,ctx,root,secrets,failures);
     }
     if(record.access.console===200) {
+      stage="browser-navigate";
       await page.goto(root.href,{waitUntil:"domcontentloaded"});
       if(record.access.discovery===200) {
         for (const [i,prompt] of prompts.entries()) {
+          stage="browser-composer";
           const composer=page.getByLabel("Message to assistant");
           await composer.fill(prompt,wait);
-          const run=page.waitForResponse(r=>r.url()===new URL("api/assistant/agent/default/run",root).href && r.request().method()==="POST",wait);
+          // Optional differential check for diagnosing the legacy CDP capture.
+          const legacy = env.ASSISTANT_CAPTURE_DIAGNOSTICS === "1" && !replay
+            ? page.waitForResponse(r=>r.url()===endpoint && r.request().method()==="POST",wait)
+                .then(r=>r.text()).then(()=> "available", error=>{
+                  const message=String(error?.message);
+                  if (message.includes("No resource with given identifier")) return "resource-unavailable";
+                  if (message.includes("No data found")) return "no-data";
+                  if (message.includes("evicted")) return "evicted";
+                  return "unavailable";
+                }) : null;
+          stage="browser-submit";
           await page.getByRole("button",{name:"Send",exact:true}).click();
-          const response=await run;
-          const events=response.ok()?parseSSE(await response.text()):[];
+          stage="browser-stream-start";
+          await page.waitForFunction(i=>!!window.__assistantTrialStreams[i],i,wait);
+          stage="browser-stream-end";
+          await page.waitForFunction(i=>window.__assistantTrialStreams[i].complete,i,wait);
+          const captured=await page.evaluate(i=>window.__assistantTrialStreams[i],i);
+          if(captured.error) throw new TrialError(captured.error==="stream-size"?"stream-size":"stream-read");
+          stage="browser-stream-parse";
+          const events=captured.status>=200 && captured.status<300 ? parseSSE(captured.body) : [];
+          stage="browser-stream-redact";
           const safe=safeStream(events,secrets); failures.push(...safe.failures);
-          if(!replay) record.streams.push({status:response.status(),events:safe.events});
+          if(!replay) record.streams.push({status:captured.status,events:safe.events});
+          if(legacy) {
+            const outcome=await Promise.race([legacy,new Promise(resolve=>setTimeout(()=>resolve("timed-out"),2000).unref())]);
+            process.stderr.write("legacy-response-body="+outcome+" browser-stream=captured\n");
+          }
+          stage="browser-settle";
           await page.getByRole("button",{name:"Send",exact:true}).waitFor(wait);
           const turn=page.getByRole("article",{name:"Conversation turn"}).nth(i);
+          stage="browser-render";
           const dom=await snapshot(turn);
           const alerts=await page.getByRole("alert").allInnerTexts();
           dom.alerts=alerts;
@@ -166,7 +241,7 @@ export async function trial(casePath,mode,recording) {
       await page.goto(root.href,{timeout:5000}).catch(()=>{});
     }
     if(replay && record.streams.length!==turns.length) failures.push("replay-turn-count");
-  } catch(error) { failures.push(error instanceof TrialError?error.message:"browser-trial"); }
+  } catch(error) { failures.push(error instanceof TrialError?error.message:stage); }
   finally { await browser.close(); }
   if(!replay) {
     record.captureFailures=[...new Set(failures)];

@@ -127,3 +127,25 @@ test("machine ground truth uses the scoped Unix socket and retains only selected
   assert.deepEqual({...truth},{ids:["writer"]});
   assert.deepEqual(failures,[]);
 });
+
+test("console oracle permits GET security/events for admin and viewer at a custom root", async () => {
+  const root = new URL("https://console.invalid/operations/");
+  for (const status of [200, 403]) {
+    const queries = [];
+    const ctx = {request: {async get(url, options) {
+      queries.push(url);
+      assert.equal(options.maxRedirects, 0);
+      return {status: () => status, text: async () => status === 200 ? '{"events":[]}' : 'Forbidden'};
+    }}};
+    const q = {id:"events", method:"GET", path:"api/security/events?since=24h&limit=250",
+      status, select:status === 200 ? ".events" : "true"};
+    const failures = [];
+    const truth = await groundTruth({ground_truth:[q,
+      {...q, path:"api/security/events/export"}, {...q, path:"api/security/other"},
+      {...q, path:"/api/security/events"}, {...q, path:"https://foreign.invalid/operations/api/security/events"},
+      {...q, method:"POST"}]}, ctx, root, [], failures);
+    assert.deepEqual(queries, [new URL(q.path, root).href]);
+    assert.deepEqual(truth.events, status === 200 ? [] : true);
+    assert.deepEqual(failures, [1,2,3,4,5].map(i => "ground-truth-"+i));
+  }
+});

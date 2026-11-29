@@ -35,6 +35,7 @@ server:
         - p, basic:admin, *, admin:security_reports, read|export
   admin_reports:
     enabled: true
+    security: {enabled: true}
     assistant:
       enabled: true
       model: gpt-6-luna

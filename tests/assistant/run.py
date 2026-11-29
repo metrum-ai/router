@@ -165,6 +165,9 @@ def main():
                     result = browser_trial(path,args.mode,destination,env)
                 if observation:
                     usage = observation.result
+                    if not usage["requests"] and case["render"]["type"] not in ("none", "refusal"):
+                        result["failures"].append("no-model-request")
+                        result["passed"] = False
                     result.update(input_tokens=usage["prompt_tokens"], output_tokens=usage["completion_tokens"],
                                   estimated_cost_usd=estimated_cost(usage["calls"], rates))
                 result.update(case=case["id"],trial=n)
