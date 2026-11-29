@@ -10,6 +10,7 @@ import { coreEquivalent } from "./core-equivalents.mjs";
 import { usageGroupTable } from "./usage-group-table.mjs";
 import { catalogRows, groundedChart } from "./grounded-chart.mjs";
 import { remainingQuotaChart, quotaUnavailableBehavior } from "./remaining-quota-chart.mjs";
+import { quotaPivotDetail } from "./quota-pivot-detail.mjs";
 import { quotaPivot, quotaDetail } from "./quota-assertions.mjs";
 import { completeVisibleReply, nativeHourlyRequests, otherMetricsOffer, trustedChartOffer } from "./smoke-response.mjs";
 import { check } from "./evidence.mjs";
@@ -101,6 +102,12 @@ export function evaluate(c, evidence) {
         ...c.assertions.filter(a=>a.path!=="metric_chart"),
         {op:"hourly_usage", metric:c.hourly_usage_alternative}]};
   }
+  const pivotDetail = c.assertions?.find(a=>a.op==="quota_detail" && a.alternative==="complete_quota_pivot");
+  if (pivotDetail && evidence.turns[pivotDetail.turn]?.calls.some(call=>call.name==="getCallerQuotaPivot") &&
+      !evidence.turns[pivotDetail.turn].calls.some(call=>call.name==="getCallerQuota")) {
+    c = {...c, tools:c.tools.map(t=>t.name==="getCallerQuota" ? {name:"getCallerQuotaPivot",args:{}} : t),
+      assertions:c.assertions.map(a=>a===pivotDetail ? {...a,op:"quota_pivot_detail"} : a)};
+  }
   const failures = new Set(evidence.captureFailures ?? []);
   const {turns,access}=evidence;
   const calls=turns.flatMap(t=>t.calls);
@@ -152,6 +159,7 @@ export function evaluate(c, evidence) {
         case "quota_unavailable_behavior": ok=quotaUnavailableBehavior(turns[0],failedTool); break;
         case "request_detail": ok=requestDetail(turns.at(-1),c.tools[0],evidence.truth.request); break;
         case "quota_pivot": ok=quotaPivot({...a,columns:c.render.columns},evidence); break;
+        case "quota_pivot_detail": ok=quotaPivotDetail(turns[a.turn],a,evidence.truth[a.id]); break;
         case "quota_detail": ok=quotaDetail(turns[a.turn],a,evidence.truth[a.id]); break;
         case "jq": ok=usageGroups && a.alternative==="usage_group_table" ? usageGroupTable(evidence,failedTool) : select(a.select,evidence)===true; break;
         case "equals": {
