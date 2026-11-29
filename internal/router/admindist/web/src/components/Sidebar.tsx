@@ -27,6 +27,7 @@ const groupIcons: Record<NavGroupId, React.ComponentType<{ className?: string; "
 
 type SidebarProps = {
   tabs: TabSpec[];
+  assistantAllowed?: boolean;
   activeTab: string;
   onTabChange: (tabId: string) => void;
   showDescriptions?: boolean;
@@ -44,7 +45,7 @@ function readCollapsedGroups() {
   }
 }
 
-export function Sidebar({ tabs, activeTab, onTabChange, showDescriptions = false, className }: SidebarProps) {
+export function Sidebar({ tabs, assistantAllowed, activeTab, onTabChange, showDescriptions = false, className }: SidebarProps) {
   const groups = useMemo(() => groupedTabs(navGroups, tabs), [tabs]);
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(() => readCollapsedGroups());
 
@@ -72,6 +73,11 @@ export function Sidebar({ tabs, activeTab, onTabChange, showDescriptions = false
       data-report-sidebar
     >
       <div className="space-y-1">
+        {assistantAllowed && (
+          <button type="button" aria-current={activeTab === "assistant" ? "page" : undefined}
+            className="w-full rounded-md px-3 py-2 text-left text-sm text-white hover:bg-white/10 aria-[current=page]:bg-white/15"
+            onClick={() => onTabChange("assistant")}>Assistant</button>
+        )}
         {groups.map((group) => {
           const Icon = groupIcons[group.id];
           return (

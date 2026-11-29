@@ -202,7 +202,9 @@ test("reasoning and cache coverage, cost partitions and rollup source stay visib
   await expect(page.getByText("12.5%", { exact: true })).toBeVisible();
   await expect(page.getByText("30.0%", { exact: true })).toBeVisible();
   await expect(page.getByText("2 / 4 requests reported", { exact: true })).toBeVisible();
-  await expect(page.getByText("3 / 4 requests reported", { exact: true })).toBeVisible();
+  for (const label of ["Cached input share", "Recomputed input share"]) {
+    await expect(page.getByText(label, { exact: true }).locator("..").getByText("3 / 4 requests reported", { exact: true })).toBeVisible();
+  }
   await expect(page.getByText("Cache write: $0.000250", { exact: true })).toBeVisible();
   await expect(page.getByText(/History source: finalized daily rollups/)).toBeVisible();
   expect(apiRequests.some(value => new URL(value).searchParams.get("history_source") === "rollup")).toBe(true);
@@ -324,7 +326,7 @@ test("admin reports shell renders every tab with mocked report APIs", async ({ p
 
   await expect(page.getByRole("heading", { name: "Admin Reports" })).toBeVisible();
   await expect(page.getByText("v2026.e2e")).toBeVisible();
-  await expect(page.getByText("Commit e2ecommit123")).toBeVisible();
+  await expect(page.getByRole("banner").getByText("Commit e2ecommit123")).toBeVisible();
 
   const reportNav = page.getByRole("navigation", { name: "Report sections" });
   await expect(reportNav.locator("[data-report-tab]")).toHaveCount(tabSpecs.length);
