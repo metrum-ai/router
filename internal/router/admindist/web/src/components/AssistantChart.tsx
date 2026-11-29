@@ -15,7 +15,7 @@ type Row = Record<string, Cell>;
 type Column = { key: string; label: string };
 export type AssistantChartData = {
   kind: Kind; title: string; columns: Column[]; rows: Row[];
-  x: string; y: string; series?: string; value?: string;
+  x: string; y: string; series?: string; value?: string; notes?: string[];
 };
 
 function object(v: unknown): v is Record<string, unknown> {
@@ -26,10 +26,12 @@ function finite(v: unknown): v is number { return typeof v === "number" && Numbe
 function category(v: unknown) { return text(v) || finite(v) || typeof v === "boolean"; }
 
 export function readAssistantChart(v: unknown): AssistantChartData | undefined {
-  if (!object(v) || Object.keys(v).some(k => !["kind","title","columns","rows","x","y","series","value"].includes(k)) ||
+  if (!object(v) || Object.keys(v).some(k => !["kind","title","columns","rows","x","y","series","value","notes"].includes(k)) ||
       !kinds.some(k => k === v.kind) || !text(v.title) || !v.title.trim() ||
       !Array.isArray(v.columns) || !v.columns.length || v.columns.length > 64 ||
       !Array.isArray(v.rows) || v.rows.length > 4096) return;
+  const notes = v.notes;
+  if (notes !== undefined && (!Array.isArray(notes) || notes.length > 250 || !notes.every(n => typeof n === "string" && n.length <= 1100))) return;
   const columns: Column[] = [];
   const keys = new Set<string>();
   for (const col of v.columns) {
@@ -58,7 +60,7 @@ export function readAssistantChart(v: unknown): AssistantChartData | undefined {
     }
     rows.push(row as Row);
   }
-  return { kind, title:v.title, columns, rows, x, y, series:v.series, value:v.value };
+  return { kind, title:v.title, columns, rows, x, y, series:v.series, value:v.value, notes };
 }
 
 const colors = ["#56b4e9","#e69f00","#cc79a7","#009e73","#f0e442","#d55e00","#998bde","#70d4bc"];
@@ -127,6 +129,8 @@ export function AssistantChart({chart}: {chart: AssistantChartData}) {
   const columns = chart.columns.map((c,i)=>({key:"cell"+i,label:c.label}));
   return <section aria-label={chart.title} data-chart-kind={chart.kind} className="my-3 min-w-0 space-y-3 rounded-xl border border-white/15 bg-black/30 p-4">
     <h3 className="font-display text-lg">{chart.title}</h3>
+    {chart.y === "remainingRequests" && <p>{chart.columns.find(c => c.key === chart.y)?.label}{chart.series === "callerKey" ? " by caller key" : ""}{chart.x === "user" ? " per user" : ""}</p>}
+    {!!chart.notes?.length && <ul aria-label="Quota details">{chart.notes.map((note,i) => <li key={i}>{note}</li>)}</ul>}
     {chart.kind!=="table" && <>
       {chart.rows.length ? <div className="relative h-72 overflow-auto"><Plot chart={chart}/></div> : <p>No chart data.</p>}
       <button type="button" aria-expanded={show} className="text-sm underline" onClick={()=>setShow(!show)}>{show?"Hide chart data":"View chart data"}</button>

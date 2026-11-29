@@ -33,7 +33,7 @@ func assistantReadToolDefinitions() []map[string]any {
 		params := map[string]any{"type": "object", "properties": props, "additionalProperties": false}
 		desc := "Read scoped usage totals and tables for a period. Returns summary requests, outputTokens, errors and fallbacks, byGroup request counts, and byProvider USD costs. Use this for totals and grouped tables. Pass since=24h for the last day or since=168h for the last week."
 		if name == "chart_metrics" {
-			desc = "For token throughput over time use metric=throughput and group_by=time; the series measures tokens per second. For a token inventory by provider use metric=tokens and group_by=provider. The report returns input, output and total tokens by provider/model. Other metrics use group_by=time and combine all providers. For provider-by-time charts of errors, requests or spend, use getUsageBreakdown and render_chart. Step 1h uses raw usage and 1d uses finalized whole UTC days."
+			desc = "Calling this tool immediately displays a usage chart in the console. Call it only when its metric and grouping match the requested data. For token throughput over time use metric=throughput and group_by=time; the series measures tokens per second. For a token inventory by provider use metric=tokens and group_by=provider. The report returns input, output and total tokens by provider/model. Other metrics use group_by=time and combine all providers. For provider-by-time charts of errors, requests or spend, use getUsageBreakdown and render_chart. Step 1h uses raw usage and 1d uses finalized whole UTC days."
 			for key, values := range map[string][]string{"metric": assistantMetrics, "group_by": {"time", "provider"}, "step": {"1h", "1d"}} {
 				props[key] = map[string]any{"type": "string", "enum": values}
 			}

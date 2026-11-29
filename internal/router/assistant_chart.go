@@ -42,6 +42,7 @@ type chartColumn struct {
 	Label string `json:"label"`
 }
 type assistantChartResult struct {
+	Notes   []string      `json:"notes,omitempty"`
 	Kind    string        `json:"kind"`
 	Title   string        `json:"title"`
 	Columns []chartColumn `json:"columns"`
@@ -57,7 +58,7 @@ func assistantChartDefinition() map[string]any {
 	enum := func(values []string) any { return map[string]any{"type": "string", "enum": values} }
 	props := map[string]any{"source_tool_call_id": str, "kind": enum(assistantChartKinds), "title": str, "x": str, "y": str, "series": str, "value": str, "source_table": enum([]string{"byProvider", "byGroup"}), "aggregate": enum(chartAggregates), "sort": enum([]string{"asc", "desc"}), "topN": map[string]any{"type": "integer", "minimum": 1, "maximum": 500}, "columns": map[string]any{"type": "array", "items": str, "maxItems": 16, "uniqueItems": true}}
 	props["filters"] = map[string]any{"type": "array", "maxItems": 8, "items": map[string]any{"type": "object", "additionalProperties": false, "required": []string{"field", "op", "value"}, "properties": map[string]any{"field": str, "op": enum(chartComparisons), "value": map[string]any{"type": []string{"string", "number", "boolean"}}}}}
-	return map[string]any{"type": "function", "function": map[string]any{"name": "render_chart", "description": "Render an authorized read by its returned toolCallId. Use exact source fields for x, y, optional series and filters. The quota pivot distinguishes dailyRequestLimit (configured cap) from remainingRequests (unused daily allowance). user and callerKey identify the owner and key. Explicitly unlimited is a category, never a numeric zero. For requests by day and provider use x=bucket, y=requests, series=provider. For errors by hour and provider use heatmap x=bucket, y=provider, value=errors. For spend by group use pie x=modelGroup, y=spendUsd. Heatmap uses two categories and a numeric value. Count rows with aggregate=count and measure=count. For report summaries choose source_table byGroup or byProvider. For table, optional columns select additional visible fields. Sort orders output rows by measure; topN defaults to descending measure. No inline data.", "parameters": map[string]any{"type": "object", "properties": props, "required": []string{"source_tool_call_id", "kind", "title", "x", "y"}, "additionalProperties": false}}}
+	return map[string]any{"type": "function", "function": map[string]any{"name": "render_chart", "description": "Render an authorized read by its returned toolCallId. Use exact source fields for x, y, optional series and filters. The quota pivot distinguishes dailyRequestLimit (configured cap) from remainingRequests (unused daily allowance). user and callerKey identify the owner and key. Quota bar charts automatically label unlimited keys alongside finite bars. Keep these rows in the source. Apply filters and topN only for a requested subset. For requests by day and provider use x=bucket, y=requests, series=provider. For errors by hour and provider use heatmap x=bucket, y=provider, value=errors. For spend by group use pie x=modelGroup, y=spendUsd. Heatmap uses two categories and a numeric value. Count rows with aggregate=count and measure=count. For report summaries choose source_table byGroup or byProvider. For table, optional columns select additional visible fields. Sort orders output rows by measure; topN defaults to descending measure. No inline data.", "parameters": map[string]any{"type": "object", "properties": props, "required": []string{"source_tool_call_id", "kind", "title", "x", "y"}, "additionalProperties": false}}}
 }
 
 func renderAssistantChart(sourceName string, source any, args json.RawMessage) (any, error) {
@@ -135,7 +136,21 @@ func renderAssistantChart(sourceName string, source any, args json.RawMessage) (
 			return nil, invalidToolArgs
 		}
 		seen[k] = true
-		out.Columns = append(out.Columns, chartColumn{k, k})
+		label := k
+		if sourceName == "getCallerQuotaPivot" && k == "remainingRequests" {
+			label = "Daily requests remaining"
+			switch e.Aggregate {
+			case "sum":
+				label = "Sum of finite daily requests remaining"
+			case "avg":
+				label = "Mean finite daily requests remaining"
+			case "min":
+				label = "Minimum finite daily requests remaining"
+			case "max":
+				label = "Maximum finite daily requests remaining"
+			}
+		}
+		out.Columns = append(out.Columns, chartColumn{k, label})
 	}
 	for _, f := range e.Filters {
 		if d.fields[f.Field] == "" || f.Field == "count" || !slices.Contains(chartComparisons, f.Op) || !chartPrimitive(f.Value) {
@@ -166,6 +181,28 @@ func renderAssistantChart(sourceName string, source any, args json.RawMessage) (
 		}
 		if !matches {
 			continue
+		}
+		// Preserve non-numeric quota states beside the plot, even when a user
+		// has both finite and unlimited keys. Only label matching scoped rows.
+		if sourceName == "getCallerQuotaPivot" && measure == "remainingRequests" {
+			user, _ := row["user"].(string)
+			key, _ := row["callerKey"].(string)
+			if key != "" {
+				identity := key
+				if user != "" {
+					identity = user + " / " + key
+				}
+				switch {
+				case row["unlimited"] == true:
+					out.Notes = append(out.Notes, identity+" — Unlimited")
+				case row[measure] == nil:
+					out.Notes = append(out.Notes, identity+" — No daily request limit")
+				default:
+					if n, ok := chartNumber(row[measure]); ok && n == 0 {
+						out.Notes = append(out.Notes, identity+" — 0 daily requests remaining")
+					}
+				}
+			}
 		}
 		projected := chartRow{}
 		for _, k := range keys {
