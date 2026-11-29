@@ -18,9 +18,11 @@ type assistantKeyContract struct {
 	global                                 bool
 }
 
+var callerQuotaNotFound = assistantToolError{"not-found", "No visible caller matched that exact ID. If listCallers is available, match the requested status, environment and project against its rows. Retry getCallerQuota with the unique matching row’s id. If several match, ask which caller ID the user means. If none match or listing is unavailable, ask for the exact caller ID."}
+
 var assistantKeyContracts = []assistantKeyContract{
-	{"listCallers", authzObjectAdminCallers, authzActionList, "", "List caller API key metadata and allowed model groups in your domain.", false},
-	{"getCallerQuota", authzObjectAdminQuotas, authzActionRead, "id", "Read one caller’s effective daily, monthly and lifetime policy by caller ID (id). For example, effective_quota.quota.month.requests is the monthly cap and effective_quota.origins[\"month.requests\"] gives its source and scope. Look up each requested dimension separately.", false},
+	{"listCallers", authzObjectAdminCallers, authzActionList, "", "List visible caller IDs with status, environment, project and allowed model groups. Use these rows to resolve descriptive caller references.", false},
+	{"getCallerQuota", authzObjectAdminQuotas, authzActionRead, "id", "Read one caller’s effective daily, monthly and lifetime policy by caller ID (id). For example, effective_quota.quota.month.requests is the monthly cap and effective_quota.origins[\"month.requests\"] gives its source and scope. Look up each requested dimension separately. For a descriptive reference or a not-found result, use listCallers to match status, environment and project. Retry with the matching row’s id, or ask which ID if several match.", false},
 	{"listAdminClients", adminClientsObject, "list", "", "List registered admin machine clients and their credential metadata.", true},
 	{"getAdminClient", adminClientsObject, "get", "client", "Read one admin machine client and its credential metadata by client ID.", true},
 	{"getAdminClientAccessReview", adminClientsObject, "review", "", "Review admin machine credentials and their effective permissions.", true},
@@ -211,7 +213,7 @@ func (s *Service) assistantCallerKeyRows(r *http.Request, sub adminAuthSubject, 
 		result.Rows = append(result.Rows, assistantKeyRow{ID: keyField(id), Kind: "caller", Project: keyField(caller.Project), Environment: keyField(caller.Environment), Quota: assistantQuotaSummary(effective)})
 		return result, nil
 	}
-	return result, missingToolData
+	return result, callerQuotaNotFound
 }
 
 var callerDirectoryFileMode = assistantToolError{"unavailable", "This deployment uses file configuration. The caller directory requires database configuration."}

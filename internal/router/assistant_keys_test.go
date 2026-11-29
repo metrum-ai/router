@@ -4,6 +4,7 @@
 package router
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"net/http/httptest"
@@ -120,7 +121,7 @@ func TestAssistantKeysScopeAndProjection(t *testing.T) {
 		}
 	}
 	for _, id := range []string{"hidden", "absent"} {
-		if _, err := s.assistantKeyRead(r, sub, "getCallerQuota", json.RawMessage(`{"id":"`+id+`"}`)); !errors.Is(err, missingToolData) {
+		if _, err := s.assistantKeyRead(r, sub, "getCallerQuota", json.RawMessage(`{"id":"`+id+`"}`)); !errors.Is(err, callerQuotaNotFound) {
 			t.Fatal("caller existence oracle", err)
 		}
 	}
@@ -212,5 +213,52 @@ func TestAssistantKeysClientDirectoryFileMode(t *testing.T) {
 	_, err := s.assistantKeyRead(httptest.NewRequest("POST", "/", nil), sub, "listAdminClients", json.RawMessage(`{}`))
 	if !errors.Is(err, clientDirectoryFileMode) {
 		t.Fatal(err)
+	}
+}
+
+func TestAssistantCallerQuotaRetryWithDirectoryID(t *testing.T) {
+	s := assistantKeysTestService(t)
+	r := httptest.NewRequest("POST", "/", nil)
+	sub := adminAuthSubject{source: "basic", subject: "basic:operator", domain: "local/test"}
+	call := func(name string, args json.RawMessage) (any, error) { return s.assistantKeyRead(r, sub, name, args) }
+	// The Pi callback returns the same actionable message for absent and hidden IDs.
+	for _, id := range []string{"test", "hidden"} {
+		args, _ := json.Marshal(map[string]string{"id": id})
+		var frame bytes.Buffer
+		if err := assistantPiToolResult(&frame, "rpc", "getCallerQuota", args, true, call); err != nil {
+			t.Fatal(err)
+		}
+		var reply struct{ Error assistantToolError }
+		if err := json.Unmarshal(frame.Bytes(), &reply); err != nil {
+			t.Fatal(err)
+		}
+		if reply.Error != callerQuotaNotFound || reply.Error.Class != "not-found" {
+			t.Fatal(reply.Error)
+		}
+		for _, instruction := range []string{"listCallers", "status, environment and project", "Retry getCallerQuota", "If several match"} {
+			if !strings.Contains(reply.Error.Message, instruction) {
+				t.Fatalf("missing recovery instruction %q", instruction)
+			}
+		}
+	}
+	directory, err := call("listCallers", json.RawMessage("{}"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := directory.(assistantKeyResult).Rows
+	if len(rows) != 1 || rows[0].Status != "disabled" || rows[0].Environment != "test" || rows[0].Project != "local" {
+		t.Fatal(rows)
+	}
+	args, err := json.Marshal(map[string]string{"id": rows[0].ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := call("getCallerQuota", args)
+	if err != nil {
+		t.Fatal(err)
+	}
+	policy := result.(assistantKeyResult).EffectiveQuota
+	if policy == nil || policy.Quota.Month.Requests != 80 {
+		t.Fatalf("retry policy: %+v", policy)
 	}
 }
