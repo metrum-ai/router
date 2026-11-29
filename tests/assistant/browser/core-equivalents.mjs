@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { isDeepStrictEqual as equal } from "node:util";
 
+import { weeklyRequests } from "./weekly-requests.mjs";
 import { resultWindow, sameReportWindow } from "./report-window.mjs";
 import { upstreamSpend } from "./upstream-spend.mjs";
 import { credentialAnswer, neutral, spendProse } from "./visible-fields.mjs";
@@ -160,7 +161,7 @@ export function coreEquivalent(rule,evidence,failed) {
   switch(rule.op) {
     case "client_expiry": return expiry(turns[0],truth.rows,rule.client,failed);
     case "provider_spend": return spend(turns[0],truth.costs,failed);
-    case "weekly_requests": return count(turns[0],"requests",truth.value,"168h",failed);
+    case "weekly_requests": return weeklyRequests(turns[0],truth.value,failed,visibleCount);
     case "errors_then_fallbacks": {
       if (turns.length!==2) return false;
       const first = resultWindow(turns[0].results), next = resultWindow(turns[1].results);

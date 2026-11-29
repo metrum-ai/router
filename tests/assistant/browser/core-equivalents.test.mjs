@@ -14,7 +14,7 @@ function attempt(id,truth,name,args,value,answer,tables=[]) {
 
 test("seven-day count needs visible exact labelled integer, successful complete read and matching window",()=>{
   const {turn,run}=attempt("requests-week",{value:195},"getAdminReportOverview",{since:"168h"},
-    {rows:[{requests:195}]},"195 requests");
+    {period:{from:"2026-11-22T01:00:00Z",to:"2026-11-29T01:00:00Z"},rows:[{requests:195}]},"195 requests");
   assert.deepEqual(run(),[]);
   for (const answer of ["195.1 requests","1195 requests","-195 requests","194 requests at 1:95","195 errors",
     "195 requests. I couldn't retrieve the full report."]) {
@@ -165,5 +165,34 @@ test("same-period totals require the actual two bounds, exact independent oracle
   ]) {
     const e=structuredClone(original);mutate(...e.turns,e);
     assert.ok(evaluate(spec,e).includes("assertion-1"),String(mutate));
+  }
+});
+
+test("weekly totals preserve the entire filtered population and UTC range across the year boundary",()=>{
+  const v={from:"2026-12-27T19:10:00.000000001Z",to:"2027-01-03T19:10:00.000000001Z",
+    group_by:"time",step:"total",scope:{kind:"global"},population:"all_requests",rows:[{requests:196}]};
+  const args={since:"168h",group_by:"time",step:"total"};
+  const answer="196 requests were recorded in the past seven days (raw usage, Dec 27, 2026–Jan 3, 2027 UTC).";
+  const make=()=>attempt("requests-week",{value:196},"getUsageBreakdown",{...args},structuredClone(v),answer);
+  assert.deepEqual(make().run(),[]);
+  for (const change of [
+    (t,w)=>{w.from=w.from.replace("001Z","002Z");},
+    (t,w)=>{w.to=w.to.replace("19:10","00:00");},
+    (t,w)=>{w.group_by="provider";},
+    (t,w)=>{w.rows[0].provider="one";},
+    (t,w)=>{w.rows.push({requests:0});},
+    (t,w)=>{w.scope={kind:"domain",project:"x"};},
+    (t,w)=>{w.population="requests_with_provider";},
+    (t,w)=>{w.truncated=true;},
+    (t,w)=>{w.rows[0].requests=195;},
+    t=>{t.calls[0].args.limit=1;},
+    t=>{t.calls[0].args.since="24h";},
+    t=>{t.dom.answer=t.dom.answer.replace("Jan 3","Jan 4");},
+    t=>{t.dom.answer=t.dom.answer.replace("2027 UTC","2026 UTC");},
+    t=>{t.dom.answer+=" 195 requests.";},
+    t=>{t.dom.charts=["requests"];},
+  ]) {
+    const {turn,run}=make();change(turn,turn.results[0].value);
+    assert.ok(run().includes("assertion-1"),String(change));
   }
 });
