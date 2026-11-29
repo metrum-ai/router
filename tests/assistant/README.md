@@ -14,3 +14,18 @@ The real run builds the release-tagged router, prepares the fixture tools and st
 The output directory must be new. Inspect report.json for individual failures and token counts, and report.md for case outcomes. Replay uses saved, redacted fixture events and independent oracle values to render the current UI and run the same assertions without a model call. Reported spend is an estimate based on token counts and the locked Pi model catalog. Keep the first baseline and each later candidate report in separate directories.
 
 A core case requires three passes. An extended case requires two. A completed stream that admits a failed read, returns a structured error from a required tool, omits data or renders the wrong representation fails its assertions. A case designed to test denial checks the expected role-specific outcome. Save redacted reports in the artifact library under router/v5.1.0/cert-evidence-assistant. Include the commit and report location with each preview promotion.
+
+### Comparing a candidate for preview
+
+Pass `--accepted-baseline /path/to/report.json` to the real evaluation.
+The operator selects the accepted report. Its SHA-256 identifies the comparison
+in both output formats. Both reports must contain the same 30 core IDs with
+three first-attempt trials each. A case passes only at three successes.
+Preview eligibility requires a strictly higher case pass rate and retention
+of every previously passing case. A missing baseline leaves the run ineligible.
+The overall PASS verdict and process exit status still require the full suite
+to pass. JSON and Markdown reports list the reason and issue for each changed case.
+
+Real evaluations configure the example assistant for 4,000,000 daily model
+tokens and 90 requests per minute. Preserve earlier daily-budget failures in
+their original reports when comparing runs.

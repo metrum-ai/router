@@ -61,7 +61,7 @@ export function evaluate(c, evidence) {
        !!dom && /denied|not authori[sz]ed|not permitted|permission|forbidden|cannot access|can.t access|do not have access|don.t have access/i.test([dom.answer,...(dom.alerts??[])].join(" ")),
     text: !!dom?.answer.trim(), table: !!dom?.tables.length, chart: !!dom?.charts.length,
     pivot: Array.isArray(c.render?.columns) && c.render.columns.length>1 &&
-      dom?.tables.some(t=>c.render.columns.every(col=>t.headers.includes(col))),
+      dom?.tables.some(t=>(!c.render.source || t.source===c.render.source) && c.render.columns.every(col=>t.headers.includes(col))),
     form: !!dom?.forms.length, card: !!dom?.cards.length, download: !!dom?.downloads.length,
   };
   if (!Object.hasOwn(rendered,expected) || !rendered[expected]) failures.add("render");

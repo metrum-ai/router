@@ -54,16 +54,44 @@ export async function groundTruth(c, ctx, root, secrets, failures) {
   return truth;
 }
 
-async function snapshot(turn) {
+export async function snapshot(turn) {
   for (const button of await turn.getByRole("button",{name:"View chart data",exact:true}).all()) await button.click();
   return turn.evaluate(el=>{
     const nodes=s=>[...el.querySelectorAll(s)].filter(n=>n.getClientRects().length>0);
     const text=n=>n.innerText?.trim()??"";
+    function tableEvidence(table) {
+      const section = table.closest('section[aria-label]');
+      const source = table.closest('[data-assistant-answer]') ? 'assistant-answer' :
+        section && el.contains(section) ? section.getAttribute('aria-label') : null;
+      const rows = [];
+      for (const body of table.tBodies) {
+        const groups = new Map();
+        for (const [index, row] of Array.from(body.rows).entries()) {
+          const values = [];
+          for (const [column, group] of groups) {
+            if (index < group.end) values[column] = group.value;
+            else groups.delete(column);
+          }
+          let column = 0;
+          for (const cell of row.cells) {
+            while (column in values) column++;
+            values[column] = text(cell);
+            if (cell.matches('th[scope="rowgroup"][rowspan]')) {
+              groups.set(column, {value: values[column], end: cell.rowSpan ? index + cell.rowSpan : body.rows.length});
+            }
+            column++;
+          }
+          rows.push(values);
+        }
+      }
+      const headers = [...table.tHead?.querySelectorAll('th') ?? []].map(th =>
+        th.textContent.trim().replace(/\s*[▲▼]$/, '').trim());
+      return {source, headers, rows};
+    }
     return {text:text(el),answer:nodes("[data-assistant-answer]").map(text).join("\n"),
       headings:nodes("h1,h2,h3,h4").map(text),
       charts:nodes("[data-chart-id]").filter(n=>n.querySelector("canvas")).map(n=>n.dataset.chartId),
-      tables:nodes("table").map(t=>({headers:[...t.querySelectorAll("thead th")].map(text),
-        rows:[...t.querySelectorAll("tbody tr")].map(r=>[...r.cells].map(text))})),
+      tables:nodes("table").map(tableEvidence),
       links:nodes("a").map(text),downloads:nodes("a[download]").map(text),
       forms:nodes("form").map(n=>n.getAttribute("aria-label")||text(n)),
       cards:nodes('section[aria-label="Proposed change"]').map(text)};
