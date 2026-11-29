@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 )
 
 //go:embed admindist/web/src/sandbox/registry.json
@@ -160,7 +161,8 @@ func (p assistantReadProjection) arguments(raw json.RawMessage) (map[string]stri
 }
 
 type assistantRegistryRows struct {
-	Rows []map[string]any `json:"rows"`
+	Rows   []map[string]any   `json:"rows"`
+	Period *adminReportPeriod `json:"period,omitempty"`
 }
 
 func (p assistantReadProjection) project(data []byte) (assistantRegistryRows, error) {
@@ -170,6 +172,16 @@ func (p assistantReadProjection) project(data []byte) (assistantRegistryRows, er
 	decoder.UseNumber()
 	if decoder.Decode(&doc) != nil {
 		return result, unavailableTool
+	}
+	if period, ok := doc["period"].(map[string]any); ok && p.Window {
+		from, _ := period["from"].(string)
+		to, _ := period["to"].(string)
+		start, startErr := time.Parse(time.RFC3339Nano, from)
+		end, endErr := time.Parse(time.RFC3339Nano, to)
+		if startErr != nil || endErr != nil || !start.Before(end) {
+			return result, unavailableTool
+		}
+		result.Period = &adminReportPeriod{From: start.UTC().Format(time.RFC3339Nano), To: end.UTC().Format(time.RFC3339Nano)}
 	}
 	items := []any{doc}
 	if p.Root != "" {

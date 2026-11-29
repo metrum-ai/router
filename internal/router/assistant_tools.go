@@ -158,6 +158,14 @@ func (s *Service) assistantReadTool(r *http.Request, subject adminAuthSubject, n
 			if metric == "requests" && fields["step"] != "1d" {
 				chart.AlternativePresets = assistantChartAlternatives(report.Charts, metric)
 			}
+			if fields["step"] == "1d" {
+				if !slices.ContainsFunc(chart.Series, func(series adminReportChartSeries) bool { return len(series.Points) > 0 }) {
+					return nil, assistantToolError{"unavailable", "No finalized daily data points are available for this report scope and interval."}
+				}
+				if chart.XAxis.Type == "time" {
+					chart.XAxis.Unit = "UTC day"
+				}
+			}
 			return chart, nil
 		}
 	}

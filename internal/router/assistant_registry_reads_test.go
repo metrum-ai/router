@@ -202,3 +202,15 @@ func TestAssistantRichCatalogRows(t *testing.T) {
 		}
 	}
 }
+
+func TestAssistantOverviewProjectionRetainsWindow(t *testing.T) {
+	p := assistantReadProjections["getAdminReportOverview"]
+	const raw = `{"period":{"from":"2026-11-28T20:00:00+01:00","to":"2026-11-29T19:00:00.123Z","unreviewed":"hidden"},"summary":{"requests":28,"errors":8}}`
+	view, err := p.project([]byte(raw))
+	if err != nil || view.Period == nil || view.Period.From != "2026-11-28T19:00:00Z" || view.Period.To != "2026-11-29T19:00:00.123Z" {
+		t.Fatal("lost report interval", err)
+	}
+	if _, err := p.project([]byte(`{"period":{"from":"opaque","to":"later"},"summary":{"requests":2}}`)); err == nil {
+		t.Fatal("accepted unverified period")
+	}
+}
