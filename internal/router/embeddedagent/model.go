@@ -185,6 +185,12 @@ func readLibraryResponses(body io.Reader, out *schema.StreamWriter[*schema.Messa
 			if len(items) > 0 && out.Send(&schema.Message{Role: schema.Assistant, Extra: map[string]any{"router_response_items": items}}, nil) {
 				return context.Canceled
 			}
+			// The local relay terminates the HTTP body after validating usage
+			// and settling this round. Wait for its EOF before closing the
+			// body or allowing the next model call to start.
+			if _, err := io.Copy(io.Discard, body); err != nil {
+				return ErrNetwork
+			}
 			return nil
 		case "response.incomplete":
 			return ErrTokens
