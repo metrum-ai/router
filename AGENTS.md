@@ -4,6 +4,10 @@
 
 Releases ship router binaries. Kubernetes operators supply and validate their own router image. The repository no longer provides Docker or Compose installation tooling.
 
+## Caller quota compatibility
+
+Every caller needs a finite quota or an explicit unlimited declaration. Resolve caller, environment, project and global policy in that order. For migration changes, exercise the packaged candidate and v5.0.0 router against the same migrated file using the release upgrade and rollback check.
+
 ## Definition of done
 
 Do not treat a change as done until the relevant end-to-end check has been run
