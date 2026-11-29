@@ -1,6 +1,8 @@
 # Copyright 2026 Metrum AI
 # SPDX-License-Identifier: Apache-2.0
 """Run the release executable with an empty PATH and a loopback-only model."""
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 import base64
 import json
 import runpy
@@ -40,9 +42,15 @@ class Model(BaseHTTPRequestHandler):
         self.wfile.write(f"data: {json.dumps(chunk)}\n\ndata: [DONE]\n\n".encode())
 
 
-def exercise(binary, work, port):
+@contextmanager
+def running_router(binary, work, port, data_dir=None):
+    work.mkdir(mode=0o700)
+    config_dir = work / "config"
+    config_dir.mkdir(mode=0o700)
     configure = runpy.run_path(str(ROOT / "examples/admin-assistant/preview.py"))["configure"]
-    config, _ = configure(work, port)
+    config, _ = configure(config_dir, port)
+    if data_dir:
+        config.write_text(config.read_text().replace("server:\n", f"server:\n  data_dir: {data_dir}\n", 1))
     config.write_text(config.read_text().replace("      provider: openai",
                       f"      base_url: http://127.0.0.1:{port}/v1\n      provider: openai"))
     with socket.socket() as sock:
@@ -50,7 +58,7 @@ def exercise(binary, work, port):
         listen = f"127.0.0.1:{sock.getsockname()[1]}"
     empty = work / "empty"
     empty.mkdir()
-    env = {"PATH": str(empty), "HOME": str(work), "DATA_DIR": str(work),
+    env = {"PATH": str(empty), "HOME": str(work),
            "OPENAI_API_KEY": "fixture",
            "ROUTER_ADMIN_PASSWORD_HASH": "$2b$12$/dXf9mgbkGtoT/F9hhs41uE6EWwvk8Yymaa96nqsrRRfb7ran40ze"}
     proc = subprocess.Popen([binary, "-config", config, "-listen", listen], cwd=work, env=env)
@@ -70,16 +78,20 @@ def exercise(binary, work, port):
                 if hasattr(error, "code") or proc.poll() is not None or time.monotonic() >= deadline:
                     raise
                 time.sleep(0.1)
-        body = {"threadId": "test", "runId": "run",
-                "messages": [{"role": "user", "content": "Chart requests by hour"}]}
-        headers["Content-Type"] = "application/json"
-        with http.open(Request(api + "agent/default/run", json.dumps(body).encode(), headers),
-                       timeout=90) as response:
-            stream = response.read().decode()
-        for marker in ("TOOL_CALL_RESULT", "chart_metrics", "Chart ready.", "RUN_FINISHED"):
-            if marker not in stream:
-                raise RuntimeError(f"Missing {marker} in assistant response: {stream}")
-        print("Release executable completed a chart turn with an empty system PATH")
+        def turn():
+            body = {"threadId": "test", "runId": "run",
+                    "messages": [{"role": "user", "content": "Chart requests by hour"}]}
+            headers["Content-Type"] = "application/json"
+            with http.open(Request(api + "agent/default/run", json.dumps(body).encode(), headers),
+                           timeout=90) as response:
+                stream = response.read().decode()
+            for marker in ("TOOL_CALL_RESULT", "chart_metrics", "Chart ready.", "RUN_FINISHED"):
+                if marker not in stream:
+                    raise RuntimeError(f"Missing {marker} in assistant response: {stream}")
+            agent = config_dir / (data_dir or "") / "agent"
+            if not (agent / "runtime").is_dir() or (work / "agent").exists():
+                raise RuntimeError("assistant runtime was not isolated under its config base")
+        yield turn
     finally:
         proc.terminate()
         try:
@@ -93,6 +105,14 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as tmp, HTTPServer(("127.0.0.1", 0), Model) as model:
         threading.Thread(target=model.serve_forever, daemon=True).start()
         try:
-            exercise(Path(sys.argv[1]).resolve(strict=True), Path(tmp), model.server_port)
+            binary = Path(sys.argv[1]).resolve(strict=True)
+            with running_router(binary, Path(tmp) / "first", model.server_port) as first:
+                with running_router(binary, Path(tmp) / "second", model.server_port, "private") as second:
+                    with ThreadPoolExecutor(max_workers=2) as pool:
+                        turns = [pool.submit(call) for call in (first, second)]
+                        for turn in turns:
+                            turn.result()
+                first()
+            print("Two isolated release routers completed concurrent tool turns; the survivor served another turn")
         finally:
             model.shutdown()

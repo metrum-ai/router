@@ -76,14 +76,7 @@ func (s *Service) runAssistantPi(ctx context.Context, cfg AssistantConfig, messa
 	if filtered[len(filtered)-1].Role != "user" {
 		return 0, errAssistantInput
 	}
-	dataDir := os.Getenv("DATA_DIR")
-	if dataDir == "" {
-		return 0, errPiUnavailable
-	}
-	dataDir, err := filepath.Abs(dataDir)
-	if err != nil {
-		return 0, errPiUnavailable
-	}
+	dataDir := s.instanceBaseDir
 	node, err := assistantNodeExecutable(dataDir, cfg.Runtime)
 	if err != nil {
 		return 0, errPiUnavailable
@@ -200,7 +193,11 @@ func assistantCLIHandshake(ctx context.Context, node, cli, work string, env []st
 }
 
 func executeAssistantRPC(ctx context.Context, node, cli, extension, dataDir string, run assistantPiRun, call func(string, json.RawMessage) (any, error), onText func(string)) (result error) {
-	dir, err := os.MkdirTemp(dataDir, "rpc-")
+	root, err := assistantAgentRoot(dataDir)
+	if err != nil {
+		return errPiUnavailable
+	}
+	dir, err := os.MkdirTemp(root, "rpc-")
 	if err != nil {
 		return errPiUnavailable
 	}
@@ -228,7 +225,7 @@ func executeAssistantRPC(ctx context.Context, node, cli, extension, dataDir stri
 	}
 	socketDir := dir
 	// Linux Unix sockets have a 108-byte address limit. Bind through the
-	// directory descriptor while keeping the socket on the private DATA_DIR filesystem.
+	// directory descriptor while keeping the socket on the private instance filesystem.
 	if runtime.GOOS == "linux" && len(filepath.Join(dir, "rpc.sock")) >= 104 {
 		fd, err := os.Open(dir)
 		if err != nil {

@@ -14,6 +14,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"os"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -50,6 +51,11 @@ func startAssistantRPCTools(ctx context.Context, dir string, run assistantPiRun,
 	if err != nil {
 		return nil, errPiUnavailable
 	}
+	if err := os.Chmod(t.socket, 0600); err != nil {
+		l.Close()
+		return nil, errPiUnavailable
+	}
+
 	var mu sync.Mutex
 	var attempted, acknowledged bool
 	count := 0

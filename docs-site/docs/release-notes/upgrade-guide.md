@@ -5,13 +5,17 @@ doc_type: reference
 
 # Upgrade Guide
 
+## Existing ACME caches
+
+The serving and admin ACME listeners now default to the `tls` subdirectory of the instance base (the configuration file’s directory, or its `server.data_dir` override). Relative `cache_dir` values also resolve from the instance base. Before restarting an instance that used the former default, set `server.tls.acme.cache_dir` or `admin.tls.acme.cache_dir` explicitly to `/var/lib/metrum-ai-router/tls` to reuse its account key and certificates. For a previously relative setting, use the absolute path to the existing cache. Run `metrum-ai-routerctl doctor --security --config <file>` to check for the former default directory. The router does not move existing keys or certificates.
+
 ## Upgrading a former Compose installation to v5.1.0
 
 The source tree no longer includes the Compose bundles or their upgrade scripts. Before retiring an existing stack, record the configuration and database locations, drain traffic, and back up the configuration, credentials and usage database. Install the [release binary](/docs/installation/binary) and point it at the existing configuration and persistent storage. Complete the migration checks and verify readiness before switching traffic. Kubernetes deployments continue to supply their own router image.
 
 ## Assistant runtime
 
-Existing assistant configurations select the bundled Node 24.22.3 on glibc Linux x64. Set `DATA_DIR` to a service-owned private writable directory on a filesystem that permits execution. The binary extracts the bundled runtime and Pi application there on first use. Other targets require compatible system Node 24. To keep using an operator-installed Node on Linux x64, set `server.admin_reports.assistant.runtime: system`. The router keeps the configured model provider credential in its own process. The disabled assistant requires no Node installation.
+Existing assistant configurations select the bundled Node 24.22.3 on glibc Linux x64. Set bootstrap `server.data_dir` to a service-owned private writable directory on a filesystem that permits execution. The default base is the bootstrap file’s directory. To retain an existing cache previously selected by the `DATA_DIR` environment variable, set `server.data_dir` to that directory explicitly. The binary extracts the bundled runtime and Pi application there on first use. Other targets require compatible system Node 24. To keep using an operator-installed Node on Linux x64, set `server.admin_reports.assistant.runtime: system`. The router keeps the configured model provider credential in its own process. The disabled assistant requires no Node installation.
 
 To enable API key inventory in chat, grant `admin:assistant/use` and the operations needed by the operator. Caller inventory uses `admin:callers/list` in the selected domain. Quota details require `admin:quotas/read`. Admin client inventory requires the global `admin:clients/list` grant, detail requires `get`, and effective permission review requires `review`. Existing grants continue to apply.
 
