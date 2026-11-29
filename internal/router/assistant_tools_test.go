@@ -4,7 +4,9 @@
 package router
 
 import (
+	"bytes"
 	"encoding/json"
+	"fmt"
 	"net/http/httptest"
 	"reflect"
 	"testing"
@@ -25,7 +27,7 @@ func TestAssistantReadTools(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := report.(adminReportResponse).Summary.Requests; got != 1 {
+	if got := report.(assistantReportSummary).Summary.Requests; got != 1 {
 		t.Fatalf("scoped requests = %d", got)
 	}
 	result, err := svc.assistantReadTool(req, subject, "chart_metrics", json.RawMessage(`{"metric":"requests","group_by":"time","step":"1h"}`))
@@ -62,5 +64,45 @@ func TestAssistantReadTools(t *testing.T) {
 		if _, err := svc.assistantReadTool(req, adminAuthSubject{subject: "viewer", domain: "local/test"}, name, json.RawMessage(`{}`)); err == nil || classifyAssistantToolError(err).Class != "forbidden" {
 			t.Errorf("%s denial = %v", name, err)
 		}
+	}
+}
+
+func TestAssistantWeeklySummaryFitsModelTransport(t *testing.T) {
+	svc := newAdminReportPaginationTestService(t, false)
+	defer svc.Close()
+	now := time.Now().UTC().Add(-time.Minute)
+	for hour := 0; hour < 168; hour++ {
+		emitUsageForTest(t, svc, logRecord{TS: now.Add(-time.Duration(hour) * time.Hour).Format(time.RFC3339), RequestID: fmt.Sprintf("request-%d", hour), CallerProject: "local", CallerEnvironment: "test", TargetProvider: "provider", Status: 200, Attempts: 1})
+	}
+	direct := adminReportJSON(t, svc, "/admin/reports/api/summary?since=168h")
+	full, err := json.Marshal(direct)
+	if err != nil || len(full) <= assistantModelBytes {
+		t.Fatalf("fixture needs an oversized report, got %d bytes: %v", len(full), err)
+	}
+	req := httptest.NewRequest("POST", "/assistant", nil)
+	subject := adminAuthSubject{subject: "basic:admin", domain: "local/test", source: "basic"}
+	var wire bytes.Buffer
+	err = assistantPiToolResult(&wire, "rpc", "getAdminReportSummary", json.RawMessage(`{"since":"168h"}`), true, func(name string, args json.RawMessage) (any, error) {
+		return svc.assistantReadTool(req, subject, name, args)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var frame struct {
+		Data map[string]any `json:"data"`
+	}
+	if err := json.Unmarshal(wire.Bytes(), &frame); err != nil {
+		t.Fatal(err)
+	}
+	if len(frame.Data) != 4 {
+		t.Fatalf("unexpected summary fields: %v", reflect.ValueOf(frame.Data).MapKeys())
+	}
+	for _, key := range []string{"summary", "byGroup", "byProvider"} {
+		if !reflect.DeepEqual(frame.Data[key], direct[key]) {
+			t.Fatalf("transport changed %s", key)
+		}
+	}
+	if frame.Data["period"] == nil || frame.Data["summary"].(map[string]any)["requests"] != float64(168) {
+		t.Fatal("model did not receive the scoped weekly count")
 	}
 }
