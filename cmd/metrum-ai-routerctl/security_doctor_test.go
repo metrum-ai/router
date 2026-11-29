@@ -341,7 +341,6 @@ func TestSecurityDoctorReferenceConfigs(t *testing.T) {
 func TestSecurityDoctorDeploymentTemplateDiagnostics(t *testing.T) {
 	repo := filepath.Join("..", "..")
 	paths := []string{
-		"deploy/edge/config.template.yaml",
 		"deploy/reference/amd-mi350p-datacenter/config.yaml",
 		"deploy/reference/amd-strix-halo-edge/config.yaml",
 		"deploy/reference/hierarchy/config/dc.yaml",

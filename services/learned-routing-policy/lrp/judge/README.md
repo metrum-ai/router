@@ -83,8 +83,7 @@ operator action, never a dataset action. Subsequent builds reuse the same lock
 and digest. The builder makes a temporary Dockerfile with a scratch export stage,
 exports only the dependency rootfs, records all file hashes in `.lrp-rootfs.json`,
 and publishes a new read-only directory. It never copies the product checkout,
-datasets or operator credentials into the image. The serving Dockerfile remains
-separate. `/usr/bin/python3` points at the image's Python interpreter, and both
+datasets or operator credentials into the image. This build belongs exclusively to the offline judge. `/usr/bin/python3` points at the image's Python interpreter, and both
 pytest and jsonschema must be importable under isolated Python (`-I`).
 
 Treat base-image and wheel updates as new rootfs versions requiring new scans and

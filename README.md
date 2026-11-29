@@ -469,7 +469,7 @@ no routing-decision row.
 Hosted gateways keep prompts and keys on someone else's control plane. This
 core is Apache-2.0. No license key required. Prompts and responses are not
 retained by default (zero-day retention unless you enable capture). The
-documented policy is not to train on traffic. Linux binary, Compose, and
+documented policy is not to train on traffic. Linux binary and
 Kubernetes are the documented runtimes. Operators can run on-premises or
 air-gapped infrastructure.
 ([Editions](#editions),
@@ -1310,11 +1310,9 @@ make build-go-only # build Go binaries without refreshing embedded docs
 make build-all  # build docs, then linux amd64 and linux arm64 binaries under dist/build
 make package    # build linux amd64 and linux arm64 tarballs
 make package-all # same as package
-make docker-image # build one metrum-ai-router image for GOOS/GOARCH with docker buildx
 make e2e-mock   # local mock Claude/Codex C harness
 make e2e-live-c # live OpenRouter :nitro C-generation e2e through Claude Code and Codex
 make e2e-live-full # live provider HTTP cache checks plus live CLI C e2e
-make e2e-compose-live # live provider + Claude/Codex checks through docker compose and Caddy
 ```
 
 The Harbor agentic coding case-study example in `examples/harbor-algotune-pca/` uses `uv tool install harbor`, runs Harbor's `aider/polyglot_python_two-bucket` task through Codex CLI and Claude Code, and emits a markdown usage comparison report. Current production Harbor runs use one reusable Harbor caller token with access to the deployed model groups, then separate results by run matrix, client, model group, timestamps, and usage-report filters. The older per-`{agent, model_group}` token generator remains available only for isolated local or one-off investigations. The current production run is checked in at `docs/harbor-case-study.md`.
@@ -1570,10 +1568,9 @@ Full release validation is live and credit-consuming:
 
 ```bash
 make e2e-live-full
-make e2e-compose-live
 ```
 
-These require live provider keys in `env.json` or the shell plus locally installed `claude`, `codex`, Docker, and Docker Compose.
+These require live provider keys in `env.json` or the shell plus locally installed `claude` and `codex`.
 
 
 ## Editions

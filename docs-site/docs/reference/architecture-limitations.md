@@ -27,7 +27,7 @@ the server side. Configuration remains deployment-owned.
 ## Supported Deployment Platforms
 
 Release artifacts support Linux on `amd64` and `arm64`. The documented runtime
-shapes are a standalone binary, Docker Compose, and Kubernetes. SQLite is the
+shapes are a standalone binary and Kubernetes. SQLite is the
 single-writer default; PostgreSQL is the explicit choice for validated
 multi-replica or externally managed database deployments. Operators provide
 TLS ingress, DNS, storage, secret management, network policy, backups, and

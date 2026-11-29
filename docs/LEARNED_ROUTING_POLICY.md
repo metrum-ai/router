@@ -443,7 +443,7 @@ the tested 512-token one-thread feature latency might fit within 500 ms, but
 that does not establish service/router performance on your workload or hardware.
 
 The current router egress rules require same-network-namespace loopback for a
-private LRP sidecar: use one Kubernetes pod or explicit Compose network sharing.
+private LRP sidecar: use one Kubernetes pod.
 A separate private Docker/Kubernetes Service on port 18093 is rejected, even if
 allowlisted. Nonlocal endpoints must meet the router's public-address/default-port
 rules. Use HTTPS for nonlocal trusted infrastructure.

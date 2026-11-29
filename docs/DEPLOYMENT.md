@@ -57,7 +57,7 @@ ALLOW_DIRTY_PACKAGE=1 make package-one-no-docs
 
 All package tar commands run with `COPYFILE_DISABLE=1` so macOS does not inject AppleDouble `._*` metadata. `scripts/validate_package_contents.py` rejects AppleDouble entries, unexpected files, missing allowlisted docs, internal runbooks, local secret/state filenames, private production markers, raw token/provider-key patterns, and binary-package ELF architecture mismatches. The validation step is part of each package target and must pass before publishing an artifact.
 
-Release metadata is intentionally strict because package and Docker recipes use it in paths, tags, and linker flags. `VERSION`, `COMMIT`, `BUILD_DATE`, `GOOS`, `GOARCH`, `PKG_NAME`, `DIST_DIR`, `IMAGE_NAME`, and `IMAGE_TAG` must pass `scripts/validate_build_metadata.py` before package or image commands run. Versions may use ordinary `git describe` characters such as letters, digits, `.`, `_`, `+`, `/`, and `-`; shell metacharacters, empty values, absolute paths, and `..` path components are rejected.
+Release metadata is intentionally strict because package recipes use it in paths, tags, and linker flags. `VERSION`, `COMMIT`, `BUILD_DATE`, `GOOS`, `GOARCH`, `PKG_NAME`, and `DIST_DIR` must pass `scripts/validate_build_metadata.py` before package commands run. Versions may use ordinary `git describe` characters such as letters, digits, `.`, `_`, `+`, `/`, and `-`; shell metacharacters, empty values, absolute paths, and `..` path components are rejected.
 
 The configuration is packaged with the router, so this command works after unpacking:
 
@@ -107,81 +107,22 @@ Runtime licensing was removed in 3.0.0. Leftover `license.json` files are
 inert (never read). `server.license` is rejected at startup in 4.0.0; remove
 the block. Do not mount or issue a license as a deployment prerequisite.
 
-Docker Compose packages are built separately:
-
-```bash
-make package-docker
-```
-
-Docker packages use `docker buildx build --platform linux/<arch> --load`, save exactly one image tar for the package architecture, and run the same package-content validation as binary packages. Validate both release families before handoff:
-
-```bash
-make package-all
-make package-docker-all
-python3 scripts/validate_package_contents.py --allowlist scripts/package_docs_allowlist.txt dist/metrum-ai-router-*.tar.gz
-```
-
-Bind the complete four-artifact set to the approved version, full commit ID,
-and one UTC build timestamp before a full local handoff. This reruns package
-validation and writes deterministic `dist/SHA256SUMS` plus
-`dist/release-artifacts.json` with filename, byte size, SHA-256, package
-family, platform, validation result, and reproducible commands:
+Build binary release archives and generate the inventory with the same release metadata:
 
 ```bash
 export VERSION=vX.Y.Z
 export COMMIT="$(git rev-parse HEAD)"
 export BUILD_DATE=YYYY-MM-DDTHH:MM:SSZ
-make package-all package-docker-all
+make package-all
 make release-artifact-inventory
 (cd dist && sha256sum --check SHA256SUMS)
 ```
 
-Use the same three metadata values for both build commands. The default
-inventory fails unless exactly one binary and one Docker package exist for
-each of `linux/amd64` and `linux/arm64`. The tagged GitHub Actions release on
-the self-hosted `router` pool publishes **binary packages only** (`make
-package` plus `release_artifact_inventory.py --set binary`); it does not run
-Docker. Keep these local files as candidate evidence; publishing them, adding
-release URLs, signing a tag, and creating the public GitHub Release remain
-release-authority actions. After publication, download every asset into an
-empty directory, run `sha256sum --check SHA256SUMS`, and record the public URL
-and result in the release evidence.
+Keep the archives, checksums, and `release-artifacts.json` together for handoff. After publication, download every asset into an empty directory and verify the checksums again. To archive local release packages to the configured backup repository, use `make dist-backup`. To build and archive in one step, use `make package-dist-backup`.
 
-Release archival uses restic against an operator-configured backup repository.
-Set `RESTIC_REPOSITORY` or `RESTIC_REPO_HOST` plus `RESTIC_REPO_PATH` (with
-`BACKUP_USER`/`BACKUP_PASS`) in ignored `ops.env.json`; there are no compiled-in
-host or path defaults. `make package-all` produces the release binary packages.
-`make package-docker-all` produces the shared customer Docker packages. After both
-families exist under `dist/`:
+Use `docs/DEPLOYMENT_PATTERNS.md` when choosing between evaluation-hosted, self-hosted central, per-environment, per-team, hierarchical/federated, and private managed topologies.
 
-```bash
-# Credentials in ignored ops.env.json: BACKUP_USER, BACKUP_PASS, RESTIC_PASSWORD,
-# and RESTIC_REPOSITORY or RESTIC_REPO_HOST + RESTIC_REPO_PATH
-make dist-backup
-```
-
-Local artifacts keep the git version/hash in their filenames
-(`metrum-ai-router-<version>-linux-amd64.tar.gz`, …). The backup stages them
-under stable restic basenames so each snapshot replaces the same four paths:
-
-- `metrum-ai-router-linux-amd64.tar.gz`
-- `metrum-ai-router-linux-arm64.tar.gz`
-- `metrum-ai-router-docker-linux-amd64.tar.gz`
-- `metrum-ai-router-docker-linux-arm64.tar.gz`
-
-Release identity is recorded in restic tags (`version:<id>`). Restore a prior
-build with `restic snapshots --tag version:<id>` then
-`restic restore <snapshot-id>`.
-
-Or build both families and archive in one step:
-
-```bash
-make package-dist-backup
-```
-
-Use `docs/DOCKER_DEPLOYMENT.md` when deploying the packaged Docker image tarball plus Caddy compose stack to AWS EC2 or a similar host. Use `docs/DEPLOYMENT_PATTERNS.md` when choosing between evaluation-hosted, self-hosted central, per-environment, per-team, hierarchical/federated, and private managed topologies.
-
-Kubernetes examples are maintained under `deploy/kubernetes/`. They are Kustomize-friendly raw manifests with placeholder-only Secret examples, an external Postgres DSN, `/readyz` and `/healthz` probes, ingress, network policy, a state PVC, and a PDB. The base kustomization does not apply `secret.example.yaml`; operators must create real Secrets through the deployment secret-management process first. Before using the manifests in production, operators must push the per-architecture package image to a deployment-owned registry, replace every placeholder, review the network policy against the cluster CNI, and smoke `/readyz`, `/docs/`, `/v1/models`, one caller request, and admin reports if enabled. Keep the example at one router replica unless the selected state/quota design has been validated for horizontal scaling.
+Kubernetes examples are maintained under `deploy/kubernetes/`. They are Kustomize-friendly raw manifests with placeholder-only Secret examples, an external Postgres DSN, `/readyz` and `/healthz` probes, ingress, network policy, a state PVC, and a PDB. The base kustomization does not apply `secret.example.yaml`; operators must create real Secrets through the deployment secret-management process first. Before using the manifests in production, operators must push their validated router image to a deployment-owned registry, replace every placeholder, review the network policy against the cluster CNI, and smoke `/readyz`, `/docs/`, `/v1/models`, one caller request, and admin reports if enabled. Keep the example at one router replica unless the selected state/quota design has been validated for horizontal scaling.
 
 For NVIDIA local-serving (in-cluster vLLM + router, KV cache off by default), use
 `deploy/kubernetes/overlays/nvidia-local-serving/` and
@@ -282,9 +223,7 @@ server:
 state_path: /var/lib/smart-llmrouter/router-state.json
 ```
 
-New packaged Docker Compose installations also default to SQLite at `/app/state/usage.sqlite` on the durable `./state:/app/state` bind. Set `server.logging.path: /app/logs/requests.jsonl`, `server.usage_db.path: /app/state/usage.sqlite`, `server.usage_db.migration_policy: deployment-job`, and `state_path: /app/state/router-state.json` before the non-serving migration gate. The base Compose profile requires only `SMART_LLMROUTER_VERSION`; it has no database credentials or TCP database egress.
-
-PostgreSQL is an explicit choice for multi-replica or externally managed database deployments. Include `docker-compose.postgres-localhost.yml`, configure `server.usage_db.driver: postgres` and `dsn: ${ROUTER_USAGE_DB_DSN}`, and supply `POSTGRES_PASSWORD`/`ROUTER_USAGE_DB_DSN`. The override binds Postgres only to `127.0.0.1:${POSTGRES_HOST_PORT:-15432}`.
+PostgreSQL is an explicit choice for multi-replica or externally managed database deployments. Configure the PostgreSQL driver and a deployment-owned DSN.
 
 Edit `/opt/smart-llmrouter/config/env.json` with provider keys such as `OPENAI_API_KEY`, `OPENROUTER_API_KEY`, `GROQ_API_KEY`, `MOONSHOT_API_KEY`, `MINIMAX_API_KEY`, and `XAI_API_KEY`, or provide those variables through the host's secret manager or service environment. Do not copy real values back into `env.example.json`; `make secret-check` fails if tracked env examples contain live-looking keys.
 
@@ -399,7 +338,6 @@ Full release e2e is live and credit-consuming:
 
 ```bash
 make e2e-live-full
-make e2e-compose-live
 ```
 
-These checks require live provider keys, actual local Claude Code and Codex CLIs, Docker, and Docker Compose. They verify real provider calls, CLI traffic through the router, Docker Compose startup, and Caddy proxying.
+These checks require live provider keys, actual local Claude Code and Codex CLIs. They verify real provider calls, CLI traffic through the router.

@@ -8,6 +8,10 @@ Category: LLM router. Comparable to RouteLLM, Not Diamond, Azure Model Router.
 Distinct from pure gateways, which load-balance or failover but do not select
 per request on measured quality and cost signals.
 
+## Deployment
+
+Releases ship router binaries. Kubernetes operators supply and validate their own router image. The repository no longer provides Docker or Compose installation tooling.
+
 ## Routing
 - User code never runs inside the router process. The in-process TypeScript
   routing strategy (`strategy: script`) was removed in v5.0.0; migrate custom

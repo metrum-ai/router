@@ -1,6 +1,6 @@
 # Binary Package Quick Install
 
-The repository's Dockerfile and deploy/ Compose files are unsupported examples; they are not built, tested or published by releases.
+Releases ship router binaries. Kubernetes operators supply and validate their own router image. The repository no longer provides Docker or Compose installation tooling.
 
 This is the offline bootstrap path for a Linux binary package. After startup, use the embedded `/docs/` site as the primary administrator reference.
 

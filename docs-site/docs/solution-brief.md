@@ -52,7 +52,7 @@ acceptance tests, or agent harnesses such as Harbor.
 
 ## Deployment Boundary
 
-Operators run the router as a Linux binary, Docker Compose service, or
+Operators run the router as a Linux binary or
 Kubernetes workload. They own TLS, network controls, secrets, provider
 accounts, state storage, backups, upgrades, incident response, and the exact
 model-group quality contracts. See [Installation](/docs/installation/),

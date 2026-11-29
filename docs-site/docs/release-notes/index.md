@@ -5,6 +5,10 @@ doc_type: reference
 
 # Release Notes
 
+## Unreleased
+
+Releases ship router binaries. Kubernetes operators supply and validate their own router image. The repository no longer provides Docker or Compose installation tooling.
+
 ## v5.0.0 - 2026-11-18
 
 v5.0.0 is a security release. Review the [v4.8 to v5.0.0 upgrade guide](/docs/release-notes/upgrade-guide) before upgrading.

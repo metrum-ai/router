@@ -9,7 +9,7 @@ This document records product security expectations for implementation and opera
 Never commit or print provider API keys, raw router tokens, token hashes, full production config, `env.json`, `ROUTER_TOKEN*.txt`, or production DB dumps.
 Keep `env.example.json` placeholder-only and run `make secret-check` before publishing changes that touch runtime configuration or package contents. Real provider keys belong in ignored `env.json`, process environment, or the deployment secret manager.
 
-Release package review must include `scripts/validate_package_contents.py` on every binary and Docker artifact. The validator rejects AppleDouble `._*` metadata, non-allowlisted docs, internal production runbooks, private host/IP/SSH/live-compose markers, raw provider keys, raw router tokens, GitHub tokens, token-like filenames, real license files/state, signing material, local DBs, logs, JSONL state, source-checkout files, and unexpected package paths. Binary packages also validate `linux-amd64` and `linux-arm64` ELF machine types; Docker packages validate the saved image tar path and required runtime binaries in the image layers.
+Release package review must include `scripts/validate_package_contents.py` on every binary artifact. The validator rejects AppleDouble `._*` metadata, non-allowlisted docs, internal production runbooks, private host/IP/SSH/live-compose markers, raw provider keys, raw router tokens, GitHub tokens, token-like filenames, real license files/state, signing material, local DBs, logs, JSONL state, source-checkout files, and unexpected package paths. Binary packages also validate `linux-amd64` and `linux-arm64` ELF machine types.
 
 Retired local agent integrations may leave credential-bearing files under
 `.metrum-agents/` in older checkouts. Its tombstone ignore rules must remain
@@ -84,7 +84,7 @@ Threats to review for every package change:
 - accidental inclusion of private production runbooks, SSH procedures, private hostnames, live config paths, source-maintenance notes, or issue-triage material;
 - accidental inclusion of raw provider keys, raw router tokens, token hashes, GitHub tokens, signing keys, signing-service credentials, real license files, license state, DB files, logs, or JSONL state;
 - accidental inclusion of source checkout directories, build artifacts, sourcemaps, platform archive metadata, or Docker image layers containing source-only paths;
-- stale bootstrap docs that tell external admins to use source checkout commands instead of packaged binaries, Compose files, or embedded `/docs/`;
+- stale bootstrap docs that tell external admins to use source checkout commands instead of packaged binaries, or embedded `/docs/`;
 - package docs that omit validation, upgrade, rollback, or support paths and cause administrators to depend on internal runbooks.
 
 Required controls:
@@ -101,7 +101,7 @@ For production changes, take timestamped backups, use structured config edits, k
 
 ## Dependency Scans
 
-Release Docker builds must use the pinned Go builder image from `Dockerfile`; do not replace it with a floating `golang:<minor>-alpine` tag during packaging. When Go standard-library advisories are reported by `govulncheck`, verify both the local toolchain and the Docker builder image patch version.
+Review the Go toolchain used for the release binary when assessing standard-library advisories.
 
 For hosted docs, run `npm audit --prefix docs-site --audit-level=moderate` after dependency updates. As of 2026-06-24, remaining moderate npm audit findings are Docusaurus-transitive `gray-matter` usage of `js-yaml@3` with no patched Docusaurus dependency path available. The docs dependency tree is used to build trusted repository documentation and is not part of the router API request path.
 

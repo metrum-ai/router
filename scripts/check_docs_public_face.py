@@ -36,16 +36,15 @@ PUBLIC_DOC_PATHS = [
     ROOT / "SECURITY.md",
     ROOT / "docs-site" / "docs",
     ROOT / "docs-site" / "src",
-    ROOT / "docs" / "DOCKER_DEPLOYMENT.md",
     ROOT / "docs" / "DEPLOYMENT.md",
     ROOT / "docs" / "solution-brief.md",
     ROOT / "docs" / "PRODUCT_CAPABILITY_MATRIX.md",
     ROOT / "docs" / "SMOKE_TEST_MATRIX.md",
     ROOT / "docs" / "TROUBLESHOOTING_RUNBOOK.md",
     ROOT / "docs" / "evidence",
+    ROOT / "deploy" / "Caddyfile",
     ROOT / "ops.env.example.json",
     ROOT / "config.example.yaml",
-    ROOT / "deploy" / "Caddyfile.compose",
 ]
 
 # Exempt from the privacy rules only. Branding rules still apply to these

@@ -195,7 +195,7 @@ Core capabilities:
 - In-process LRU plus TTL cache for eligible unary responses.
 - Structured request logs, Prometheus-compatible metrics, and durable relational usage reporting with request-time pricing/cost fields.
 - Markdown usage reports by time period with per-key, per-model, hourly, daily, throughput, cost, and cache summaries.
-- Docker Compose and binary packaging for controlled deployment without shipping the source tree.
+- Binary packaging for controlled deployment without shipping the source tree.
 
 ## High-Level Architecture
 
@@ -553,7 +553,6 @@ For model-group evaluation, the Harbor agentic coding case study runs Harbor's `
 The router can be deployed as:
 
 - A Linux binary package with systemd and an external reverse proxy.
-- A Docker Compose package with the router container plus Caddy for TLS termination.
 
 The packaged deployment contains binaries, example config, docs, Caddy config, and routing script templates. The deployment host does not need the source repository.
 

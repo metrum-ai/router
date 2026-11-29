@@ -51,13 +51,7 @@ class CanonicalProductTest(unittest.TestCase):
         self.assertIsNotNone(match)
         assert match is not None
         self.assertEqual("v2.0.0", match.group("version"))
-        self.assertIsNone(match.group("docker"))
-        docker = product.RELEASE_ARCHIVE_RE.fullmatch(
-            "metrum-ai-router-v2.0.0-docker-linux-arm64.tar.gz"
-        )
-        self.assertIsNotNone(docker)
-        assert docker is not None
-        self.assertEqual("-docker", docker.group("docker"))
+        self.assertIsNone(product.RELEASE_ARCHIVE_RE.fullmatch("metrum-ai-router-v2.0.0-docker-linux-arm64.tar.gz"))
         windows = product.RELEASE_ARCHIVE_RE.fullmatch("metrum-ai-router-v2.0.0-windows-arm64.zip")
         self.assertIsNotNone(windows)
         assert windows is not None

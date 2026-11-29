@@ -25,7 +25,7 @@ This page summarizes Metrum AI Router capabilities for enterprise deployments.
 | Safe troubleshooting | Request IDs, sanitized upstream error details, request-shape buckets, attempts, fallbacks, and evidence bundles without raw prompts, tool outputs, router tokens, token hashes, or provider keys by default |
 | Noisy-neighbor control | Caller limits, traffic shaping, provider shaping, adaptive backoff, and report views for user/client/provider impact |
 | Provider outage handling | Retryable upstream timeouts, 429s, quota/billing failures, network errors, and 5xx responses can fall back to other eligible targets |
-| Deployment | Linux binary and Docker Compose packages with embedded product documentation and optional embedded admin report assets |
+| Deployment | Binary release packages with embedded product documentation and optional embedded admin report assets |
 | Agent clients | Codex CLI and Claude Code CLI workflows validated through router-compatible API shapes |
 | Private upstreams | OpenAI-compatible vLLM, SGLang, Baseten-style, and other internal services can be configured as providers |
 

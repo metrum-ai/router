@@ -12,14 +12,12 @@ Metrics-admin callers can scrape aggregate migration schema/data version, compat
 
 Before a fresh serving startup or package upgrade using `migration_policy: deployment-job`, run **plan → approved backup → apply → all data jobs → verify-serving → status → serve** while the router is stopped or drained. A deployment job owns the database change; the serving process only validates the compatible ledger. `auto-safe` is not a production deployment procedure.
 
-When a Compose PostgreSQL usage schema cannot be adopted and the operator chooses to discard historical usage rather than repair the live catalog, do not hand-delete volumes. Use `scripts/compose_clean_cutover.py` (`plan`, then `apply --confirm-reset-usage reset-postgres-data`) as documented in `docs/DOCKER_DEPLOYMENT.md`. That CLI restic-archives a `pg_dump`, preserves caller config/tokens/Caddy, recreates only the Compose `postgres_data` volume, and runs this document's PostgreSQL deployment-job gate on the empty database before serving.
-
-New generic Compose/Kubernetes installations use SQLite at `/app/state/usage.sqlite` and run:
+For SQLite, set `USAGE_DB` to the configured database path and run the packaged migration tool:
 
 ```sh
-docker compose run --rm --no-deps --entrypoint /app/bin/metrum-ai-router-migrate router --action=plan --driver=sqlite --db=/app/state/usage.sqlite --json
+metrum-ai-router-migrate --action=plan --driver=sqlite --db="$USAGE_DB" --json
 # Take and approve one offline atomic copy/snapshot of usage.sqlite and any -wal/-shm sidecars.
-docker compose run --rm --no-deps --entrypoint /app/bin/metrum-ai-router-migrate router --action=apply --driver=sqlite --db=/app/state/usage.sqlite --json
+metrum-ai-router-migrate --action=apply --driver=sqlite --db="$USAGE_DB" --json
 ```
 
 Version-check the same packaged runner before this gate. Complete every data job named by the release contract; do not start serving if plan, apply, or any job is incompatible, pending, running, paused, cancelled, failed, or unrecognized. `verify-serving` runs schema postconditions and fails unless the ledger is current/compatible and every bound data job is validated. PostgreSQL is explicit: use `--driver=postgres --dsn-env=ROUTER_USAGE_DB_DSN` with a deployment-owned DSN.
@@ -64,22 +62,22 @@ For the current package, the controlled repeat is:
 
 ```sh
 # n starts at 0. Run one checkpoint, then inspect only the returned safe status.
-docker compose run --rm --no-deps --entrypoint /app/bin/metrum-ai-router-migrate router \
-  --driver=sqlite --db=/app/state/usage.sqlite --action=resume \
+metrum-ai-router-migrate \
+  --driver=sqlite --db="$USAGE_DB" --action=resume \
   --job=historical-usage-validation-v1 --checkpoint-ordinal="$n" --json
-docker compose run --rm --no-deps --entrypoint /app/bin/metrum-ai-router-migrate router \
-  --driver=sqlite --db=/app/state/usage.sqlite --action=status --json
+metrum-ai-router-migrate \
+  --driver=sqlite --db="$USAGE_DB" --action=status --json
 ```
 
 Record the ordinal and safe state in the approved change record. If the job state is `running`, set `n` to the next integer and repeat the two commands. If it is `validated`, continue with the final non-serving checks:
 
 ```sh
-docker compose run --rm --no-deps --entrypoint /app/bin/metrum-ai-router-migrate router \
-  --driver=sqlite --db=/app/state/usage.sqlite --action=verify-serving --json
-docker compose run --rm --no-deps --entrypoint /app/bin/metrum-ai-router-migrate router \
-  --driver=sqlite --db=/app/state/usage.sqlite --action=status --json
+metrum-ai-router-migrate \
+  --driver=sqlite --db="$USAGE_DB" --action=verify-serving --json
+metrum-ai-router-migrate \
+  --driver=sqlite --db="$USAGE_DB" --action=status --json
 # Only after compatible/current final status and every required job is validated:
-docker compose up -d
+# Start the router with the deployment service manager.
 ```
 
 Do not infer an ordinal from a row count, cursor, prior release, or a successful command alone. A repeated existing ordinal is safe and returns its durable result; it does not run the checkpoint again. Advance only after the observed result is `running`. The JSON status contains safe aggregate job fields, not a permission to copy database contents into the change record.
@@ -133,8 +131,8 @@ appear in any new column or change event. The serving source-of-truth
 contract for DB-backed mode is documented in `docs/CONFIG_CONTROL_PLANE.md`.
 
 ```sh
-router-migrate --driver=sqlite --db=/app/state/usage.sqlite --action=verify-serving --json
-router-migrate --driver=sqlite --db=/app/state/usage.sqlite --action=status
+router-migrate --driver=sqlite --db="$USAGE_DB" --action=verify-serving --json
+router-migrate --driver=sqlite --db="$USAGE_DB" --action=status
 # Explicit PostgreSQL substitution:
 router-migrate --driver=postgres --dsn-env=ROUTER_USAGE_DB_DSN --action=verify-serving --json
 ```

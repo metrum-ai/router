@@ -11,7 +11,7 @@ self-managed deployment.
 
 | Shape | Configuration owner | Activation |
 |---|---|---|
-| Binary or Compose | Protected host files | Validate, then restart or recreate the service |
+| Binary | Protected host files | Validate, then restart or recreate the service |
 | Kubernetes | Deployment-owned Secret | Update the Secret, then roll the Deployment |
 
 Every deployment needs `config.yaml`, protected provider credentials in

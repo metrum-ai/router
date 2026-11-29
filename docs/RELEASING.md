@@ -105,7 +105,7 @@ four archives, four archive SPDX SBOMs, eight Cosign signature bundles (one per
 archive and SBOM), SHA256SUMS, release-artifacts.json, the upgrade/rollback
 results, the AI review report and its digest-bound findings artifact. It
 attests the archives, checksums, inventory, upgrade evidence and both review
-files. Operators build container images from the Dockerfile at the release tag.
+files. Kubernetes operators supply their own validated image.
 The upgrade check and AI review select the preceding stable tag by numeric
 semantic version order; release publication time does not affect the baseline.
 Each binary archive also includes `bin/engine-advisories.json`, the bounded

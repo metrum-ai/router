@@ -20,7 +20,6 @@ class GoPatchFloorTests(unittest.TestCase):
 
     def test_build_producers_use_fixed_floor(self):
         self.assertIn("\ngo 1.27.4\n", (ROOT / "go.mod").read_text())
-        self.assertIn("golang:1.27.4-alpine", (ROOT / "Dockerfile").read_text())
         self.assertIn("ARG GO_VERSION=1.27.4\n", (ROOT / "deploy/github-runners-router/Dockerfile").read_text())
 
     def test_go_toolchain_security_note_is_in_v480_release_section(self):
