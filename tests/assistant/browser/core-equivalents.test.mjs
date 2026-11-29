@@ -73,3 +73,15 @@ test("a correct controlled credential or spend table cannot mask conflicting or 
       {rows:[{key:"p/m",costUsd:0.016}]},a,[table]).run().length);
   }
 });
+
+test("field bindings allow reordered expiry claims and reject a swapped client or unqualified timestamp",()=>{
+  const expiry="2026-12-06T10:00:00Z", client="demo-expiring", id="test-credential";
+  const table={source:"Admin clients and credentials",headers:["Owner","Expiry","ID","Kind"],rows:[[client,expiry,id,"credential"]]};
+  const {turn,run}=attempt("client-expiry",{rows:[[id,expiry]]},"listAdminClients",{},{rows:[{owner:client,expiry,id,kind:"credential"}]},"",[table]);
+  turn.dom.answer="UTC expiry: December 6, 2026 at 10:00:00 UTC. Credential ID: test-credential.";
+  assert.deepEqual(run(),[]);
+  for (const bad of ["Client test-credential, credential ID demo-expiring, expiry "+expiry,
+    "Credential ID test-credential, expiry 2026-12-06 10:00:00","Credential ID test-credential; perhaps "+expiry]) {
+    turn.dom.answer=bad;assert.ok(run().length,bad);
+  }
+});

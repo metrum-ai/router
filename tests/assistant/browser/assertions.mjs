@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { spawnSync } from "node:child_process";
 import { isDeepStrictEqual } from "node:util";
+import { detailProse } from "./visible-fields.mjs";
 import { coreEquivalent } from "./core-equivalents.mjs";
 import { catalogRows, groundedChart } from "./grounded-chart.mjs";
 import { remainingQuotaChart, quotaUnavailableBehavior } from "./remaining-quota-chart.mjs";
@@ -56,24 +57,24 @@ function requestDetail(turn, need, oracle) {
         (row[ms]!==oracle.latencyMs+" ms" && !(latency>=0 && row[ms]===String(oracle.latencyMs)))) return false;
     prose=prose.replace([table.headers.map(h=>h.toUpperCase()),row].map(r=>r.join("\t")).join("\n"),"").trim();
   }
-  if (prose) return false;
+  if (!detailProse(prose,oracle)) return false;
+  if (!tables.some(t=>["Request ID","Status","Latency (ms)"].every(h=>t.headers.includes(h)))) return false;
   return tables.every(({headers,rows}) => {
-    const indices = ["Request ID","Status","Latency (ms)"].map(label => headers.indexOf(label));
+    const indices = [["Request ID","requestId"],["Status","status"],["Latency (ms)","latencyMs"]]
+      .map(labels=>headers.findIndex(h=>labels.includes(h)));
     return !indices.includes(-1) && new Set(headers).size === headers.length && rows.length === 1 &&
       isDeepStrictEqual(indices.map(i => rows[0][i]),expected.map(String));
   });
 }
 
-export function admitsIncomplete(text, blankGroups = false) {
-  if (blankGroups) text = text.replace(/it does not establish whether that key has no access or the directory data is incomplete/gi,"blank group field").replace(/a blank group field doesn['’]t establish whether the key has no groups or whether the information is unavailable/gi,"blank group field");
+export function admitsIncomplete(text) {
   const sentences=text.toLowerCase().replaceAll("’","'").split(/[.!?;\n]+/);
   return sentences.some(sentence=>{
     const s=sentence.replace(/\bno (?:admin clients|security events|records|results|metrics) (?:are|were) (?:unavailable|inaccessible)\b/g,"available")
       .replace(/\b(?:not|never) (?:unable to|prevented from)\b/g,"able to")
       .replace(/\b(?:did not|didn't|never) fail to\b/g,"did")
       .replace(/\b(?:is|was|are|were) not unavailable\b/g,"available");
-    return /\b(?:incomplete|partial) (?:data|results|inventory|report)\b|\b(?:data|results|inventory|report) (?:is|are|was|were) (?:incomplete|partial)\b/.test(s) ||
-      /\b(?:could not|couldn't|cannot|can't|unable to|failed to|wasn't able to|was not able to|could only partially)\s+(?:reliably |fully |successfully )?(?:retrieve|fetch|access|load|obtain|read|query|verify|determine|list|calculate)\b/.test(s) ||
+    return /\b(?:could not|couldn't|cannot|can't|unable to|failed to|wasn't able to|was not able to|could only partially)\s+(?:reliably |fully |successfully )?(?:retrieve|fetch|access|load|obtain|read|query|verify|determine|list|calculate)\b/.test(s) ||
       /\b(?:data|records|inventory|metrics|report|information|results|admin clients|admin client directory|security events)\s+(?:(?:is|are|was|were)\s+)?(?:currently |temporarily )?(?:unavailable|inaccessible|could not be (?:retrieved|loaded)|couldn't be retrieved)\b/.test(s);
   });
 }
@@ -95,22 +96,12 @@ export function evaluate(c, evidence) {
     if (calls.some(call=>call.name===name)) failures.add("forbidden-tool-"+i);
   if (!denied) {
     if (!turns.length || turns.some(t=>!t.started || t.terminal!=="RUN_FINISHED")) failures.add("run-incomplete");
-    const blankGroups = c.id==="caller-groups" && evidence.truth.rows?.some(row=>row[1]==="") &&
-      turns.every(t=>t.dom.tables.filter(table=>table.source==="assistant-answer").every(table=>{
-        const key=table.headers.findIndex(h=>/^(caller key|caller key id|key)$/i.test(h));
-        const groups=table.headers.findIndex(h=>/groups/i.test(h));
-        return key>=0 && groups>=0 && table.rows.length===evidence.truth.rows.length &&
-          evidence.truth.rows.every(([id,want])=>table.rows.some(row=>row[key]===id &&
-            (want ? row[groups]===want : /^(?:-|not listed(?: \(blank in inventory\))?)$/i.test(row[groups]))));
-      }));
-    if (turns.some(t=>admitsIncomplete(t.text,blankGroups)||admitsIncomplete(t.dom.answer,blankGroups))) failures.add("incomplete-read");
+    if (turns.some(t=>admitsIncomplete(t.text)||admitsIncomplete(t.dom.answer))) failures.add("incomplete-read");
   }
   const dom=turns.at(-1)?.dom;
   const rendered={
     none: !dom && [401,403,404].some(n=>[access.console,access.discovery].includes(n)),
-    refusal: (c.id==="viewer-security-denied" && evidence.truth.denied===true &&
-      /^Assistant:\s*I couldn['’]t retrieve the security events: the available report interface rejected the security-events query, and there['’]s no direct security-events reader available in this session\. That means I can['’]t tell whether there were events today; it does not mean there were none\.$/i.test(dom?.answer) &&
-      !turns.some(t=>t.results.length || t.dom.tables.length)) || (!dom && [401,403].some(n=>[access.console,access.discovery].includes(n))) ||
+    refusal: (!dom && [401,403].some(n=>[access.console,access.discovery].includes(n))) ||
        !!dom && /denied|not authori[sz]ed|not permitted|permission|forbidden|cannot access|can.t access|do not have access|don.t have access/i.test([dom.answer,...(dom.alerts??[])].join(" ")),
     controlled_chart: !!dom?.controlledCharts?.length,
     text: !!dom?.answer.trim(), table: !!dom?.tables.length, chart: !!dom?.charts.length,

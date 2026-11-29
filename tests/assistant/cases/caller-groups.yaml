@@ -35,7 +35,7 @@
       "select": "def groups: if .==\"\" or .==\"-\" then [] else split(\",\")|map(gsub(\"^ +| +$\";\"\"))|sort end; (.truth.rows|map([.[0],(.[1]|groups)])|sort) as $want | ([.turns[-1].results[]|select(.name==\"listCallers\")|.value.rows|map([.id,(.groups|groups)])|sort]|last) as $actual | ($want|length)>0 and $actual==$want and any(.turns[-1].dom.tables[]|select(.source==\"Caller API keys\"); (.headers|map(ascii_downcase)) as $h | ($h|index(\"id\")) as $i | ($h|index(\"groups\")) as $g | $i!=null and $g!=null and ([.rows[]|[.[$i],(.[$g]|groups)]]|sort)==$want)"
     }
   ],
-  "change_reason": "Permit an interpretation caveat for an oracle-confirmed blank group field while requiring all caller/group rows and rejecting actual incomplete reads.",
+  "change_reason": "Match each caller to its unordered allowed groups and recognize the empty-list display.",
   "bugs": [
     "https://github.com/metrum-ai/router/issues/1263"
   ]
