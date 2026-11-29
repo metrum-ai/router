@@ -29,6 +29,16 @@ func rememberAssistantRead(results map[string]assistantChartRead, id, name strin
 	if err != nil {
 		return nil, internalToolError
 	}
+	// Describe the host presentation to the model without adding fields to
+	// the strict browser DTO or to the cached source used for later charts.
+	switch {
+	case name == "getAdminReportSummary":
+		fields["console_view"] = json.RawMessage(`"summary"`)
+	case name == "chart_metrics":
+		fields["console_view"] = json.RawMessage(`"chart"`)
+	case name == "getCallerQuotaPivot" || assistantKeyOperation(name) || assistantIncidentOperation(name) || assistantRegistryReadOperation(name):
+		fields["console_view"] = json.RawMessage(`"table"`)
+	}
 	fields["source_tool_call_id"] = ref
 	results[id] = assistantChartRead{name, json.RawMessage(safe)}
 	return fields, nil
