@@ -229,6 +229,17 @@ def main() -> int:
         evidence = service_owned_directory(work / "evidence", service)
         previous_root = unpack(args.previous_archive, work / "previous")
         candidate_root = unpack(args.candidate_archive, work / "candidate")
+        if args.previous_version.removeprefix("v") == "5.0.0" and args.candidate_version.removeprefix("v").startswith("5.1."):
+            run_as(args.service_user, [
+                "python3", str(Path(__file__).with_name("quota_upgrade_smoke.py")),
+                str(find_binary(previous_root, "metrum-ai-router")),
+                str(find_binary(candidate_root, "metrum-ai-router")),
+                str(find_binary(candidate_root, "metrum-ai-routerctl")),
+                "--day-requests", "100", "--day-tokens", "100000",
+                "--month-requests", "3000", "--month-tokens", "3000000",
+                "--lifetime-tokens", "12000000", "--soft-pct", "80", "--key-soft-pct", "90",
+            ])
+            checks.append({"check": "quota-rejection-migration-and-v5.0.0-rollback", "passed": True})
         previous_migrate = find_binary(previous_root, "metrum-ai-router-migrate")
         candidate_migrate = find_binary(candidate_root, "metrum-ai-router-migrate")
         database = work / "usage.sqlite"

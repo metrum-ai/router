@@ -6,6 +6,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Breaking
+
+- v5.1 refuses to start when a caller has no effective quota. Before upgrading, migrate a copy of the v5.0 configuration and review the limits. See the [upgrade guide](docs-site/docs/release-notes/upgrade-guide.md).
+
 ### Removed
 
 - Removed unsupported router Docker and Compose build, packaging, and deployment tooling (#1212). Hardware reference configurations, sizing notes, and historical results remain available.
