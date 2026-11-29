@@ -106,7 +106,9 @@ func (m *libraryModel) Stream(ctx context.Context, msgs []*schema.Message, opts 
 			// never replay the interrupted response or any of its calls.
 			delete(payload, "tools")
 			payload["input"] = append(libraryResponsesInput(msgs), map[string]string{"role": "developer", "content": "Answer directly in one or two sentences using completed reads. Refer to already displayed tables for long lists. Explain any missing information. The interrupted draft is not a completed result."})
-			if writer.Send(schema.AssistantMessage("\n\nThe previous response was cut short.\n\n", nil), nil) {
+			marker := schema.AssistantMessage("\n\nThe previous response was cut short.\n\n", nil)
+			marker.Extra = map[string]any{"router_interrupted": true}
+			if writer.Send(marker, nil) {
 				return
 			}
 			var last *http.Response
@@ -184,6 +186,9 @@ func decodeLibraryResponses(body io.Reader, out *schema.StreamWriter[*schema.Mes
 		var ev struct {
 			Type, Delta string
 			Item        json.RawMessage
+			Response    struct {
+				Incomplete struct{ Reason string } `json:"incomplete_details"`
+			}
 		}
 		if json.Unmarshal([]byte(data), &ev) != nil {
 			return ErrModel
@@ -243,7 +248,10 @@ func decodeLibraryResponses(body io.Reader, out *schema.StreamWriter[*schema.Mes
 			}
 			return nil
 		case "response.incomplete":
-			return ErrTokens
+			if ev.Response.Incomplete.Reason == "max_output_tokens" {
+				return ErrTokens
+			}
+			return ErrModel
 		}
 		if chunk != nil && out.Send(chunk, nil) {
 			return context.Canceled
@@ -255,7 +263,7 @@ func decodeLibraryResponses(body io.Reader, out *schema.StreamWriter[*schema.Mes
 	return errResponsesEOF
 }
 
-func emitLibraryStream(output *adk.MessageVariant, text func(string)) error {
+func emitLibraryStream(output *adk.MessageVariant, text func(string), interrupted func()) error {
 	defer output.MessageStream.Close()
 	for {
 		m, err := output.MessageStream.Recv()
@@ -264,6 +272,10 @@ func emitLibraryStream(output *adk.MessageVariant, text func(string)) error {
 		}
 		if err != nil {
 			return err
+		}
+		if interrupted != nil && m.Extra["router_interrupted"] == true {
+			interrupted()
+			continue
 		}
 		if text != nil && m.Role == schema.Assistant && m.Content != "" {
 			text(m.Content)

@@ -473,15 +473,18 @@ func (s *Service) serveAssistantRun(w http.ResponseWriter, r *http.Request, sub 
 	textOpen := false
 	// Library model streams and tool callbacks may arrive from different goroutines.
 	var publish sync.Mutex
-	onText := func(delta string) {
-		publish.Lock()
-		defer publish.Unlock()
+	answer := assistantAnswer{emit: func(delta string) {
 		if !textOpen {
 			event("TEXT_MESSAGE_START", map[string]any{"messageId": textID, "role": "assistant"})
 			textOpen = true
 		}
 		event("TEXT_MESSAGE_CONTENT", map[string]any{"messageId": textID, "delta": delta})
-	}
+	}}
+	ctx = context.WithValue(ctx, assistantAnswerInterruptKey{}, func() {
+		publish.Lock()
+		defer publish.Unlock()
+		answer.interrupt()
+	})
 	used, err := s.runAssistantTurn(ctx, a, messages, tools, func(name string, args json.RawMessage) (any, error) {
 		publish.Lock()
 		defer publish.Unlock()
@@ -560,13 +563,31 @@ func (s *Service) serveAssistantRun(w http.ResponseWriter, r *http.Request, sub 
 			event("CUSTOM", map[string]any{"name": name, "value": browserResult})
 		}
 		return modelResult, err
-	}, onText)
-	if textOpen {
-		event("TEXT_MESSAGE_END", map[string]any{"messageId": textID})
-	}
+	}, func(delta string) {
+		publish.Lock()
+		defer publish.Unlock()
+		answer.write(delta)
+	})
 	finish(used)
 	if errors.Is(context.Cause(runCtx), errRouterRestarting) {
 		err = errRouterRestarting
+	}
+	if answer.overflow && err == nil {
+		err = errAssistantSize
+	}
+	if errors.Is(err, errAssistantOutputLimit) && !answer.overflow && ctx.Err() == nil {
+		answer.interrupt()
+		if answer.readable {
+			answer.emit("\n\nAnswer truncated: the completion token limit was reached.")
+			err = nil
+		} else {
+			err = assistantFailure{class: errAssistantTokens.class, reason: "Answer truncated before a complete sentence."}
+		}
+	} else {
+		answer.commit()
+	}
+	if textOpen {
+		event("TEXT_MESSAGE_END", map[string]any{"messageId": textID})
 	}
 	if err != nil {
 		failure := classifyAssistantFailure(err)

@@ -6,6 +6,7 @@ package embeddedagent
 import (
 	"context"
 	"encoding/json"
+	"errors"
 
 	"github.com/cloudwego/eino/adk"
 	"github.com/cloudwego/eino/components/tool"
@@ -78,6 +79,9 @@ func Run(ctx context.Context, cfg Config, relay Relay, history []Message, defs [
 			if failure := relay.Failure(); failure != nil {
 				return relay.Usage(), failure
 			}
+			if errors.Is(ev.Err, ErrTokens) {
+				return relay.Usage(), ErrTokens
+			}
 			return relay.Usage(), ErrModel
 		}
 		if ev.Output == nil || ev.Output.MessageOutput == nil {
@@ -85,7 +89,7 @@ func Run(ctx context.Context, cfg Config, relay Relay, history []Message, defs [
 		}
 		out := ev.Output.MessageOutput
 		if out.IsStreaming {
-			if err := emitLibraryStream(out, onText); err != nil {
+			if err := emitLibraryStream(out, onText, cfg.Interrupted); err != nil {
 				return relay.Usage(), err
 			}
 		}

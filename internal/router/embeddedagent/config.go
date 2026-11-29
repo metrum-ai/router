@@ -12,6 +12,7 @@ import (
 type Config struct {
 	Model, API, ReasoningEffort, Instruction string
 	MaxRounds, MaxToolCalls                  int
+	Interrupted                              func()
 	EncodeAnthropic                          func(map[string]any) ([]byte, error)
 }
 type Message struct {

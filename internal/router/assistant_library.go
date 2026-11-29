@@ -49,6 +49,7 @@ func (s *Service) runEmbeddedAssistant(ctx context.Context, cfg AssistantConfig,
 		defer relay.mu.Unlock()
 		return relay.rounds >= cfg.MaxRounds || relay.remaining <= assistantFinalReserve(cfg.MaxTokens)
 	}}
+	settings.Interrupted, _ = ctx.Value(assistantAnswerInterruptKey{}).(func())
 	messages := make([]embeddedagent.Message, len(history))
 	for i, m := range history {
 		messages[i] = embeddedagent.Message(m)
@@ -84,7 +85,7 @@ func (s *Service) runEmbeddedAssistant(ctx context.Context, cfg AssistantConfig,
 	case errors.Is(err, embeddedagent.ErrModel):
 		err = errAssistantModel
 	case errors.Is(err, embeddedagent.ErrTokens):
-		err = errAssistantTokens
+		err = errAssistantOutputLimit
 	case errors.Is(err, embeddedagent.ErrNetwork):
 		err = errAssistantNetwork
 	}

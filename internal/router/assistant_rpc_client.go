@@ -363,7 +363,7 @@ func (c *assistantRPCClient) prompt(ctx context.Context, message string, onText 
 				case "error", "aborted":
 					lastAssistantError = errAssistantModel
 				case "length":
-					lastAssistantError = errAssistantTokens
+					lastAssistantError = errAssistantOutputLimit
 				default:
 					lastAssistantError = nil
 				}

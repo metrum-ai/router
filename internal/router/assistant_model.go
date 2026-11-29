@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 )
@@ -44,6 +45,9 @@ var (
 	errAssistantCall    = assistantFailure{class: "tool-call-invalid", reason: "The model requested an invalid or unavailable tool."}
 	errAssistantNetwork = assistantFailure{class: "provider-connection", reason: "The assistant could not communicate with the model provider."}
 )
+
+// Only explicit length stops or exhausted local budgets permit partial delivery.
+var errAssistantOutputLimit = fmt.Errorf("verified output length: %w", errAssistantTokens)
 
 func assistantProviderFailure(resp *http.Response) assistantFailure {
 	f := assistantFailure{class: "provider-rejected", reason: "The model provider rejected the request.", status: resp.StatusCode}

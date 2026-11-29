@@ -117,7 +117,8 @@ function Chat() {
       onTextMessageContentEvent({ event }) { active.current.text += event.delta; },
       onRunErrorEvent({ event }) {
         if (event.code === "router-restarting") { markIncomplete(); setError(runErrors.get(event.code)!); return; }
-        const reason = runErrors.get(event.code ?? "");
+        const truncated = "Answer truncated before a complete sentence.";
+        const reason = event.code === "tokens" && event.message === truncated ? truncated : runErrors.get(event.code ?? "");
         setError(reason ? `${reason} (${event.code})` : genericFailure);
       },
     });
