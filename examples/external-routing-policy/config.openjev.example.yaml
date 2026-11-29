@@ -6,6 +6,15 @@
 #   luna $0.20/$1.20, sol $4/$20, astra $10/$50.
 # Start external_policy.mode at shadow; promote to enforce after review.
 
+server:
+  # Example per-caller defaults. Size these limits for this installation.
+  quota_defaults:
+    day: {requests: 5000, tokens: 20000000}
+    month: {requests: 155000, tokens: 400000000}
+    lifetime_tokens: 2000000000
+    soft_pct: 80
+    key_soft_pct: 90
+
 state_path: tmp/openjev-routing-demo/router-state.json
 
 logging:
