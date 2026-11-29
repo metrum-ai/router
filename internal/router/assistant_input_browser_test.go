@@ -70,7 +70,7 @@ func TestMountedAssistantInputBrowser(t *testing.T) {
 			case strings.Contains(out, "cancelled"):
 				delta["content"] = "Operator cancelled the form."
 			case strings.Contains(out, "awaiting-user-confirmation"):
-				delta["content"] = "Review the proposed revocation."
+				delta["content"] = "Review the proposed change."
 			default:
 				t.Errorf("unexpected terminal tool outcome")
 				delta["content"] = "Tool failed."
@@ -84,7 +84,10 @@ func TestMountedAssistantInputBrowser(t *testing.T) {
 				args = `{"operation":"putProvider","params":{"provider":"gamma"},"fields":["base_url","dialect","api_key_env"]}`
 			}
 			if strings.Contains(question, "issue a caller") {
-				args = `{"operation":"issueCaller","params":{"project":"search","environment":"dev"},"fields":["owner_user","allow"]}`
+				args = `{"operation":"issueCaller","params":{"project":"search","environment":"dev"},"fields":["owner_user","allow","key_slug"]}`
+			}
+			if strings.Contains(question, "rotate") {
+				name, args = "propose_change", `{"operation":"rotateCaller","params":{"id":"alice"}}`
 			}
 			if strings.Contains(question, "revoke") {
 				name, args = "proposeCallerRevocation", `{"id":"alice"}`
@@ -100,7 +103,7 @@ func TestMountedAssistantInputBrowser(t *testing.T) {
 	s, _ := newMountedConsoleFixtureWithConfig(t, func(c string) string {
 		c = providerFormGrants(c)
 		c = strings.Replace(c, "allow_console_writes: true", "allow_console_writes: true, backend: {mode: embedded}, provider: fixture, api: openai-completions, api_key_env: FORM_FIXTURE_KEY, base_url: "+model.URL+"/v1, timeout: 90s", 1)
-		c = strings.Replace(c, "update|revoke", "update|revoke|issue\"\n        - \"p, basic:admin, *, admin:config, read", 1)
+		c = strings.Replace(c, "update|revoke", "update|revoke|issue|rotate\"\n        - \"p, basic:admin, *, admin:config, read", 1)
 		return strings.Replace(c, "basic:other, search/dev, admin:quotas, read|write", "basic:other, search/dev, admin:quotas, read", 1)
 	})
 	server := httptest.NewServer(s.Handler())

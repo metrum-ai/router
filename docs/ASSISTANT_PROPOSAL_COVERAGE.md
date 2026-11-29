@@ -3,7 +3,7 @@
 
 # Confirmed conversation operations for #1237
 
-The console supports 25 of the 56 propose-class operations in the registry. Each path requires a mounted operation, an authenticated console session with assistant access, console writes enabled and the grants listed below.
+The console supports 26 of the 56 propose-class operations in the registry. Each path requires a mounted operation, an authenticated console session with assistant access, console writes enabled and the grants listed below.
 
 | Operation | Domain | Required object/action | Revision | Typed confirmation | Path or gap |
 |---|---|---|---|---|---|
@@ -51,7 +51,7 @@ The console supports 25 of the 56 propose-class operations in the registry. Each
 | `rollbackConfigGroup` | global | admin:config/activate | config | yes | Form |
 | `rollbackConfigSet` | global | admin:config/activate | config | yes | Form |
 | `rollbackPolicySet` | global | admin:policy/rollback | policy | yes | Policy transaction |
-| `rotateCaller` | caller-target | admin:callers/rotate | config | yes | Credential delivery |
+| `rotateCaller` | caller-target | admin:callers/rotate | config | yes | One-time browser credential delivery |
 | `saveAdminSecurityPostureReport` | handler | admin:security_reports/write | none | no | Posture report |
 | `simulatePolicySet` | global | admin:policy/read | none | no | Preview |
 | `startConfigGroupShadow` | global | admin:shadow/write | config | no | Form |
@@ -75,7 +75,6 @@ Target removal accepts a provider and model reference with individually validate
 - **Policy transaction.** The policy writer requires an authenticated machine principal in `authz_policy_mutation_tx.go`. Console dispatch also needs the policy revision source and governance access checks. Policy delete proposals previously passed discovery despite the machine-only guard. Keep these hidden until a console governance design covers the entire transaction.
 - **Preview.** Validation and simulation are side-effect-free POSTs. They need a scoped, bounded result projection and request adapter. The confirmation runner requires a revision and returns only mutation status. Provider input belongs with the provider-reference work.
 - **Client store.** These operations have no config revision. They need client-store preconditions and replay semantics, plus reviewed typed client metadata for create/update.
-- **Credential delivery.** Rotation has a sensitive response. Extend the trusted one-time delivery and uncertain-replay behavior specifically to rotation before exposing it.
 - **Two domains.** Containment checks the global grant and the stored caller domain. Resume also checks the source of suspension and caller administration rights. Console dispatch binds one target domain.
 - **Project replacement.** The handler reconstructs the project. A partial scalar form can clear environments or other settings. Preserve omitted settings, model the environment list and apply the conditional budget grant before offering edits.
 - **Retention replacement.** The handler accepts a complete class collection. A preservation-aware typed editor must retain untouched classes and gate shortening with retention force.

@@ -566,3 +566,40 @@ func invokeAdminResource(t *testing.T, handler *configAdminHandler, method strin
 	call(response, request)
 	return response
 }
+
+func TestMountedQuotaWritePreservesIssuedHoneytoken(t *testing.T) {
+	db := configAdminTestDB(t)
+	h := newAdminV1DBHarnessForDB(t, db, nil)
+	issue := h.do(t, http.MethodPost, "/admin/v1/callers/issue", map[string]any{
+		"owner_user": "alice", "project": "search", "environment": "dev", "key_slug": "decoy",
+		"honeytoken_label": "synthetic-decoy",
+	}, map[string]string{"If-Match": AdminETagForRevision(1)})
+	if issue.Code != http.StatusCreated {
+		t.Fatalf("issue status %d", issue.Code)
+	}
+	readDecoy := func() HoneytokenConfig {
+		t.Helper()
+		response := h.do(t, http.MethodGet, "/admin/v1/callers", nil, nil)
+		var inventory callerAdminPublicListResponse
+		if response.Code != http.StatusOK || json.Unmarshal(response.Body.Bytes(), &inventory) != nil {
+			t.Fatalf("caller inventory status %d", response.Code)
+		}
+		for _, c := range inventory.Callers {
+			if c.ID == "alice-search-dev" {
+				return HoneytokenConfig{Label: c.HoneytokenLabel, PlantedAt: c.HoneytokenPlantedAt}
+			}
+		}
+		t.Fatal("issued decoy missing from caller inventory")
+		return HoneytokenConfig{}
+	}
+	before := readDecoy()
+	if before.Label != "synthetic-decoy" || before.PlantedAt == "" {
+		t.Fatal("issued decoy missing metadata")
+	}
+	resp := h.do(t, http.MethodPost, "/admin/v1/callers/alice/quota",
+		adminCallerQuotaRequest{Quota: QuotaConfig{Day: BudgetConfig{Requests: 137}}},
+		map[string]string{"If-Match": AdminETagForRevision(2)})
+	if resp.Code != http.StatusOK || readDecoy() != before {
+		t.Fatalf("quota write status %d, expected unchanged decoy metadata", resp.Code)
+	}
+}

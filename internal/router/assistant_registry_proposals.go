@@ -23,7 +23,7 @@ func (s *Service) assistantRegistryProposals(r *http.Request, sub adminAuthSubje
 	var ids []string
 	for _, op := range reg.Operations() {
 		if assistantOperationPolicies[op.ID].Class != assistantPropose || !adminOperationMutates(op) ||
-			op.ETagSource == AdminETagPolicy || (op.Request != nil && !fixedConsoleBody(op)) || op.Concurrency != AdminConcurrencyRevision || op.SensitiveResponse || (strings.Contains(op.Path, "...}") && op.ID != "removeConfigGroupTarget") {
+			op.ETagSource == AdminETagPolicy || (op.Request != nil && !fixedConsoleBody(op)) || op.Concurrency != AdminConcurrencyRevision || op.SensitiveResponse != (op.ID == "rotateCaller") || (strings.Contains(op.Path, "...}") && op.ID != "removeConfigGroupTarget") {
 			continue
 		}
 		switch op.Domain {

@@ -42,17 +42,19 @@ func (s *Service) assistantInputOperations(r *http.Request, sub adminAuthSubject
 		switch {
 		case rollbackFormOperation(id):
 			readID = "listConfigSets"
+		case id == "updateCallerQuota":
+			readID = "getCallerQuota"
 		case id == "issueCaller":
 			readID = "listConfigGroups"
 		case targetFormOperation(id) || id == "startConfigGroupShadow":
 			readID = "listModelCatalog"
 		}
 		if readID != "" {
-			groups, ok := registry.Lookup(readID)
+			resource, ok := registry.Lookup(readID)
 			if !ok {
 				continue
 			}
-			if _, _, denied := s.reportsAuthorize(r, sub, groups.Object, groups.Action, true); denied {
+			if _, _, denied := s.reportsAuthorize(r, sub, resource.Object, resource.Action, resource.Domain == AdminDomainGlobal); denied {
 				continue
 			}
 		}
@@ -63,11 +65,33 @@ func (s *Service) assistantInputOperations(r *http.Request, sub adminAuthSubject
 	return allowed
 }
 
+var assistantInputHints = map[string]string{
+	"issueCaller":                     "Supply project and environment. Request owner_user and allow. key_slug is optional.",
+	"putConfigGroup":                  "Supply group. Request strategy, attempt_timeout_ms or initial catalog targets for a new group.",
+	"putProjectMembership":            "Supply project. Request user_id and role. status is optional.",
+	"putProjectEnvironmentMembership": "Supply project and environment. Request user_id and role. status is optional.",
+	"putProvider":                     "Supply provider. Request base_url, dialect and api_key_env for creation, or api_key_env for a credential reference edit. The operator enters the host reference name in the form.",
+	"addConfigGroupTarget":            "Supply group and request target.",
+	"replaceConfigGroupTargets":       "Supply group and request targets.",
+	"bulkConfigGroupTargets":          "Supply group and request changes.",
+	"startConfigGroupShadow":          "Supply group and request model_ref, sample_rate and max_requests.",
+	"rollbackConfigGroup":             "Supply group and request set_id.",
+	"rollbackConfigSet":               "Supply empty params and request set_id.",
+	"updateCaller":                    "Supply the caller id.",
+	"updateCallerQuota":               "Supply the caller id. Request the quota fields the operator wants to change.",
+}
+
 func assistantInputDefinition(operations []string) map[string]any {
 	text := map[string]any{"type": "string", "minLength": 1, "maxLength": 128}
+	var instructions []string
+	for _, operation := range operations {
+		if hint := assistantInputHints[operation]; hint != "" {
+			instructions = append(instructions, operation+": "+hint)
+		}
+	}
 	return map[string]any{"type": "function", "function": map[string]any{
 		"name":        assistantInputTool,
-		"description": "Open a trusted console form when a supported change needs operator input. For issueCaller supply project and environment in params and request owner_user, allow and optionally key_slug. For putConfigGroup supply group in params and request strategy, attempt_timeout_ms or targets (initial catalog targets for new groups). For putProjectMembership supply project in params and request user_id, role and optionally status. For putProjectEnvironmentMembership also supply environment. For addConfigGroupTarget and replaceConfigGroupTargets supply group and request target or targets respectively. For bulkConfigGroupTargets supply group and request changes. For startConfigGroupShadow supply group and request model_ref, sample_rate and max_requests. For rollbackConfigGroup supply group, for rollbackConfigSet supply empty params, and request set_id. For putProvider supply provider in params. Request base_url, dialect and api_key_env to create a provider, or api_key_env to change its credential reference. The operator enters the reference name in the form. For edits use the exact target resource ID in params and requested request-body field paths in fields. Do not ask for credentials in chat or suggest secrets. The router supplies fields, choices and current values. Wait for the status. Submitted means the operator may review a proposal; it does not mean the change was applied.",
+		"description": "Open a trusted browser form for the requested change. Supply resource identifiers in params and request-body field paths in fields. " + strings.Join(instructions, " ") + " The router supplies choices and current values. Never ask for credentials in chat. Wait for the status. Submitted means the operator can review the proposal. Applying it requires a separate confirmation.",
 		"parameters": map[string]any{"type": "object", "additionalProperties": false, "required": []string{"operation", "params", "fields"}, "properties": map[string]any{
 			"operation":   map[string]any{"type": "string", "enum": operations},
 			"params":      map[string]any{"type": "object", "properties": map[string]any{"group": text, "provider": text, "id": text, "project": text, "environment": text}, "additionalProperties": false},
