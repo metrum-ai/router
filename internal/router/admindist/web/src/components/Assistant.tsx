@@ -8,15 +8,57 @@ import { CopilotKitContext, EMPTY_SET } from "@copilotkit/react-core/v2/context"
 import { ReportCharts } from "./ReportCharts";
 import type { ReportChart } from "@/lib/reports";
 
+const genericFailure = "Assistant request failed. Try again.";
+const runErrors = new Map<string, string>([
+  ["assistant-run-failed", "The assistant could not complete this run."],
+  ["provider-response", "The model provider returned an invalid response."],
+  ["provider-model", "The configured model is unavailable."],
+  ["provider-context-limit", "The conversation exceeded the model context limit."],
+  ["provider-response-limit", "The provider response exceeded the size limit."],
+  ["provider-configuration", "The assistant model configuration is unavailable."],
+  ["provider-connection", "The assistant could not reach the model provider."],
+  ["provider-rejected", "The model provider rejected the request."],
+  ["provider-auth", "The model provider denied access. Check its configured credentials."],
+  ["provider-rate-limit", "The model provider reached its rate or quota limit."],
+  ["provider-unavailable", "The model provider is unavailable. Try again later."],
+  ["assistant-limit", "The assistant reached its processing limit."],
+  ["assistant-input", "The assistant could not accept this input."],
+  ["tool-failed", "The assistant could not complete a read tool."],
+  ["tool-call-invalid", "The model requested an invalid or unavailable tool."],
+  ["assistant-timeout", "The assistant request timed out. Try again."],
+  ["assistant-canceled", "Assistant request canceled."],
+  ["assistant-failed", "The assistant could not complete the request."],
+  ["provider-timeout", "The assistant provider timed out. Try again."],
+  ["abort", "Assistant request stopped."],
+]);
+
+class AssistantHTTPError extends Error {
+  constructor(status: number) {
+    const reasons: Record<number, string> = {
+      400: "The assistant rejected the request.",
+      401: "Your console session needs authentication.",
+      403: "Assistant access was denied. Check your session and permissions.",
+      404: "The assistant endpoint is unavailable.",
+      413: "The conversation exceeds the request size limit.",
+      429: "The assistant request limit was reached. Try again later.",
+      503: "The assistant service is unavailable. Try again later.",
+      504: "The assistant request timed out. Try again.",
+    };
+    super(`${reasons[status] ?? "Assistant request failed."} (HTTP ${status})`);
+  }
+}
+
 async function runRequest(_url: RequestInfo | URL, init?: RequestInit) {
   const options = { credentials: "same-origin", redirect: "error", mode: "same-origin", signal: init?.signal } as const;
   const csrf = await fetch("api/assistant/csrf", { ...options, cache: "no-store" });
-  if (!csrf.ok) throw new Error("Assistant authorization failed");
-  const { csrf_token } = await csrf.json();
+  if (!csrf.ok) throw new AssistantHTTPError(csrf.status);
+  const csrf_token = await csrf.json().then(body => body?.csrf_token).catch(() => undefined);
   if (typeof csrf_token !== "string" || !csrf_token) throw new Error("Missing CSRF token");
   const headers = new Headers(init?.headers);
   headers.set("X-CSRF-Token", csrf_token);
-  return fetch("api/assistant/agent/default/run", { ...init, ...options, method: "POST", headers });
+  const response = await fetch("api/assistant/agent/default/run", { ...init, ...options, method: "POST", headers });
+  if (!response.ok) throw new AssistantHTTPError(response.status);
+  return response;
 }
 
 export function isReportChart(value: unknown): value is ReportChart {
@@ -42,7 +84,10 @@ function Chat() {
           setCharts(current => [...current.slice(-7), chart]);
         }
       },
-      onRunErrorEvent() { setError("The assistant could not complete this request."); },
+      onRunErrorEvent({ event }) {
+        const reason = runErrors.get(event.code ?? "");
+        setError(reason ? `${reason} (${event.code})` : genericFailure);
+      },
     });
     return () => { subscription.unsubscribe(); agent.abortRun(); };
   }, [agent]);
@@ -68,8 +113,8 @@ function Chat() {
       agent.addMessage({ id: randomUUID(), role: "user", content: prompt.trim() });
       setPrompt("");
       await agent.runAgent();
-    } catch {
-      setError("Assistant request failed. Check your access and try again.");
+    } catch (cause) {
+      setError(current => current || (cause instanceof AssistantHTTPError ? cause.message : genericFailure));
     } finally { setBusy(false); }
   }
   return <section aria-label="Admin assistant" className="space-y-4 rounded-lg border border-white/15 p-4">

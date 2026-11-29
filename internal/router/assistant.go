@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"os"
@@ -125,9 +126,72 @@ type assistantRunInput struct {
 	} `json:"messages"`
 }
 
+type assistantRunState struct {
+	subject adminAuthSubject
+	failure assistantFailure
+}
+type assistantRunStateKey struct{}
+
+func assistantState(r *http.Request) *assistantRunState {
+	state, _ := r.Context().Value(assistantRunStateKey{}).(*assistantRunState)
+	return state
+}
+
+// Observe the exact run paths outside routing and authentication. Discovery
+// polling never creates a run diagnostic.
+func (s *Service) observeAssistantRun(next http.Handler) http.Handler {
+	root := cleanAdminReportsPrefix(s.cfg.Server.AdminReports.PathPrefix)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != root+"/api/assistant/run" && r.URL.Path != root+"/api/assistant/agent/default/run" {
+			next.ServeHTTP(w, r)
+			return
+		}
+		state := new(assistantRunState)
+		r = r.WithContext(context.WithValue(r.Context(), assistantRunStateKey{}, state))
+		recorder := &adminReportStatusWriter{ResponseWriter: w}
+		next.ServeHTTP(recorder, r)
+		status := recorder.status
+		if status == 0 {
+			status = http.StatusOK
+		}
+		if state.failure.class == "" && status >= 400 {
+			switch status {
+			case 401:
+				state.failure = assistantFailure{class: "login-required", reason: "A console login is required."}
+			case 403:
+				state.failure = assistantFailure{class: "permission-denied", reason: "Assistant access was denied."}
+			case 404:
+				state.failure = assistantFailure{class: "assistant-unavailable", reason: "The assistant is unavailable."}
+			case 405:
+				state.failure = assistantFailure{class: "method-not-allowed", reason: "The request method is unavailable."}
+			default:
+				state.failure = assistantFailure{class: "assistant-rejected", reason: "The assistant request was rejected."}
+			}
+		}
+		if state.failure.class != "" {
+			logAssistantFailure(state.failure)
+			// A terminal RUN_ERROR travels on an already-open HTTP 200 stream.
+			if status < 400 {
+				status = http.StatusBadGateway
+			}
+		}
+		s.recordAdminSecurityAccess(r, state.subject, status, state.failure.class, "admin:assistant", "use")
+	})
+}
+
+func noteAssistantFailure(r *http.Request, f assistantFailure) {
+	if state := assistantState(r); state != nil {
+		state.failure = f
+	}
+}
+
 func (s *Service) handleAssistant(w http.ResponseWriter, r *http.Request, prefix, path string, sub adminAuthSubject) {
 	const object = "admin:assistant"
 	a := s.cfg.Server.AdminReports.Assistant
+	state := assistantState(r)
+	if state != nil {
+		state.subject = sub
+	}
 	w.Header().Set("Cache-Control", "no-store")
 	if !a.available() {
 		http.NotFound(w, r)
@@ -135,6 +199,9 @@ func (s *Service) handleAssistant(w http.ResponseWriter, r *http.Request, prefix
 	}
 	recorder := &adminReportStatusWriter{ResponseWriter: w}
 	defer func() {
+		if state != nil {
+			return
+		}
 		status := recorder.status
 		if status == 0 {
 			status = 200
@@ -174,6 +241,7 @@ func (s *Service) handleAssistant(w http.ResponseWriter, r *http.Request, prefix
 			return
 		}
 		if !s.validAdminReportsCSRF(w, r, prefix+path) {
+			noteAssistantFailure(r, assistantFailure{class: "csrf-invalid", reason: "The console security token was rejected."})
 			return
 		}
 		s.serveAssistantRun(w, r, sub, a)
@@ -182,11 +250,20 @@ func (s *Service) handleAssistant(w http.ResponseWriter, r *http.Request, prefix
 	}
 }
 
+func logAssistantFailure(f assistantFailure) {
+	slog.Warn("assistant_run_failed", "class", f.class, "upstream_status", f.status, "provider_code", f.providerCode, "provider_type", f.providerType, "provider_param", f.parameter)
+}
+
+func rejectAssistantRun(w http.ResponseWriter, r *http.Request, status int, f assistantFailure) {
+	noteAssistantFailure(r, f)
+	http.Error(w, f.reason, status)
+}
+
 func (s *Service) serveAssistantRun(w http.ResponseWriter, r *http.Request, sub adminAuthSubject, a AssistantConfig) {
 	var input assistantRunInput
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10))
 	if dec.Decode(&input) != nil || dec.Decode(&struct{}{}) != io.EOF || len(input.Messages) == 0 || len(input.Messages) > 64 || input.ThreadID == "" || input.RunID == "" || len(input.ThreadID) > 128 || len(input.RunID) > 128 {
-		http.Error(w, "invalid turn", 400)
+		rejectAssistantRun(w, r, http.StatusBadRequest, errAssistantInput)
 		return
 	}
 	var messages []assistantMessage
@@ -197,7 +274,7 @@ func (s *Service) serveAssistantRun(w http.ResponseWriter, r *http.Request, sub 
 		}
 		var content string
 		if json.Unmarshal(m.Content, &content) != nil {
-			http.Error(w, "invalid message", 400)
+			rejectAssistantRun(w, r, http.StatusBadRequest, errAssistantInput)
 			return
 		}
 		if strings.TrimSpace(content) == "" {
@@ -207,12 +284,12 @@ func (s *Service) serveAssistantRun(w http.ResponseWriter, r *http.Request, sub 
 		messages = append(messages, assistantMessage{Role: m.Role, Content: content})
 	}
 	if len(messages) == 0 || messages[len(messages)-1].Role != "user" {
-		http.Error(w, "user message required", 400)
+		rejectAssistantRun(w, r, http.StatusBadRequest, errAssistantInput)
 		return
 	}
 	finish, ok := s.assistantLimits.reserve(a, size+a.MaxTokens)
 	if !ok {
-		http.Error(w, "assistant limit reached", 429)
+		rejectAssistantRun(w, r, http.StatusTooManyRequests, errAssistantLimit)
 		return
 	}
 	timeout, _ := time.ParseDuration(a.Timeout)
@@ -255,7 +332,9 @@ func (s *Service) serveAssistantRun(w http.ResponseWriter, r *http.Request, sub 
 	})
 	finish(used)
 	if err != nil {
-		event("RUN_ERROR", map[string]any{"message": "Assistant request failed", "code": "assistant-run-failed"})
+		failure := classifyAssistantFailure(err)
+		noteAssistantFailure(r, failure)
+		event("RUN_ERROR", map[string]any{"message": failure.reason, "code": failure.class})
 		return
 	}
 	id := input.RunID + "-answer"

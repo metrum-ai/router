@@ -651,7 +651,7 @@ func (s *Service) Handler() http.Handler {
 	// write deadline; unary responses are untouched (#759).
 	var h http.Handler = s.withStreamProgressDeadline(s.mux)
 	h = s.withMissionTokenRouteAllowList(h)
-	return h
+	return s.observeAssistantRun(h)
 }
 
 // TLSManager returns the serving listener's TLS manager, or nil when

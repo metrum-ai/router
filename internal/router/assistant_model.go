@@ -40,14 +40,99 @@ type assistantModelTurn struct {
 	ToolCalls []assistantFunctionCall `json:"tool_calls,omitempty"`
 }
 
-var errAssistantModel = errors.New("assistant provider request failed")
-var errAssistantLimit = errors.New("assistant model limit reached")
+// Diagnostic fields are either local constants, an HTTP status, or exact matches
+// from the provider allowlists. Never retain the upstream message or raw error.
+type assistantFailure struct {
+	class, reason                         string
+	status                                int
+	providerCode, providerType, parameter string
+}
+
+func (f assistantFailure) Error() string { return f.reason }
+
+var (
+	errAssistantModel   = assistantFailure{class: "provider-response", reason: "The model provider returned an invalid response."}
+	errAssistantLimit   = assistantFailure{class: "assistant-limit", reason: "The assistant reached its processing limit."}
+	errAssistantConfig  = assistantFailure{class: "provider-configuration", reason: "The assistant model configuration is unavailable."}
+	errAssistantInput   = assistantFailure{class: "assistant-input", reason: "The assistant could not accept this input."}
+	errAssistantTool    = assistantFailure{class: "tool-failed", reason: "The assistant could not complete a read tool."}
+	errAssistantCall    = assistantFailure{class: "tool-call-invalid", reason: "The model requested an invalid or unavailable tool."}
+	errAssistantNetwork = assistantFailure{class: "provider-connection", reason: "The assistant could not communicate with the model provider."}
+)
+
+func assistantProviderFailure(resp *http.Response) assistantFailure {
+	f := assistantFailure{class: "provider-rejected", reason: "The model provider rejected the request.", status: resp.StatusCode}
+	switch resp.StatusCode {
+	case 401, 403:
+		f.class, f.reason = "provider-auth", "The model provider denied access."
+	case 429:
+		f.class, f.reason = "provider-rate-limit", "The model provider rate or quota limit was reached."
+	case 408, 504:
+		f.class, f.reason = "provider-timeout", "The model provider timed out."
+	default:
+		if resp.StatusCode >= 500 {
+			f.class, f.reason = "provider-unavailable", "The model provider is unavailable."
+		}
+	}
+	var envelope struct {
+		Error struct {
+			Code        json.RawMessage
+			Type, Param string
+		}
+	}
+	const limit = 16 << 10
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
+	if err != nil || len(raw) > limit || json.Unmarshal(raw, &envelope) != nil {
+		return f
+	}
+	var code string
+	_ = json.Unmarshal(envelope.Error.Code, &code)
+	switch code {
+	case "invalid_api_key", "insufficient_quota", "rate_limit_exceeded", "model_not_found", "context_length_exceeded", "unsupported_parameter", "unsupported_value", "invalid_value", "invalid_request_error", "content_policy_violation":
+		f.providerCode = code
+	}
+	if resp.StatusCode >= 400 && resp.StatusCode < 500 {
+		switch f.providerCode {
+		case "model_not_found":
+			f.class, f.reason = "provider-model", "The configured model is unavailable."
+		case "context_length_exceeded":
+			f.class, f.reason = "provider-context-limit", "The conversation exceeded the model's context limit."
+		case "insufficient_quota", "rate_limit_exceeded":
+			f.class, f.reason = "provider-rate-limit", "The model provider rate or quota limit was reached."
+		case "invalid_api_key":
+			f.class, f.reason = "provider-auth", "The model provider denied access."
+		}
+	}
+	switch envelope.Error.Type {
+	case "invalid_request_error", "authentication_error", "permission_error", "rate_limit_error", "server_error", "api_error", "insufficient_quota":
+		f.providerType = envelope.Error.Type
+	}
+	switch envelope.Error.Param {
+	case "reasoning_effort", "max_completion_tokens", "max_tokens", "model", "tools", "tool_choice", "messages":
+		f.parameter = envelope.Error.Param
+	}
+	return f
+}
+
+func classifyAssistantFailure(err error) assistantFailure {
+	var f assistantFailure
+	switch {
+	case errors.Is(err, context.DeadlineExceeded):
+		return assistantFailure{class: "assistant-timeout", reason: "The assistant request timed out."}
+	case errors.Is(err, context.Canceled):
+		return assistantFailure{class: "assistant-canceled", reason: "The assistant request was canceled."}
+	case errors.As(err, &f):
+		return f
+	default:
+		return assistantFailure{class: "assistant-failed", reason: "The assistant could not complete the request."}
+	}
+}
 
 func assistantFilterText(value string) (string, error) {
 	req := IRRequest{Messages: []IRMessage{{Role: "user", Content: value}}}
 	_, err := applyPIIFilter(&req, PIIFilterConfig{Enabled: true, SecretsEnabled: true})
 	if err != nil {
-		return "", errors.New("assistant input rejected")
+		return "", errAssistantInput
 	}
 	return req.Messages[0].Content, nil
 }
@@ -55,12 +140,12 @@ func assistantFilterText(value string) (string, error) {
 func (s *Service) runAssistantModel(ctx context.Context, cfg AssistantConfig, messages []assistantMessage, tools []map[string]any, call func(string, json.RawMessage) (any, error)) (string, int, error) {
 	cfg.defaults()
 	if cfg.Provider != "openai" && cfg.Provider != "openrouter" {
-		return "", 0, errors.New("unsupported assistant provider")
+		return "", 0, errAssistantConfig
 	}
 	endpoint, err := upstreamEndpoint(cfg.BaseURL, "openai-chat", Target{})
 	key := os.Getenv(cfg.APIKeyEnv)
 	if err != nil || key == "" || s.httpClient == nil {
-		return "", 0, errAssistantModel
+		return "", 0, errAssistantConfig
 	}
 	remaining := cfg.MaxTokens
 	if remaining <= 0 || remaining > 32768 {
@@ -73,7 +158,7 @@ func (s *Service) runAssistantModel(ctx context.Context, cfg AssistantConfig, me
 	size := 0
 	for _, m := range messages {
 		if m.Role != "user" && m.Role != "assistant" {
-			return "", 0, errors.New("invalid assistant message role")
+			return "", 0, errAssistantInput
 		}
 		size += len(m.Content)
 		if size > assistantModelBytes {
@@ -99,6 +184,10 @@ func (s *Service) runAssistantModel(ctx context.Context, cfg AssistantConfig, me
 		payload := map[string]any{"model": cfg.Model, "messages": history, "max_completion_tokens": remaining}
 		if len(tools) > 0 {
 			payload["tools"] = tools
+			// OpenAI Chat accepts function tools on gpt-6-luna only with reasoning disabled.
+			if cfg.Provider == "openai" && cfg.Model == "gpt-6-luna" {
+				payload["reasoning_effort"] = "none"
+			}
 		}
 		turn, total, completion, err := s.assistantChatTurn(ctx, endpoint, key, payload)
 		if err != nil {
@@ -127,7 +216,7 @@ func (s *Service) runAssistantModel(ctx context.Context, cfg AssistantConfig, me
 		for _, tc := range turn.ToolCalls {
 			args := json.RawMessage(tc.Function.Arguments)
 			if call == nil || !allowed[tc.Function.Name] || tc.Type != "function" || tc.ID == "" || seenIDs[tc.ID] || !json.Valid(args) || !strings.HasPrefix(strings.TrimSpace(string(args)), "{") {
-				return "", used, errors.New("invalid assistant tool call")
+				return "", used, errAssistantCall
 			}
 			seenIDs[tc.ID] = true
 			if err := ctx.Err(); err != nil {
@@ -135,7 +224,10 @@ func (s *Service) runAssistantModel(ctx context.Context, cfg AssistantConfig, me
 			}
 			value, err := call(tc.Function.Name, args)
 			if err != nil {
-				return "", used, errors.New("assistant tool failed")
+				if ctx.Err() != nil {
+					return "", used, ctx.Err()
+				}
+				return "", used, errAssistantTool
 			}
 			result, err := json.Marshal(map[string]any{"data": value})
 			if err != nil || len(result) > assistantModelBytes {
@@ -159,7 +251,7 @@ func (s *Service) assistantChatTurn(ctx context.Context, endpoint, key string, p
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
 	if err != nil {
-		return empty, 0, 0, errAssistantModel
+		return empty, 0, 0, errAssistantConfig
 	}
 	req.Header.Set("Authorization", "Bearer "+key)
 	req.Header.Set("Content-Type", "application/json")
@@ -171,15 +263,27 @@ func (s *Service) assistantChatTurn(ctx context.Context, endpoint, key string, p
 		if ctx.Err() != nil {
 			return empty, 0, 0, ctx.Err()
 		}
-		return empty, 0, 0, errAssistantModel
+		if errors.Is(err, context.DeadlineExceeded) {
+			return empty, 0, 0, context.DeadlineExceeded
+		}
+		return empty, 0, 0, errAssistantNetwork
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return empty, 0, 0, errAssistantModel
+		return empty, 0, 0, assistantProviderFailure(resp)
 	}
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, assistantModelBytes+1))
-	if err != nil || len(raw) > assistantModelBytes {
-		return empty, 0, 0, errAssistantModel
+	if ctx.Err() != nil {
+		return empty, 0, 0, ctx.Err()
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		return empty, 0, 0, context.DeadlineExceeded
+	}
+	if err != nil {
+		return empty, 0, 0, errAssistantNetwork
+	}
+	if len(raw) > assistantModelBytes {
+		return empty, 0, 0, assistantFailure{class: "provider-response-limit", reason: "The model provider response exceeded the size limit.", status: resp.StatusCode}
 	}
 	var response struct {
 		Choices []struct {
@@ -191,7 +295,9 @@ func (s *Service) assistantChatTurn(ctx context.Context, endpoint, key string, p
 		} `json:"usage"`
 	}
 	if json.Unmarshal(raw, &response) != nil || len(response.Choices) != 1 || response.Choices[0].Message.Role != "assistant" {
-		return empty, 0, 0, errAssistantModel
+		f := errAssistantModel
+		f.status = resp.StatusCode
+		return empty, 0, 0, f
 	}
 	return response.Choices[0].Message, response.Usage.Total, response.Usage.Completion, nil
 }

@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -18,8 +19,14 @@ func TestAssistantConsoleTurn(t *testing.T) {
 	const password = "preview-test-password"
 	t.Setenv("ASSISTANT_TEST_HASH", mustBcryptHash(t, password))
 	t.Setenv("ASSISTANT_TEST_MODEL_KEY", "test-fixture")
+	// Captured from OpenAI Chat with the live model. The tool-call ID is anonymized.
+	recorded, err := os.ReadFile("testdata/assistant/openai-chart-tool.json")
+	if err != nil {
+		t.Fatal(err)
+	}
 	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
+			Effort   string `json:"reasoning_effort"`
 			Model    string
 			Tools    []json.RawMessage
 			Messages []struct {
@@ -32,9 +39,15 @@ func TestAssistantConsoleTurn(t *testing.T) {
 			w.WriteHeader(400)
 			return
 		}
+		if req.Effort != "none" {
+			writeJSON(w, 400, map[string]any{"error": map[string]any{"type": "invalid_request_error", "param": "reasoning_effort", "code": nil}})
+			return
+		}
 		var turn any = map[string]any{"role": "assistant", "content": "Chart ready."}
 		if req.Messages[len(req.Messages)-1].Role != "tool" {
-			turn = map[string]any{"role": "assistant", "tool_calls": []any{map[string]any{"id": "call-1", "type": "function", "function": map[string]string{"name": "chart_metrics", "arguments": `{"metric":"requests","group_by":"time","since":"1h","step":"1h"}`}}}}
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write(recorded)
+			return
 		}
 		writeJSON(w, 200, map[string]any{"choices": []any{map[string]any{"message": turn}}, "usage": map[string]int{"completion_tokens": 5, "total_tokens": 50}})
 	}))
@@ -60,7 +73,7 @@ func TestAssistantConsoleTurn(t *testing.T) {
 	client.Jar, _ = cookiejar.New(nil)
 	call := func(user, method, path, csrf string, want int) string {
 		t.Helper()
-		req, err := http.NewRequest(method, server.URL+path, strings.NewReader(`{"threadId":"thread","runId":"run","messages":[{"role":"user","content":"Chart requests"}]}`))
+		req, err := http.NewRequest(method, server.URL+path, strings.NewReader(`{"threadId":"thread","runId":"run","messages":[{"role":"user","content":"You show me chart of last 24 hr"}]}`))
 		if err != nil {
 			t.Fatal(err)
 		}
