@@ -28,37 +28,43 @@ def complete_core(report):
     if report.get("mode") != "real" or report.get("selection") not in ("core", "all"):
         return None
     cases, trials = report.get("cases", []), report.get("trials", [])
-    if len(cases) != 30 or len(trials) != 90:
+    tiers = {c["id"]: c["tier"] for c in cases}
+    manifest = report.get("case_manifest")
+    if not tiers or len(tiers) != len(cases):
         return None
-    passed = set()
-    identities = set()
-    for case in cases:
-        identity = case["id"]
-        attempts = [t for t in trials if t["case"] == identity]
-        if (identity in identities or case["tier"] != "core"
-                or sorted(t["trial"] for t in attempts) != [1, 2, 3]
-                or any(type(t["failures"]) is not list or t["passed"] is not (not t["failures"]) for t in attempts)):
-            return None
-        identities.add(identity)
-        success = all(t["passed"] for t in attempts)
-        if case["passed"] is not success:
-            return None
-        if success:
-            passed.add(identity)
-    return identities, passed
+    if manifest is not None and tiers != {k:v["threshold_tier"] for k,v in manifest.items()}:
+        return None
+    if report["selection"] == "all" and not manifest:
+        return None
+    if report["selection"] == "core" and set(tiers.values()) != {"core"}:
+        return None
+    expected = {(identity,n) for identity in tiers for n in (1,2,3)}
+    if len(trials) != len(expected) or {(t["case"],t["trial"]) for t in trials} != expected:
+        return None
+    if any(type(t["trial"]) is not int or type(t["failures"]) is not list or
+           t["passed"] is not (not t["failures"]) for t in trials):
+        return None
+    verdicts = summarize(cases,trials,"real")
+    if any(actual["passed"] is not derived["passed"] for actual,derived in zip(cases,verdicts)):
+        return None
+    core = {identity for identity,tier in tiers.items() if tier == "core"}
+    return core, {c["id"] for c in verdicts if c["id"] in core and c["passed"]}
 
 
 def preview_gate(candidate, baseline):
     if baseline is None:
         return {"eligible": False, "reason": "Accepted baseline report required"}
     before, after = complete_core(baseline), complete_core(candidate)
-    if before is None or after is None or before[0] != after[0]:
-        return {"eligible": False, "reason": "Both reports must cover the same 30 real core cases with three trials each"}
-    lost = sorted(before[1] - after[1])
-    eligible = not lost and len(after[1]) > len(before[1])
-    return {"eligible": eligible, "reason": "Improved case pass rate with no losses" if eligible else
-            "Prior passing cases lost" if lost else "Case pass rate did not improve",
-            "baseline_passed": len(before[1]), "candidate_passed": len(after[1]), "lost": lost}
+    if before is None or after is None or len(before[0]) != 30 or not before[0] <= after[0]:
+        return {"eligible": False, "reason": "Complete real trials covering all 30 original core IDs required"}
+    original, prior = before
+    current = original & after[1]
+    lost = sorted(prior - current)
+    added_failed = sorted(after[0] - original - after[1])
+    eligible = not lost and not added_failed and len(current) > len(prior)
+    return {"eligible": eligible, "reason": "Original cohort improved and added core cases passed" if eligible else
+            "Prior passing cases lost" if lost else "Added core cases failed" if added_failed else "Original cohort did not improve",
+            "baseline_passed": len(prior), "candidate_passed": len(current), "lost": lost, "added_failed": added_failed}
 
 
 def paired_metrics(candidate, baseline):
@@ -118,7 +124,7 @@ def write_report(folder, metadata, cases, trials, baseline=None):
     if baseline and baseline.get("mode") == metadata["mode"] == "real":
         document["paired_metrics"] = paired_metrics(document, baseline)
     gate = preview_gate(document, baseline)
-    document.update(preview_eligible=gate["eligible"], preview_gate=gate)
+    document.update(preview_eligible=False, core_comparison=gate, preview_gate={"eligible":False,"reason":"Full passing paired matrix required"})
     def write(name, data):
         temp = Path(folder, name + ".tmp")
         temp.write_text(data)
@@ -127,7 +133,8 @@ def write_report(folder, metadata, cases, trials, baseline=None):
     md = ["# Assistant evaluation", "", f"Build `{metadata['build_commit']}` · {metadata['mode']} · {metadata['model']}", "",
           " | ".join(f"{tier} {n['passed']}/{n['total']}" for tier, n in counts.items()), "",
           f"Strict result: {'PASS' if ok else 'FAIL'}",
-          f"Preview gate: {'ELIGIBLE' if gate['eligible'] else 'INELIGIBLE'} — {gate['reason']}",
+          "Preview eligibility requires the full paired matrix.",
+          f"Historical core comparison: {'ELIGIBLE' if gate['eligible'] else 'INELIGIBLE'} — {gate['reason']}",
           f"Passing core cases (baseline → candidate): {gate.get('baseline_passed', 'unavailable')} → {gate.get('candidate_passed', 'unavailable')}",
           f"Accepted baseline SHA-256: {metadata.get('baseline_sha256', 'absent')}",
           f"Prior passing cases lost: {', '.join(gate.get('lost', [])) or 'none identified'}", fixture_note, "",

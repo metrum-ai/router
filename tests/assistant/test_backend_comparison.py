@@ -65,3 +65,39 @@ class PairedCertificationTest(unittest.TestCase):
                 trial.update(passed=False,failures=["render"])
         right["passed"] = False
         self.assertFalse(self.evaluate(left,right)["passed"])
+
+    def test_preview_requires_original_cohort_added_core_and_full_pair(self):
+        import hashlib
+        import json
+        from report import preview_gate, summarize
+
+        left,right = self.reports()
+        cases = [dict(id=k,tier=v["threshold_tier"]) for k,v in self.manifest.items()]
+        original = [c for c in cases if c["tier"] == "core" and c["id"] != "remaining-quotas-by-user"]
+        self.assertEqual(len(original),30)
+        ids = {c["id"] for c in original}
+        trials = [dict(t) for t in left["trials"] if t["case"] in ids]
+        trials[0].update(passed=False,failures=["render"])
+        baseline = dict(mode="real",selection="core",cases=summarize(original,trials,"real"),trials=trials)
+        raw = json.dumps(baseline).encode()
+        for arm in [left,right]:
+            arm.update(cases=summarize(cases,arm["trials"],"real"),baseline_sha256=hashlib.sha256(raw).hexdigest())
+        def paired():
+            return compare(left,right,self.manifest,self.digest,raw)
+        self.assertTrue(paired()["preview_eligible"])
+        self.assertFalse(self.evaluate(left,right)["preview_eligible"])
+        missing = original[0]["id"]
+        partial = dict(left,cases=[c for c in left["cases"] if c["id"] != missing],
+                       trials=[t for t in left["trials"] if t["case"] != missing],
+                       case_manifest={k:v for k,v in self.manifest.items() if k != missing})
+        self.assertFalse(preview_gate(partial,baseline)["eligible"])
+        self.assertFalse(preview_gate(dict(left,trials=left["trials"][:-1]),baseline)["eligible"])
+        added = next(t for t in right["trials"] if t["case"]=="remaining-quotas-by-user")
+        added.update(passed=False,failures=["render"])
+        right.update(cases=summarize(cases,right["trials"],"real"),passed=False)
+        result = paired()
+        self.assertFalse(result["preview_eligible"])
+        self.assertEqual(result["core_comparisons"]["external_process"]["added_failed"],[added["case"]])
+        right["baseline_sha256"]="0"*64
+        with self.assertRaisesRegex(ValueError,"baseline mismatch"):
+            paired()
