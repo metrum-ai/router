@@ -100,3 +100,23 @@ The service receives an AG-UI run POST. Verify the HS256 bearer JWT with the ded
 Respond with `text/event-stream`. Echo the supplied thread and run IDs in `RUN_STARTED` and `RUN_FINISHED`. Return text with AG-UI text start/content/end events. Request tools with sequential tool call start/args/end events using unique call IDs and JSON object arguments. The router validates each complete round, executes only tools offered for the current console session, and sends their projected results in the next POST. The service cannot submit tool results, render UI events directly, or call back later. Browser credentials and CSRF tokens stay in the router. Disconnecting the browser cancels outstanding service requests.
 
 Discovery checks local credential availability. The run connects to the configured endpoint and verifies its TLS certificate. Since AG-UI does not require a token usage report, the router retains the conservative admission reservation for the turn.
+
+### Embedded provider conformance evidence
+
+On 2026-11-29 the opt-in embedded Anthropic Messages test passed against
+`api.anthropic.com/v1/messages` with configured model `claude-sonnet-4-6`.
+The synthetic tool ran once and the continuation returned its expected count.
+Both requests returned HTTP 200. The relay reported 2,229 aggregate tokens
+across the two requests. The test logs only the configured model, HTTP statuses,
+aggregate token usage and pass status. To repeat with an authorized Anthropic
+credential, set `ROUTER_TEST_LIVE_EMBEDDED_ANTHROPIC=1` and run
+`go test ./internal/router -run '^TestAssistantAnthropicLiveEmbedded$' -count=1 -v`.
+
+The [2026-10-23 Bedrock evidence](evidence/bedrock/2026-10-23/README.md)
+contains two router-translated Messages stream captures used by
+`TestBedrockArchivedMessagesPrefixes`. The embedded parser accepts the text
+block in `messages-stream.txt` and the tool-use block in
+`anthropic-tools-stream.json`. Each recording ends at the block stop. The
+parser reports unexpected EOF for both. This offline check covers the
+router-facing Messages framing only. Direct embedded Bedrock execution, AWS
+wire framing and SigV4 remain unverified by this replay.
