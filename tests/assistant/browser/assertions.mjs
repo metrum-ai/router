@@ -1,6 +1,7 @@
 // Copyright 2026 Metrum AI
 // SPDX-License-Identifier: Apache-2.0
 import { hourlyUsage } from "./hourly-usage.mjs";
+import { providerTokenBars } from "./provider-tokens.mjs";
 import { spawnSync } from "node:child_process";
 import { isDeepStrictEqual } from "node:util";
 import { detailProse } from "./visible-fields.mjs";
@@ -83,6 +84,10 @@ export function admitsIncomplete(text) {
 }
 
 export function evaluate(c, evidence) {
+  if (c.provider_token_bars && evidence.turns.some(t=>t.dom.controlledCharts?.length)) {
+    c={...c,tools:[{name:"getUsageBreakdown"},{name:"render_chart"}],render:{type:"controlled_chart"},
+      assertions:[...c.assertions.filter(a=>a.path!=="native_provider_tokens"),{op:"provider_token_bars"}]};
+  }
   const usageGroups=c.assertions?.some(a=>a.alternative==="usage_group_table") &&
     !evidence.turns.some(t=>t.calls.some(call=>call.name==="getAdminReportSummary"));
   if (usageGroups) {
@@ -128,6 +133,7 @@ export function evaluate(c, evidence) {
     let ok=false;
     try {
       switch(a.op) {
+        case "provider_token_bars": ok=providerTokenBars(evidence,failedTool); break;
         case "hourly_usage": ok=hourlyUsage(a.metric,evidence,failedTool); break;
         case "no_secrets": ok=!Array.from(failures).some(f=>f.startsWith("secret-")); break;
         case "distinct_reads": ok=new Set(turns[a.turn].calls.filter(call=>
