@@ -66,7 +66,7 @@ func TestAssistantRunFailureEventAndLog(t *testing.T) {
 	w := httptest.NewRecorder()
 	req.URL.Path = cleanAdminReportsPrefix(s.cfg.Server.AdminReports.PathPrefix) + "/api/assistant/run"
 	s.observeAssistantRun(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		s.serveAssistantRun(w, r, a)
+		s.serveAssistantRun(w, r, a, adminAuthSubject{})
 	})).ServeHTTP(w, req)
 	stream := w.Body.String()
 	if strings.Count(stream, `"RUN_ERROR"`) != 1 || !strings.Contains(stream, `"code":"provider-rejected"`) || !strings.Contains(stream, `"message":"The model provider rejected the request."`) {
