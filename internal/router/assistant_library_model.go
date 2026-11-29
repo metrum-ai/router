@@ -128,6 +128,17 @@ func (m *libraryModel) Stream(ctx context.Context, msgs []*schema.Message, opts 
 func readLibraryResponses(body io.Reader, out *schema.StreamWriter[*schema.Message]) error {
 	scan := bufio.NewScanner(body)
 	scan.Buffer(make([]byte, 4096), assistantModelBytes)
+	// Publish native items together. Eino concatenates string metadata across
+	// chunks, which would join adjacent reasoning objects into invalid JSON.
+	var items []json.RawMessage
+	var pendingText strings.Builder
+	flushText := func() {
+		if pendingText.Len() > 0 {
+			item, _ := json.Marshal(map[string]string{"role": "assistant", "content": pendingText.String()})
+			items = append(items, item)
+			pendingText.Reset()
+		}
+	}
 	for scan.Scan() {
 		data, ok := strings.CutPrefix(scan.Text(), "data: ")
 		if !ok {
@@ -143,6 +154,7 @@ func readLibraryResponses(body io.Reader, out *schema.StreamWriter[*schema.Messa
 		var chunk *schema.Message
 		switch ev.Type {
 		case "response.output_text.delta":
+			pendingText.WriteString(ev.Delta)
 			chunk = schema.AssistantMessage(ev.Delta, nil)
 		case "response.output_item.done":
 			var item struct {
@@ -153,15 +165,25 @@ func readLibraryResponses(body io.Reader, out *schema.StreamWriter[*schema.Messa
 				return errAssistantModel
 			}
 			switch item.Type {
+			case "message":
+				pendingText.Reset()
+				items = append(items, ev.Item)
 			case "reasoning":
-				chunk = &schema.Message{Role: schema.Assistant, Extra: map[string]any{"router_reasoning": string(ev.Item)}}
+				flushText()
+				items = append(items, ev.Item)
 			case "function_call":
+				flushText()
+				items = append(items, ev.Item)
 				if item.ID == "" || item.Name == "" {
 					return errAssistantModel
 				}
 				chunk = schema.AssistantMessage("", []schema.ToolCall{{ID: item.ID, Type: "function", Function: schema.FunctionCall{Name: item.Name, Arguments: item.Arguments}}})
 			}
 		case "response.completed":
+			flushText()
+			if len(items) > 0 && out.Send(&schema.Message{Role: schema.Assistant, Extra: map[string]any{"router_response_items": items}}, nil) {
+				return context.Canceled
+			}
 			return nil
 		case "response.incomplete":
 			return errAssistantTokens
@@ -192,8 +214,11 @@ func emitLibraryStream(output *adk.MessageVariant, text func(string)) error {
 func libraryResponsesInput(msgs []*schema.Message) []any {
 	input := make([]any, 0, len(msgs))
 	for _, msg := range msgs {
-		if raw, ok := msg.Extra["router_reasoning"].(string); ok {
-			input = append(input, json.RawMessage(raw))
+		if items, ok := msg.Extra["router_response_items"].([]json.RawMessage); ok && msg.Role == schema.Assistant {
+			for _, item := range items {
+				input = append(input, item)
+			}
+			continue
 		}
 		if msg.Role == schema.Tool {
 			input = append(input, map[string]any{"type": "function_call_output", "call_id": msg.ToolCallID, "output": msg.Content})
