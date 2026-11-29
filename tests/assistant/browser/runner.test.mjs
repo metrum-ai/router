@@ -149,3 +149,25 @@ test("console oracle permits GET security/events for admin and viewer at a custo
     assert.deepEqual(failures, [1,2,3,4,5].map(i => "ground-truth-"+i));
   }
 });
+
+test("post-ready 503 fails even when a denial case also sees a console challenge", () => {
+  const spec = {render:{type:"none"},assertions:[]};
+  const failures = evaluate(spec,{turns:[], access:{console:401,discovery:503}});
+  assert.deepEqual(failures,["discovery-unavailable"]);
+});
+
+test("terminal preflight records a failed first attempt that replays offline", async t=>{
+  const dir = await mkdtemp(join(tmpdir(),"assistant-readiness-"));
+  t.after(()=>rm(dir,{recursive:true,force:true}));
+  const recording = join(dir,"trial.json");
+  const spec = new URL("../cases/security-today.yaml",import.meta.url);
+  const original = {...process.env};
+  t.after(()=>{process.env=original;});
+  process.env.ASSISTANT_FIXTURE_FAILURE="browser-readiness-timeout";
+  process.env.ASSISTANT_CONSOLE_URL="http://127.0.0.1:1/admin/";
+  const failed = await trial(spec,"real",recording);
+  assert.ok(failed.includes("browser-readiness-timeout"));
+  const record = JSON.parse(await readFile(recording));
+  assert.deepEqual(record.streams,[]);
+  assert.deepEqual(await trial(spec,"replay",recording),failed);
+});

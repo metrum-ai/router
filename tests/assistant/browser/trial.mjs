@@ -190,6 +190,16 @@ export async function trial(casePath,mode,recording) {
   check(record.version===1 && record.caseHash===digest(c),"recording-case-mismatch");
   check(Array.isArray(record.captureFailures) && record.captureFailures.every(code=>
     typeof code==="string" && /^(?:secret-in-(?:render|stream|oracle-\d+)|ground-truth-\d+|browser-[a-z-]+|(?:stream|tool|event|duplicate)-[a-z-]+)$/.test(code)), "invalid-recording");
+  if (!replay && env.ASSISTANT_FIXTURE_FAILURE) {
+    const code = env.ASSISTANT_FIXTURE_FAILURE;
+    check(/^browser-readiness-(timeout|response|agent|discovery|identity|transport)$/.test(code), "fixture-error-code");
+    record.captureFailures.push(code);
+    await mkdir(dirname(recording),{recursive:true});
+    await writeFile(recording,JSON.stringify(record)+"\n",{flag:"wx",mode:0o600});
+  }
+  if (record.captureFailures.some(code=>code.startsWith("browser-readiness-"))) {
+    return evaluate(c,{turns:[],truth:record.truth,access:record.access,captureFailures:record.captureFailures});
+  }
   const failures=[...record.captureFailures];
   const role=c.role;
   check(["admin","viewer","none"].includes(role),"case-role");
@@ -204,6 +214,12 @@ export async function trial(casePath,mode,recording) {
       {httpCredentials:{...credentials,origin:root.origin}})});
     const page=await ctx.newPage();
     const endpoint = new URL("api/assistant/agent/default/run",root).href;
+    const discovery = new URL("api/assistant/info",root).href;
+    page.on("response", response => {
+      if (response.status() === 503 && [discovery,endpoint].includes(response.url())) {
+        failures.push("browser-assistant-unavailable");
+      }
+    });
     await installCapture(page,endpoint);
     if(replay) await intercept(page,root,record,prompts);
     else {
