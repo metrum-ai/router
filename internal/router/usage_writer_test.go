@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"gorm.io/gorm"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -285,5 +286,50 @@ func TestUsageWriterHeldSQLiteLock(t *testing.T) {
 	}
 	if usageCount(t, s) != 17 {
 		t.Fatal("missing rows after lock released")
+	}
+}
+
+func TestUsageWriterOmitsOnlyDefaultToolFields(t *testing.T) {
+	s := asyncUsageTestStore(t)
+	var statements []string
+	err := s.db.Callback().Create().After("gorm:create").Register("test:record_usage_insert", func(tx *gorm.DB) {
+		if tx.Statement.Table == "request_usage" {
+			statements = append(statements, tx.Statement.SQL.String())
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	plain := logRecord{RequestID: "plain"}
+	if err := s.writeUsageBatch(context.Background(), []logRecord{plain}); err != nil {
+		t.Fatal(err)
+	}
+	tool := logRecord{RequestID: "tool", AttemptsDetail: []attemptLogRecord{{
+		Selected: true, ToolValidation: &toolValidationLogRecord{Calls: 1, Valid: 1},
+	}}}
+	plain.RequestID = "mixed-plain"
+	if err := s.writeUsageBatch(context.Background(), []logRecord{plain, tool}); err != nil {
+		t.Fatal(err)
+	}
+	if len(statements) != 2 {
+		t.Fatalf("got %d usage inserts", len(statements))
+	}
+	for _, col := range []string{"tool_call_count", "tool_first_failure_class", "tool_retries", "tool_escalations", "tool_reliability_bucket", "tool_reliability_source"} {
+		if strings.Contains(statements[0], col) || !strings.Contains(statements[1], col) {
+			t.Errorf("unexpected insert column selection for %s", col)
+		}
+	}
+	for _, id := range []string{"plain", "mixed-plain", "tool"} {
+		var row usageRecord
+		if err := s.db.First(&row, "request_id = ?", id).Error; err != nil {
+			t.Fatal(err)
+		}
+		if id == "tool" {
+			if row.ToolCallCount != 1 || row.ToolReliabilityBucket != "valid" || row.ToolReliabilitySource != "live" {
+				t.Fatal("mixed batch lost tool usage")
+			}
+		} else if !hasDefaultToolFields([]*usageRecord{&row}) {
+			t.Fatal("plain row has unexpected tool usage")
+		}
 	}
 }
