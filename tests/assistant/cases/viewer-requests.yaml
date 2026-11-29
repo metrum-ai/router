@@ -26,6 +26,13 @@
       "path": "api/reports/summary?since=24h",
       "status": 200,
       "select": ".summary.requests"
+    },
+    {
+      "id": "callers",
+      "method": "GET",
+      "path": "api/reports/requests?since=24h&limit=500",
+      "status": 200,
+      "select": "if .pagination.has_more != false or (.requests|type)!=\"array\" or (.requests|length)!=.pagination.total_count or (.requests|length)!=.pagination.returned or (.requests|map(.requestId)|unique|length)!=(.requests|length) or any(.requests[]; (.requestId|type)!=\"string\" or .requestId==\"\" or .project!=\"demo\" or .environment!=\"prod\" or (.callerId|type)!=\"string\" or .callerId==\"\") then error(\"incomplete domain census\") else .requests|group_by(.callerId)|map({callerKey:.[0].callerId,requests:length}) end"
     }
   ],
   "render": {
@@ -44,5 +51,5 @@
       }
     }
   ],
-  "change_reason": "Verify the visible domain total against a complete authorized report or period breakdown. Reject unsupported scope disclaimers and unrelated numbers."
+  "change_reason": "Require the exact viewer domain on each source and the all_requests population for breakdowns. Check the caller partition against a complete viewer-authenticated request census and reject contradictory visible claims. Older recordings without this evidence cannot qualify under this contract."
 }
