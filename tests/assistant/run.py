@@ -61,7 +61,7 @@ def fixture(binary, directory, meter, env):
     proc = subprocess.Popen([ROOT / "examples/admin-assistant/start.sh"], cwd=ROOT,
                             env=child, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
-        deadline = time.monotonic() + 120
+        deadline = time.monotonic() + 60
         identity = None
         key = directory/"database/oracle.key"
         while not identity:
