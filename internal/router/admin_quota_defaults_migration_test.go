@@ -6,18 +6,34 @@ package router
 import (
 	"encoding/json"
 	"net/http"
-	"os"
 	"strconv"
 	"strings"
 	"testing"
 )
 
 func TestAdminQuotaDefaultsMigration(t *testing.T) {
-	sample, err := os.ReadFile("../../config.minimal.example.yaml")
-	if err != nil {
-		t.Fatal(err)
-	}
-	db := configAdminTestDBWithYAML(t, string(sample)+"\n# custom preservation\nx-preserved: retained\n")
+	// This legacy active document predates quota defaults.
+	const legacyConfig = `server:
+  default_model_group: local
+  identifiers:
+    mode: passthrough
+providers:
+  local:
+    dialect: openai-chat
+    base_url: http://localhost:8081/v1
+    models:
+      test:
+        model: test
+models:
+  local:
+    strategy: static
+    targets:
+      - provider: local
+        model_ref: test
+# custom preservation
+x-preserved: retained
+`
+	db := configAdminTestDBWithYAML(t, legacyConfig)
 	reloads := 0
 	h := adminResourceTestHandlerWithReload(db, func() error { reloads++; return nil })
 	read := adminHeaders("adminkey:read", adminPermissionConfigRead)
