@@ -30,7 +30,7 @@ The table compares the evaluator at d3fbf3d8 with the correction using each orig
 | matrix-c3db2f20-embedded | 3 | 0 | 3 |
 | matrix-c3db2f20-external_process | 3 | 0 | 3 |
 | matrix-f99783fe-embedded | 3 | 0 | 3 |
-| matrix-f99783fe-external_process | 3 | 0 | 2 |
+| matrix-f99783fe-external_process | 3 | 0 | 3 |
 | replay-ci | 1 | 1 | 1 |
 | replay-e22-verify | 1 | 1 | 1 |
 

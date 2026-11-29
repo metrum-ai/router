@@ -40,7 +40,7 @@ export function usageGroupTable(evidence, failedTool) {
   }
   const total=want.reduce((n,row)=>n+row[1],0);
   prose=prose.replace(/\blast 24 hours\b/gi," ").replace(new RegExp("\\b"+total+" requests total\\b","gi")," ");
-  if (!neutral(prose,"requests by model group for the over interval utc time window through to rendered table".split(" "))) return false;
+  if (!neutral(prose,"requests by model group for the over interval utc time window through to view rendered table".split(" "))) return false;
   return tables.every(table=>{
     const headers=table.headers.map(h=>h.toLowerCase().replace(/^requests \(last 24 hours\)$/,"requests").replaceAll(" ",""));
     const key=headers.indexOf("modelgroup"), count=headers.indexOf("requests");
