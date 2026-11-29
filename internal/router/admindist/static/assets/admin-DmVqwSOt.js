@@ -1,6 +1,6 @@
 // Copyright 2026 Metrum AI
 // SPDX-License-Identifier: Apache-2.0
-import{o as e}from"./admin-DX3FvdFW.js";import{i as t,o as n}from"./admin-CSiPt2-n.js";var r=`// Copyright 2026 Metrum AI
+import{o as e}from"./admin-D13ni56s.js";import{i as t,o as n}from"./admin-DnX7E7WW.js";var r=`// Copyright 2026 Metrum AI
 // SPDX-License-Identifier: Apache-2.0
 
 // Executed only in the opaque frame by its standalone Websandbox bootstrap.
