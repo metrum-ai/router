@@ -1,0 +1,689 @@
+# Copyright 2026 Metrum AI
+# SPDX-License-Identifier: Apache-2.0
+# Inventory-only projection of providers and model metadata from config.example.yaml.
+anthropic:
+    base_url: https://api.anthropic.com
+    dialect: anthropic
+    models:
+        sonnet-4.6:
+            input_price_per_million_usd: 3
+            model: claude-sonnet-4-6
+            output_price_per_million_usd: 15
+            pricing_source: https://platform.claude.com/docs/en/about-claude/pricing
+            pricing_updated_at: "2026-06-17"
+            tier: heavy
+baseten:
+    base_url: https://inference.baseten.co/v1
+    dialect: openai-chat
+    models:
+        glm-5-2:
+            input_modalities:
+                - text
+            input_price_per_million_usd: 1.5
+            model: zai-org/GLM-5.2
+            output_modalities:
+                - text
+            output_price_per_million_usd: 4.5
+            pricing_source: https://www.baseten.co/pricing/
+            pricing_updated_at: "2026-06-18"
+            tier: coding
+        gpt-oss-120b:
+            input_modalities:
+                - text
+            input_price_per_million_usd: 0.1
+            model: openai/gpt-oss-120b
+            output_modalities:
+                - text
+            output_price_per_million_usd: 0.5
+            pricing_source: https://www.baseten.co/products/model-apis/
+            pricing_updated_at: "2026-06-22"
+            tier: coding
+        nemotron-120b-a12b:
+            input_modalities:
+                - text
+            input_price_per_million_usd: 0.3
+            model: nvidia/Nemotron-120B-A12B
+            output_modalities:
+                - text
+            output_price_per_million_usd: 0.75
+            pricing_source: https://www.baseten.co/pricing/
+            pricing_updated_at: "2026-06-17"
+            tier: heavy
+baseten_anthropic:
+    base_url: https://inference.baseten.co
+    dialect: anthropic
+    models:
+        gpt-oss-120b:
+            input_modalities:
+                - text
+            input_price_per_million_usd: 0.1
+            model: openai/gpt-oss-120b
+            output_modalities:
+                - text
+            output_price_per_million_usd: 0.5
+            pricing_source: https://www.baseten.co/products/model-apis/
+            pricing_updated_at: "2026-06-22"
+            tier: coding
+crusoe:
+    base_url: https://api.inference.crusoecloud.com/v1
+    dialect: openai-chat
+    models:
+        gemma-4-31b-it:
+            input_modalities:
+                - text
+            input_price_per_million_usd: 0.14
+            model: google/gemma-4-31b-it
+            output_modalities:
+                - text
+            output_price_per_million_usd: 0.4
+            pricing_source: https://www.crusoe.ai/cloud/pricing
+            pricing_updated_at: "2026-06-24"
+            tier: balanced
+        glm-5-2:
+            input_modalities:
+                - text
+            input_price_per_million_usd: 1.4
+            model: zai/GLM-5.2
+            output_modalities:
+                - text
+            output_price_per_million_usd: 4.4
+            pricing_source: https://www.crusoe.ai/cloud/pricing
+            pricing_updated_at: "2026-06-24"
+            tier: coding
+        gpt-oss-120b:
+            input_modalities:
+                - text
+            input_price_per_million_usd: 0.05
+            model: openai/gpt-oss-120b
+            output_modalities:
+                - text
+            output_price_per_million_usd: 0.2
+            pricing_source: https://www.crusoe.ai/cloud/pricing
+            pricing_updated_at: "2026-06-24"
+            tier: coding
+        kimi-k2-6:
+            input_modalities:
+                - text
+            input_price_per_million_usd: 0.7
+            model: moonshotai/Kimi-K2.6
+            output_modalities:
+                - text
+            output_price_per_million_usd: 3.5
+            pricing_source: https://www.crusoe.ai/cloud/pricing
+            pricing_updated_at: "2026-06-24"
+            tier: coding
+        llama-3-3-70b-instruct:
+            input_modalities:
+                - text
+            input_price_per_million_usd: 0.25
+            model: meta-llama/Llama-3.3-70B-Instruct
+            output_modalities:
+                - text
+            output_price_per_million_usd: 0.75
+            pricing_source: https://www.crusoe.ai/cloud/pricing
+            pricing_updated_at: "2026-06-24"
+            tier: balanced
+        nemotron-3-nano-omni-reasoning-30b-a3b:
+            input_modalities:
+                - text
+                - image
+            input_price_per_million_usd: 0.3
+            model: nvidia/Nemotron-3-Nano-Omni-Reasoning-30B-A3B
+            output_modalities:
+                - text
+            output_price_per_million_usd: 1.83
+            pricing_source: https://www.crusoe.ai/cloud/pricing
+            pricing_updated_at: "2026-06-25"
+            tier: vision
+        nemotron-3-super-120b-a12b:
+            input_modalities:
+                - text
+            input_price_per_million_usd: 0.3
+            model: nvidia/NVIDIA-Nemotron-3-Super-120B-A12B
+            output_modalities:
+                - text
+            output_price_per_million_usd: 2.4
+            pricing_source: https://www.crusoe.ai/cloud/pricing
+            pricing_updated_at: "2026-06-24"
+            tier: heavy
+        qwen3-235b-a22b:
+            input_modalities:
+                - text
+            input_price_per_million_usd: 0.22
+            model: Qwen/Qwen3-235B-A22B-Instruct-2507
+            output_modalities:
+                - text
+            output_price_per_million_usd: 0.8
+            pricing_source: https://www.crusoe.ai/cloud/pricing
+            pricing_updated_at: "2026-06-24"
+            tier: heavy
+fireworks:
+    base_url: https://api.fireworks.ai/inference/v1
+    dialect: openai-chat
+    models:
+        deepseek-v4p1-flash-1017:
+            cached_input_price_per_million_usd: 0.006
+            context_tokens: 1048576
+            input_modalities:
+                - text
+            input_price_per_million_usd: 0.3
+            model: accounts/fireworks/models/deepseek-v4p1-flash-1017
+            output_modalities:
+                - text
+            output_price_per_million_usd: 1.2
+            pricing_source: https://fireworks.ai/models/deepseek-ai/deepseek-v4p1-flash-1017
+            pricing_updated_at: "2026-10-19"
+            tier: coding
+        deepseek-v4-flash:
+            input_modalities:
+                - text
+            input_price_per_million_usd: 0.14
+            model: accounts/fireworks/models/deepseek-v4-flash
+            output_modalities:
+                - text
+            output_price_per_million_usd: 0.28
+            pricing_source: https://fireworks.ai/models/fireworks/deepseek-v4-flash
+            pricing_updated_at: "2026-06-28"
+            tier: coding
+        glm-5p2:
+            input_modalities:
+                - text
+            input_price_per_million_usd: 1.4
+            model: accounts/fireworks/models/glm-5p2
+            output_modalities:
+                - text
+            output_price_per_million_usd: 4.4
+            pricing_source: https://fireworks.ai/models/fireworks/glm-5p2
+            pricing_updated_at: "2026-06-28"
+            tier: coding
+        gpt-oss-20b:
+            input_modalities:
+                - text
+            input_price_per_million_usd: 0.07
+            model: accounts/fireworks/models/gpt-oss-20b
+            output_modalities:
+                - text
+            output_price_per_million_usd: 0.3
+            pricing_source: https://docs.fireworks.ai/serverless/pricing
+            pricing_updated_at: "2026-06-27"
+            reasoning:
+                control: effort_enum
+                mode: opt_in
+                supported: true
+            tier: coding
+        kimi-k2p7-code:
+            input_modalities:
+                - text
+                - image
+            input_price_per_million_usd: 0.95
+            model: accounts/fireworks/models/kimi-k2p7-code
+            output_modalities:
+                - text
+            output_price_per_million_usd: 4
+            pricing_source: https://fireworks.ai/models/fireworks/kimi-k2p7-code
+            pricing_updated_at: "2026-06-28"
+            tier: coding
+        qwen3p6-plus:
+            input_modalities:
+                - text
+                - image
+            input_price_per_million_usd: 0.5
+            model: accounts/fireworks/models/qwen3p6-plus
+            output_modalities:
+                - text
+            output_price_per_million_usd: 3
+            pricing_source: https://app.fireworks.ai/models/fireworks/qwen3p6-plus
+            pricing_updated_at: "2026-06-28"
+            tier: coding
+fireworks_responses:
+    base_url: https://api.fireworks.ai/inference/v1
+    dialect: openai-responses
+    models:
+        kimi-k2p7-code:
+            input_modalities:
+                - text
+            input_price_per_million_usd: 0.95
+            model: accounts/fireworks/models/kimi-k2p7-code
+            output_modalities:
+                - text
+            output_price_per_million_usd: 4
+            pricing_source: https://docs.fireworks.ai/serverless/pricing
+            pricing_updated_at: "2026-06-28"
+            tier: coding
+kimi:
+    base_url: https://api.moonshot.ai/v1
+    dialect: openai-chat
+    models:
+        kimi-k2.7-code:
+            input_price_per_million_usd: 0.74
+            model: kimi-k2.7-code
+            output_price_per_million_usd: 3.5
+            pricing_source: https://platform.kimi.ai/docs/pricing/chat-k27-code
+            pricing_updated_at: "2026-06-17"
+            tier: heavy
+        kimi-k3:
+            context_tokens: 1000000
+            input_modalities:
+                - text
+            input_price_per_million_usd: 3
+            model: kimi-k3
+            output_modalities:
+                - text
+            output_price_per_million_usd: 15
+            pricing_source: https://platform.kimi.ai/
+            pricing_updated_at: "2026-07-19"
+            tier: frontier
+kimi_anthropic:
+    base_url: https://api.moonshot.ai/anthropic
+    dialect: anthropic
+    models:
+        kimi-k2.7-code:
+            input_price_per_million_usd: 0.74
+            model: kimi-k2.7-code
+            output_price_per_million_usd: 3.5
+            pricing_source: https://platform.kimi.ai/docs/pricing/chat-k27-code
+            pricing_updated_at: "2026-06-17"
+            tier: heavy
+        kimi-k3:
+            context_tokens: 1000000
+            input_modalities:
+                - text
+            input_price_per_million_usd: 3
+            model: kimi-k3
+            output_modalities:
+                - text
+            output_price_per_million_usd: 15
+            pricing_source: https://platform.kimi.ai/
+            pricing_updated_at: "2026-07-19"
+            tier: frontier
+minimax:
+    base_url: https://api.minimax.io/v1
+    dialect: openai-chat
+    models:
+        m3:
+            input_modalities:
+                - text
+                - image
+                - video
+            input_price_per_million_usd: 0.3
+            model: MiniMax-M3
+            output_modalities:
+                - text
+            output_price_per_million_usd: 1.2
+            pricing_source: https://platform.minimax.io/docs/pricing/overview
+            pricing_updated_at: "2026-06-17"
+            tier: heavy
+minimax_anthropic:
+    base_url: https://api.minimax.io/anthropic
+    dialect: anthropic
+    models:
+        m3:
+            input_modalities:
+                - text
+                - image
+                - video
+            input_price_per_million_usd: 0.3
+            model: MiniMax-M3
+            output_modalities:
+                - text
+            output_price_per_million_usd: 1.2
+            pricing_source: https://platform.minimax.io/docs/pricing/overview
+            pricing_updated_at: "2026-06-17"
+            tier: heavy
+minimax_responses:
+    base_url: https://api.minimax.io/v1
+    dialect: openai-responses
+    models:
+        m3:
+            input_modalities:
+                - text
+            input_price_per_million_usd: 0.3
+            model: MiniMax-M3
+            output_modalities:
+                - text
+            output_price_per_million_usd: 1.2
+            pricing_source: https://platform.minimax.io/docs/pricing/overview
+            pricing_updated_at: "2026-06-30"
+            reasoning:
+                control: effort_enum
+                default_on: false
+                mode: opt_in
+                supported: true
+            tier: heavy
+openai:
+    base_url: https://api.openai.com/v1
+    dialect: openai-responses
+    models:
+        gpt-5.4:
+            input_modalities:
+                - text
+                - image
+            input_price_per_million_usd: 2.5
+            model: gpt-5.4
+            output_modalities:
+                - text
+            output_price_per_million_usd: 15
+            pricing_source: https://developers.openai.com/api/docs/pricing
+            pricing_updated_at: "2026-06-25"
+            tier: vision
+        gpt-5.4-nano:
+            input_modalities:
+                - text
+                - image
+            input_price_per_million_usd: 0.2
+            model: gpt-5.4-nano
+            output_modalities:
+                - text
+            output_price_per_million_usd: 1.25
+            pricing_source: https://developers.openai.com/api/docs/models/gpt-5.4-nano
+            pricing_updated_at: "2026-06-30"
+            reasoning:
+                control: effort_enum
+                default_on: false
+                mode: opt_in
+                stream_block: none
+                supported: true
+                supports_summaries: false
+            tier: small
+        gpt-5.5:
+            input_modalities:
+                - text
+            input_price_per_million_usd: 5
+            model: gpt-5.5
+            output_modalities:
+                - text
+            output_price_per_million_usd: 30
+            pricing_source: https://developers.openai.com/api/docs/pricing
+            pricing_updated_at: "2026-06-25"
+            tier: heavy
+        gpt-6-luna:
+            cached_input_price_per_million_usd: 0.01
+            input_modalities:
+                - text
+            input_price_per_million_usd: 0.1
+            model: gpt-6-luna
+            output_modalities:
+                - text
+            output_price_per_million_usd: 0.5
+            pricing_source: https://developers.openai.com/api/docs/models/gpt-6-luna
+            pricing_updated_at: "2026-10-07"
+            reasoning:
+                control: effort_enum
+                default_on: false
+                mode: opt_in
+                supported: true
+            tier: frontier
+openrouter:
+    base_url: https://openrouter.ai/api/v1
+    dialect: openai-chat
+    models:
+        deepseek-v4-flash-nitro:
+            input_price_per_million_usd: 0.09
+            model: deepseek/deepseek-v4-flash:nitro
+            output_price_per_million_usd: 0.18
+            pricing_source: https://openrouter.ai/api/v1/models
+            pricing_updated_at: "2026-06-17"
+            tier: balanced
+        gemma-4-26b-a4b-it-nitro:
+            input_price_per_million_usd: 0.06
+            model: google/gemma-4-26b-a4b-it:nitro
+            output_price_per_million_usd: 0.33
+            pricing_source: https://openrouter.ai/api/v1/models
+            pricing_updated_at: "2026-06-17"
+            tier: balanced
+        openrouter-claude-sonnet-4-6:
+            input_modalities:
+                - text
+                - image
+            input_price_per_million_usd: 3
+            model: anthropic/claude-sonnet-4.6
+            output_modalities:
+                - text
+            output_price_per_million_usd: 15
+            pricing_source: https://openrouter.ai/api/v1/models
+            pricing_updated_at: "2026-06-17"
+            tier: vision
+        openrouter-minimax-m3:
+            input_modalities:
+                - text
+                - image
+            input_price_per_million_usd: 0.3
+            model: minimax/minimax-m3
+            output_modalities:
+                - text
+            output_price_per_million_usd: 1.2
+            pricing_source: https://openrouter.ai/api/v1/models
+            pricing_updated_at: "2026-06-17"
+            tier: vision
+        openrouter-xai-grok-4-3:
+            input_modalities:
+                - text
+                - image
+            input_price_per_million_usd: 1.25
+            model: x-ai/grok-4.3
+            output_modalities:
+                - text
+            output_price_per_million_usd: 2.5
+            pricing_source: https://openrouter.ai/api/v1/models
+            pricing_updated_at: "2026-06-17"
+            tier: vision
+        qwen3-6-flash-nitro:
+            input_modalities:
+                - text
+                - image
+                - video
+            input_price_per_million_usd: 0.1875
+            model: qwen/qwen3.6-flash:nitro
+            output_modalities:
+                - text
+            output_price_per_million_usd: 1.125
+            pricing_source: https://openrouter.ai/qwen/qwen3.6-flash/providers
+            pricing_updated_at: "2026-06-17"
+            tier: vision
+        qwen3-7-plus-nitro:
+            input_modalities:
+                - text
+                - image
+            input_price_per_million_usd: 0.32
+            model: qwen/qwen3.7-plus:nitro
+            output_modalities:
+                - text
+            output_price_per_million_usd: 1.28
+            pricing_source: https://openrouter.ai/api/v1/models
+            pricing_updated_at: "2026-06-17"
+            tier: vision
+        qwen3-vl-32b-instruct-nitro:
+            input_modalities:
+                - text
+                - image
+            input_price_per_million_usd: 0.104
+            model: qwen/qwen3-vl-32b-instruct:nitro
+            output_modalities:
+                - text
+            output_price_per_million_usd: 0.416
+            pricing_source: https://openrouter.ai/api/v1/models
+            pricing_updated_at: "2026-06-17"
+            tier: vision
+openrouter_anthropic:
+    base_url: https://openrouter.ai/api
+    dialect: anthropic
+    models:
+        deepseek-v4-flash-nitro:
+            input_price_per_million_usd: 0.09
+            model: deepseek/deepseek-v4-flash:nitro
+            output_price_per_million_usd: 0.18
+            pricing_source: https://openrouter.ai/api/v1/models
+            pricing_updated_at: "2026-06-17"
+            tier: balanced
+        gemma-4-26b-a4b-it-nitro:
+            input_price_per_million_usd: 0.06
+            model: google/gemma-4-26b-a4b-it:nitro
+            output_price_per_million_usd: 0.33
+            pricing_source: https://openrouter.ai/api/v1/models
+            pricing_updated_at: "2026-06-17"
+            tier: balanced
+        openrouter-claude-sonnet-4-6:
+            input_modalities:
+                - text
+                - image
+            input_price_per_million_usd: 3
+            model: anthropic/claude-sonnet-4.6
+            output_modalities:
+                - text
+            output_price_per_million_usd: 15
+            pricing_source: https://openrouter.ai/api/v1/models
+            pricing_updated_at: "2026-06-17"
+            tier: vision
+        openrouter-minimax-m3:
+            input_modalities:
+                - text
+                - image
+            input_price_per_million_usd: 0.3
+            model: minimax/minimax-m3
+            output_modalities:
+                - text
+            output_price_per_million_usd: 1.2
+            pricing_source: https://openrouter.ai/api/v1/models
+            pricing_updated_at: "2026-06-17"
+            tier: vision
+        openrouter-xai-grok-4-3:
+            input_modalities:
+                - text
+                - image
+            input_price_per_million_usd: 1.25
+            model: x-ai/grok-4.3
+            output_modalities:
+                - text
+            output_price_per_million_usd: 2.5
+            pricing_source: https://openrouter.ai/api/v1/models
+            pricing_updated_at: "2026-06-17"
+            tier: vision
+        qwen3-6-flash-nitro:
+            input_modalities:
+                - text
+                - image
+                - video
+            input_price_per_million_usd: 0.1875
+            model: qwen/qwen3.6-flash:nitro
+            output_modalities:
+                - text
+            output_price_per_million_usd: 1.125
+            pricing_source: https://openrouter.ai/qwen/qwen3.6-flash/providers
+            pricing_updated_at: "2026-06-17"
+            tier: vision
+        qwen3-7-plus-nitro:
+            input_modalities:
+                - text
+                - image
+            input_price_per_million_usd: 0.32
+            model: qwen/qwen3.7-plus:nitro
+            output_modalities:
+                - text
+            output_price_per_million_usd: 1.28
+            pricing_source: https://openrouter.ai/api/v1/models
+            pricing_updated_at: "2026-06-17"
+            tier: vision
+openrouter_responses:
+    base_url: https://openrouter.ai/api/v1
+    dialect: openai-responses
+    models:
+        deepseek-v4-flash-nitro:
+            input_price_per_million_usd: 0.09
+            model: deepseek/deepseek-v4-flash:nitro
+            output_price_per_million_usd: 0.18
+            pricing_source: https://openrouter.ai/api/v1/models
+            pricing_updated_at: "2026-06-17"
+            tier: balanced
+        openrouter-claude-sonnet-4-6:
+            input_modalities:
+                - text
+                - image
+            input_price_per_million_usd: 3
+            model: anthropic/claude-sonnet-4.6
+            output_modalities:
+                - text
+            output_price_per_million_usd: 15
+            pricing_source: https://openrouter.ai/api/v1/models
+            pricing_updated_at: "2026-06-17"
+            tier: vision
+        openrouter-minimax-m3:
+            input_modalities:
+                - text
+                - image
+            input_price_per_million_usd: 0.3
+            model: minimax/minimax-m3
+            output_modalities:
+                - text
+            output_price_per_million_usd: 1.2
+            pricing_source: https://openrouter.ai/api/v1/models
+            pricing_updated_at: "2026-06-17"
+            tier: vision
+        openrouter-xai-grok-4-3:
+            input_modalities:
+                - text
+                - image
+            input_price_per_million_usd: 1.25
+            model: x-ai/grok-4.3
+            output_modalities:
+                - text
+            output_price_per_million_usd: 2.5
+            pricing_source: https://openrouter.ai/api/v1/models
+            pricing_updated_at: "2026-06-17"
+            tier: vision
+        qwen3-6-flash-nitro:
+            input_modalities:
+                - text
+                - image
+                - video
+            input_price_per_million_usd: 0.1875
+            model: qwen/qwen3.6-flash:nitro
+            output_modalities:
+                - text
+            output_price_per_million_usd: 1.125
+            pricing_source: https://openrouter.ai/qwen/qwen3.6-flash/providers
+            pricing_updated_at: "2026-06-17"
+            tier: vision
+        qwen3-7-plus-nitro:
+            input_modalities:
+                - text
+                - image
+            input_price_per_million_usd: 0.32
+            model: qwen/qwen3.7-plus:nitro
+            output_modalities:
+                - text
+            output_price_per_million_usd: 1.28
+            pricing_source: https://openrouter.ai/api/v1/models
+            pricing_updated_at: "2026-06-17"
+            tier: vision
+xai:
+    base_url: https://api.x.ai/v1
+    dialect: openai-chat
+    models:
+        grok-4-3:
+            input_modalities:
+                - text
+                - image
+            input_price_per_million_usd: 1.25
+            model: grok-4.3
+            output_modalities:
+                - text
+            output_price_per_million_usd: 2.5
+            pricing_source: https://docs.x.ai/developers/models/grok-4.3
+            pricing_updated_at: "2026-06-17"
+            tier: heavy
+        grok-4-5:
+            cached_input_price_per_million_usd: 0.5
+            input_modalities:
+                - text
+            input_price_per_million_usd: 2
+            model: grok-4.5
+            output_modalities:
+                - text
+            output_price_per_million_usd: 6
+            pricing_source: https://docs.x.ai/developers/pricing
+            pricing_updated_at: "2026-07-09"
+            reasoning:
+                control: effort_enum
+                mode: opt_in
+                supported: true
+            tier: coding

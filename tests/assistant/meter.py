@@ -66,12 +66,13 @@ def _usage(line, path):
 
 class Observation:
     def __init__(self):
+        self.relay_attempts = 0
         self._calls = []
         self.result = None
 
     def _finish(self):
         calls = self._calls
-        self.result = {"requests": len(calls), "calls": calls,
+        self.result = {"requests": len(calls), "calls": calls, "relay_attempts": self.relay_attempts,
                        "transports": sorted({c.get("transport", "chat-completions") for c in calls}),
                        "reasoning_efforts": sorted({c["effort"] for c in calls if "effort" in c})}
         for key in (*TOKEN_FIELDS, "cached_tokens", "reasoning_tokens"):
@@ -98,11 +99,23 @@ class _Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         meter = self.server.meter
+        operator = self.headers.get_all("X-Eval-Operator-Route", [])
+        if meter.backend == "external_process" and self.path in (CHAT_PATH, RESPONSES_PATH) and operator != ["operator-provider"]:
+            with meter._condition:
+                meter.relay_attempts += 1
+                if meter._active is not None:
+                    meter._active.relay_attempts += 1
+            self.send_error(403)
+            return
         if self.path not in (CHAT_PATH, RESPONSES_PATH):
             self.send_error(404)
             return
         if not hmac.compare_digest(self.headers.get("Authorization", "").encode(),
                                    ("Bearer " + meter.token).encode()):
+            self.send_error(403)
+            return
+        expected = ["operator-provider"] if meter.backend == "external_process" else []
+        if operator != expected:
             self.send_error(403)
             return
         lengths = self.headers.get_all("Content-Length", [])
@@ -181,7 +194,9 @@ class _Handler(BaseHTTPRequestHandler):
 
 
 class Meter:
-    def __init__(self):
+    def __init__(self, backend="embedded"):
+        self.backend = backend
+        self.relay_attempts = 0
         self.token = secrets.token_urlsafe(32)
         self._condition = threading.Condition()
         self._active = None

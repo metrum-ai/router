@@ -1,6 +1,7 @@
 # Copyright 2026 Metrum AI
 # SPDX-License-Identifier: Apache-2.0
 """Summarize immutable first-attempt outcomes; every selected case counts."""
+from case_bank import cohort, SEALED_IDS
 import json
 from collections import Counter
 from pathlib import Path
@@ -83,8 +84,8 @@ def paired_metrics(candidate, baseline):
 def write_report(folder, metadata, cases, trials, baseline=None):
     results = summarize(cases, trials, metadata["mode"])
     counts = {}
-    for tier in ("core", "extended"):
-        selected = [c for c in results if c["tier"] == tier]
+    for tier in ("core", "extended", "heldout"):
+        selected = [c for c in results if cohort(c) == tier]
         counts[tier] = dict(passed=sum(c["passed"] for c in selected), total=len(selected))
     ok = bool(results) and all(c["passed"] for c in results)
     usage = {}
@@ -96,7 +97,7 @@ def write_report(folder, metadata, cases, trials, baseline=None):
             measured = [t.get("latency_ms") for t in trials if t["case"] == item["id"]]
             item["mean_latency_ms"] = sum(measured) / len(measured) if measured and None not in measured else None
     changes = [{"id": c["id"], "reason": c["change_reason"], "issues": c["bugs"]}
-               for c in cases if "change_reason" in c]
+               for c in cases if "change_reason" in c and c["id"] not in SEALED_IDS]
     fixture_note = ("Real evaluations use a daily budget of 4,000,000 model tokens and 90 requests per minute. "
                     "The #1272 fixture checks key, project/environment and global defaults per dimension. "
                     "Only a whole-policy unlimited declaration is reported as explicitly unlimited. "

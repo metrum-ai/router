@@ -11,7 +11,7 @@ import (
 )
 
 var (
-	errRPCVersion = assistantFailure{class: "agent-incompatible-version", reason: "The embedded console requires Pi CLI version 1.6.0."}
+	errRPCVersion = assistantFailure{class: "agent-incompatible-version", reason: "The console requires Pi CLI version 1.6.0."}
 	errRPCTools   = assistantFailure{class: "agent-tool-mismatch", reason: "The active Pi tools differ from the router tool allowlist."}
 )
 
@@ -25,6 +25,7 @@ type assistantRPCDiagnostic struct {
 }
 
 type assistantRPCHealth struct {
+	mode   string
 	cancel context.CancelFunc
 	done   chan struct{}
 	// Published to readers by closing done.
@@ -33,15 +34,22 @@ type assistantRPCHealth struct {
 
 func startAssistantRPCHealth(dir string, cfg AssistantConfig) *assistantRPCHealth {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	h := &assistantRPCHealth{cancel: cancel, done: make(chan struct{})}
+	if cfg.Backend.Mode == "" || cfg.Backend.Mode == "embedded" {
+		h := &assistantRPCHealth{mode: "embedded-go", cancel: cancel, done: make(chan struct{}), result: assistantRPCDiagnostic{Mode: "embedded-go", Version: "eino/v0.9.23", State: "ready", Ready: true}}
+		cancel()
+		close(h.done)
+		return h
+	}
+	mode := "external-rpc"
+	h := &assistantRPCHealth{mode: mode, cancel: cancel, done: make(chan struct{})}
 	go func() {
 		defer close(h.done)
 		defer cancel()
-		err := probeEmbeddedAssistantRPC(ctx, dir, cfg)
+		err := probeAssistantRPC(ctx, dir, cfg)
 		if ctx.Err() != nil {
 			err = ctx.Err()
 		}
-		h.result = assistantRPCDiagnostic{Mode: "embedded-rpc", Ready: err == nil}
+		h.result = assistantRPCDiagnostic{Mode: mode, Ready: err == nil}
 		if err == nil {
 			h.result.State = "ready"
 			h.result.Version = "1.6.0"
@@ -59,7 +67,7 @@ func startAssistantRPCHealth(dir string, cfg AssistantConfig) *assistantRPCHealt
 
 func (h *assistantRPCHealth) wait(ctx context.Context) (assistantRPCDiagnostic, error) {
 	if h == nil {
-		return assistantRPCDiagnostic{Mode: "embedded-rpc", State: "failed", Class: errPiUnavailable.class, Detail: errPiUnavailable.reason}, nil
+		return assistantRPCDiagnostic{Mode: "external-rpc", State: "failed", Class: errPiUnavailable.class, Detail: errPiUnavailable.reason}, nil
 	}
 	select {
 	case <-h.done:
@@ -69,23 +77,21 @@ func (h *assistantRPCHealth) wait(ctx context.Context) (assistantRPCDiagnostic, 
 	}
 }
 
-func probeEmbeddedAssistantRPC(ctx context.Context, dir string, cfg AssistantConfig) error {
-	node, err := assistantNodeExecutable(dir, cfg.Runtime)
-	if err != nil {
+func probeAssistantRPC(ctx context.Context, dir string, cfg AssistantConfig) error {
+	if cfg.Backend.Mode != "external_process" || cfg.Backend.ExternalProcess == nil {
 		return errPiUnavailable
 	}
-	cli, extension, err := materializeAssistantRPC(dir)
-	if err != nil {
-		return errPiUnavailable
-	}
+
 	// Exercise the production launcher and scoped tool handshake without starting
 	// a provider relay, resolving a provider key, or sending a prompt.
 	cfg.defaults()
-	run := assistantPiRun{API: cfg.API, ReasoningEffort: cfg.ReasoningEffort, Model: cfg.Model, BaseURL: "http://127.0.0.1:1/v1", Token: "probe-only",
+	run := assistantPiRun{API: cfg.API, ReasoningEffort: cfg.ReasoningEffort, Model: cfg.Model,
 		MaxTokens: cfg.MaxTokens, Tools: append(append(assistantReadToolDefinitions(), assistantVisualDefinition()), assistantKeyDefinitions()...)}
+	run.external = cfg.Backend.ExternalProcess
+	run.provider = cfg.Provider
 	run.Tools = append(run.Tools, assistantQuotaPivotDefinition(), assistantChartDefinition(), assistantUsageDefinition())
 	run.Tools = append(run.Tools, assistantIncidentDefinitions()...)
-	return executeAssistantRPC(ctx, node, cli, extension, dir, run, nil, nil)
+	return executeAssistantRPC(ctx, dir, run, nil, nil)
 }
 
 // discovery returns immediately while the single process-wide probe is pending.
@@ -95,7 +101,7 @@ func (h *assistantRPCHealth) discover(w http.ResponseWriter, r *http.Request) {
 		case <-h.done:
 		default:
 			w.Header().Set("Retry-After", "1")
-			writeJSON(w, http.StatusAccepted, map[string]any{"agents": map[string]any{}, "runtime": assistantRPCDiagnostic{Mode: "embedded-rpc", State: "starting"}})
+			writeJSON(w, http.StatusAccepted, map[string]any{"agents": map[string]any{}, "runtime": assistantRPCDiagnostic{Mode: h.mode, State: "starting"}})
 			return
 		}
 	}

@@ -32,12 +32,15 @@ type assistantRPCClient struct {
 }
 
 type rpcRecord struct {
-	wireBytes             int
-	Type, ID, Command     string
-	Success               *bool
-	Data                  json.RawMessage
-	Aborted               *bool
-	Message               struct{ Role, StopReason string }
+	wireBytes         int
+	Type, ID, Command string
+	Success           *bool
+	Data              json.RawMessage
+	Aborted           *bool
+	Message           struct {
+		Role, StopReason string
+		Usage            struct{ TotalTokens, Output int }
+	}
 	AssistantMessageEvent struct{ Type, Delta string }
 	Method                string
 }
@@ -263,6 +266,10 @@ func (c *assistantRPCClient) Abort(ctx context.Context) error {
 }
 
 func (c *assistantRPCClient) Prompt(ctx context.Context, message string, onText func(string)) (err error) {
+	return c.prompt(ctx, message, onText, nil)
+}
+
+func (c *assistantRPCClient) prompt(ctx context.Context, message string, onText func(string), account func(total, output int, toolUse bool) error) (err error) {
 	run := &rpcRun{events: make(chan rpcRecord, 8), done: make(chan struct{})}
 	c.mu.Lock()
 	if c.run != nil {
@@ -346,6 +353,11 @@ func (c *assistantRPCClient) Prompt(ctx context.Context, message string, onText 
 			}
 		case "message_end":
 			if rec.Message.Role == "assistant" {
+				if account != nil {
+					if err := account(rec.Message.Usage.TotalTokens, rec.Message.Usage.Output, rec.Message.StopReason == "toolUse"); err != nil {
+						return err
+					}
+				}
 				failed = rec.Message.StopReason == "error" || rec.Message.StopReason == "aborted"
 			}
 		case "agent_settled":

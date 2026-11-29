@@ -2010,6 +2010,7 @@ func (c *Config) setDefaults() {
 	if c.Server.AdminReports.PathPrefix == "" {
 		c.Server.AdminReports.PathPrefix = "/admin"
 	}
+	c.Server.AdminReports.Assistant.inheritProvider(c.Provider)
 	c.Server.AdminReports.Assistant.defaults()
 	if c.Server.AdminReports.DefaultSince == "" {
 		c.Server.AdminReports.DefaultSince = "24h"

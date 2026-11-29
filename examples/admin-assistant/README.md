@@ -9,7 +9,7 @@ On a POSIX host with Python 3, set `ROUTER_BIN` to the release router executable
 
 On first start the supervisor migrates a fresh config database, imports and activates the canonical configuration, initializes the usage store and policy drafts, and seeds the machine-client directory through the admin operations. It publishes the completed fixture under `DATA_DIR/database`. Restarts reuse the active configuration, caller credentials, mock port and SQLite files. Reserve the recorded loopback mock port for subsequent runs. Use a fresh data directory for a fresh fixture.
 
-The Linux x64 release router includes Node for the embedded Pi app. Other targets require compatible system Node 24 on PATH. Set `OPENAI_API_KEY` to enable assistant chat with `gpt-6-luna`. The synthetic data-plane traffic uses local mocks.
+The default assistant runs in the router process. Set `OPENAI_API_KEY` to enable assistant chat with `gpt-6-luna`. The synthetic data-plane traffic uses local mocks.
 
 ## Fixture contract
 
@@ -32,6 +32,14 @@ The independent read-only oracle serves `/admin/v1` on the Unix socket `DATA_DIR
 For the real-model browser check, install the console Playwright dependencies, set `ASSISTANT_CONSOLE_URL` and `ASSISTANT_TEST_PASSWORD`, and run `node internal/router/admindist/web/live/assistant.mjs` from the checkout root.
 
 On SIGTERM the router gives active assistant runs up to `server.admin_reports.assistant.shutdown_grace` (default `60s`, maximum `5m`). For this supervised example, use systemd `KillMode=mixed` and `TimeoutStopSec=80s` so the supervisor can signal the router and Pi can finish before systemd terminates the control group.
+
+### Catalog and access review
+
+Normal and evaluation instances expose the same 16 upstream provider configurations and 54 model entries from the repository’s `config.example.yaml`, in addition to the local mocks. The catalog includes the configured prices, dialects, modalities and reasoning settings. It contains no upstream credentials. The example routes synthetic requests to the local mock through the summary and analysis groups. The analysis group gives the two mock targets weights of 3 and 1.
+
+The normal instance opens a private machine socket at `DATA_DIR/admin.sock` (mode `0600`). A disabled machine-key descriptor initializes the grant resolver needed for access review. It has no verifier. Only evaluation instances generate an oracle bearer. The demo admin can read the catalog, configuration, providers, projects and applicable policies.
+
+On first startup with an existing fixture database, the launcher merges missing providers into the active revision, preserves customized routing targets, and activates a new fixture policy only when the previous store contains the two original draft sets. A store with an active policy keeps it. Later restarts honor the operator’s changes. For an external-Pi verification against a disposable running instance, supply `PORT` and `ASSISTANT_TEST_PASSWORD` and run `python3 examples/admin-assistant/tests/catalog_reads.py`.
 
 ### Upgrading an existing preview database
 

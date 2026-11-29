@@ -48,7 +48,7 @@ func TestAssistantProviderFailureAllowlist(t *testing.T) {
 }
 
 func TestAssistantRunFailureEventAndLog(t *testing.T) {
-	requireAssistantIntegration(t)
+	t.Setenv("PATH", t.TempDir())
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(400)
 		io.WriteString(w, `{"error":{"message":"private-provider-body","type":"invalid_request_error","param":"reasoning_effort","code":null}}`)

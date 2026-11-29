@@ -7,6 +7,7 @@ import { DataTable } from "./DataTable";
 import { MetricGrid } from "./MetricGrid";
 import { ReportCharts } from "./ReportCharts";
 import type { ReportChart, ReportChartSeries, ReportRow, ReportSummary } from "@/lib/reports";
+import { isRegistryRead, registryReadTable } from "@/sandbox/read";
 import { pageURL } from "@/lib/consoleRoutes";
 
 function record(v: unknown): v is Record<string, unknown> {
@@ -99,6 +100,19 @@ function reportLink(period: unknown) {
 
 export function readResult(name: string, value: unknown): ReadResult | undefined {
   if (!record(value)) return;
+  if (isRegistryRead(name)) {
+    try {
+      const table = registryReadTable(name, value);
+      const words = (key: string) => key.replace(/([a-z])([A-Z])/g, "$1 $2").replaceAll("_", " ");
+      const columns = table.columns.map(key => ({ key, label: words(key) }));
+      const rows = table.rows.map(cells => Object.fromEntries(
+        cells.map((cell, i) => [columns[i].key, typeof cell === "number" ? String(cell) : cell])
+      ));
+      return {kind: "metadata", title: words(name), columns, rows};
+    } catch {
+      return;
+    }
+  }
   if (name === "render_chart") {
     const chart = readAssistantChart(value);
     return chart ? {kind:"render_chart", chart} : undefined;

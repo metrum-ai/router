@@ -73,16 +73,15 @@ jobs:
         if: matrix.shard == 0 && env.CI_RUN_GO == '1'
         with:
           node-version: "24.22.3"
-      - name: Test source and release assistant builds
+      - name: Test operator-installed Pi and release boundaries
         if: matrix.shard == 0 && env.CI_RUN_GO == '1'
         run: |
-          make check-assistant-source-assets
-          python3 -m unittest discover -s scripts -p test_check_assistant_source_assets.py
-          python3 -m unittest discover -s scripts -p test_package_assistant_node.py
-          npm ci --prefix agent --ignore-scripts --omit=dev --no-audit --no-fund
-          ROUTER_ASSISTANT_DEV_DIR="$PWD/agent" go test ./internal/router -run '^(TestAssistantDevelopmentRuntime|TestAssistantConsoleTurn|TestAssistantRPC.*|TestAssistantRunFailureEventAndLog)$' -count=1
-          make assistant-release-assets
-          go test -tags assistant_embed ./internal/router -run '^(TestEmbeddedAssistantNodeCleanPath|TestMaterializeAssistantAgent.*|TestAssistantNodeBadModeOrUnsafeRoot|TestAssistantConsoleTurn|TestAssistantRPC.*|TestAssistantRunFailureEventAndLog)$' -count=1
+          python3 scripts/check_external_assistant_release.py
+          prefix="$RUNNER_TEMP/operator-pi"
+          mkdir -m 700 "$prefix"
+          cp agent/package.json agent/package-lock.json "$prefix/"
+          npm ci --prefix "$prefix" --ignore-scripts --omit=dev --no-audit --no-fund
+          ROUTER_TEST_PI_CLI="$prefix/node_modules/.bin/pi" go test ./internal/router -run '^TestAssistantExternal(RPC|Environment)$' -count=1
       - name: Router shard
         if: env.CI_RUN_GO == '1'
         run: env -u AWS_BEARER_TOKEN_BEDROCK python3 scripts/ci_router_shards.py --shard-count 6 --shard-index ${{ matrix.shard }}

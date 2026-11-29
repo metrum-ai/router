@@ -52,6 +52,11 @@ func (s *Service) newAssistantRelay(ctx context.Context, cfg AssistantConfig) (*
 	}
 	dialect, path := "openai-chat", "/v1/chat/completions"
 	responses := cfg.API == "openai-responses"
+	anthropic := cfg.API == "anthropic-messages"
+	if anthropic {
+		dialect, path = "anthropic", "/v1/messages"
+		cfg.BaseURL = strings.TrimSuffix(strings.TrimRight(cfg.BaseURL, "/"), "/v1")
+	}
 	if responses {
 		dialect, path = cfg.API, "/v1/responses"
 	}
@@ -143,12 +148,16 @@ func (s *Service) newAssistantRelay(ctx context.Context, cfg AssistantConfig) (*
 			}
 			delete(p, k)
 		}
-		if responses {
+		if anthropic {
+			p["max_tokens"], _ = json.Marshal(cap)
+		} else if responses {
 			p["max_output_tokens"], _ = json.Marshal(cap)
 		} else {
 			p["max_completion_tokens"], _ = json.Marshal(cap)
 			p["stream_options"] = json.RawMessage(`{"include_usage":true}`)
-			if cfg.Provider == "openai" && cfg.Model == "gpt-6-luna" {
+			if cfg.Provider == "openrouter" {
+				p["reasoning"], _ = json.Marshal(map[string]string{"effort": cfg.ReasoningEffort})
+			} else if cfg.Provider == "openai" {
 				p["reasoning_effort"], _ = json.Marshal(cfg.ReasoningEffort)
 			}
 		}
@@ -160,7 +169,12 @@ func (s *Service) newAssistantRelay(ctx context.Context, cfg AssistantConfig) (*
 			return
 		}
 		req.Header.Set("Content-Type", "application/json")
-		req.Header.Set("Authorization", "Bearer "+key)
+		if anthropic {
+			req.Header.Set(upstreamAuthScheme(ProviderConfig{}, dialect), key)
+			req.Header.Set("Anthropic-Version", "2023-06-01")
+		} else {
+			req.Header.Set("Authorization", "Bearer "+key)
+		}
 		resp, err := client.Do(req)
 		if err != nil {
 			failure = errAssistantNetwork
@@ -174,6 +188,15 @@ func (s *Service) newAssistantRelay(ctx context.Context, cfg AssistantConfig) (*
 			return
 		}
 		w.Header().Set("Content-Type", "text/event-stream")
+		if anthropic {
+			var usage Usage
+			usage, failure = relayLibraryAnthropic(w, resp.Body, cap)
+			a.mu.Lock()
+			a.remaining -= usage.OutputTokens
+			a.used += usage.TotalTokens
+			a.mu.Unlock()
+			return
+		}
 		if responses {
 			total, output, streamErr := streamAssistantResponses(w, resp.Body, cap)
 			a.mu.Lock()

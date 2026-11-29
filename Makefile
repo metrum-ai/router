@@ -796,29 +796,7 @@ admin-e2e: admin-build
 	npx --prefix internal/router/admindist/web playwright install chromium
 	npm run e2e --prefix internal/router/admindist/web
 
-.PHONY: check-assistant-source-assets assistant-release-assets assistant-release-pi assistant-release-node verify-assistant-node verify-assistant-node-release
-
-check-assistant-source-assets:
-	$(PYTHON) scripts/check_assistant_source_assets.py
-
-assistant-release-pi: check-assistant-source-assets
-	$(PYTHON) scripts/package_assistant_agent.py $(if $(ASSISTANT_NPM_OFFLINE),--offline)
-
-assistant-release-node: check-assistant-source-assets
-	$(PYTHON) scripts/package_assistant_node.py --rebuild $(if $(NODE_RELEASE_ARCHIVE),--archive "$(NODE_RELEASE_ARCHIVE)")
-
-verify-assistant-node:
-	$(PYTHON) scripts/package_assistant_node.py
-
-verify-assistant-node-release:
-	$(PYTHON) scripts/package_assistant_node.py --verify-upstream $(if $(NODE_RELEASE_ARCHIVE),--archive "$(NODE_RELEASE_ARCHIVE)")
-
-assistant-release-assets: assistant-release-pi prepare-admin-assistant-example
-ifeq ($(GOOS)/$(GOARCH),linux/amd64)
-assistant-release-assets: assistant-release-node
-endif
-package-one-no-docs: assistant-release-assets
-build-all: assistant-release-pi assistant-release-node
+package-one-no-docs: prepare-admin-assistant-example
 
 build-package-binaries:
 	@set -e; \
@@ -842,13 +820,13 @@ build-all: docs-build admin-build capability-smoke-unit
 	for arch in amd64 arm64; do \
 		for bin in $(PACKAGE_BINARIES); do \
 			echo "building linux-$$arch/$$bin"; \
-			CGO_ENABLED=0 GOOS=linux GOARCH=$$arch go build -tags assistant_embed -buildvcs=false -ldflags "$(BUILD_LDFLAGS)" -o "$${DIST_DIR}/build/linux-$$arch/$$bin" "./cmd/$$bin"; \
+			CGO_ENABLED=0 GOOS=linux GOARCH=$$arch go build -buildvcs=false -ldflags "$(BUILD_LDFLAGS)" -o "$${DIST_DIR}/build/linux-$$arch/$$bin" "./cmd/$$bin"; \
 		done; \
 	done; \
 	for arch in amd64 arm64; do \
 		for bin in $(PACKAGE_BINARIES); do \
 			echo "building windows-$$arch/$$bin.exe"; \
-			CGO_ENABLED=0 GOOS=windows GOARCH=$$arch go build -tags assistant_embed -buildvcs=false -ldflags "$(BUILD_LDFLAGS)" -o "$${DIST_DIR}/build/windows-$$arch/$$bin.exe" "./cmd/$$bin"; \
+			CGO_ENABLED=0 GOOS=windows GOARCH=$$arch go build -buildvcs=false -ldflags "$(BUILD_LDFLAGS)" -o "$${DIST_DIR}/build/windows-$$arch/$$bin.exe" "./cmd/$$bin"; \
 		done; \
 	done
 
@@ -869,7 +847,7 @@ package-one-no-docs: capability-smoke-unit
 	set -e; \
 	for bin in $(PACKAGE_BINARIES); do \
 		echo "packaging $$bin for $${GOOS}/$${GOARCH}"; \
-		CGO_ENABLED=0 GOOS="$${GOOS}" GOARCH="$${GOARCH}" go build -tags assistant_embed -trimpath -buildvcs=false -ldflags "$(BUILD_LDFLAGS)" -o "$$pkg_dir/bin/$$bin$$bin_suffix" "./cmd/$$bin"; \
+		CGO_ENABLED=0 GOOS="$${GOOS}" GOARCH="$${GOARCH}" go build -trimpath -buildvcs=false -ldflags "$(BUILD_LDFLAGS)" -o "$$pkg_dir/bin/$$bin$$bin_suffix" "./cmd/$$bin"; \
 	done; \
 	cp config.example.yaml "$$pkg_dir/config/config.example.yaml"; \
 	cp config.minimal.example.yaml "$$pkg_dir/config/config.dev.example.yaml"; \
@@ -882,12 +860,6 @@ package-one-no-docs: capability-smoke-unit
 	for legal in LICENSE NOTICE THIRD_PARTY_NOTICES.md MODEL_LICENSES.md; do \
 		cp "$$legal" "$$pkg_dir/$$legal"; \
 	done; \
-	if [ "$${GOOS}/$${GOARCH}" = linux/amd64 ]; then \
-		cat internal/router/assistantassets/node-linux-x64/LICENSE >> "$$pkg_dir/THIRD_PARTY_NOTICES.md"; \
-		if [ "$$(go env GOHOSTOS)/$$(go env GOHOSTARCH)" = linux/amd64 ]; then \
-			$(PYTHON) scripts/test_assistant_node_release.py "$$pkg_dir/bin/metrum-ai-router"; \
-		fi; \
-	fi; \
 	while IFS= read -r doc; do \
 		case "$$doc" in ""|\#*) continue ;; esac; \
 		cp "$$doc" "$$pkg_dir/docs/$$(basename "$$doc")"; \
@@ -1040,6 +1012,10 @@ clean:
 prepare-admin-assistant-example:
 	GOOS=$(GOOS) GOARCH=$(GOARCH) go build -trimpath -buildvcs=false -ldflags "$(BUILD_LDFLAGS)" -o examples/admin-assistant/bin/ ./cmd/metrum-ai-routerctl ./cmd/metrum-ai-router-migrate ./examples/admin-assistant/seed-client
 
-.PHONY: assistant-eval
+BACKEND ?= embedded
+.PHONY: assistant-eval assistant-eval-compare
 assistant-eval:
-	python3 tests/assistant/run.py $(ASSISTANT_EVAL_ARGS)
+	python3 tests/assistant/run.py --backend "$(BACKEND)" $(ASSISTANT_EVAL_ARGS)
+
+assistant-eval-compare:
+	python3 tests/assistant/compare_backends.py --embedded "$(EMBEDDED_REPORT)" --external "$(EXTERNAL_REPORT)" --output "$(COMPARISON_DIR)"

@@ -19,22 +19,55 @@ import (
 )
 
 type AssistantConfig struct {
-	API                string `yaml:"api,omitempty" json:"api,omitempty"`
-	ReasoningEffort    string `yaml:"reasoning_effort,omitempty" json:"reasoning_effort,omitempty"`
-	ShutdownGrace      string `yaml:"shutdown_grace,omitempty" json:"shutdown_grace,omitempty"`
-	Runtime            string `yaml:"runtime,omitempty" json:"runtime,omitempty"`
-	Enabled            bool   `yaml:"enabled" json:"enabled"`
-	Provider           string `yaml:"provider" json:"provider"`
-	BaseURL            string `yaml:"base_url" json:"base_url"`
-	Model              string `yaml:"model" json:"model"`
-	APIKeyEnv          string `yaml:"api_key_env" json:"api_key_env"`
-	MaxRounds          int    `yaml:"max_rounds" json:"max_rounds"`
-	MaxToolCalls       int    `yaml:"max_tool_calls" json:"max_tool_calls"`
-	MaxTokens          int    `yaml:"max_tokens" json:"max_tokens"`
-	RequestsPerMinute  int    `yaml:"requests_per_minute" json:"requests_per_minute"`
-	DailyTokenBudget   int    `yaml:"daily_token_budget" json:"daily_token_budget"`
-	Timeout            string `yaml:"timeout" json:"timeout"`
-	AllowConsoleWrites bool   `yaml:"allow_console_writes" json:"allow_console_writes"`
+	Backend            AssistantBackendConfig `yaml:"backend,omitempty" json:"backend,omitempty"`
+	API                string                 `yaml:"api,omitempty" json:"api,omitempty"`
+	ReasoningEffort    string                 `yaml:"reasoning_effort,omitempty" json:"reasoning_effort,omitempty"`
+	ShutdownGrace      string                 `yaml:"shutdown_grace,omitempty" json:"shutdown_grace,omitempty"`
+	Runtime            string                 `yaml:"runtime,omitempty" json:"runtime,omitempty"`
+	Enabled            bool                   `yaml:"enabled" json:"enabled"`
+	Provider           string                 `yaml:"provider" json:"provider"`
+	BaseURL            string                 `yaml:"base_url" json:"base_url"`
+	Model              string                 `yaml:"model" json:"model"`
+	APIKeyEnv          string                 `yaml:"api_key_env" json:"api_key_env"`
+	MaxRounds          int                    `yaml:"max_rounds" json:"max_rounds"`
+	MaxToolCalls       int                    `yaml:"max_tool_calls" json:"max_tool_calls"`
+	MaxTokens          int                    `yaml:"max_tokens" json:"max_tokens"`
+	RequestsPerMinute  int                    `yaml:"requests_per_minute" json:"requests_per_minute"`
+	DailyTokenBudget   int                    `yaml:"daily_token_budget" json:"daily_token_budget"`
+	Timeout            string                 `yaml:"timeout" json:"timeout"`
+	AllowConsoleWrites bool                   `yaml:"allow_console_writes" json:"allow_console_writes"`
+}
+
+// Inherit a named provider as a unit. A custom assistant endpoint must supply
+// its own credential reference, so an endpoint override cannot redirect a key.
+func (a *AssistantConfig) inheritProvider(providers map[string]ProviderConfig) {
+	if !a.Enabled || (a.Backend.Mode != "" && a.Backend.Mode != "embedded") || a.Provider == "" || a.BaseURL != "" || a.APIKeyEnv != "" {
+		return
+	}
+	p, ok := providers[a.Provider]
+	if !ok || p.BaseURL == "" || p.APIKeyEnv == "" {
+		return
+	}
+	a.BaseURL, a.APIKeyEnv = p.BaseURL, p.APIKeyEnv
+	dialect := p.Dialect
+	if m, ok := p.Models[a.Model]; ok {
+		if m.Dialect != "" {
+			dialect = m.Dialect
+		}
+		if m.Model != "" {
+			a.Model = m.Model
+		}
+	}
+	if a.API == "" {
+		switch dialect {
+		case "anthropic":
+			a.API = "anthropic-messages"
+		case "openai-responses":
+			a.API = dialect
+		case "openai-chat":
+			a.API = "openai-completions"
+		}
+	}
 }
 
 func (a *AssistantConfig) defaults() {
@@ -55,26 +88,32 @@ func (a *AssistantConfig) defaults() {
 	}
 	if a.API == "" {
 		a.API = "openai-completions"
-		if a.Provider == "openai" {
+		if a.Provider == "anthropic" && a.Backend.Mode != "external_process" {
+			a.API = "anthropic-messages"
+		} else if a.Provider == "openai" {
 			a.API = "openai-responses"
 		}
 	}
 	if a.ReasoningEffort == "" {
 		a.ReasoningEffort = "medium"
 	}
-	if a.BaseURL == "" {
+	if a.BaseURL == "" && a.Backend.Mode != "external_process" {
 		switch a.Provider {
 		case "openai":
 			a.BaseURL = "https://api.openai.com/v1"
+		case "anthropic":
+			a.BaseURL = "https://api.anthropic.com"
 		case "openrouter":
 			a.BaseURL = "https://openrouter.ai/api/v1"
 		}
 	}
-	if a.Model == "" {
+	if a.Model == "" && a.API != "anthropic-messages" {
 		a.Model = "gpt-6-luna"
 	}
-	if a.APIKeyEnv == "" {
-		if a.Provider == "openrouter" {
+	if a.APIKeyEnv == "" && a.Backend.Mode != "external_process" {
+		if a.Provider == "anthropic" {
+			a.APIKeyEnv = "ANTHROPIC_API_KEY"
+		} else if a.Provider == "openrouter" {
 			a.APIKeyEnv = "OPENROUTER_API_KEY"
 		} else if a.Provider == "openai" {
 			a.APIKeyEnv = "OPENAI_API_KEY"
@@ -101,7 +140,14 @@ func (a AssistantConfig) validate() error {
 	if grace, err := time.ParseDuration(a.ShutdownGrace); err != nil || grace <= 0 || grace > 5*time.Minute {
 		return errors.New("assistant.shutdown_grace must be positive and at most 5m")
 	}
+	if err := a.Backend.validate(); err != nil {
+		return err
+	}
 	switch a.API {
+	case "anthropic-messages":
+		if a.Model == "" || a.Backend.Mode == "external_process" {
+			return errors.New("anthropic-messages requires an explicit model and embedded backend")
+		}
 	case "openai-responses", "openai-completions":
 	default:
 		return errors.New("invalid assistant.api")
@@ -111,29 +157,35 @@ func (a AssistantConfig) validate() error {
 	default:
 		return errors.New("assistant.reasoning_effort must be low, medium or high")
 	}
-	switch a.Runtime {
-	case "", "auto", "embedded", "system":
-	default:
-		return errors.New("server.admin_reports.assistant.runtime must be auto, embedded, or system")
+	if a.Runtime != "" {
+		return errors.New("assistant.runtime was removed; configure assistant.backend instead")
 	}
 	timeout, err := time.ParseDuration(a.Timeout)
 	u, e := url.Parse(a.BaseURL)
-	if err != nil || timeout <= 0 || timeout > 5*time.Minute || e != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") || u.User != nil || a.MaxRounds < 1 || a.MaxRounds > 12 || a.MaxToolCalls < 1 || a.MaxToolCalls > 24 || a.MaxTokens <= 0 || a.MaxTokens > 32768 || a.RequestsPerMinute <= 0 || a.DailyTokenBudget <= 0 {
+	if err != nil || timeout <= 0 || timeout > 5*time.Minute || a.MaxRounds < 1 || a.MaxRounds > 12 || a.MaxToolCalls < 1 || a.MaxToolCalls > 24 || a.MaxTokens <= 0 || a.MaxTokens > 32768 || a.RequestsPerMinute <= 0 || a.DailyTokenBudget <= 0 {
 		return errors.New("invalid server.admin_reports.assistant endpoint, timeout or limits")
 	}
-	if a.APIKeyEnv == "" || u.RawQuery != "" || u.Fragment != "" {
+	if a.Backend.Mode == "external_process" {
+		if a.BaseURL != "" || a.APIKeyEnv != "" {
+			return errors.New("external Pi configures provider credentials and URLs in its own agent directory")
+		}
+		return nil
+	}
+	if e != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") || u.User != nil || a.APIKeyEnv == "" || u.RawQuery != "" || u.Fragment != "" {
 		return errors.New("invalid assistant provider endpoint or credential")
 	}
 	// Built-in provider credentials are bound to the official HTTPS origin.
 	// Operators can configure a distinct key for a compatible endpoint.
-	official := map[string]string{"OPENAI_API_KEY": "api.openai.com", "OPENROUTER_API_KEY": "openrouter.ai"}
+	official := map[string]string{"ANTHROPIC_API_KEY": "api.anthropic.com", "OPENAI_API_KEY": "api.openai.com", "OPENROUTER_API_KEY": "openrouter.ai"}
 	if host := official[a.APIKeyEnv]; host != "" && (u.Scheme != "https" || !strings.EqualFold(u.Host, host)) {
 		return errors.New("assistant provider key requires its official HTTPS origin")
 	}
 	return nil
 }
 
-func (a AssistantConfig) available() bool { return a.Enabled && os.Getenv(a.APIKeyEnv) != "" }
+func (a AssistantConfig) available() bool {
+	return a.Enabled && (a.Backend.Mode == "external_process" || os.Getenv(a.APIKeyEnv) != "")
+}
 
 type assistantLimits struct {
 	mu               sync.Mutex
@@ -446,14 +498,20 @@ func (s *Service) serveAssistantRun(w http.ResponseWriter, r *http.Request, sub 
 	sequence := 0
 	textID := input.RunID + "-answer"
 	textOpen := false
+	// Library model streams and tool callbacks may arrive from different goroutines.
+	var publish sync.Mutex
 	onText := func(delta string) {
+		publish.Lock()
+		defer publish.Unlock()
 		if !textOpen {
 			event("TEXT_MESSAGE_START", map[string]any{"messageId": textID, "role": "assistant"})
 			textOpen = true
 		}
 		event("TEXT_MESSAGE_CONTENT", map[string]any{"messageId": textID, "delta": delta})
 	}
-	used, err := s.runAssistantPi(ctx, a, messages, tools, func(name string, args json.RawMessage) (any, error) {
+	used, err := s.runAssistantTurn(ctx, a, messages, tools, func(name string, args json.RawMessage) (any, error) {
+		publish.Lock()
+		defer publish.Unlock()
 		if !available[name] {
 			return nil, forbiddenTool
 		}

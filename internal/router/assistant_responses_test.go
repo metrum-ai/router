@@ -15,8 +15,8 @@ import (
 	"testing"
 )
 
-func TestAssistantResponsesLivePi(t *testing.T) {
-	if os.Getenv("ROUTER_TEST_LIVE_PI_RESPONSES") != "1" {
+func TestAssistantResponsesLiveEmbedded(t *testing.T) {
+	if os.Getenv("ROUTER_TEST_LIVE_EMBEDDED_RESPONSES") != "1" {
 		t.Skip("opt-in official OpenAI API test")
 	}
 	if os.Getenv("OPENAI_API_KEY") == "" {
@@ -54,9 +54,9 @@ func TestAssistantResponsesLivePi(t *testing.T) {
 		return http.DefaultTransport.RoundTrip(r)
 	})}
 	s := Service{instanceBaseDir: t.TempDir(), httpClient: client}
-	cfg := AssistantConfig{Enabled: true, Runtime: "system", Timeout: "90s", MaxTokens: 2048, MaxRounds: 3}
+	cfg := AssistantConfig{Enabled: true, Timeout: "90s", MaxTokens: 2048, MaxRounds: 3}
 	var reply strings.Builder
-	usage, err := s.runAssistantPi(context.Background(), cfg, []assistantMessage{{Role: "user", Content: "Call getFixtureCount once and answer with the count returned by the tool."}}, []map[string]any{{"type": "function", "function": map[string]any{"name": "getFixtureCount", "description": "Read the synthetic fixture count.", "parameters": map[string]any{"type": "object", "properties": map[string]any{}}}}}, func(name string, args json.RawMessage) (any, error) {
+	usage, err := s.runAssistantTurn(context.Background(), cfg, []assistantMessage{{Role: "user", Content: "Call getFixtureCount once and answer with the count returned by the tool."}}, []map[string]any{{"type": "function", "function": map[string]any{"name": "getFixtureCount", "description": "Read the synthetic fixture count.", "parameters": map[string]any{"type": "object", "properties": map[string]any{}}}}}, func(name string, args json.RawMessage) (any, error) {
 		calls++
 		return map[string]int{"count": 7319}, nil
 	}, func(s string) { reply.WriteString(s) })

@@ -10,6 +10,29 @@ const record = (v: unknown): v is Record<string, unknown> => !!v && typeof v ===
 const number = (v: unknown) => typeof v === "number" && Number.isFinite(v) ? v : invalid();
 const label = (v: unknown) => typeof v === "string" && v.length <= 128 ? v : invalid();
 
+// The browser uses the same projection manifest as the Go read handler.
+export function registryReadTable(name: string, data: unknown) {
+  if (!Object.hasOwn(registry, name) || !record(data)) return invalid();
+  const fields = registry[name as keyof typeof registry].fields;
+  const columns = fields.map(field =>
+    field.startsWith("#") ? field.slice(1) + "Count" : field.split(".").at(-1)!
+  );
+  if (!Array.isArray(data.rows) || data.rows.length > 100) return invalid();
+  return { columns, rows: data.rows.map(row => {
+    if (!record(row)) return invalid();
+    return columns.map(key => {
+      const value = row[key];
+      if (value === undefined) return "";
+      if (typeof value === "boolean") return String(value);
+      return typeof value === "number" ? number(value) : label(value);
+    });
+  }) };
+}
+
+export function isRegistryRead(name: string) {
+  return Object.hasOwn(registry, name);
+}
+
 function table(name: Operation, data: unknown) {
   if (!record(data)) return invalid();
   if (name === "getReportSummary") {
@@ -24,18 +47,8 @@ function table(name: Operation, data: unknown) {
     });
     return { columns: ["Series","Bucket","Value"], rows };
   }
-  if (Object.hasOwn(registry,name)) {
-    const columns = registry[name as keyof typeof registry].fields.map(f => f.startsWith("#") ? f.slice(1) + "Count" : f.split(".").at(-1)!);
-    if (!Array.isArray(data.rows) || data.rows.length > 100) return invalid();
-    return { columns, rows: data.rows.map(row => {
-      if (!record(row)) return invalid();
-      return columns.map(key => {
-        const value = row[key];
-        if (value === undefined) return "";
-        if (typeof value === "boolean") return String(value);
-        return typeof value === "number" ? number(value) : label(value);
-      });
-    }) };
+  if (Object.hasOwn(registry, name)) {
+    return registryReadTable(name, data);
   }
   const inventory = {
     listCallers: ["id","owner","project","environment","status","groups"],

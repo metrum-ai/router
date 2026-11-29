@@ -17,10 +17,7 @@ import (
 )
 
 func TestAssistantConsoleTurn(t *testing.T) {
-	requireAssistantIntegration(t)
-	if hasEmbeddedNode {
-		t.Setenv("PATH", t.TempDir())
-	}
+	t.Setenv("PATH", t.TempDir())
 	const password = "preview-test-password"
 	t.Setenv("ASSISTANT_TEST_HASH", mustBcryptHash(t, password))
 	t.Setenv("ASSISTANT_TEST_MODEL_KEY", "test-fixture")
@@ -31,20 +28,33 @@ func TestAssistantConsoleTurn(t *testing.T) {
 	}
 	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
-			Effort   string `json:"reasoning_effort"`
-			Model    string
-			Tools    []json.RawMessage
-			Messages []struct {
+			Reasoning struct{ Effort string }
+			Model     string
+			Tools     []struct{ Function struct{ Name string } }
+			Messages  []struct {
 				Role    string
 				Content json.RawMessage
 			}
 		}
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Model != "gpt-6-luna" || len(req.Tools) != 4 {
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Model != "gpt-6-luna" {
 			t.Error("invalid model request")
 			w.WriteHeader(400)
 			return
 		}
-		if req.Effort != "medium" {
+		names := make(map[string]bool, len(req.Tools))
+		for _, tool := range req.Tools {
+			name := tool.Function.Name
+			if name == "" || names[name] || assistantKeyOperation(name) {
+				t.Errorf("unexpected or duplicate tool %q for reports-only subject", name)
+			}
+			names[name] = true
+		}
+		for _, name := range []string{"chart_metrics", "getAdminReportSummary", "getUsageBreakdown", "render_chart"} {
+			if !names[name] {
+				t.Errorf("missing authorized tool %s", name)
+			}
+		}
+		if req.Reasoning.Effort != "medium" {
 			writeJSON(w, 400, map[string]any{"error": map[string]any{"type": "invalid_request_error", "param": "reasoning_effort", "code": nil}})
 			return
 		}
@@ -76,7 +86,7 @@ func TestAssistantConsoleTurn(t *testing.T) {
 	dir := t.TempDir()
 	cfg := testConfig(t, provider.URL, "fixture", dir)
 	cfg.Server.UsageDB = freshSQLiteUsageDBConfigForTest(filepath.Join(dir, "usage.sqlite"))
-	cfg.Server.AdminReports = AdminReportsConfig{Enabled: true, PathPrefix: "/admin/reports/ops", DefaultSince: "24h", MaxRange: "31d", MaxRows: 100, Assistant: AssistantConfig{API: "openai-completions", Enabled: true, BaseURL: provider.URL, APIKeyEnv: "ASSISTANT_TEST_MODEL_KEY", RequestsPerMinute: 1}}
+	cfg.Server.AdminReports = AdminReportsConfig{Enabled: true, PathPrefix: "/admin/reports/ops", DefaultSince: "24h", MaxRange: "31d", MaxRows: 100, Assistant: AssistantConfig{Provider: "openrouter", API: "openai-completions", Enabled: true, BaseURL: provider.URL, APIKeyEnv: "ASSISTANT_TEST_MODEL_KEY", RequestsPerMinute: 1}}
 	cfg.Server.AdminReports.Assistant.defaults()
 	cfg.Server.AdminAuth.Basic = AdminBasicAuthConfig{Enabled: true, AllowInsecureHTTP: true, TrustedProxyCIDRs: []string{"127.0.0.1/32"}}
 	for _, user := range []string{"admin", "viewer"} {

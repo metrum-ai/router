@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -17,7 +18,10 @@ import (
 )
 
 func TestAssistantRPCProcessRecentHistory(t *testing.T) {
-	requireAssistantIntegration(t)
+	cli := os.Getenv("ROUTER_TEST_PI_CLI")
+	if cli == "" {
+		t.Skip("set ROUTER_TEST_PI_CLI to exercise operator Pi")
+	}
 	dir := t.TempDir()
 	t.Setenv("DATA_DIR", filepath.Join(t.TempDir(), "unused"))
 	const key = "private-provider-fixture"
@@ -51,30 +55,12 @@ func TestAssistantRPCProcessRecentHistory(t *testing.T) {
 					t.Errorf("incorrect history at %d", i)
 				}
 			}
-			var prompt string
-			if err := json.Unmarshal(req.Input[0].Content, &prompt); err != nil {
-				t.Error("expected text instructions")
-				return
-			}
-			for _, skill := range []string{"api-key-inventory", "quotas", "reports", "routing-config", "security", "charting"} {
-				body, err := os.ReadFile(filepath.Join("..", "..", "agent", "skills", skill, "SKILL.md"))
-				if err != nil || !strings.Contains(prompt, strings.TrimSpace(string(body))) {
-					t.Errorf("missing complete %s skill", skill)
-				}
-			}
 		}
-		files, _ := filepath.Glob(filepath.Join(dir, "agent", "rpc-*", "agent", "models.json"))
-		if len(files) != 1 {
-			t.Error("expected private model configuration")
+		runs, _ := filepath.Glob(filepath.Join(dir, "agent", "rpc-*"))
+		if len(runs) != 1 {
+			t.Error("expected one private run directory")
 		} else {
-			data, err := os.ReadFile(files[0])
-			info, statErr := os.Stat(files[0])
-			if err != nil || statErr != nil || info.Mode().Perm() != 0600 || !strings.Contains(string(data), `"apiKey":"$ROUTER_MODEL_TOKEN"`) || strings.Contains(string(data), key) {
-				t.Error("unsafe model configuration")
-			}
-		}
-		if len(files) == 1 {
-			runDir := filepath.Dir(filepath.Dir(files[0]))
+			runDir := runs[0]
 			for _, name := range []string{".", "agent", "sessions", "home", "work", "tmp"} {
 				st, err := os.Lstat(filepath.Join(runDir, name))
 				if err != nil || !st.IsDir() || st.Mode().Perm() != 0700 {
@@ -99,9 +85,18 @@ func TestAssistantRPCProcessRecentHistory(t *testing.T) {
 		}
 	}))
 	defer upstream.Close()
-	cfg := AssistantConfig{Enabled: true, ReasoningEffort: "high", BaseURL: upstream.URL, APIKeyEnv: "ASSISTANT_RPC_PROVIDER_KEY"}
+	agent := t.TempDir()
+	manifest := map[string]any{"providers": map[string]any{"operator": map[string]any{"api": "openai-responses", "apiKey": "$ASSISTANT_RPC_PROVIDER_KEY", "baseUrl": upstream.URL, "models": []any{map[string]any{"id": "fixture", "reasoning": true, "input": []string{"text"}, "contextWindow": 128000, "maxTokens": 2048}}}}}
+	raw, err := json.Marshal(manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(agent, "models.json"), raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	cfg := AssistantConfig{Enabled: true, Provider: "operator", Model: "fixture", API: "openai-responses", ReasoningEffort: "high", Backend: AssistantBackendConfig{Mode: "external_process", ExternalProcess: &AssistantExternalProcessConfig{Executable: cli, AgentDir: agent, PassEnv: []string{"PATH", "ASSISTANT_RPC_PROVIDER_KEY"}}}}
 	var text strings.Builder
-	used, err := (&Service{httpClient: upstream.Client(), instanceBaseDir: dir}).runAssistantPi(context.Background(), cfg, history, nil, nil, func(delta string) { text.WriteString(delta) })
+	used, err := (&Service{httpClient: upstream.Client(), instanceBaseDir: dir}).runAssistantTurn(context.Background(), cfg, history, nil, nil, func(delta string) { text.WriteString(delta) })
 	if err != nil || used != 11 || text.String() != "Answered" {
 		t.Fatalf("history turn usage=%d err=%v", used, err)
 	}
@@ -119,11 +114,11 @@ func TestAssistantCLIAgentDirectoryCapability(t *testing.T) {
 		if hasFlag {
 			help += " --agent-dir"
 		}
-		script := "case \"$1\" in --version) echo 1.6.0;; --help) printf '%s\\n' " + help + ";; esac\n"
-		if err := os.WriteFile(cli, []byte(script), 0600); err != nil {
+		script := "#!/bin/sh\ncase \"$1\" in --version) echo 1.6.0;; --help) printf '%s\\n' " + help + ";; esac\n"
+		if err := os.WriteFile(cli, []byte(script), 0700); err != nil {
 			t.Fatal(err)
 		}
-		_, got, err := assistantCLIHandshake(t.Context(), "/bin/sh", cli, dir, []string{"PI_CODING_AGENT_DIR=" + dir, "PI_CODING_AGENT_SESSION_DIR=" + dir})
+		_, got, err := assistantCLIHandshake(t.Context(), cli, dir, []string{"PI_CODING_AGENT_DIR=" + dir, "PI_CODING_AGENT_SESSION_DIR=" + dir})
 		if err != nil || got != hasFlag {
 			t.Fatalf("help advertises --agent-dir=%t, detected %t: %v", hasFlag, got, err)
 		}
@@ -133,6 +128,13 @@ func TestAssistantCLIAgentDirectoryCapability(t *testing.T) {
 // A verified probe has no prompt. Its child can finish the handshake before
 // the extension runtime finishes disposing resources on stdin EOF.
 func TestAssistantRPCProbeSlowDisposal(t *testing.T) {
+	testAssistantRPCProbe(t, false)
+}
+
+func TestAssistantRPCHealthRejectsToolMismatch(t *testing.T) { testAssistantRPCProbe(t, true) }
+
+func testAssistantRPCProbe(t *testing.T, mismatch bool) {
+	t.Helper()
 	const script = `
 const fs = require("node:fs");
 const flags = "--mode --tools --no-tools --no-builtin-tools --no-extensions --no-mcp --no-context-files --no-skills --no-prompt-templates --no-themes --no-approve --offline --provider --model --session --session-dir --extension --system-prompt PI_CODING_AGENT_DIR PI_CODING_AGENT_SESSION_DIR";
@@ -149,19 +151,41 @@ input.on("line",line=>{
 });
 input.on("close",()=>setInterval(()=>{},60000));
 `
-	node, entry, dir := piTestNode(t, script)
+	source := script
+	if mismatch {
+		source = strings.Replace(source, `{"tools":[]}`, `{"tools":["unexpected"]}`, 1)
+	}
+	node, entry, dir := piTestNode(t, source)
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
-	err := executeAssistantRPC(ctx, node, entry, entry, dir, assistantPiRun{Model: "fixture"}, nil, nil)
-	if err != nil {
+	exe := filepath.Join(t.TempDir(), "pi")
+	if err := os.WriteFile(exe, []byte("#!/bin/sh\nexec \"$TEST_NODE\" \"$TEST_ENTRY\" \"$@\"\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("TEST_NODE", node)
+	t.Setenv("TEST_ENTRY", entry)
+	err := executeAssistantRPC(ctx, dir, assistantPiRun{external: &AssistantExternalProcessConfig{Executable: exe, PassEnv: []string{"TEST_NODE", "TEST_ENTRY"}}, provider: "router-relay", Model: "fixture"}, nil, nil)
+	if mismatch && err != errRPCTools {
+		t.Fatalf("tool mismatch returned %v", err)
+	}
+	if !mismatch && err != nil {
 		t.Fatalf("completed probe reported %v during child disposal", err)
 	}
-	entries, err := os.ReadDir(dir)
-	if err != nil || len(entries) != 1 || entries[0].Name() != "agent" || !entries[0].IsDir() {
-		t.Fatalf("unexpected instance layout after probe: %v (%v)", entries, err)
-	}
-	entries, err = os.ReadDir(filepath.Join(dir, "agent"))
+	entries, err := os.ReadDir(filepath.Join(dir, "agent"))
 	if err != nil || len(entries) != 0 {
 		t.Fatal("probe left private state")
 	}
+}
+
+func piTestNode(t *testing.T, script string) (node, entry, dataDir string) {
+	t.Helper()
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("system Node unavailable")
+	}
+	entry = filepath.Join(t.TempDir(), "fixture.cjs")
+	if err := os.WriteFile(entry, []byte(script), 0600); err != nil {
+		t.Fatal(err)
+	}
+	return node, entry, t.TempDir()
 }
