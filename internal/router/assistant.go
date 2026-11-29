@@ -83,12 +83,13 @@ func (a *AssistantConfig) defaults() {
 	if !a.Enabled {
 		return
 	}
+	embedded := a.Backend.Mode == "" || a.Backend.Mode == "embedded"
 	if a.Provider == "" {
 		a.Provider = "openai"
 	}
 	if a.API == "" {
 		a.API = "openai-completions"
-		if a.Provider == "anthropic" && a.Backend.Mode != "external_process" {
+		if a.Provider == "anthropic" && embedded {
 			a.API = "anthropic-messages"
 		} else if a.Provider == "openai" {
 			a.API = "openai-responses"
@@ -97,7 +98,7 @@ func (a *AssistantConfig) defaults() {
 	if a.ReasoningEffort == "" {
 		a.ReasoningEffort = "medium"
 	}
-	if a.BaseURL == "" && a.Backend.Mode != "external_process" {
+	if a.BaseURL == "" && embedded {
 		switch a.Provider {
 		case "openai":
 			a.BaseURL = "https://api.openai.com/v1"
@@ -110,7 +111,7 @@ func (a *AssistantConfig) defaults() {
 	if a.Model == "" && a.API != "anthropic-messages" {
 		a.Model = "gpt-6-luna"
 	}
-	if a.APIKeyEnv == "" && a.Backend.Mode != "external_process" {
+	if a.APIKeyEnv == "" && embedded {
 		if a.Provider == "anthropic" {
 			a.APIKeyEnv = "ANTHROPIC_API_KEY"
 		} else if a.Provider == "openrouter" {
@@ -145,7 +146,7 @@ func (a AssistantConfig) validate() error {
 	}
 	switch a.API {
 	case "anthropic-messages":
-		if a.Model == "" || a.Backend.Mode == "external_process" {
+		if a.Model == "" || (a.Backend.Mode != "" && a.Backend.Mode != "embedded") {
 			return errors.New("anthropic-messages requires an explicit model and embedded backend")
 		}
 	case "openai-responses", "openai-completions":
@@ -164,6 +165,12 @@ func (a AssistantConfig) validate() error {
 	u, e := url.Parse(a.BaseURL)
 	if err != nil || timeout <= 0 || timeout > 5*time.Minute || a.MaxRounds < 1 || a.MaxRounds > 12 || a.MaxToolCalls < 1 || a.MaxToolCalls > 24 || a.MaxTokens <= 0 || a.MaxTokens > 32768 || a.RequestsPerMinute <= 0 || a.DailyTokenBudget <= 0 {
 		return errors.New("invalid server.admin_reports.assistant endpoint, timeout or limits")
+	}
+	if a.Backend.Mode == "external_service" && (a.BaseURL != "" || a.APIKeyEnv != "") {
+		return errors.New("external_service owns its model endpoint and credentials")
+	}
+	if a.Backend.Mode == "external_service" {
+		return nil
 	}
 	if a.Backend.Mode == "external_process" {
 		if a.BaseURL != "" || a.APIKeyEnv != "" {
@@ -184,6 +191,9 @@ func (a AssistantConfig) validate() error {
 }
 
 func (a AssistantConfig) available() bool {
+	if a.Backend.Mode == "external_service" {
+		return a.Enabled && a.Backend.ExternalService != nil && len(os.Getenv(a.Backend.ExternalService.SigningKeyEnv)) >= 32
+	}
 	return a.Enabled && (a.Backend.Mode == "external_process" || os.Getenv(a.APIKeyEnv) != "")
 }
 

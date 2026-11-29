@@ -12,6 +12,7 @@ import (
 )
 
 type AssistantBackendConfig struct {
+	ExternalService *AssistantServiceConfig         `yaml:"external_service,omitempty" json:"external_service,omitempty"`
 	Mode            string                          `yaml:"mode,omitempty" json:"mode,omitempty"`
 	ExternalProcess *AssistantExternalProcessConfig `yaml:"external_process,omitempty" json:"external_process,omitempty"`
 }
@@ -27,6 +28,15 @@ type AssistantExternalProcessConfig struct {
 var externalEnvName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
 func (b AssistantBackendConfig) validate() error {
+	if b.Mode == "external_service" {
+		if b.ExternalProcess != nil || b.ExternalService == nil {
+			return errors.New("external_service requires only external_service configuration")
+		}
+		return b.ExternalService.validate()
+	}
+	if b.ExternalService != nil {
+		return errors.New("external_service requires external_service mode")
+	}
 	switch b.Mode {
 	case "", "embedded":
 		if b.ExternalProcess != nil {

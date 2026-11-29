@@ -40,6 +40,12 @@ func startAssistantRPCHealth(dir string, cfg AssistantConfig) *assistantRPCHealt
 		close(h.done)
 		return h
 	}
+	if cfg.Backend.Mode == "external_service" {
+		h := &assistantRPCHealth{mode: "external-service", cancel: cancel, done: make(chan struct{}), result: assistantRPCDiagnostic{Mode: "external-service", Ready: true, State: "ready"}}
+		cancel()
+		close(h.done)
+		return h
+	}
 	mode := "external-rpc"
 	h := &assistantRPCHealth{mode: mode, cancel: cancel, done: make(chan struct{})}
 	go func() {
