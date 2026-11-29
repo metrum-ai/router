@@ -24,6 +24,7 @@ import (
 type assistantRelay struct {
 	URL, Token              string
 	server                  *http.Server
+	embeddedTransport       *http.Transport
 	mu                      sync.Mutex
 	rounds, remaining, used int
 	active                  chan struct{}
@@ -39,6 +40,9 @@ func (a *assistantRelay) Close() {
 	a.mu.Unlock()
 	a.cancel()
 	_ = a.server.Close()
+	if a.embeddedTransport != nil {
+		a.embeddedTransport.CloseIdleConnections()
+	}
 	if active != nil {
 		<-active
 	}
@@ -46,6 +50,10 @@ func (a *assistantRelay) Close() {
 func (a *assistantRelay) Usage() int     { a.mu.Lock(); defer a.mu.Unlock(); return a.used }
 func (a *assistantRelay) Failure() error { a.mu.Lock(); defer a.mu.Unlock(); return a.failure }
 func (s *Service) newAssistantRelay(ctx context.Context, cfg AssistantConfig) (*assistantRelay, error) {
+	return s.startAssistantRelay(ctx, cfg, false)
+}
+
+func (s *Service) startAssistantRelay(ctx context.Context, cfg AssistantConfig, embedded bool) (*assistantRelay, error) {
 	cfg.defaults()
 	if err := cfg.validate(); err != nil {
 		return nil, errAssistantConfig
@@ -65,14 +73,22 @@ func (s *Service) newAssistantRelay(ctx context.Context, cfg AssistantConfig) (*
 	if err != nil || key == "" || s.httpClient == nil || cfg.MaxTokens < 1 || cfg.MaxRounds < 1 {
 		return nil, errAssistantConfig
 	}
-	listener, err := net.Listen("tcp4", "127.0.0.1:0")
-	if err != nil {
-		return nil, errAssistantNetwork
+	var listener net.Listener
+	var transport *http.Transport
+	if embedded {
+		pipe := newAssistantPipeListener()
+		listener = pipe
+		transport = &http.Transport{DialContext: pipe.dial}
+	} else {
+		listener, err = net.Listen("tcp4", "127.0.0.1:0")
+		if err != nil {
+			return nil, errAssistantNetwork
+		}
 	}
 	var secret [32]byte
 	rand.Read(secret[:])
 	ctx, cancel := context.WithCancel(ctx)
-	a := &assistantRelay{cancel: cancel, URL: "http://" + listener.Addr().String() + "/v1", Token: base64.RawURLEncoding.EncodeToString(secret[:]), remaining: cfg.MaxTokens}
+	a := &assistantRelay{embeddedTransport: transport, cancel: cancel, URL: "http://" + listener.Addr().String() + "/v1", Token: base64.RawURLEncoding.EncodeToString(secret[:]), remaining: cfg.MaxTokens}
 	client := *s.httpClient
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	a.server = &http.Server{BaseContext: func(net.Listener) context.Context { return ctx }, ReadHeaderTimeout: 3 * time.Second, IdleTimeout: 5 * time.Second, MaxHeaderBytes: 8192}

@@ -4,7 +4,10 @@
 // Package embeddedagent adapts the in-process agent library to router-owned capabilities.
 package embeddedagent
 
-import "errors"
+import (
+	"errors"
+	"net/http"
+)
 
 type Config struct {
 	Model, API, ReasoningEffort, Instruction string
@@ -16,6 +19,7 @@ type Message struct {
 	Content string `json:"content"`
 }
 type Relay struct {
+	Transport  http.RoundTripper
 	URL, Token string
 	Usage      func() int
 	Failure    func() error
