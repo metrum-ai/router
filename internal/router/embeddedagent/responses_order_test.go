@@ -6,6 +6,7 @@ package embeddedagent
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"reflect"
 	"strings"
 	"testing"
@@ -63,5 +64,28 @@ func TestLibraryResponsesOrderedReasoningReplay(t *testing.T) {
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatal("reasoning, phase or call order changed")
+	}
+}
+
+// A large terminal payload can reach the client before the relay flushes the
+// SSE delimiter. Closing the local HTTP body at that point aborts the writer.
+func TestResponsesTerminalHandoff(t *testing.T) {
+	body, relay := io.Pipe()
+	flushed := make(chan error, 1)
+	go func() {
+		_, err := io.WriteString(relay, "data: {\"type\":\"response.output_text.delta\",\"delta\":\"ready\"}\n\ndata: {\"type\":\"response.completed\"}\n")
+		if err == nil {
+			_, err = io.WriteString(relay, "\n")
+		}
+		relay.Close()
+		flushed <- err
+	}()
+	r, w := schema.Pipe[*schema.Message](4)
+	defer r.Close()
+	defer w.Close()
+	err := readLibraryResponses(body, w)
+	body.Close()
+	if flushErr := <-flushed; flushErr != nil || err != nil {
+		t.Fatalf("terminal decode=%v, relay flush=%v", err, flushErr)
 	}
 }
