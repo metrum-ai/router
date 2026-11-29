@@ -219,3 +219,30 @@ func TestAssistantOverviewProjectionRetainsWindow(t *testing.T) {
 		t.Fatal("accepted unverified period")
 	}
 }
+
+func TestAssistantRegistryUsageRankingCoverage(t *testing.T) {
+	projection := assistantReadProjections["usageByCaller"]
+	for _, test := range []struct {
+		page string
+		want bool
+	}{
+		{`{"mode":"top_n","returned":1,"has_more":false}`, true},
+		{`{"mode":"top_n","returned":1,"has_more":true}`, false},
+	} {
+		result, err := projection.project([]byte(`{"rows":[{"key":"writer","totalTokens":17}],"pagination":` + test.page + `}`))
+		if err != nil || result.Complete == nil || *result.Complete != test.want {
+			t.Fatalf("pagination %s: coverage %v, error %v", test.page, result.Complete, err)
+		}
+	}
+	if _, err := projection.project([]byte(`{"rows":[],"pagination":{"mode":"top_n","returned":1,"has_more":false}}`)); err == nil {
+		t.Fatal("reported complete coverage for a missing row")
+	}
+}
+
+func TestAssistantRegistryRankingBound(t *testing.T) {
+	rows := strings.Repeat(`{"key":"id"},`, 100) + `{"key":"last"}`
+	result, err := assistantReadProjections["usageByCaller"].project([]byte(`{"rows":[` + rows + `],"pagination":{"mode":"top_n","returned":101,"has_more":false}}`))
+	if err != nil || len(result.Rows) != 100 || result.Complete == nil || *result.Complete {
+		t.Fatalf("bounded projection lost coverage evidence: %v, %v", result.Complete, err)
+	}
+}

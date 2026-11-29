@@ -71,6 +71,10 @@ func (p assistantReadProjection) definition(op Operation) map[string]any {
 	}
 	description := op.Summary + ". Returns bounded rows of " + strings.Join(slices.Sorted(maps.Keys(p.Columns)), ", ") + "."
 	switch op.ID {
+	case "usageByCaller":
+		description += " The key column is the caller ID and secondaryKey is its project. Rows are ranked by cost. Check complete before ranking by another measure."
+	case "usageByKey":
+		description += " The key column identifies the token in usage records. For caller IDs accepted by quota and inventory reads, use usageByCaller. Rows are ranked by cost."
 	case "listConfigGroups":
 		description += " Use this inventory to discover group names. For a named group’s routing configuration, read getConfigGroup with its name."
 	case "getConfigGroup":
@@ -172,8 +176,9 @@ func (p assistantReadProjection) arguments(raw json.RawMessage) (map[string]stri
 }
 
 type assistantRegistryRows struct {
-	Rows   []map[string]any   `json:"rows"`
-	Period *adminReportPeriod `json:"period,omitempty"`
+	Complete *bool              `json:"complete,omitempty"`
+	Rows     []map[string]any   `json:"rows"`
+	Period   *adminReportPeriod `json:"period,omitempty"`
 }
 
 func (p assistantReadProjection) project(data []byte) (assistantRegistryRows, error) {
@@ -206,9 +211,23 @@ func (p assistantReadProjection) project(data []byte) (assistantRegistryRows, er
 		case map[string]any:
 			items = []any{rows}
 		case nil:
-			return result, nil
+			items = nil
 		default:
 			return result, unavailableTool
+		}
+	}
+	// A top-N report sorted by cost cannot establish a token ranking if additional
+	// rows were omitted. Only the handler's pagination can establish completeness.
+	if p.Window && p.Root == "rows" {
+		if page, ok := doc["pagination"].(map[string]any); ok && page["mode"] == "top_n" {
+			more, hasMore := page["has_more"].(bool)
+			returned, hasReturned := page["returned"].(json.Number)
+			count, err := returned.Int64()
+			if !hasMore || !hasReturned || err != nil || count != int64(len(items)) {
+				return result, unavailableTool
+			}
+			complete := !more && len(items) <= 100
+			result.Complete = &complete
 		}
 	}
 	for _, item := range items[:min(100, len(items))] {
