@@ -3,11 +3,7 @@
 
 # Reference configuration: NVIDIA datacenter (80 GB class)
 
-One NVIDIA 80 GB datacenter GPU serving a small always-resident model and a
-32B-class chat model, with the router in front and a separate escalation group
-to a frontier API. Everything here is deployable as it stands; the only inputs
-an operator supplies are the router image, three secrets and (optionally) a
-frontier key.
+Use [config.yaml](config.yaml) for the router model groups and [SIZING.md](SIZING.md) for hardware capacity estimates. Provision model servers separately and configure the router with their endpoints.
 
 ## Hardware
 
@@ -18,29 +14,10 @@ frontier key.
 | Disk | ≥ 200 GB free for the checkpoint download, the image and the weight cache (`hf-cache` volume) |
 | Driver | NVIDIA driver with container runtime ≥ 1.16 and `nvidia-container-toolkit` |
 | Network | Outbound HTTPS to `huggingface.co` and the frontier API; inbound only to the router port |
-| OS | Tested target: Ubuntu 24.04 LTS with Docker Engine 27+ and Compose v2 |
 
 Bill of materials: this configuration assumes an existing single-GPU server and
 adds no hardware. It is the tier to use when a team already owns a mid-range
 datacenter GPU.
-
-## Images
-
-| Role | Image | Digest |
-|---|---|---|
-| Model server (both slots) | `vllm/vllm-openai:v0.33.0` | `sha256:d825baf9ce4b1b6bfc5ecc7b79880c7e6748c65a72d697ce3d47607aafa84c6e` |
-| Router | operator-supplied `metrum-ai-router:<version>-linux-amd64` | digest of the release you deploy |
-
-Model weights are pinned by Hugging Face commit revision in `images.lock` and
-passed as `--revision`, so a redeploy resolves the same weights:
-
-| Slot | Model | Revision |
-|---|---|---|
-| `local-tiny` | `Qwen/Qwen3-1.7B` (Apache-2.0) | `70d244cc86ccca08cf5af4e1e306ecf908b1ad5e` |
-| `local-chat` | `Qwen/Qwen3-32B` (Apache-2.0) | `9216db5781bf21249d130ec9da846c4624c16137` |
-
-Resolve or refresh a pin with `docker buildx imagetools inspect <image>`; update
-`images.lock` and `compose.yaml` together, because the checker compares them.
 
 ## Model groups
 
@@ -59,89 +36,6 @@ upstream with the provider's authentication error.
 Cost control that applies to these static groups is the caller `quota` in
 `config.yaml` (2 000 requests and 4 M tokens per day, 100 M tokens per month,
 soft warning at 80 %). `spend_ceiling` does not apply to static groups.
-
-## Deploy
-
-The checked-in `token_hash` value `REPLACE_WITH_GENERATED_CALLER_TOKEN_HASH` is an intentionally invalid placeholder; generate a real caller token before serving and write the generated caller entry into this configuration.
-
-```sh
-cd deploy/reference/nvidia-datacenter
-mkdir -p state logs config
-cp config.yaml config/config.yaml
-# The runtime image runs as uid/gid 65532, so the directories it writes must
-# belong to that identity (see BINARY_INSTALL.md).
-sudo chown -R 65532:65532 config state logs
-
-export ROUTER_IMAGE=metrum-ai-router:<version>-linux-amd64   # required, never latest
-export LOCAL_VLLM_API_KEY="$(openssl rand -hex 24)"
-export ROUTER_ID_TRANSFORM_KEY="$(openssl rand -hex 64)"
-export REFERENCE_ADMIN_PASSWORD_HASH="$(htpasswd -bnBC 12 '' 'change-me' | tr -d ':\n')"
-export OPENAI_API_KEY=            # optional; leave empty until escalation is wanted
-
-docker compose config >/dev/null  # interpolation check before anything starts
-```
-
-Mint the caller before the stack starts; that is the step that needs the writable
-mount below. The router reads its configuration once at startup and does not watch
-the file — verified by renaming a group in `config.yaml` while a router was running:
-`/v1/models` kept the old set until the process restarted. Because the configuration
-*directory* is mounted, a rewrite is visible inside the container, so
-`docker compose up -d --force-recreate router` is enough to apply it (with a
-single-file mount the container stayed pinned to the original file and a rewrite
-could be missed even across a restart). A caller `allow` list that names a group you
-remove stops the router from starting. The token file goes to `state/`, which is
-mounted as a directory:
-
-```sh
-# The configuration is mounted read-only for the router, and a `compose run -v`
-# with the same target does NOT replace that mount (verified on Compose 2.26.1 and
-# v5.0.1), so compose.yaml takes the mode from ROUTER_CONFIG_MOUNT_MODE and this
-# step sets it to rw.
-ROUTER_CONFIG_MOUNT_MODE=rw docker compose run --rm --no-deps \
-  --entrypoint /app/bin/metrum-ai-routerctl \
-  router callers generate \
-  --owner-user reference-operator --project reference --env demo --key k1 \
-  --allow local-tiny,local-chat,escalate \
-  --config /app/config/config.yaml --write --token-out /app/state/demo.token
-chmod 0600 state/demo.token
-```
-
-Serving binaries do not apply application DDL, so the reviewed migration job runs
-next, while the router is stopped
-(see [BINARY_INSTALL.md](../../../docs/BINARY_INSTALL.md)).
-`verify-serving` refuses to pass while a bound data job is pending, so the job is
-resumed at checkpoint 0 first:
-
-```sh
-for action in plan apply; do
-  docker compose run --rm --no-deps --entrypoint /app/bin/metrum-ai-router-migrate \
-    router --action="$action" --driver=sqlite --db=/app/state/usage.sqlite --json
-done
-docker compose run --rm --no-deps --entrypoint /app/bin/metrum-ai-router-migrate \
-  router --action=resume --job=historical-usage-validation-v1 --checkpoint-ordinal=0 \
-  --driver=sqlite --db=/app/state/usage.sqlite --json
-for action in verify-serving status; do
-  docker compose run --rm --no-deps --entrypoint /app/bin/metrum-ai-router-migrate \
-    router --action="$action" --driver=sqlite --db=/app/state/usage.sqlite --json
-done
-```
-
-Then start the stack and check the surface:
-
-```sh
-docker compose up -d
-curl -fsS http://127.0.0.1:8080/readyz
-TOKEN="$(cat state/demo.token)"
-curl -fsS -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8080/v1/models
-```
-
-First boot downloads ~67 GB of checkpoints (Qwen3-32B is a BF16 repository; FP8 is applied at load, not at download) and pulls ~25 GB of image; the model servers report healthy
-only after that. `docker compose logs -f vllm-chat` shows progress.
-
-Teardown: `docker compose down` (add `-v` to drop the weight cache).
-
-The model servers publish on loopback (`TINY_VLLM_PORT`, `CHAT_VLLM_PORT`/`PRIMARY_VLLM_PORT`, `CODER_VLLM_PORT`) so the sweep can measure the
-direct-lane baseline; nothing but the router listens on a non-loopback address.
 
 ## Measured results
 
@@ -209,37 +103,3 @@ invoice; the arithmetic and the exact window are in
   shares the box.
 - Metrics, KV-aware routing, llm-d and multi-node scale-out are out of scope for
   this tier.
-- Digest pins were resolved on the date in `images.lock`; they are not updated
-  automatically, and a newer upstream tag is a deliberate change.
-
-## Rootless Podman
-
-AMD development platforms often run Podman, rootless by default. A hardware run found
-that the `chown -R 65532:65532` above fails there: in a rootless container, uid 65532
-is a *mapped* host uid, so the host directories do not belong to the identity the
-container writes as. It also found that a caller mint after the stack is up fails on
-the read-only configuration mount.
-
-The remedies below are **not yet verified on hardware** (the same run stopped before
-it could apply them). Until a rerun proves them, treat them as the starting point:
-
-```sh
-podman unshare chown -R 65532:65532 config state logs   # the ownership fix, in the namespace
-```
-
-or run the documented commands with `sudo`, i.e. rootful Podman, where the plain
-`chown` above is correct. For a late caller mint, override the config mount
-read-write for that one run:
-`docker compose run --rm --no-deps -v "$PWD/config:/app/config:rw" ...`.
-
-## Rerun
-
-```sh
-deploy/reference/harness/functional_smoke.sh nvidia-datacenter
-deploy/reference/harness/concurrency_sweep.sh nvidia-datacenter
-python3 scripts/check_reference_configs.py
-```
-
-The functional suite needs `ROUTER_BASE_URL`, `ROUTER_TOKEN` and
-`LOCAL_VLLM_API_KEY`; the sweep needs `ROUTER_BASE_URL`, a router token and the
-direct vLLM URL of the slot under test.

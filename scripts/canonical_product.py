@@ -95,7 +95,7 @@ OBSOLETE_PRODUCT_SLUGS = (
 )
 
 RELEASE_ARCHIVE_RE = re.compile(
-    rf"^{re.escape(PRODUCT_SLUG)}-(?P<version>.+?)(?P<docker>-docker)?-"
+    rf"^{re.escape(PRODUCT_SLUG)}-(?P<version>.+)(?<!-docker)-"
     r"(?!(?:linux-(?:amd64|arm64)\.zip|windows-(?:amd64|arm64)\.tar\.gz)$)"
     r"(?P<os>linux|windows)-(?P<arch>amd64|arm64)\.(?P<format>tar\.gz|zip)$"
 )

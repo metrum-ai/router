@@ -33,8 +33,6 @@ def seed_make_defaults() -> None:
         "PKG_NAME": "metrum-ai-router",
         "GOOS": "linux",
         "GOARCH": command_output(["go", "env", "GOARCH"], "amd64"),
-        "IMAGE_NAME": "metrum-ai-router",
-        "IMAGE_TAG": os.environ.get("VERSION") or command_output(["git", "describe", "--tags", "--always", "--dirty"], "dev") + "-linux-" + command_output(["go", "env", "GOARCH"], "amd64"),
     }
     for key, value in defaults.items():
         os.environ.setdefault(key, value)
@@ -117,8 +115,6 @@ def main() -> int:
         ("release artifact inventory self-test", [sys.executable, "scripts/release_artifact_inventory_test.py"]),
         ("release security evidence self-test", [sys.executable, "scripts/release_security_evidence_test.py"]),
         ("release matrix artifact selection self-test", [sys.executable, "scripts/validate_release_matrix_test.py"]),
-        ("docker context validator", [sys.executable, "scripts/validate_docker_context.py"]),
-        ("compose security validator", ["bash", "scripts/check_compose_security.sh"]),
     ]
 
     ok = True

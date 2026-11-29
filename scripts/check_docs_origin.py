@@ -50,7 +50,6 @@ SCAN_GLOBS = (
     "docs-site/docusaurus.config.js",
     # Package metadata and package-shipped config.
     "docs-site/package.json",
-    "Dockerfile",
     "config.example.yaml",
     "config.minimal.example.yaml",
     "deploy/**/*",

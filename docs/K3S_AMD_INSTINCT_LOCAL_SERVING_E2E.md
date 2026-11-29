@@ -212,7 +212,7 @@ Chart deployment name is typically
 allocatable GPUs return (example: 8). Node labels `accelerator=amd` /
 `vendor=amd` must match serving `nodeSelector` if those are set.
 
-## 3. Build router image and CLIs
+## 3. Prepare the router image and CLIs
 
 Build CLIs to a **temp** directory (not the repo):
 
@@ -221,12 +221,10 @@ mkdir -p /tmp/smart-router-amd/bin /tmp/smart-router-amd/protected
 go build -o /tmp/smart-router-amd/bin/metrum-ai-routerctl \
   ./cmd/metrum-ai-routerctl
 
-VERSION="$(git rev-parse --short HEAD)"
-IMAGE_TAG="${VERSION}-linux-amd64"
-docker build -t "metrum-ai-router:${IMAGE_TAG}" .
+IMAGE_TAG="<validated-linux-amd64-tag>"
 ```
 
-Import into k3s (requires sudo on a default install):
+Supply an operator-built image named `metrum-ai-router:${IMAGE_TAG}`. Import it into k3s (requires sudo on a default install):
 
 ```bash
 docker save "metrum-ai-router:${IMAGE_TAG}" | sudo k3s ctr images import -

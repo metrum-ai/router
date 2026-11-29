@@ -51,7 +51,7 @@ the tier README records it and does not round up.
 
 ## Memory plan
 
-Model facts are pinned in `images.lock` (Hugging Face revisions). KV arithmetic:
+The following KV arithmetic uses the model architectures from the recorded run:
 
 | Slot | Model | Weights | Layers | KV heads | Head dim | KV bytes/token |
 |---|---|---|---|---|---|---|

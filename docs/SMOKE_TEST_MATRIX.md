@@ -28,7 +28,7 @@ Repeated upstream HTTP 400s are compatibility evidence. Do not rely on weighted 
 
 | Change type | Required smoke |
 |---|---|
-| Config validation | YAML parse and `docker compose config` |
+| Config validation | YAML parse |
 | API compatibility dependency bootstrap | `python3 scripts/api_compat_bootstrap_test.py`; it proves a failed locked Python provision stops before Go provisioning, a failed normal bootstrap stops before offline conformance, clean-cache offline use fails closed, and offline conformance succeeds only after bootstrap |
 | Health/deploy | `/readyz`, `/version`, router logs |
 | Auth/allow list | `/v1/models` with caller token |
@@ -218,13 +218,13 @@ On 2026-06-30, direct Fireworks `accounts/fireworks/models/deepseek-v4-flash` pa
 
 ## Release Validation Matrix
 
-Use the release validation matrix before handing a binary, Docker package, Compose bundle, or Kubernetes manifest set to another operator:
+Use the release validation matrix before handing a binary or Kubernetes manifest set to another operator:
 
 ```bash
 make release-validation-matrix
 ```
 
-The target runs the package-content self-tests, build-metadata validator, clean-tree validator self-test, Docker build-context guard, Compose security check, and Kubernetes overlay rendering when `kubectl` or `kustomize` is available. It does not require provider keys, router tokens, a Docker daemon, or a live Kubernetes cluster. After packages are built, run the same matrix with artifact validation:
+The target runs the package-content self-tests, build-metadata validator, clean-tree validator self-test, and Kubernetes overlay rendering when `kubectl` or `kustomize` is available. It does not require provider keys, router tokens, a Docker daemon, or a live Kubernetes cluster. After packages are built, run the same matrix with artifact validation:
 
 ```bash
 python3 scripts/validate_release_matrix.py --include-artifacts
@@ -234,8 +234,6 @@ Full package creation and live deployment validation remain separate, potentiall
 
 ```bash
 make package-all
-make package-docker-all
-make e2e-compose-live
 ```
 
 ## Release Package Smokes
@@ -247,10 +245,7 @@ Release packaging smokes prove that artifacts are deterministic, external-safe, 
 | Package validation self-test | `python3 scripts/validate_package_contents_test.py` and `python3 scripts/validate_release_clean_test.py` |
 | Binary amd64 package | Clean tree, `make package-all`, validate `dist/metrum-ai-router-*-linux-amd64.tar.gz`, confirm x86-64 ELF binaries |
 | Binary arm64 package | Clean tree, `make package-all`, validate `dist/metrum-ai-router-*-linux-arm64.tar.gz`, confirm aarch64 ELF binaries |
-| Docker amd64 package | Docker daemon available, `make package-docker-all`, validate `dist/metrum-ai-router-*-docker-linux-amd64.tar.gz`, load image tar, run `/app/bin/metrum-ai-router --version` and helper `--version` commands |
-| Docker arm64 package | Docker daemon and buildx platform support available, `make package-docker-all`, validate `dist/metrum-ai-router-*-docker-linux-arm64.tar.gz`, load image tar, run `/app/bin/metrum-ai-router --version` and helper `--version` commands where runner architecture or emulation allows |
 | macOS release host | Confirm package tarballs contain no AppleDouble `._*` entries; package recipes set `COPYFILE_DISABLE=1` and validator rejects any accidental metadata entries |
-| Compose assets | Extract Docker package, verify `compose/.env` pins `SMART_LLMROUTER_VERSION=<version>-linux-<arch>`, set deployment-owned passwords/DSNs, and run `docker compose config >/dev/null` |
 
 ## Evidence Evaluation Smokes
 

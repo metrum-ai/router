@@ -4,12 +4,10 @@ Use this runbook for production issues reported by users or monitoring.
 
 ## Deployment Shape
 
-First identify the deployment under test: standalone binary, Docker Compose,
-or generic Kubernetes. Use only the procedure for that deployment and its
+First identify the deployment under test: standalone binary or generic Kubernetes. Use only the procedure for that deployment and its
 currently authenticated operator session.
 
-Docker Compose remains a supported self-hosted option documented in [Docker
-deployment](DOCKER_DEPLOYMENT.md). Keep all hosts, namespaces, protected
+Keep all hosts, namespaces, protected
 profile references, credentials, and live evidence deployment-owned and
 outside this public tree.
 
@@ -91,20 +89,8 @@ kubectl logs deploy/router -n <namespace> --tail=200
 ```
 
 Release and configuration changes follow the deployment owner's approved
-change process for the binary, Compose, or Kubernetes install under test.
-See [Deployment](DEPLOYMENT.md) and [Docker deployment](DOCKER_DEPLOYMENT.md).
-
-For self-hosted Compose installs, inspect the operator host with the deployment
-owner's SSH identity and path—never commit private IPs, key paths, or production
-hostnames into this runbook:
-
-```bash
-# Compose example on the operator host (paths are deployment-owned):
-# ssh -i <operator-ssh-key> <user>@<operator-host> \
-#   'cd /opt/smart-llmrouter/compose && sudo docker compose ps'
-```
-
-Self-hosted Compose package refreshes use `scripts/compose_package_upgrade.py` (`plan`, then `apply --remote`). A deliberate empty Compose Postgres usage store uses `scripts/compose_clean_cutover.py` (`plan`, then `apply --confirm-reset-usage reset-postgres-data --remote`). Do not invent a host unpacker or `docker compose down` with volumes. See `docs/DOCKER_DEPLOYMENT.md` and `docs/DATA_MIGRATIONS.md`.
+change process for the binary or Kubernetes install under test.
+See [Deployment](DEPLOYMENT.md).
 
 ## Request ID Investigation
 
@@ -522,13 +508,7 @@ ORDER BY events DESC;
 
 ## Logs
 
-Recent router logs on a Compose operator host (replace identity and path with
-deployment-owned values):
-
-```bash
-# ssh -i <operator-ssh-key> <user>@<operator-host> \
-#   'cd /opt/smart-llmrouter/compose && sudo docker compose logs --tail=200 router'
-```
+Read recent logs from the service manager on the router host.
 
 Prefer DB traces for request-level details because logs should remain sanitized and compact.
 

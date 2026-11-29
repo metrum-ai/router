@@ -392,7 +392,7 @@ class CheckSeparationTest(unittest.TestCase):
             checker.ROOT / "README.md",
             checker.ROOT / "docs-site" / "docs",
             checker.ROOT / "config.example.yaml",
-            checker.ROOT / "deploy" / "Caddyfile.compose",
+            checker.ROOT / "deploy" / "Caddyfile",
         ):
             with self.subTest(expected=str(expected)):
                 self.assertIn(expected, checker.PUBLIC_DOC_PATHS)
@@ -493,7 +493,6 @@ class BrandingCoverageTest(unittest.TestCase):
 
     def test_covers_harness_and_generator_scripts(self) -> None:
         self.assert_category_covered(
-            "scripts/compose_live_e2e.sh",
             "scripts/live_cli_c_e2e.sh",
             "scripts/reasoning_smoke.py",
             "scripts/local_launch_path_smoke.py",

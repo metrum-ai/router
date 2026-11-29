@@ -68,11 +68,6 @@ def engine_for(reference: str) -> str | None:
     return None
 
 
-def resolve_variable_default(reference: str) -> str:
-    """Resolve a Compose `${NAME:-image}` default without reading the environment."""
-    return re.sub(r"\$\{[^}:]+:-([^}]+)\}", lambda match: match.group(1), reference)
-
-
 def version_from_reference(reference: str) -> str:
     base = reference.split("@", 1)[0]
     if ":" not in base:
@@ -124,7 +119,7 @@ def enumerate_images(deploy_root: Path = DEPLOY) -> list[EngineImage]:
     images: dict[tuple[Path, str], EngineImage] = {}
     for path in sorted(deploy_root.rglob("*")):
         is_yaml = path.suffix.lower() in {".yaml", ".yml"}
-        if not path.is_file() or (not is_yaml and path.name != "images.lock"):
+        if not is_yaml or not path.is_file():
             continue
         try:
             content = path.read_text(encoding="utf-8")
@@ -134,12 +129,9 @@ def enumerate_images(deploy_root: Path = DEPLOY) -> list[EngineImage]:
         except (OSError, yaml.YAMLError) as exc:
             raise GateError(f"cannot parse deployment YAML: {display_path(path)}") from exc
         for document in documents:
-            for raw_reference in image_values(document):
-                reference = resolve_variable_default(raw_reference)
+            for reference in image_values(document):
                 engine = engine_for(reference)
                 if engine is None:
-                    if engine_for(raw_reference):
-                        raise GateError(f"cannot resolve engine image variable in {display_path(path)}")
                     continue
                 image = EngineImage(path, reference, engine, engine, version_from_reference(reference))
                 images[(path, reference)] = image

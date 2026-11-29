@@ -62,7 +62,7 @@ jobs:
 
   # docs-qa checks Markdown, configuration and links with Python and Go, but it
   # never compiles the site. A page can therefore break the MDX build that
-  # make docker-image, release packaging and the gate image depend on (#753).
+  # release packaging and the gate image depend on (#753).
   # This job compiles the site exactly as release packaging does. It runs on the
   # standard ARC pool, not the small one: the small runner was starved and lost
   # communication during the first attempt at this build.

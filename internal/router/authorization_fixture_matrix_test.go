@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strings"
 	"testing"
@@ -67,12 +66,6 @@ func TestV47AuthorizationFixtureMatrix(t *testing.T) {
 		raw, err := os.ReadFile(path)
 		if err != nil {
 			return err
-		}
-		// The edge installer template uses @@TOKEN@@ placeholders. Render
-		// deterministic non-secret fixture strings before YAML parsing; the
-		// authorization projection contains no numeric installer fields.
-		if strings.HasSuffix(path, "deploy/edge/config.template.yaml") {
-			raw = regexp.MustCompile(`@@[A-Z_]+@@`).ReplaceAll(raw, []byte("fixture"))
 		}
 		// Resolve identity/domain placeholders deterministically rather than
 		// freezing unexpanded ${...} strings or ambient secret values.

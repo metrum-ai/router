@@ -39,7 +39,6 @@ const sidebars = {
       items: [
         "installation/index",
         "installation/deployment-artifacts",
-        "installation/edge-bundle",
         "installation/binary",
         "installation/kubernetes",
         "installation/package-validation",

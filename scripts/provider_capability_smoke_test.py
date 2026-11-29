@@ -141,9 +141,8 @@ def main() -> int:
     require(skipped_make.returncode == 0 and "WARNING: SKIP_TESTS=true" in skipped_make.stdout, "explicit skip must be visible")
     invalid_skip = subprocess.run(["make", "capability-smoke-unit", "SKIP_TESTS=1"], cwd=ROOT, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     require(invalid_skip.returncode != 0 and "must be true or false" in invalid_skip.stderr, "invalid skip must fail")
-    for target in ("package-one-no-docs", "docker-image-no-docs", "package-docker-one-no-docs"):
-        dry_run = subprocess.run(["make", "-n", target], cwd=ROOT, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-        require(dry_run.returncode == 0 and "provider_capability_smoke.py unit" in dry_run.stdout, f"{target} bypasses capability gate")
+    dry_run = subprocess.run(["make", "-n", "package-one-no-docs"], cwd=ROOT, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    require(dry_run.returncode == 0 and "provider_capability_smoke.py unit" in dry_run.stdout, "package-one-no-docs bypasses capability gate")
     print("Provider capability smoke regression tests passed")
     return 0
 

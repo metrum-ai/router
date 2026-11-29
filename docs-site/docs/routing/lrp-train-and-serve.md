@@ -42,17 +42,7 @@ and frontier APIs under one token and usage plane. Current router egress
 requires **same-namespace loopback** for LRP (`http://127.0.0.1:18093/route`).
 A separate Kubernetes Service on that port is rejected.
 
-Non-production Compose sketch (share the router network namespace):
-
-```yaml
-# Example only. Review image tags, secrets, and probes before any cluster use.
-lrp:
-  image: example.com/lrp:<immutable-tag>
-  network_mode: "service:router"
-  volumes:
-    - ./lrp-bundle:/bundle:ro
-    - ./lrp.yaml:/config/lrp.yaml:ro
-```
+In Kubernetes, place the router and LRP containers in the same pod.
 
 ## Offline commands
 

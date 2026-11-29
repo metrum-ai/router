@@ -1,5 +1,9 @@
 # Agent instructions
 
+## Deployment
+
+Releases ship router binaries. Kubernetes operators supply and validate their own router image. The repository no longer provides Docker or Compose installation tooling.
+
 ## Definition of done
 
 Do not treat a change as done until the relevant end-to-end check has been run

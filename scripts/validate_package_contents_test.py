@@ -60,32 +60,6 @@ def assert_offline_package_documentation_contract() -> None:
             if package_file not in section:
                 raise AssertionError(f"{path}: binary package manifest omits {package_file}")
 
-    dockerfile = (repository / "Dockerfile").read_text(encoding="utf-8")
-    docker_build_steps = (
-        "COPY docs-site/package.json docs-site/package-lock.json ./docs-site/",
-        "RUN npm ci --prefix docs-site --no-audit --no-fund",
-        "COPY . .",
-        "RUN DOCS_ROUTER_VERSION=$VERSION DOCS_ROUTER_COMMIT=$COMMIT "
-        "DOCS_ROUTER_BUILD_DATE=$BUILD_DATE npm run build --prefix docs-site",
-        "ARG TARGETARCH",
-    )
-    positions = [dockerfile.find(step) for step in docker_build_steps]
-    if -1 in positions or positions != sorted(positions):
-        raise AssertionError(
-            "Dockerfile: docs dependencies must be installed from the lockfile before "
-            "the source copy, and the docs build must remain architecture-independent"
-        )
-    for runtime_binary in (
-        "metrum-ai-router",
-        "metrum-ai-router-token-gen",
-        "metrum-ai-router-usage-report",
-        "metrum-ai-router-migrate",
-        "metrum-ai-routerctl",
-    ):
-        expected_copy = f"COPY --from=build /out/{runtime_binary} /app/bin/{runtime_binary}"
-        if expected_copy not in dockerfile:
-            raise AssertionError(f"Dockerfile: missing runtime binary copy: {runtime_binary}")
-
 
 def write_allowlist(root: Path) -> Path:
     allowlist = root / "allowlist.txt"
@@ -176,75 +150,12 @@ def binary_package_files(root: str = "metrum-ai-router-v1.0.0-linux-amd64") -> d
     return files
 
 
-def docker_image_tar(
-    extra_layer_files: dict[str, str | bytes] | None = None,
-    *,
-    arch: str = "amd64",
-) -> bytes:
-    layer_data = io.BytesIO()
-    with tarfile.open(fileobj=layer_data, mode="w") as layer:
-        for name in [
-            "app/bin/metrum-ai-router",
-            "app/bin/metrum-ai-router-token-gen",
-            "app/bin/metrum-ai-router-usage-report",
-            "app/bin/metrum-ai-router-migrate",
-            "app/bin/metrum-ai-routerctl",
-        ]:
-            data = elf(62)
-            info = tarfile.TarInfo(name)
-            info.size = len(data)
-            layer.addfile(info, io.BytesIO(data))
-        for name, content in (extra_layer_files or {}).items():
-            data = content if isinstance(content, bytes) else content.encode("utf-8")
-            info = tarfile.TarInfo(name)
-            info.size = len(data)
-            layer.addfile(info, io.BytesIO(data))
-    layer_blob = layer_data.getvalue()
-
-    image_data = io.BytesIO()
-    with tarfile.open(fileobj=image_data, mode="w") as image:
-        manifest = [{"Config": "config.json", "RepoTags": ["metrum-ai-router:v1.0.0-linux-amd64"], "Layers": ["layer.tar"]}]
-        config = {"architecture": arch, "os": "linux"}
-        for name, content in {
-            "manifest.json": json.dumps(manifest).encode("utf-8"),
-            "config.json": json.dumps(config).encode("utf-8"),
-            "layer.tar": layer_blob,
-        }.items():
-            info = tarfile.TarInfo(name)
-            info.size = len(content)
-            image.addfile(info, io.BytesIO(content))
-    return image_data.getvalue()
-
-
 def windows_package_files(root: str = "metrum-ai-router-v1.0.0-windows-amd64") -> dict[str, str | bytes]:
     files = binary_package_files(root)
     for name in validate_package_contents.PACKAGE_BINARIES:
         linux_path = f"{root}/{name}"
         files.pop(linux_path)
         files[f"{root}/{name}.exe"] = pe(0x8664)
-    return files
-
-
-def docker_package_files(root: str = "metrum-ai-router-v1.0.0-docker-linux-amd64") -> dict[str, str | bytes]:
-    files: dict[str, str | bytes] = {
-        f"{root}/compose/docker-compose.yml": "services: {}\n",
-        f"{root}/compose/docker-compose.postgres-localhost.yml": "services: {}\n",
-        f"{root}/compose/Caddyfile.compose": ":80\n",
-        f"{root}/compose/.env.example": "SMART_LLMROUTER_VERSION=v1.0.0-linux-amd64\n",
-        f"{root}/compose/.env": "SMART_LLMROUTER_VERSION=v1.0.0-linux-amd64\n",
-        f"{root}/config/config.example.yaml": "server: {}\n",
-        f"{root}/config/config.dev.example.yaml": "server: {}\n",
-        f"{root}/config/env.example.json": "{}\n",
-        f"{root}/images/metrum-ai-router-v1.0.0-linux-amd64.tar": docker_image_tar(),
-    }
-    files.update(
-        {
-            f"{root}/{name}": "license notice\n"
-            for name in ("LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.md", "MODEL_LICENSES.md")
-        }
-    )
-    for doc in PACKAGE_DOCS:
-        files[f"{root}/docs/{doc}"] = "package-safe docs\n"
     return files
 
 
@@ -293,43 +204,9 @@ def main() -> int:
         write_tar(missing_cli, missing_cli_files)
         expect_errors(missing_cli, allowlist, ["required package file is missing: bin/metrum-ai-routerctl"])
 
-        good_docker = root / "metrum-ai-router-v1.0.0-docker-linux-amd64.tar.gz"
-        write_tar(good_docker, docker_package_files())
-        expect_ok(good_docker, allowlist)
-
-        wrong_image_arch = root / "metrum-ai-router-v1.0.0-docker-linux-amd64.tar.gz"
-        wrong_image_arch_files = docker_package_files()
-        wrong_image_arch_files[
-            "metrum-ai-router-v1.0.0-docker-linux-amd64/images/metrum-ai-router-v1.0.0-linux-amd64.tar"
-        ] = docker_image_tar(arch="arm64")
-        write_tar(wrong_image_arch, wrong_image_arch_files)
-        expect_errors(wrong_image_arch, allowlist, ["image platform linux/arm64 does not match linux/amd64"])
-
-        wrong_root = root / "metrum-ai-router-v1.0.0-linux-amd64.tar.gz"
-        write_tar(wrong_root, binary_package_files("another-root"))
-        expect_errors(wrong_root, allowlist, ["top-level directory must be"])
-
-        extra_image = root / "extra-image.tar.gz"
-        extra_image_files = docker_package_files()
-        extra_image_files["metrum-ai-router-v1.0.0-docker-linux-amd64/images/extra.tar"] = docker_image_tar()
-        write_tar(extra_image, extra_image_files)
-        expect_errors(extra_image, allowlist, ["unexpected package file included"])
-
-        image_source_path = root / "image-source-path.tar.gz"
-        image_source_files = docker_package_files()
-        image_source_files["metrum-ai-router-v1.0.0-docker-linux-amd64/images/metrum-ai-router-v1.0.0-linux-amd64.tar"] = (
-            docker_image_tar({"app/docs/PRODUCTION_RUNBOOK.md": "private\n"})
-        )
-        write_tar(image_source_path, image_source_files)
-        expect_errors(image_source_path, allowlist, ["forbidden runtime/source path"])
-
-        image_source_dot_path = root / "image-source-dot-path.tar.gz"
-        image_source_dot_files = docker_package_files()
-        image_source_dot_files["metrum-ai-router-v1.0.0-docker-linux-amd64/images/metrum-ai-router-v1.0.0-linux-amd64.tar"] = (
-            docker_image_tar({"./app/internal/router/secret.go": "private\n"})
-        )
-        write_tar(image_source_dot_path, image_source_dot_files)
-        expect_errors(image_source_dot_path, allowlist, ["forbidden runtime/source path"])
+        retired_package = root / "metrum-ai-router-v1.0.0-docker-linux-amd64.tar.gz"
+        write_tar(retired_package, binary_package_files())
+        expect_errors(retired_package, allowlist, ["unsupported release package"])
 
         binary_source_path = root / "binary-source-path.tar.gz"
         binary_source_files = binary_package_files()
