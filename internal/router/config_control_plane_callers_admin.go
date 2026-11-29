@@ -576,6 +576,7 @@ func (h *callerAdminHandler) issue(w http.ResponseWriter, r *http.Request, prepa
 		return
 	}
 	var req preparedHoneytokenRequest
+	var quota *QuotaConfig
 	decoder := json.NewDecoder(r.Body)
 	var decodeErr error
 	if prepared {
@@ -583,10 +584,12 @@ func (h *callerAdminHandler) issue(w http.ResponseWriter, r *http.Request, prepa
 	} else {
 		fields := struct {
 			*preparedHoneytokenRequest
+			Quota     *QuotaConfig    `json:"quota,omitempty"`
 			TokenHash json.RawMessage `json:"token_hash"`
 			TokenID   json.RawMessage `json:"token_id"`
 		}{preparedHoneytokenRequest: &req}
 		decodeErr = decoder.Decode(&fields)
+		quota = fields.Quota
 		if decodeErr == nil && (fields.TokenHash != nil || fields.TokenID != nil) {
 			writeCallerAdminError(w, http.StatusUnprocessableEntity, "callers-prepared-verifier-forbidden")
 			return
@@ -631,8 +634,8 @@ func (h *callerAdminHandler) issue(w http.ResponseWriter, r *http.Request, prepa
 		generated.Token = ""
 	}
 	caller := generated.Caller
-	if req.Quota != nil {
-		caller.Quota = *req.Quota
+	if quota != nil {
+		caller.Quota = *quota
 	}
 	{
 		var document configControlPlaneDocumentRow
