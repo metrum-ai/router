@@ -88,7 +88,7 @@ func (s *Service) assistantReadCatalog(r *http.Request, sub adminAuthSubject) ([
 		if deniedGlobal && (project != "" || environment != "") {
 			for _, tool := range tools {
 				fn := tool["function"].(map[string]any)
-				fn["description"] = fn["description"].(string) + " The router filters source rows to this session's report domain before computing totals or grouping. Rows without a domain column are still domain-scoped."
+				fn["description"] = fn["description"].(string) + " This session's report data is filtered to its authorized domain before computing totals or grouping. Rows without a domain column are still domain-scoped."
 			}
 		}
 	}
