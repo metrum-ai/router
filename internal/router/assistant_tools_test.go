@@ -112,7 +112,7 @@ func TestAssistantWeeklySummaryFitsModelTransport(t *testing.T) {
 	if err := json.Unmarshal(wire.Bytes(), &frame); err != nil {
 		t.Fatal(err)
 	}
-	if len(frame.Data) != 4 {
+	if len(frame.Data) != 5 || !reflect.DeepEqual(frame.Data["scope"], map[string]any{"kind": "domain", "project": "local", "environment": "test"}) {
 		t.Fatalf("unexpected summary fields: %v", reflect.ValueOf(frame.Data).MapKeys())
 	}
 	for _, key := range []string{"summary", "byGroup", "byProvider"} {
