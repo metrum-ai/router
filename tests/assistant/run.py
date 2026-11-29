@@ -8,12 +8,11 @@ import json
 import os
 from pathlib import Path
 import re
-import socket
 import subprocess
 import tempfile
 import time
-from urllib.error import HTTPError, URLError
-from urllib.request import urlopen
+from http.client import HTTPConnection
+from urllib.parse import urlsplit
 
 from meter import Meter
 from readiness import ReadinessFailure, wait_for_assistant
@@ -26,12 +25,6 @@ TEST_PASSWORD = "eval-only-dummy-local-9ae80894"
 TEST_HASH = "$2b$12$dTDN8IR1rMzAnrJWWWlTJeRGVHB0dRr.5MTm.pfAIOSnEgUXPg81q"
 CHILD_ENV = ("PATH", "HOME", "TMPDIR", "PLAYWRIGHT_BROWSERS_PATH", "LANG")
 CODE = re.compile(r"[a-zA-Z0-9._:/-]{1,120}\Z")
-
-
-def free_port():
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
-        return sock.getsockname()[1]
 
 
 def read_cases(selected):
@@ -50,34 +43,49 @@ def read_cases(selected):
 
 @contextmanager
 def fixture(binary, directory, meter, env):
-    port = free_port()
+    # Replay does not require the Linux real-fixture transport.
+    from fixture_transport import fixture_endpoints, router_identity
+
     child = dict(env, OPENAI_API_KEY=meter.token, DATA_DIR=str(directory),
-                 ROUTER_BIN=str(binary), PORT=str(port), ROUTER_ADMIN_PASSWORD_HASH=TEST_HASH,
+                 ROUTER_BIN=str(binary), PORT="0", ROUTER_ADMIN_PASSWORD_HASH=TEST_HASH,
                  ASSISTANT_EVAL="1", ASSISTANT_EVAL_MODEL_URL=meter.base_url)
     proc = subprocess.Popen(["sh", ROOT / "examples/admin-assistant/start.sh"], cwd=ROOT,
                             env=child, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
-        url = f"http://127.0.0.1:{port}/admin/"
         deadline = time.monotonic() + 60
-        while True:
-            if proc.poll() is not None or time.monotonic() >= deadline:
-                raise RuntimeError("Seeded router did not start within 60 seconds")
+        identity = None
+        key = directory/"database/oracle.key"
+        while not identity:
+            if proc.poll() is not None:
+                raise RuntimeError("fixture-preview-exited")
+            if time.monotonic() >= deadline:
+                raise RuntimeError("fixture-router-startup-timeout" if key.is_file() else "fixture-seed-timeout")
+            if key.is_file():
+                try:
+                    identity = router_identity(proc, directory, binary)
+                except (FileNotFoundError, ConnectionRefusedError):
+                    pass
+            if not identity:
+                time.sleep(.1)
+        with fixture_endpoints(*identity, directory) as (url, oracle):
+            # Recheck ancestry after fixture_endpoints has pinned the PID.
+            if router_identity(proc, directory, binary) != identity:
+                raise RuntimeError("fixture-router-owner")
+            endpoint = urlsplit(url)
+            conn = HTTPConnection(endpoint.hostname, endpoint.port, timeout=5)
             try:
-                with urlopen(url, timeout=1):
-                    raise RuntimeError("Unauthenticated fixture exposed the console")
-            except HTTPError as err:
-                if err.code == 401:
-                    break
-            except (OSError, URLError):
-                pass
-            time.sleep(0.25)
-        try:
-            wait_for_assistant(url, "admin", TEST_PASSWORD)
-        except ReadinessFailure as exc:
-            env = dict(env, ASSISTANT_FIXTURE_FAILURE=str(exc))
-        yield dict(env, ASSISTANT_CONSOLE_URL=url, ASSISTANT_TEST_PASSWORD=TEST_PASSWORD,
-                   ASSISTANT_VIEWER_PASSWORD=TEST_PASSWORD, ASSISTANT_ADMIN_SOCKET=str(directory/"oracle.sock"),
-                   ASSISTANT_ADMIN_TOKEN=(directory/"database/oracle.key").read_text().strip())
+                conn.request("GET", endpoint.path)
+                if conn.getresponse().status != 401:
+                    raise RuntimeError("fixture-console-authentication")
+            finally:
+                conn.close()
+            try:
+                wait_for_assistant(url, "admin", TEST_PASSWORD)
+            except ReadinessFailure as exc:
+                env = dict(env, ASSISTANT_FIXTURE_FAILURE=str(exc))
+            yield dict(env, ASSISTANT_CONSOLE_URL=url, ASSISTANT_TEST_PASSWORD=TEST_PASSWORD,
+                       ASSISTANT_VIEWER_PASSWORD=TEST_PASSWORD, ASSISTANT_ADMIN_SOCKET=str(oracle),
+                       ASSISTANT_ADMIN_TOKEN=key.read_text().strip())
     finally:
         proc.terminate()
         proc.wait(timeout=80)
