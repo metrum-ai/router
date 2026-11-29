@@ -753,7 +753,11 @@ func (q *quotaStore) saveLocked() error {
 func quotaStateIntegrityKey(cfg *Config) ([]byte, string) {
 	parts := []string{"smart-llmrouter quota state v1"}
 	if cfg != nil {
-		parts = append(parts, cfg.StatePath)
+		path := cfg.declaredStatePath
+		if path == "" {
+			path = cfg.StatePath
+		}
+		parts = append(parts, path)
 	}
 	return stateIntegrityMaterial(parts...)
 }
