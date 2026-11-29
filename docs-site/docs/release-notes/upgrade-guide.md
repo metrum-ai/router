@@ -5,6 +5,22 @@ doc_type: reference
 
 # Upgrade Guide
 
+## Console backup confirmation
+
+Operators with console writes enabled and the global `admin:backup` write grant can confirm backup requests. Existing operation-status and download permissions still apply.
+
+Existing `admin:audit` delete grants now permit typed confirmation of the oldest anchored usage audit event in the signed-in console credential domain when console writes are enabled. Audit read access alone does not grant deletion.
+
+## Project-wide membership grants
+
+Existing memberships with an empty environment are available at `/admin/v1/projects/{project}/memberships` without a data migration. To delegate access, grant `admin:memberships` action `read` or `write` in the exact project domain. Environment-scoped grants continue to apply only to their environment.
+
+## Caller metadata and scoped edits
+
+Existing callers load with empty descriptive labels. To delegate caller edits, grant the operator `admin:callers` action `update` on the intended project/environment and, for scoped API keys, enable `admin:callers:update`. Existing credentials continue to work. No database migration is required.
+
+To delegate retired caller deletion, grant `admin:callers` action `delete` in the caller’s project/environment and enable `admin:callers:delete` for scoped API keys. Revoke the caller before running `metrum-ai-routerctl callers delete [admin flags] CALLER_ID`.
+
 ## Breaking change for v5.0.0 callers without quotas
 
 Before starting v5.1, check that every caller resolves to a quota. The router checks the caller, its environment, its project and then `server.quota_defaults`. Existing positive limits count. To permit unlimited usage, declare `unlimited: true` explicitly. Startup diagnostics identify callers that still need a policy.
@@ -39,6 +55,11 @@ Remove the legacy `server.admin_reports.assistant.runtime` setting during upgrad
 Authenticated discovery at `{root}/api/assistant/info` returns HTTP 202 with `runtime.state=starting` and a `Retry-After` header during the per-process Pi capability check. The console waits automatically. API clients can poll until HTTP 200 with `runtime.state=ready` or HTTP 503 with `runtime.state=failed`. A failed probe includes a safe diagnostic class; correct the reported runtime problem and restart.
 
 To enable API key inventory in chat, grant `admin:assistant/use` and the operations needed by the operator. Caller inventory uses `admin:callers/list` in the selected domain. Quota details require `admin:quotas/read`. Admin client inventory requires the global `admin:clients/list` grant, detail requires `get`, and effective permission review requires `review`. Existing grants continue to apply.
+
+Set `server.admin_reports.assistant.allow_console_writes: true` on a database-backed deployment to enable proposals for caller edits, quota changes and revocations. The default is `false`. An operator needs the corresponding `admin:callers/update`, `admin:quotas/write` or `admin:callers/revoke` grant for the target domain. Provider and target validation forms also use this switch and the existing confirmation flow. Validating a target list requires global catalog read and config write. Validating a provider requires global provider write. Neither validation creates a configuration revision. Provider forms use this switch and the existing form migrations. Provision the provider credential in the service environment on each replica and supply the environment variable name in the form. Caller issuance uses the same switch and migrations. The operator needs caller issue in the target domain and global config read for model group choices. The confirming browser displays the token once. Quota changes also use a quota read to preserve the other limits. The confirmation card shows the operation, resource, revision and proposed values. Rotation and revocation require typing the displayed phrase. Rotation uses the target-domain caller rotate grant and returns the new credential once to the confirming browser. If the revision changes, request a new proposal and review the updated values.
+
+Operators with global `admin:policy/read` can validate and simulate stored policy sets in chat with console writes disabled. Both previews run immediately under the signed-in console principal.
+
 
 ## v5.1.0 console bookmarks and proxy paths
 
@@ -1545,3 +1566,21 @@ serving.
 ## Packaged production and development configurations
 
 The packaged production example binds to `127.0.0.1:8080`, enables security reports and stops each provider at a configured hourly ceiling of USD 1. Review the ceilings for your workload. Replace each caller credential block with its generated production ID, verifier, format, entropy and actual UTC issuance date. Run `metrum-ai-routerctl doctor --security --config config/config.yaml --fail-on warn` after provisioning. Use `config/config.dev.example.yaml` only for local development. Existing deployments retain their configured listeners and budgets.
+
+### Assistant input forms
+
+For deployments using managed usage database migrations and confirmed console writes, apply `metrum-ai-router-migrate --scope assistant-inputs --action apply --config <bootstrap.yaml>` before enabling input forms. The independent scope creates the form table and indexes. Schema version 2 removes the credential column from earlier preview databases. Configure provider credentials on each router host and supply their references. Existing approvals remain usable before the form migration. Auto-safe deployments apply this migration at router startup.
+
+### Managing model groups
+
+In database mode, a global `config:write` grant permits `PUT` and `DELETE` on
+`/admin/v1/config/groups/{group}`. Use the active revision in `If-Match` and
+reuse the same `Idempotency-Key` when retrying the same request.
+Use `routerctl groups put --if-match REV --strategy static --target provider/model_ref NAME`
+to create a group. The initial targets must pass the configured eligibility
+policy. For an existing group, supply only the attributes to change
+(`--strategy` or `--attempt-timeout-ms`), and use the target commands for
+subsequent target changes. Remove live references and stop active shadow runs
+before running `routerctl groups delete --if-match REV NAME`. A successful
+mutation activates a new canonical config revision. Previous config sets remain
+available for rollback.

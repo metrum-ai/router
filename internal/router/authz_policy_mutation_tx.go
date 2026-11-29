@@ -42,13 +42,28 @@ type policyMutation struct {
 	Audit func(*gorm.DB, int64) error
 }
 
+// A browser principal can enter a policy transaction only from the private
+// mounted console dispatcher that owns this usage store.
+func (s *usageStore) consolePolicyActor(ctx context.Context, actor Principal) bool {
+	dispatch, ok := ctx.Value(consoleDispatchKey{}).(consoleDispatch)
+	return ok && s != nil && dispatch.svc != nil && dispatch.svc.usage == s &&
+		dispatch.svc.validConsoleDecision(ctx, actor, AdminGlobalDomain) && dispatch.svc.consoleWriteEnabled()
+}
+
 func (s *usageStore) withPolicyMutation(ctx context.Context, actor Principal, deps policyMutationDeps, mutation policyMutation) (int64, error) {
 	if s == nil || s.db == nil || ctx == nil || ctx.Err() != nil {
 		return 0, ErrAuthorizationUnavailable
 	}
 	authenticated, ok := PrincipalFrom(ctx)
-	if !ok || authenticated != actor || !validMachinePrincipal(actor) {
+	if !ok || authenticated != actor || !(validMachinePrincipal(actor) || s.consolePolicyActor(ctx, actor)) {
 		return 0, ErrAdminForbidden
+	}
+	if actor.Kind == "console" {
+		meta, present := AdminAuditMetaFrom(ctx)
+		if !present || meta.Kind != actor.Kind || meta.Subject != actor.Subject || meta.CredentialID != actor.CredentialID ||
+			meta.Domain != AdminGlobalDomain || meta.Object != "admin:policy" || meta.Action != mutation.Operation {
+			return 0, ErrAdminForbidden
+		}
 	}
 	if deps.PublishedConfig == nil || deps.Enabled == nil || deps.Current == nil || mutation.Candidate == nil || mutation.Apply == nil || mutation.Audit == nil {
 		return 0, ErrAuthorizationUnavailable

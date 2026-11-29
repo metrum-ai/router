@@ -650,6 +650,35 @@ func (h *adminAuditExportRequest) export(w http.ResponseWriter, r *http.Request)
 	writeJSON(w, http.StatusOK, result)
 }
 
+const consoleDeleteAuditEvent = "deleteAdminAuditEvent"
+
+var errAuditDeleteStale = errors.New("audit event no longer matches the reviewed chain boundary")
+
+// Only the signed-in domain's first retained usage event can be proposed.
+// Its predecessor must match the stored checkpoint, including the empty start
+// of a new chain. Never select the event payload into the proposal.
+func auditDeleteBoundaryETag(db *gorm.DB, domain, eventID string) (string, error) {
+	var hash string
+	const marker = "deleted_event="
+	err := db.Raw(`SELECT oldest.row_hash FROM
+        (SELECT event_id, previous_hash, row_hash, detail FROM `+usageAdminAuditTable+`
+         WHERE domain = ? ORDER BY at, event_id LIMIT 1) oldest
+        JOIN `+adminAuditChainAnchorsTable+` anchor ON anchor.source = 'usage'
+          AND anchor.domain = ? AND anchor.start_hash = oldest.previous_hash
+        WHERE oldest.event_id = ? AND substr(oldest.detail, 1, ?) <> ?`,
+		domain, domain, eventID, len(marker), marker).Row().Scan(&hash)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", errAuditDeleteStale
+	}
+	if err != nil {
+		return "", err
+	}
+	if !validSHA256Hex(hash) {
+		return "", errAuditDeleteStale
+	}
+	return `"audit-` + hash + `"`, nil
+}
+
 func (h *adminAuditExportRequest) delete(w http.ResponseWriter, r *http.Request) {
 	meta, ok := AdminAuditMetaFrom(r.Context())
 	if !ok || strings.TrimSpace(meta.Subject) == "" || strings.TrimSpace(meta.Domain) == "" || h == nil || h.DB == nil {
@@ -666,8 +695,28 @@ func (h *adminAuditExportRequest) delete(w http.ResponseWriter, r *http.Request)
 		if err := lockAdminAuditChain(tx, "usage", meta.Domain); err != nil {
 			return err
 		}
+		if meta.Kind == "console" {
+			etag, err := auditDeleteBoundaryETag(tx, meta.Domain, eventID)
+			if err != nil {
+				return err
+			}
+			if etag != r.Header.Get("If-Match") {
+				return errAuditDeleteStale
+			}
+		}
 		if err := tx.Where("event_id = ? AND domain = ?", eventID, meta.Domain).First(&deleted).Error; err != nil {
 			return err
+		}
+		if meta.Kind == "console" {
+			row := adminAuditRowFromExportRecord(deleted, "usage")
+			applyMCPAuditExportDetails(&row)
+			hash, err := adminAuditChainHash(deleted.PreviousHash, row)
+			if err != nil {
+				return err
+			}
+			if hash != deleted.RowHash {
+				return errAuditDeleteStale
+			}
 		}
 		if strings.HasPrefix(deleted.Detail, "deleted_event=") {
 			return errAdminAuditDeleteProtected
@@ -710,6 +759,10 @@ func (h *adminAuditExportRequest) delete(w http.ResponseWriter, r *http.Request)
 		return insertAdminAuditUsageTx(tx, record)
 	})
 	if err != nil {
+		if errors.Is(err, errAuditDeleteStale) {
+			writeAdminProblemCode(w, r, http.StatusPreconditionFailed, "precondition-failed", "the reviewed audit event is stale")
+			return
+		}
 		if errors.Is(err, errAdminAuditDeleteNotOldest) {
 			writeAdminProblemCode(w, r, http.StatusConflict, "conflict", "only the oldest retained event can be deleted")
 			return
@@ -723,6 +776,10 @@ func (h *adminAuditExportRequest) delete(w http.ResponseWriter, r *http.Request)
 		} else {
 			writeAdminProblemCode(w, r, http.StatusServiceUnavailable, "unavailable", "")
 		}
+		return
+	}
+	if meta.Kind == "console" {
+		w.WriteHeader(http.StatusOK)
 		return
 	}
 	writeJSON(w, http.StatusOK, adminAuditExportRow{Source: "usage", EventID: deleted.EventID, At: deleted.At, PrincipalSubject: deleted.PrincipalSubject, PrincipalKind: deleted.PrincipalKind, CredentialID: deleted.CredentialID, Domain: deleted.Domain, Object: deleted.Object, Action: deleted.Action, OperationID: deleted.OperationID, RequestID: deleted.RequestID, Outcome: deleted.Outcome, ReasonCode: deleted.ReasonCode, ConfigRevision: deleted.ConfigRevision, BeforeHash: deleted.BeforeHash, AfterHash: deleted.AfterHash})

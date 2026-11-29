@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -198,7 +199,7 @@ func (h *configAdminHandler) handlePutProject(w http.ResponseWriter, r *http.Req
 		writeConfigAdminError(w, http.StatusServiceUnavailable, "audit-unavailable", "the audit store is unavailable")
 		return
 	}
-	project := ProjectConfig{ID: id, Name: strings.TrimSpace(body.Name), Status: normalizeStatusDefault(body.Status), Description: strings.TrimSpace(body.Description), Environments: body.Environments}
+	project := ProjectConfig{ID: id, Name: strings.TrimSpace(body.Name), Status: normalizeStatusDefault(body.Status), Description: strings.TrimSpace(body.Description), Environments: slices.Clone(body.Environments)}
 	if body.Budget != nil {
 		project.Budget = *body.Budget
 	}
@@ -206,13 +207,38 @@ func (h *configAdminHandler) handlePutProject(w http.ResponseWriter, r *http.Req
 		project.Environments[i].ID = normalizeAccountID(project.Environments[i].ID)
 		project.Environments[i].Status = normalizeStatusDefault(project.Environments[i].Status)
 	}
-	result, err := writeAdminConfigRevision(h.deps.DB, h.deps.RuntimeScope, subject.subject, *expected, audit, "admin-api:project:"+id, h.now(), func(cfg *Config) error {
+	result, err := writeScopedResourceRevision(h.deps.DB, h.deps.RuntimeScope, subject.subject, *expected, audit, "admin-api:project:"+id, projectRevisionFields, h.now(), func(cfg *Config) error {
 		materializeSyntheticAccounts(cfg)
 		for i := range cfg.Projects {
 			if normalizeAccountID(cfg.Projects[i].ID) == id {
+				old := cfg.Projects[i]
+				project.ID = old.ID
+				if body.Status == old.Status {
+					project.Status = old.Status
+				}
+				if body.Name == old.Name {
+					project.Name = old.Name
+				}
+				if body.Description == old.Description {
+					project.Description = old.Description
+				}
+				byID := make(map[string]ProjectEnvironmentConfig, len(old.Environments))
+				for _, prior := range old.Environments {
+					byID[normalizeAccountID(prior.ID)] = prior
+				}
+				for j, env := range body.Environments {
+					if prior, ok := byID[normalizeAccountID(env.ID)]; ok {
+						project.Environments[j].ID = prior.ID
+						if env.Status == prior.Status {
+							project.Environments[j].Status = prior.Status
+						}
+					}
+				}
 				if body.Budget == nil {
 					project.Budget = cfg.Projects[i].Budget
 				}
+				project.QuotaDefaults = cfg.Projects[i].QuotaDefaults
+				project.ShareCacheWithinProject = cfg.Projects[i].ShareCacheWithinProject
 				project.ForbidLongLivedKeys = cfg.Projects[i].ForbidLongLivedKeys
 				cfg.Projects[i] = project
 				return nil
@@ -423,6 +449,15 @@ func materializeSyntheticAccounts(cfg *Config) {
 	}
 }
 
+func configuredMembershipDomain(cfg *Config, projectID, environment string) bool {
+	for _, project := range cfg.Projects {
+		if normalizeAccountID(project.ID) == projectID {
+			return environment == "" || projectHasEnvironment(project, environment)
+		}
+	}
+	return false
+}
+
 func (h *configAdminHandler) handlePutMembership(w http.ResponseWriter, r *http.Request) {
 	subject, ok := h.authenticate(w, r)
 	if !ok || !h.authorize(w, r, subject, adminPermissionMembershipsWrite) {
@@ -457,17 +492,10 @@ func (h *configAdminHandler) handlePutMembership(w http.ResponseWriter, r *http.
 	}
 	userID := normalizeAccountID(body.UserID)
 	membership := ProjectMembershipConfig{UserID: userID, Project: projectID, Environment: environment, Role: role, Status: normalizeStatusDefault(body.Status), Source: "admin-api", JoinedAt: h.now().UTC().Format(time.RFC3339Nano)}
-	result, err := writeAdminConfigRevision(h.deps.DB, h.deps.RuntimeScope, subject.subject, *expected, audit, "admin-api:membership:"+userID+":"+projectID+":"+environment, h.now(), func(cfg *Config) error {
+	result, err := writeAdminConfigRevisionWithEncoder(h.deps.DB, h.deps.RuntimeScope, subject.subject, *expected, audit, "admin-api:membership:"+userID+":"+projectID+":"+environment, h.now(), func(cfg *Config) error {
 		materializeSyntheticAccounts(cfg)
-		projectFound := false
-		for _, project := range cfg.Projects {
-			if normalizeAccountID(project.ID) == projectID && projectHasEnvironment(project, environment) {
-				projectFound = true
-				break
-			}
-		}
-		if !projectFound {
-			return configAdminError(http.StatusNotFound, "membership-domain-not-found", "membership grant targets an unconfigured project environment")
+		if !configuredMembershipDomain(cfg, projectID, environment) {
+			return configAdminError(http.StatusNotFound, "membership-domain-not-found", "membership domain is not configured")
 		}
 		userFound := false
 		for _, user := range cfg.Users {
@@ -488,7 +516,7 @@ func (h *configAdminHandler) handlePutMembership(w http.ResponseWriter, r *http.
 		}
 		cfg.ProjectMemberships = append(cfg.ProjectMemberships, membership)
 		return nil
-	})
+	}, encodeMembershipRevision)
 	if err != nil {
 		h.mapWriteError(w, err)
 		return
@@ -502,13 +530,10 @@ func (h *configAdminHandler) handlePutMembership(w http.ResponseWriter, r *http.
 	writeJSON(w, http.StatusCreated, map[string]any{"membership": membership, "revision": result.Revision, "set_id": result.SetID})
 }
 
+var projectMembershipRoles = []string{"admin", "auditor", "developer", "member", "operator", "owner", "viewer"}
+
 func knownProjectMembershipRole(role string) bool {
-	switch role {
-	case "admin", "auditor", "developer", "member", "operator", "owner", "viewer":
-		return true
-	default:
-		return false
-	}
+	return slices.Contains(projectMembershipRoles, role)
 }
 
 func (h *configAdminHandler) handleDeleteMembership(w http.ResponseWriter, r *http.Request) {
@@ -522,8 +547,8 @@ func (h *configAdminHandler) handleDeleteMembership(w http.ResponseWriter, r *ht
 	projectID := normalizeAccountID(r.PathValue("project"))
 	environmentID := normalizeAccountID(r.PathValue("environment"))
 	userID := normalizeAccountID(r.PathValue("user_id"))
-	if projectID == "" || environmentID == "" || userID == "" {
-		writeConfigAdminError(w, http.StatusBadRequest, "config-invalid-request", "project, environment, and user ids are required")
+	if projectID == "" || userID == "" {
+		writeConfigAdminError(w, http.StatusBadRequest, "config-invalid-request", "project and user ids are required")
 		return
 	}
 	expected, valid := parseIfMatch(r)
@@ -536,16 +561,9 @@ func (h *configAdminHandler) handleDeleteMembership(w http.ResponseWriter, r *ht
 		writeConfigAdminError(w, http.StatusServiceUnavailable, "audit-unavailable", "the audit store is unavailable")
 		return
 	}
-	result, err := writeAdminConfigRevision(h.deps.DB, h.deps.RuntimeScope, subject.subject, *expected, audit, "admin-api:membership-delete:"+userID+":"+projectID+":"+environmentID, h.now(), func(cfg *Config) error {
-		projectFound := false
-		for _, project := range cfg.Projects {
-			if normalizeAccountID(project.ID) == projectID && projectHasEnvironment(project, environmentID) {
-				projectFound = true
-				break
-			}
-		}
-		if !projectFound {
-			return configAdminError(http.StatusNotFound, "membership-domain-not-found", "membership grant targets an unconfigured project environment")
+	result, err := writeAdminConfigRevisionWithEncoder(h.deps.DB, h.deps.RuntimeScope, subject.subject, *expected, audit, "admin-api:membership-delete:"+userID+":"+projectID+":"+environmentID, h.now(), func(cfg *Config) error {
+		if !configuredMembershipDomain(cfg, projectID, environmentID) {
+			return configAdminError(http.StatusNotFound, "membership-domain-not-found", "membership domain is not configured")
 		}
 		for i := range cfg.ProjectMemberships {
 			membership := cfg.ProjectMemberships[i]
@@ -555,7 +573,7 @@ func (h *configAdminHandler) handleDeleteMembership(w http.ResponseWriter, r *ht
 			}
 		}
 		return configAdminError(http.StatusNotFound, "membership-not-found", "membership is not in the active configuration")
-	})
+	}, encodeMembershipRevision)
 	if err != nil {
 		h.mapWriteError(w, err)
 		return
@@ -580,19 +598,12 @@ func (h *configAdminHandler) handleListMemberships(w http.ResponseWriter, r *htt
 		return
 	}
 	projectID, environment := normalizeAccountID(r.PathValue("project")), normalizeAccountID(r.PathValue("environment"))
-	if projectID == "" || environment == "" {
-		writeConfigAdminError(w, http.StatusBadRequest, "config-invalid-request", "project and environment are required")
+	if projectID == "" {
+		writeConfigAdminError(w, http.StatusBadRequest, "config-invalid-request", "project is required")
 		return
 	}
-	var projectFound bool
-	for _, project := range cfg.Projects {
-		if normalizeAccountID(project.ID) == projectID && projectHasEnvironment(project, environment) {
-			projectFound = true
-			break
-		}
-	}
-	if !projectFound {
-		writeConfigAdminError(w, http.StatusNotFound, "membership-domain-not-found", "project environment is not configured")
+	if !configuredMembershipDomain(cfg, projectID, environment) {
+		writeConfigAdminError(w, http.StatusNotFound, "membership-domain-not-found", "membership domain is not configured")
 		return
 	}
 	memberships := make([]ProjectMembershipConfig, 0)
@@ -603,6 +614,21 @@ func (h *configAdminHandler) handleListMemberships(w http.ResponseWriter, r *htt
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, map[string]any{"memberships": memberships, "set_id": setID, "revision": revision})
+}
+
+func encodeMembershipRevision(raw []byte, cfg *Config) ([]byte, error) {
+	var doc map[string]any
+	if err := yaml.Unmarshal(raw, &doc); err != nil {
+		return nil, err
+	}
+	doc["project_memberships"] = cfg.ProjectMemberships
+	if _, ok := doc["users"]; !ok && len(cfg.Users) > 0 {
+		doc["users"] = cfg.Users
+	}
+	if _, ok := doc["projects"]; !ok && len(cfg.Projects) > 0 {
+		doc["projects"] = cfg.Projects
+	}
+	return yaml.Marshal(doc)
 }
 
 func (h *configAdminHandler) handlePutRetention(w http.ResponseWriter, r *http.Request) {
@@ -628,9 +654,12 @@ func (h *configAdminHandler) handlePutRetention(w http.ResponseWriter, r *http.R
 		return
 	}
 	shortened := false
-	result, err := writeAdminConfigRevision(h.deps.DB, h.deps.RuntimeScope, subject.subject, *expected, audit, "admin-api:retention", h.now(), func(cfg *Config) error {
-		shortened = retentionPolicyShortened(cfg.Server.Retention, body.Retention)
-		if shortened && (h.deps.Authorize == nil || !h.deps.Authorize(subject, adminPermissionRetentionForce)) {
+	result, err := writeScopedResourceRevision(h.deps.DB, h.deps.RuntimeScope, subject.subject, *expected, audit, "admin-api:retention", retentionRevisionFields, h.now(), func(cfg *Config) error {
+		if err := validateRetentionUpdate(cfg.Server.Retention, body.Retention); err != nil {
+			return configAdminError(422, "config-invalid", "the proposed retention policy is invalid")
+		}
+		shortened = retentionPolicyShortened(effectiveRetentionConfig(cfg.Server.Retention), effectiveRetentionConfig(body.Retention))
+		if shortened && ((!body.Force && subject.source == "console") || h.deps.Authorize == nil || !h.deps.Authorize(subject, adminPermissionRetentionForce)) {
 			return configAdminError(http.StatusForbidden, "retention-destructive-permission-required", "a retention change that can delete more data requires admin:retention force permission")
 		}
 		cfg.Server.Retention = body.Retention
@@ -717,14 +746,8 @@ func (h *configAdminHandler) handleUpdateCallerQuota(w http.ResponseWriter, r *h
 		writeConfigAdminError(w, http.StatusServiceUnavailable, "audit-unavailable", "the audit store is unavailable")
 		return
 	}
-	result, err := writeAdminConfigRevision(h.deps.DB, h.deps.RuntimeScope, subject.subject, *expected, audit, "admin-api:quota:"+callerID, h.now(), func(cfg *Config) error {
-		for i := range cfg.Callers {
-			if cfg.Callers[i].ID == callerID {
-				cfg.Callers[i].Quota = body.Quota
-				return nil
-			}
-		}
-		return configAdminError(http.StatusNotFound, "caller-not-found", "caller is not in the active configuration")
+	result, err := writeAdminDocumentRevision(h.deps.DB, h.deps.RuntimeScope, subject.subject, *expected, audit, "admin-api:quota:"+callerID, h.now(), func(raw []byte) ([]byte, *Config, error) {
+		return patchCallerQuota(raw, callerID, body.Quota)
 	})
 	if err != nil {
 		h.mapWriteError(w, err)
@@ -737,6 +760,29 @@ func (h *configAdminHandler) handleUpdateCallerQuota(w http.ResponseWriter, r *h
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"caller_id": callerID, "quota": body.Quota, "revision": result.Revision, "set_id": result.SetID})
+}
+
+// Keep defaults and resolved catalog metadata out of the stored document.
+func patchCallerQuota(raw []byte, callerID string, quota QuotaConfig) ([]byte, *Config, error) {
+	var doc map[string]any
+	if err := yaml.Unmarshal(raw, &doc); err != nil {
+		return nil, nil, configAdminError(400, "config-invalid", "the active configuration cannot be decoded")
+	}
+	callers, _ := doc["callers"].([]any)
+	for _, entry := range callers {
+		row, _ := entry.(map[string]any)
+		if row["id"] != callerID {
+			continue
+		}
+		row["quota"] = quota
+		patched, err := yaml.Marshal(doc)
+		if err != nil {
+			return nil, nil, err
+		}
+		cfg, err := validateAdminDocument(patched)
+		return patched, cfg, err
+	}
+	return nil, nil, configAdminError(404, "caller-not-found", "caller is not in the active configuration")
 }
 
 type callerQuotaReadResponse struct {
@@ -805,18 +851,29 @@ func (h *configAdminHandler) handlePutProvider(w http.ResponseWriter, r *http.Re
 		return
 	}
 	provider := ProviderConfig{BaseURL: body.BaseURL, Dialect: body.Dialect, UpstreamKind: body.UpstreamKind, APIKeyEnv: body.APIKeyEnv, KeyID: body.KeyID, AuthScheme: body.AuthScheme, Headers: body.Headers, Models: body.Models}
-	result, err := writeAdminConfigRevision(h.deps.DB, h.deps.RuntimeScope, subject.subject, *expected, audit, "admin-api:provider:"+name, h.now(), func(cfg *Config) error {
-		if cfg.Provider == nil {
-			cfg.Provider = map[string]ProviderConfig{}
-		}
-		if existing, found := cfg.Provider[name]; found {
-			provider.TrafficShape = existing.TrafficShape
-			provider.SpendBreaker = existing.SpendBreaker
-			provider.PropagateTrace = existing.PropagateTrace
-		}
-		cfg.Provider[name] = provider
-		return nil
-	})
+	var result adminConfigWriteResult
+	if principal, ok := PrincipalFrom(r.Context()); ok && principal.Kind == "console" {
+		result, err = writeAdminDocumentRevision(h.deps.DB, h.deps.RuntimeScope, subject.subject, *expected, audit, "admin-api:provider:"+name, h.now(), func(raw []byte) ([]byte, *Config, error) {
+			patched, cfg, err := patchProviderReference(raw, name, body)
+			if err == nil {
+				provider = cfg.Provider[name]
+			}
+			return patched, cfg, err
+		})
+	} else {
+		result, err = writeAdminConfigRevision(h.deps.DB, h.deps.RuntimeScope, subject.subject, *expected, audit, "admin-api:provider:"+name, h.now(), func(cfg *Config) error {
+			if cfg.Provider == nil {
+				cfg.Provider = map[string]ProviderConfig{}
+			}
+			if existing, found := cfg.Provider[name]; found {
+				provider.TrafficShape = existing.TrafficShape
+				provider.SpendBreaker = existing.SpendBreaker
+				provider.PropagateTrace = existing.PropagateTrace
+			}
+			cfg.Provider[name] = provider
+			return nil
+		})
+	}
 	if err != nil {
 		h.mapWriteError(w, err)
 		return
@@ -946,6 +1003,26 @@ type adminConfigWriteResult struct {
 }
 
 func writeAdminConfigRevision(db *gorm.DB, runtimeScope, actor string, expected int64, audit AdminAuditMeta, name string, now time.Time, mutate func(*Config) error) (adminConfigWriteResult, error) {
+	return writeAdminConfigRevisionWithEncoder(db, runtimeScope, actor, expected, audit, name, now, mutate, func(_ []byte, cfg *Config) ([]byte, error) { return yaml.Marshal(cfg) })
+}
+
+// Validate the exact document that will be stored, with the same defaults as canonical import.
+func validateAdminDocument(raw []byte) (*Config, error) {
+	var cfg Config
+	if err := yaml.Unmarshal(raw, &cfg); err != nil {
+		return nil, err
+	}
+	if err := applyV5AdminConfig(raw, &cfg); err != nil {
+		return nil, err
+	}
+	cfg.setDefaults()
+	if err := cfg.ValidateForImport(); err != nil {
+		return nil, configAdminError(http.StatusUnprocessableEntity, "config-invalid", "the proposed resource is invalid")
+	}
+	return &cfg, nil
+}
+
+func writeAdminConfigRevisionWithEncoder(db *gorm.DB, runtimeScope, actor string, expected int64, audit AdminAuditMeta, name string, now time.Time, mutate func(*Config) error, encode func([]byte, *Config) ([]byte, error)) (adminConfigWriteResult, error) {
 	if mutate == nil {
 		return adminConfigWriteResult{}, configAdminError(http.StatusConflict, "config_source_mode_file", "configuration writes require database mode")
 	}
@@ -957,18 +1034,19 @@ func writeAdminConfigRevision(db *gorm.DB, runtimeScope, actor string, expected 
 		if err := mutate(&cfg); err != nil {
 			return nil, nil, err
 		}
-		if err := cfg.validate(false); err != nil {
-			return nil, nil, configAdminError(http.StatusUnprocessableEntity, "config-invalid", "the proposed resource is invalid")
-		}
-		patched, err := yaml.Marshal(&cfg)
+		patched, err := encode(raw, &cfg)
 		if err != nil {
 			return nil, nil, fmt.Errorf("encode updated configuration: %w", err)
 		}
-		return patched, &cfg, nil
+		candidate, err := validateAdminDocument(patched)
+		return patched, candidate, err
 	})
 }
 
 func writeAdminDocumentRevision(db *gorm.DB, runtimeScope, actor string, expected int64, audit AdminAuditMeta, name string, now time.Time, patch func([]byte) ([]byte, *Config, error)) (adminConfigWriteResult, error) {
+	return writeAdminDocumentRevisionTx(db, runtimeScope, actor, expected, audit, name, now, func(_ *gorm.DB, raw []byte) ([]byte, *Config, error) { return patch(raw) })
+}
+func writeAdminDocumentRevisionTx(db *gorm.DB, runtimeScope, actor string, expected int64, audit AdminAuditMeta, name string, now time.Time, patch func(*gorm.DB, []byte) ([]byte, *Config, error)) (adminConfigWriteResult, error) {
 	if db == nil {
 		return adminConfigWriteResult{}, configAdminError(http.StatusConflict, "config_source_mode_file", "configuration writes require database mode")
 	}
@@ -992,7 +1070,7 @@ func writeAdminDocumentRevision(db *gorm.DB, runtimeScope, actor string, expecte
 			if err != nil {
 				return err
 			}
-			patched, cfg, err := patch(raw)
+			patched, cfg, err := patch(tx, raw)
 			if err != nil {
 				return err
 			}

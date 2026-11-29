@@ -24,7 +24,7 @@ func TestV47AuthorizationFixtureMatrix(t *testing.T) {
 	for permission := range knownAdminKeyPermissions {
 		// These permissions were added after v4.7 and are outside its frozen oracle.
 		switch permission {
-		case "admin:containment:contain",
+		case adminPermissionCallersDelete, adminPermissionCallersUpdate, "admin:containment:contain",
 			"admin:tool_approvals:resolve",
 			"admin:operations:read", "admin:restore:write",
 			"admin:backup:read", "admin:backup:write",

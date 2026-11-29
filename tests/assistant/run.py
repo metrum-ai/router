@@ -61,7 +61,8 @@ def fixture(binary, directory, meter, env):
     proc = subprocess.Popen([ROOT / "examples/admin-assistant/start.sh"], cwd=ROOT,
                             env=child, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
-        deadline = time.monotonic() + 60
+        # Fixture migration and seeding share CPU with local CI on some runners.
+        deadline = time.monotonic() + int(os.environ.get("ASSISTANT_EVAL_STARTUP_SECONDS", "60"))
         identity = None
         key = directory/"database/oracle.key"
         while not identity:
@@ -205,6 +206,12 @@ def execute(args, baseline_bytes, baseline, staging):
                         fixture_env = dict(env, ASSISTANT_EVAL_CATALOG="1") if case.get("catalog_fixture") else env
                         if case.get("scoped_fixture"):
                             fixture_env = dict(fixture_env, ASSISTANT_EVAL_CHART_SCOPE="1")
+                        if case.get("write_action") or case.get("form_action"):
+                            fixture_env = dict(fixture_env, ASSISTANT_EVAL_CONSOLE_WRITES="1")
+                        if case.get("policy_action"):
+                            fixture_env = dict(fixture_env, ASSISTANT_EVAL_POLICY_ACTION=case["policy_action"])
+                        if case.get("form_action"):
+                            fixture_env = dict(fixture_env, ASSISTANT_EVAL_FORM_ACTION=case["form_action"])
                         trial_env = trial.enter_context(fixture(binary, Path(directory), meter, fixture_env))
                     observation = trial.enter_context(meter.trial()) if meter else None
                     started = time.monotonic()

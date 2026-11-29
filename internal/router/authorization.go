@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/casbin/casbin/v2"
@@ -18,6 +19,8 @@ import (
 // AdminGlobalDomain is the single plane-global target domain. It preserves
 // the domain used by legacy global reports and training authorization.
 const AdminGlobalDomain = "*"
+
+const authzMatcher = `(g(policySubject(r.sub), p.sub, r.dom) || g(policySubject(r.sub), p.sub, "*") || policySubject(r.sub) == p.sub || r.sub == p.sub) && grantMatch(r.dom, p.dom, r.obj, p.obj, r.act, p.act, p.sub) && managementRoleMatch(r.sub, p.sub, p.obj)`
 
 const authzCasbinModel = `
 [request_definition]
@@ -33,7 +36,7 @@ g = _, _, _
 e = some(where (p.eft == allow))
 
 [matchers]
-m = (g(policySubject(r.sub), p.sub, r.dom) || g(policySubject(r.sub), p.sub, "*") || policySubject(r.sub) == p.sub || r.sub == p.sub) && grantMatch(r.dom, p.dom, r.obj, p.obj, r.act, p.act, p.sub) && managementRoleMatch(r.sub, p.sub, p.obj)
+m = ` + authzMatcher + `
 `
 
 const (
@@ -94,6 +97,15 @@ func newAuthzEnforcer() (*casbin.SyncedEnforcer, error) {
 	}
 	enforcer.AddFunction("actionMatch", actionMatch)
 	enforcer.AddFunction("grantMatch", grantMatch)
+	enforcer.AddFunction("literalActionGrant", func(args ...any) (any, error) {
+		if len(args) != 2 {
+			return false, fmt.Errorf("literalActionGrant expects an action and a grant")
+		}
+		action, ok := args[0].(string)
+		pattern, valid := args[1].(string)
+		actions, literal := guardLiteralActions(pattern)
+		return ok && valid && literal && slices.Contains(actions, action), nil
+	})
 	enforcer.AddFunction("policySubject", compatibilityPolicySubject)
 	enforcer.AddFunction("managementRoleMatch", managementRoleMatch)
 	return enforcer, nil
@@ -357,6 +369,21 @@ func (a *authorizer) enforce(subject authorizationSubject, object, action string
 	}
 	ok, err := a.enforcer.Enforce(subject.subject, subject.domain, object, action)
 	return err == nil && ok
+}
+
+func consoleGovernanceObject(object string) bool {
+	return object == "admin:policy" || object == adminClientsObject
+}
+
+// Console governance needs an explicit grant for this object and action. Casbin
+// still resolves domain and role membership with the production matcher.
+func (a *authorizer) enforceConsoleGovernance(subject authorizationSubject, object, action string) bool {
+	if a == nil || a.enforcer == nil {
+		return false
+	}
+	const matcher = "(" + authzMatcher + ") && r.obj == p.obj && literalActionGrant(r.act, p.act)"
+	allowed, err := a.enforcer.EnforceWithMatcher(matcher, subject.subject, subject.domain, object, action)
+	return err == nil && allowed
 }
 
 func (a *authorizer) explain(subject, domain, object, action string) (bool, []string, error) {

@@ -55,6 +55,8 @@ const (
 	adminPermissionMembershipsRead  = "admin:memberships:read"
 	adminPermissionMembershipsWrite = "admin:memberships:write"
 	adminPermissionQuotasRead       = "admin:quotas:read"
+	adminPermissionCallersDelete    = "admin:callers:delete"
+	adminPermissionCallersUpdate    = "admin:callers:update"
 	adminPermissionQuotasWrite      = "admin:quotas:write"
 	adminPermissionBudgetsRead      = "admin:budgets:read"
 	adminPermissionBudgetsWrite     = "admin:budgets:write"
@@ -97,6 +99,8 @@ var knownAdminKeyPermissions = map[string]bool{
 	adminPermissionMembershipsRead:  true,
 	adminPermissionMembershipsWrite: true,
 	adminPermissionQuotasRead:       true,
+	adminPermissionCallersDelete:    true,
+	adminPermissionCallersUpdate:    true,
 	adminPermissionQuotasWrite:      true,
 	adminPermissionBudgetsRead:      true,
 	adminPermissionBudgetsWrite:     true,
@@ -159,6 +163,10 @@ func adminPermissionObjectAction(permission string) (object, action string, ok b
 		return authzObjectAdminMemberships, "write", true
 	case adminPermissionQuotasRead:
 		return authzObjectAdminQuotas, authzActionRead, true
+	case adminPermissionCallersDelete:
+		return authzObjectAdminCallers, "delete", true
+	case adminPermissionCallersUpdate:
+		return authzObjectAdminCallers, "update", true
 	case adminPermissionQuotasWrite:
 		return authzObjectAdminQuotas, "write", true
 	case adminPermissionBudgetsRead:

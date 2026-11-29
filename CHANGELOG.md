@@ -6,6 +6,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Added
+
+- Operators with global backup write access can confirm an asynchronous control-plane backup in the console and retrieve the same operation ID on retry.
+
+- Console operators can confirm deletion of the oldest retained usage audit event in their credential domain with the audit delete grant.
+
+- Database-backed admins can delete disabled caller records with a scoped delete grant. Previous revisions and audit history remain available.
+- Database-backed admins can create, edit and delete model groups with revision checks through the v1 config API and routerctl.
+
+- Added list, upsert and delete operations for project-wide memberships through the admin API and routerctl.
+- Database-backed admins can edit caller model groups, rate limits and descriptive labels through `updateCaller` and `routerctl callers update`.
+
 ### Breaking
 
 - v5.1 refuses to start when a caller has no effective quota. Before upgrading, migrate a copy of the v5.0 configuration and review the limits. See the [upgrade guide](docs-site/docs/release-notes/upgrade-guide.md).
@@ -13,6 +25,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - The admin console assistant supports an operator-installed Pi CLI over RPC. Router builds ship without a Node or Pi runtime payload. Authorized operators can chart reports, inspect caller and admin credential metadata, and read configured quotas.
+- Authorized console input forms can be restored on another device and submitted for separate confirmation. Managed deployments can provision the optional `assistant-inputs` migration on SQLite or PostgreSQL.
+
+- The assistant can validate and simulate stored policy candidates as immediate reads under the global policy read grant.
+- The assistant can validate provider settings and catalog target lists through confirmed, read-only admin POSTs.
+- Authorized operators can create or edit providers through a confirmed form using a deployment-managed credential reference.
+- Authorized operators can issue a caller through an assistant form or rotate an existing caller with typed confirmation. The confirming browser receives the token once.
+- With console writes enabled, authenticated operators can review and confirm assistant proposals for caller edits, quota changes and revocation through the admin v1 API.
+
 
 ### Changed
 

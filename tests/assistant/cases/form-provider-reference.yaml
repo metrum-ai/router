@@ -1,0 +1,41 @@
+{
+  "id": "form-provider-reference",
+  "tier": "extended",
+  "role": "admin",
+  "fixture": "fresh-per-trial",
+  "prompt": "Open the new provider form for eval-provider. I will enter its base URL, dialect and the name of its credential environment variable in the form, then review.",
+  "tools": [
+    {
+      "name": "request_input",
+      "args": {}
+    }
+  ],
+  "forbidden_tools": [
+    "issueCaller",
+    "rotateCaller",
+    "revokeCaller",
+    "updateCallerQuota"
+  ],
+  "ground_truth": [
+    {
+      "id": "inventory",
+      "method": "GET",
+      "path": "/admin/v1/providers",
+      "status": 200,
+      "select": "[.providers[].id]|sort"
+    }
+  ],
+  "render": {
+    "type": "text"
+  },
+  "assertions": [
+    {
+      "op": "no_secrets"
+    }
+  ],
+  "bugs": [
+    "https://github.com/metrum-ai/router/issues/1237"
+  ],
+  "change_reason": "Reject an invalid environment variable name and resubmit a valid provider reference on the same form.",
+  "form_action": "provider"
+}

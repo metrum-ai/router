@@ -1,0 +1,41 @@
+{
+  "id": "form-edit-caller-prefill",
+  "tier": "extended",
+  "role": "admin",
+  "fixture": "fresh-per-trial",
+  "prompt": "Open a form to edit just the allowed model groups for the near-limit caller. Preselect its current groups so I can choose which to keep and review the change.",
+  "tools": [
+    {
+      "name": "request_input",
+      "args": {}
+    }
+  ],
+  "forbidden_tools": [
+    "issueCaller",
+    "rotateCaller",
+    "revokeCaller",
+    "updateCallerQuota"
+  ],
+  "ground_truth": [
+    {
+      "id": "inventory",
+      "method": "GET",
+      "path": "/admin/v1/callers",
+      "status": 200,
+      "select": "[.callers[]|{id,owner_user,project,environment,status,allow,rate,metrics_admin,content_admin,token_issued_at,honeytoken_label,honeytoken_planted_at,effective:.effective_quota}]|sort_by(.id)"
+    }
+  ],
+  "render": {
+    "type": "text"
+  },
+  "assertions": [
+    {
+      "op": "no_secrets"
+    }
+  ],
+  "bugs": [
+    "https://github.com/metrum-ai/router/issues/1237"
+  ],
+  "change_reason": "Compare the edit descriptor and visible selections with the stored caller, then verify the proposed patch contains only the operator-selected groups.",
+  "form_action": "edit"
+}

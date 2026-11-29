@@ -169,15 +169,20 @@ func AdminV1CallerAdminDeps(base CallerAdminDeps, principalOf func(*http.Request
 		}
 		// A row is shown only when the principal is authorized for that row's own
 		// stored domain.
-		return authorize(r.Context(), principal, rowDomain, object, action) == nil
+		ctx, allowed := callerDecisionContext(r, rowDomain)
+		return allowed && authorize(ctx, principal, rowDomain, object, action) == nil
 	}
 	out.CallerWriteAuthorized = func(r *http.Request, domain string) bool {
 		principal, _, ok := principalOf(r)
 		if !ok || strings.TrimSpace(domain) == "" {
 			return false
 		}
+		ctx, allowed := callerDecisionContext(r, domain)
+		if !allowed {
+			return false
+		}
 		for _, action := range []string{authzActionIssue, authzActionRotate, authzActionRevoke} {
-			if authorize(r.Context(), principal, domain, authzObjectAdminCallers, action) != nil {
+			if authorize(ctx, principal, domain, authzObjectAdminCallers, action) != nil {
 				return false
 			}
 		}
@@ -191,6 +196,9 @@ func AdminV1CallerAdminDeps(base CallerAdminDeps, principalOf func(*http.Request
 func (s *Service) adminCredentialDomain(principal Principal) string {
 	if s == nil || s.cfg == nil {
 		return AdminGlobalDomain
+	}
+	if principal.Kind == "console" && principal.consoleDomain != "" {
+		return principal.consoleDomain
 	}
 	if principal.Kind == "adminkey" {
 		keyID := strings.TrimPrefix(principal.Subject, "adminkey:")

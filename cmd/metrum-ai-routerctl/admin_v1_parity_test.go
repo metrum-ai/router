@@ -4,6 +4,8 @@
 package main
 
 import (
+	"bytes"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -46,6 +48,17 @@ func TestOnlineCommandsUseAdminV1WithoutDatabaseCredentials(t *testing.T) {
 		}
 		requests = append(requests, r.Method+" "+r.URL.Path)
 		w.Header().Set("Content-Type", "application/json")
+		if key == "DELETE /admin/v1/callers/alice" && r.Header.Get("Idempotency-Key") != "retire-alice" {
+			t.Error("missing caller delete idempotency key")
+		}
+		if key == "PATCH /admin/v1/callers/alice" {
+			var patch struct{ Rate struct{ Remove []string } }
+			if err := json.NewDecoder(r.Body).Decode(&patch); err != nil || len(patch.Rate.Remove) != 1 || patch.Rate.Remove[0] != "tpm" {
+				t.Error("CLI lost explicit removal")
+			}
+			_, _ = w.Write([]byte(`{"caller_id":"alice","revision":8,"removed_rate_limits":["tpm"]}`))
+			return
+		}
 		_, _ = w.Write([]byte(`{"ok":true}`))
 	}))
 	defer server.Close()
@@ -63,7 +76,16 @@ func TestOnlineCommandsUseAdminV1WithoutDatabaseCredentials(t *testing.T) {
 	if err := os.WriteFile(policyPath, []byte(`{"policy_set":{"name":"demo"}}`), 0600); err != nil {
 		t.Fatal(err)
 	}
+	patchPath := filepath.Join(dir, "caller.json")
+	if err := os.WriteFile(patchPath, []byte(`{"rate":{"rpm":10,"remove":["tpm"]}}`), 0600); err != nil {
+		t.Fatal(err)
+	}
 	commands := [][]string{
+		{"callers", "delete", "--router-url", server.URL, "--idempotency-key", "retire-alice", "alice"},
+		{"admin-resource", "GET", "--router-url", server.URL, "--path", "/admin/v1/projects/demo/memberships"},
+		{"admin-resource", "POST", "--router-url", server.URL, "--path", "/admin/v1/projects/demo/memberships", "--body", `{"user_id":"alice"}`},
+		{"admin-resource", "DELETE", "--router-url", server.URL, "--path", "/admin/v1/projects/demo/memberships/alice"},
+		{"callers", "update", "--router-url", server.URL, "--file", patchPath, "alice"},
 		{"config", "diff", "--api", "--router-url", server.URL},
 		{"config", "import", "--router-url", server.URL, "--yaml", yamlPath, "--name", "demo"},
 		{"config", "export", "--router-url", server.URL},
@@ -71,6 +93,8 @@ func TestOnlineCommandsUseAdminV1WithoutDatabaseCredentials(t *testing.T) {
 		{"config", "rollback", "--router-url", server.URL, "--set-id", "set-1"},
 		{"groups", "list", "--router-url", server.URL},
 		{"groups", "show", "--router-url", server.URL, "default"},
+		{"groups", "put", "--router-url", server.URL, "--strategy", "static", "--target", "openai/model", "default"},
+		{"groups", "delete", "--router-url", server.URL, "default"},
 		{"groups", "history", "--router-url", server.URL, "default"},
 		{"groups", "set-targets", "--router-url", server.URL, "--target", "openai/model", "default"},
 		{"groups", "add-target", "--router-url", server.URL, "--target", "openai/model", "default"},
@@ -85,9 +109,13 @@ func TestOnlineCommandsUseAdminV1WithoutDatabaseCredentials(t *testing.T) {
 		{"reports", "cfo", "--router-url", server.URL, "--format", "markdown"},
 	}
 	want := []string{
+		"DELETE /admin/v1/callers/alice",
+		"GET /admin/v1/projects/demo/memberships", "POST /admin/v1/projects/demo/memberships", "DELETE /admin/v1/projects/demo/memberships/alice",
+		"PATCH /admin/v1/callers/alice",
 		"GET /admin/v1/config/diff", "POST /admin/v1/config/sets", "GET /admin/v1/config/sets/active",
 		"POST /admin/v1/config/sets/set-1/activate", "POST /admin/v1/config/rollback",
 		"GET /admin/v1/config/groups", "GET /admin/v1/config/groups/default",
+		"PUT /admin/v1/config/groups/default", "DELETE /admin/v1/config/groups/default",
 		"GET /admin/v1/config/groups/default/history", "PUT /admin/v1/config/groups/default/targets",
 		"POST /admin/v1/config/groups/default/targets", "DELETE /admin/v1/config/groups/default/targets/openai/model",
 		"POST /admin/v1/config/groups/default/rollback", "POST /admin/v1/config/groups/default/shadow",
@@ -131,11 +159,21 @@ func TestOnlineCommandsUseAdminV1WithoutDatabaseCredentials(t *testing.T) {
 		cmd := exec.Command(binary, args...)
 		cmd.Dir = dir
 		cmd.Env = envWithoutDatabaseCredentials(token)
-		output, err := cmd.CombinedOutput()
+		var stderr bytes.Buffer
+		cmd.Stderr = &stderr
+		output, err := cmd.Output()
 		if err != nil {
-			t.Fatalf("routerctl %v: %v: %s", args, err, output)
+			t.Fatalf("routerctl %v: %v", args, err)
 		}
-		if strings.Contains(string(output), token) {
+		if args[0] == "callers" && args[1] == "update" {
+			var receipt struct {
+				Removed []string `json:"removed_rate_limits"`
+			}
+			if json.Unmarshal(output, &receipt) != nil || len(receipt.Removed) != 1 || receipt.Removed[0] != "tpm" {
+				t.Fatal("removed rate limit missing from CLI output")
+			}
+		}
+		if bytes.Contains(output, []byte(token)) || strings.Contains(stderr.String(), token) {
 			t.Fatalf("routerctl %v leaked admin credential", args)
 		}
 	}

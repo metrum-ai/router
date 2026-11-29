@@ -87,7 +87,7 @@ func richCatalogRows(name string, data []byte) ([]byte, error) {
 
 func (s *Service) projectPolicyRules(reg *AdminV1Registry, r *http.Request, sub adminAuthSubject, project string, data []byte) ([]byte, error) {
 	op, ok := reg.Lookup("getPolicySet")
-	if !ok || !assistantReviewedGET(op) || !s.assistantReadAllowed(r, sub, op) {
+	if !ok || !assistantReviewedRead(op) || !s.assistantReadAllowed(r, sub, op) {
 		return nil, forbiddenTool
 	}
 	var list policySetListDocument

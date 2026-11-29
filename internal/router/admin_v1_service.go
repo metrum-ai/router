@@ -78,6 +78,11 @@ func (s *Service) MountAdminV1(r adminRouter, authenticate Authenticator, author
 			if s.usage == nil {
 				return nil, errAdminV1NoUsageStore
 			}
+			// Console retries authorize in the persisted approval domain even after deletion.
+			// The mounted mutation verifies live ownership before changing the usage store.
+			if d, ok := r.Context().Value(consoleDispatchKey{}).(consoleDispatch); ok && d.svc == s && d.method == r.Method && d.path == r.URL.Path {
+				return []string{d.targetDomain}, nil
+			}
 			return AdminV1CapturedRowDomains(s.contentCaptureTargetDomains, r)
 		},
 		CurrentETag:       s.adminV1CurrentETag,
@@ -555,6 +560,12 @@ func (s *Service) StartAdminAuditJanitors() chan struct{} {
 	}
 	if s.usage != nil && s.usage.db != nil {
 		s.adminAuditJanitorDone = append(s.adminAuditJanitorDone, StartAdminAuditJanitor(s.usage.db, time.Hour, retentionDays, stop))
+		if s.consoleWrites.mux != nil && s.usage.db.Migrator().HasTable(&consoleApproval{}) {
+			s.adminAuditJanitorDone = append(s.adminAuditJanitorDone, startExpiryJanitor(time.Hour, stop, s.pruneConsoleApprovals))
+			if s.consoleWrites.inputReady {
+				s.adminAuditJanitorDone = append(s.adminAuditJanitorDone, startExpiryJanitor(time.Hour, stop, s.pruneInputForms))
+			}
+		}
 	}
 	s.adminAuditJanitorStop = stop
 	return stop
@@ -563,17 +574,22 @@ func (s *Service) StartAdminAuditJanitors() chan struct{} {
 // StartAdminIdempotencyJanitor prunes expired idempotency and webhook nonce
 // records in bounded batches immediately and then on the supplied interval.
 func StartAdminIdempotencyJanitor(store AdminIdempotencyKeyStore, interval time.Duration, stop <-chan struct{}) <-chan struct{} {
-	done := make(chan struct{})
 	if store == nil {
+		done := make(chan struct{})
 		close(done)
 		return done
 	}
+	return startExpiryJanitor(interval, stop, store.PruneExpired)
+}
+
+func startExpiryJanitor(interval time.Duration, stop <-chan struct{}, pruneBatch func(time.Time) (int64, error)) <-chan struct{} {
+	done := make(chan struct{})
 	if interval <= 0 {
 		interval = time.Hour
 	}
 	prune := func() {
 		for i := 0; i < 20; i++ {
-			n, err := store.PruneExpired(time.Now().UTC())
+			n, err := pruneBatch(time.Now().UTC())
 			if err != nil || n == 0 {
 				return
 			}

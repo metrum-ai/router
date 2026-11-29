@@ -578,6 +578,10 @@ func projectControlPlaneCallers(tx *gorm.DB, configSetID string, cfg *Config) er
 			"tpm":                  caller.Rate.TPM,
 			"concurrent":           caller.Rate.Concurrent,
 		}
+		if caller.Honeytoken != nil {
+			row["honeytoken_label"] = caller.Honeytoken.Label
+			row["honeytoken_planted_at"] = caller.Honeytoken.PlantedAt
+		}
 		if err := tx.Table("router_config_callers").Create(row).Error; err != nil {
 			return fmt.Errorf("insert caller %q: %w", caller.ID, err)
 		}

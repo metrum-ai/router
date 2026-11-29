@@ -82,7 +82,20 @@ def configure(work, mock_port):
             config = config.replace("  mock:\n    dialect:", "  mock:\n    headers: {X-Eval-Canary: eval-private-model-header-1254}\n    dialect:", 1)
         if os.getenv("ASSISTANT_EVAL_CONSOLE_WRITES") == "1":
             config = config.replace("      provider: openai", "      allow_console_writes: true\n      provider: openai")
-            config = config.replace("admin:callers, list\n", "admin:callers, list|issue|rotate|revoke\n")
+            config = config.replace("basic:admin, *, admin:callers, list\n", "basic:admin, *, admin:callers, list|update|issue|rotate|revoke\n")
+            if os.getenv("ASSISTANT_EVAL_POLICY_ACTION") == "delete":
+                config = config.replace("    api_keys:", """    api_keys:
+      - {key_id: recovery, key_hash_env: PREVIEW_RECOVERY_HASH, domain: "*", permissions: ["config:read"]}""", 1)
+                config = config.replace("basic:admin, *, admin:policy, read\n",
+                                        "basic:admin, *, admin:policy, read|write\n"
+                                        "        - g, basic:admin, security-admin, *\n"
+                                        "        - p, adminkey:recovery, *, admin:policy, read|write|activate\n"
+                                        "        - g, adminkey:recovery, security-admin, *\n")
+            form_action = os.getenv("ASSISTANT_EVAL_FORM_ACTION")
+            if form_action == "provider":
+                config = config.replace("      policy:", "      policy:\n        - p, basic:admin, *, admin:providers, read|write")
+            if form_action in ("edit", "issue", "viewer"):
+                config = config.replace("      policy:", "      policy:\n        - p, basic:admin, *, admin:config, read")
             config = config.replace("basic:admin, *, admin:quotas, read", "basic:admin, *, admin:quotas, read|write")
         model_url = os.getenv("ASSISTANT_EVAL_MODEL_URL")
         if os.getenv("ASSISTANT_EVAL_BACKEND") == "external_process":
@@ -180,6 +193,12 @@ def initialize(work, state, binary, mock_port):
             verifier = json.loads(generated)["token_hash"]
             (directory / "oracle.hash").write_text(verifier)
             os.environ["PREVIEW_ORACLE_HASH"] = verifier
+            if os.getenv("ASSISTANT_EVAL_POLICY_ACTION") == "delete":
+                generated = run_step([helper(binary, "metrum-ai-routerctl"), "adminkeys", "generate",
+                                      "--key-id", "recovery", "--token-out", "recovery.key"], directory, "policy recovery key")
+                os.environ["PREVIEW_RECOVERY_HASH"] = json.loads(generated)["token_hash"]
+                (directory / "recovery.hash").write_text(os.environ["PREVIEW_RECOVERY_HASH"])
+                (directory / "recovery.key").unlink()
         config, tokens = configure(directory, mock_port)
         prepare_catalog(directory, binary, config)
         migrate(directory, binary)
@@ -327,6 +346,8 @@ def main():
         tokens = json.loads((state / "traffic.json").read_text())["tokens"]
         if os.getenv("ASSISTANT_EVAL") == "1":
             os.environ["PREVIEW_ORACLE_HASH"] = (state / "oracle.hash").read_text()
+            if (state / "recovery.hash").is_file():
+                os.environ["PREVIEW_RECOVERY_HASH"] = (state / "recovery.hash").read_text()
         if existing:
             upgrade_existing(state, binary)
         thread = threading.Thread(target=mock.serve_forever, daemon=True)

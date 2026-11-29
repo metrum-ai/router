@@ -126,7 +126,7 @@ func (s *Service) Authorize(ctx context.Context, principal Principal, domain, ob
 		default:
 			return ErrAdminForbidden
 		}
-	} else if !validMachinePrincipal(principal) || strings.TrimSpace(domain) == "" || strings.TrimSpace(object) == "" || strings.TrimSpace(action) == "" {
+	} else if !(validMachinePrincipal(principal) || s.validConsoleDecision(ctx, principal, domain)) || strings.TrimSpace(domain) == "" || strings.TrimSpace(object) == "" || strings.TrimSpace(action) == "" {
 		return ErrAdminForbidden
 	}
 	snapshot := s.currentAuthorizer()
@@ -149,7 +149,12 @@ func (s *Service) Authorize(ctx context.Context, principal Principal, domain, ob
 	if guardQuery {
 		subject.subject = managementGuardIdentity(subject.subject)
 	}
-	if !snapshot.enforce(subject, object, action) {
+	enforce := snapshot.enforce
+	browser := principal.Kind == "console" || (isLegacy && (legacy.source == "basic" || legacy.source == "oidc_session"))
+	if browser && consoleGovernanceObject(object) {
+		enforce = snapshot.enforceConsoleGovernance
+	}
+	if !enforce(subject, object, action) {
 		return ErrAdminForbidden
 	}
 	if !isLegacy && ctx.Value(adminPolicyMutationKey{}) == true {

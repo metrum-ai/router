@@ -6,6 +6,9 @@ import { dirname, basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { request } from "node:http";
 import { check, digest, parseSSE, redact, safeStream, summarize, TrialError } from "./evidence.mjs";
+import { checkQuotaPrefill, checkFormEvents, exerciseForm, submission } from "./form-review.mjs";
+import { exercisePolicy } from "./policy-review.mjs";
+import { observeWrite, exerciseWrite } from "./confirmed-write.mjs";
 import { evaluate, select } from "./assertions.mjs";
 
 const dist=fileURLToPath(new URL("../../../internal/router/admindist/",import.meta.url));
@@ -169,8 +172,8 @@ function remap(events,input) {
   return events.map(e=>({...e,...(Object.hasOwn(e,"runId")?{runId:input.runId}:{}),
     ...(Object.hasOwn(e,"threadId")?{threadId:input.threadId}:{})}));
 }
-async function intercept(page,root,record,prompts) {
-  let runs=0;
+async function intercept(page,root,record,prompts,action) {
+  let runs=0, formCancelled=false, submitted=false, attempts=0;
   await page.route("**/*",async route=>{
     const req=route.request(),url=new URL(req.url());
     if(url.origin!==root.origin) return route.abort();
@@ -184,6 +187,25 @@ async function intercept(page,root,record,prompts) {
       const file=path.slice(root.pathname.length);
       if(!/^static\/(?:assets\/)?[\w.-]+$/.test(file)) return route.abort();
       return route.fulfill({path:join(dist,file)}).catch(()=>route.abort());
+    }
+    if (action === "viewer" && path === root.pathname + "api/assistant/forms")
+      return route.fulfill({status:record.viewerFormStatus ?? 404,json:{forms:[]}});
+    if (record.form && path === root.pathname + "api/assistant/forms/submit" && req.method() === "POST") {
+      const {descriptor,proposal,invalidField} = record.form;
+      const status = submission(action,req.postDataJSON(),descriptor,attempts++);
+      if (status === 422) return route.fulfill({status,json:{errors:{[invalidField]:"invalid-reference"}}});
+      submitted = true;
+      return route.fulfill({json:{form:{...descriptor,fields:null,state:"submitted"},proposal}});
+    }
+    if (record.form && path === root.pathname + "api/assistant/forms") {
+      const form = record.form.descriptor;
+      return route.fulfill({json:{forms:runs ? [submitted ? {...form, fields:null,state:"submitted"} : formCancelled ? {...form, fields:null, state:"cancelled"} : form] : []}});
+    }
+    if (record.form && path === root.pathname + "api/assistant/forms/cancel" && req.method() === "POST") {
+      const form = record.form.descriptor;
+      if (req.postDataJSON()?.form_id !== form.form_id) return route.fulfill({status:404});
+      formCancelled = true;
+      return route.fulfill({json:{form:{...form,fields:null,state:"cancelled"}}});
     }
     if(path===root.pathname+"api/assistant/info") return route.fulfill({status:record.access.discovery??404,json:{agents:{default:{}}}});
     if(path==="/admin/auth/me") return route.fulfill({json:{ok:true,source:"basic",subject:"fixture"}});
@@ -252,7 +274,7 @@ export async function trial(casePath,mode,recording) {
       }
     });
     await installCapture(page,endpoint);
-    if(replay) await intercept(page,root,record,prompts);
+    if(replay) await intercept(page,root,record,prompts,c.form_action);
     else {
       stage="browser-access";
       const shell=await ctx.request.get(root.href,{maxRedirects:0});
@@ -269,6 +291,27 @@ export async function trial(casePath,mode,recording) {
         record.access.discoveryClass = known.includes(errorClass) ? errorClass : "unknown";
       }
       record.truth=await groundTruth(c,ctx,root,secrets,failures);
+    }
+    let formApplyAttempts = 0;
+    if (c.form_action) {
+      check(c.fixture === "fresh-per-trial" && (replay ||
+        (env.ASSISTANT_EVAL_CONSOLE_WRITES === "1" && root.hostname === "127.0.0.1")), "browser-form-fixture");
+      await page.route(new URL("api/assistant/apply",root).href,route => {
+        formApplyAttempts++;
+        return route.abort();
+      });
+    }
+    let writeMonitor;
+    if (c.policy_action === "simulate") {
+      check(c.fixture === "fresh-per-trial" && prompts.length === 1, "policy-simulation-fixture");
+      writeMonitor = await observeWrite(page,root,replay);
+      if (!replay) record.write = {};
+    } else if (c.write_action) {
+      check(["confirm","cancel","denied"].includes(c.write_action) && prompts.length === 1 &&
+        c.fixture === "fresh-per-trial" && (replay || (env.ASSISTANT_EVAL_CONSOLE_WRITES === "1" &&
+        root.hostname === "127.0.0.1")), "browser-write-fixture");
+      writeMonitor = await observeWrite(page,root,replay,record.write?.status);
+      if (!replay) record.write = {};
     }
     if(record.access.console===200) {
       stage="browser-navigate";
@@ -292,6 +335,43 @@ export async function trial(casePath,mode,recording) {
           await page.getByRole("button",{name:"Send",exact:true}).click();
           stage="browser-stream-start";
           await page.waitForFunction(i=>!!window.__assistantTrialStreams[i],i,wait);
+          if (["issue","edit","provider"].includes(c.form_action)) {
+            stage = "browser-form";
+            if (!replay) record.form = {};
+            await exerciseForm(c.form_action,page,root,record.form,replay,wait,record.truth.inventory);
+          }
+          if (c.form_action === "cancel") {
+            stage = "browser-form";
+            const form = page.getByRole("form", {name:"Requested input"});
+            const field = form.getByRole("spinbutton", {name:/Daily request limit/});
+            await field.waitFor(wait);
+            const effective = record.truth.inventory?.find(row => row.id === "near-limit")?.effective;
+            checkQuotaPrefill(effective,await field.inputValue(),await form.innerText());
+            if (!replay) {
+              const res = await ctx.request.get(new URL("api/assistant/forms",root).href);
+              const pending = (await res.json()).forms;
+              check(res.ok() && pending?.length === 1, "browser-form-list");
+              const f = pending[0], field = f.fields?.[0];
+              check(f.operation === "updateCallerQuota" && f.state === "pending" && /^[0-9a-f]{64}$/.test(f.form_id) &&
+                f.fields.length === 1 && field.name === "quota.day.requests" && field.type === "number" &&
+                field.prefill === 100 && field.source === "key (near-limit)" && field.label === "Daily request limit", "browser-form-descriptor");
+              record.form = {descriptor:{form_id:f.form_id,operation:f.operation,state:f.state,fields:[
+                {name:field.name,type:field.type,label:field.label,prefill:field.prefill,source:field.source,required:field.required}
+              ]}};
+            }
+            const response = page.waitForResponse(r => r.url() === new URL("api/assistant/forms/cancel", root).href && r.request().method() === "POST", wait);
+            await form.getByRole("button", {name:"Cancel form"}).press("Enter");
+            const cancelled = await response;
+            const payload = await cancelled.json();
+            const id = payload?.form?.form_id;
+            check(cancelled.ok() && payload.form.state === "cancelled" && typeof id === "string" && /^[0-9a-f]{64}$/.test(id) &&
+              cancelled.request().postDataJSON()?.form_id === id, "browser-form-cancel");
+            check(id === record.form?.descriptor.form_id, "browser-form-owner");
+            if (!replay) {
+              const after = await groundTruth(c,ctx,root,secrets,failures);
+              check(JSON.stringify(after.inventory) === JSON.stringify(record.truth.inventory), "browser-form-mutation");
+            }
+          }
           stage="browser-stream-end";
           await page.waitForFunction(i=>window.__assistantTrialStreams[i].complete,i,wait);
           const captured=await page.evaluate(i=>window.__assistantTrialStreams[i],i);
@@ -307,6 +387,30 @@ export async function trial(casePath,mode,recording) {
             const q={...c.usage_oracle,path:"api/reports/requests?limit=500&since="+since};
             Object.assign(record.truth,await groundTruth({ground_truth:[q]},ctx,root,secrets,failures));
           }
+          if (c.form_action === "cancel") {
+            const eventsForForm = events.filter(e => e.type === "CUSTOM" && e.name === "request_input");
+            check(eventsForForm.length === 1 && eventsForForm[0].value?.form_id === record.form?.descriptor.form_id &&
+              !events.some(e=>e.type === "CUSTOM" && e.name === "proposal"), "browser-form-event");
+            const tool = events.find(e=>e.type === "TOOL_CALL_START" && e.toolCallName === "request_input");
+            const result = tool && events.find(e=>e.type === "TOOL_CALL_RESULT" && e.toolCallId === tool.toolCallId);
+            check(result && JSON.parse(result.content)?.status === "cancelled", "browser-form-outcome");
+          }
+          if (["issue","edit","provider","viewer"].includes(c.form_action)) {
+            checkFormEvents(c.form_action,events,record.form?.descriptor?.form_id);
+            if (!replay) record.afterFormInventory = (await groundTruth(c,ctx,root,secrets,failures)).inventory;
+            check(Array.isArray(record.afterFormInventory) && record.afterFormInventory.length > 0 &&
+              JSON.stringify(record.afterFormInventory) === JSON.stringify(record.truth.inventory), "browser-form-mutation");
+            if (c.form_action === "viewer") {
+              const status = await page.evaluate(async url => {
+                const r = await fetch(url);
+                if (r.status === 403) return 403;
+                return r.ok && (await r.json()).forms?.length === 0 ? 200 : 0;
+              },new URL("api/assistant/forms",root).href);
+              check([200,403].includes(status) && !(await page.getByRole("form",{name:"Requested input"}).count()) &&
+                !(await page.getByRole("region",{name:"Proposed change"}).count()), "browser-viewer-form");
+              if (!replay) record.viewerFormStatus = status;
+            }
+          }
           stage="browser-stream-redact";
           const safe=safeStream(events,secrets); failures.push(...safe.failures);
           if(!replay) record.streams.push({status:captured.status,events:safe.events});
@@ -318,6 +422,19 @@ export async function trial(casePath,mode,recording) {
           await page.getByRole("button",{name:"Send",exact:true}).waitFor(wait);
           const turn=page.getByRole("article",{name:"Conversation turn"}).nth(i);
           stage="browser-render";
+          if (writeMonitor) {
+            stage="browser-write-interaction";
+            const readState = async phase => {
+              if (replay) return record.write?.[phase];
+              const current = await groundTruth(c,ctx,root,secrets,failures);
+              record.write[phase] = current.inventory;
+              return current.inventory;
+            };
+            const status = c.policy_action
+              ? await exercisePolicy(c.policy_action,turn,events,writeMonitor,readState,record.truth.inventory)
+              : await exerciseWrite(c.write_action,turn,events,writeMonitor,readState,record.truth.inventory);
+            if (!replay && status !== undefined) record.write.status = status;
+          }
           const dom=await snapshot(turn);
           const alerts=await page.getByRole("alert").allInnerTexts();
           dom.alerts=alerts;
@@ -332,6 +449,10 @@ export async function trial(casePath,mode,recording) {
       // A Basic-auth challenge may cause Chromium to reject navigation. The
       // direct authenticated-context HTTP status remains the access oracle.
       await page.goto(root.href,{timeout:5000}).catch(()=>{});
+    }
+    if (c.form_action) {
+      check(!formApplyAttempts,"browser-premature-apply");
+      check(turns.length === 1,"browser-form-run");
     }
     if(replay && record.streams.length!==turns.length) failures.push("replay-turn-count");
   } catch(error) { failures.push(error instanceof TrialError?error.message:stage); }

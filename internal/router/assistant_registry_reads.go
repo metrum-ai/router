@@ -63,6 +63,9 @@ func (p assistantReadProjection) definition(op Operation) map[string]any {
 		params["required"] = p.IDs
 	}
 	description := op.Summary + ". Returns bounded rows of " + strings.Join(slices.Sorted(maps.Keys(p.Columns)), ", ") + "."
+	if op.ID == "simulatePolicySet" {
+		description += " Supply the exact Casbin object and action to evaluate for your own console principal."
+	}
 	if op.ID == "listPolicySets" {
 		description += " Supply project to list distinct applicable rules from the active set, including wildcard and project environment domains."
 	}
@@ -80,24 +83,32 @@ func (s *Service) assistantRegistryReadDefinitions(r *http.Request, sub adminAut
 	var defs []map[string]any
 	for _, op := range reg.Operations() {
 		p, ok := assistantReadProjections[op.ID]
-		if !ok || !assistantReviewedGET(op) || !s.assistantReadAllowed(r, sub, op) {
+		if !ok || !assistantReviewedRead(op) || !s.assistantReadAllowed(r, sub, op) {
 			continue
+		}
+		if policyPreviewRead(op) {
+			if _, bound := s.consoleSessionBinding(r, sub); !bound || s.consoleAdminMux == nil {
+				continue
+			}
 		}
 		defs = append(defs, p.definition(op))
 	}
 	return defs
 }
 
-func assistantReviewedGET(op Operation) bool {
-	return op.Method == http.MethodGet && !op.SensitiveResponse && assistantOperationPolicies[op.ID].Class == assistantRead
+func assistantReviewedRead(op Operation) bool {
+	return (op.Method == http.MethodGet || policyPreviewRead(op)) && !op.SensitiveResponse && assistantOperationPolicies[op.ID].Class == assistantRead
 }
 
 func (s *Service) assistantReadAllowed(r *http.Request, sub adminAuthSubject, op Operation) bool {
+	if op.Domain == AdminDomainProject && strings.Contains(sub.domain, "/") {
+		return false
+	}
 	global := false
 	switch op.Domain {
 	case AdminDomainGlobal, AdminDomainGlobalWildcard:
 		global = true
-	case AdminDomainHandler, AdminDomainCredential, AdminDomainProjectEnvironment:
+	case AdminDomainHandler, AdminDomainCredential, AdminDomainProject, AdminDomainProjectEnvironment:
 	default:
 		return false
 	}
@@ -246,7 +257,7 @@ func (s *Service) assistantRegistryRead(r *http.Request, sub adminAuthSubject, n
 		return nil, unavailableTool
 	}
 	op, ok := reg.Lookup(name)
-	if !ok || !assistantReviewedGET(op) {
+	if !ok || !assistantReviewedRead(op) {
 		return nil, missingToolData
 	}
 	defer func() {
@@ -262,6 +273,9 @@ func (s *Service) assistantRegistryRead(r *http.Request, sub adminAuthSubject, n
 	if err != nil {
 		return nil, err
 	}
+	if policyPreviewRead(op) {
+		return s.assistantPolicyPreview(r, sub, op, ids, projection)
+	}
 	req := r.Clone(r.Context())
 	req.Method, req.Body, req.ContentLength = http.MethodGet, http.NoBody, 0
 	req.Header = make(http.Header)
@@ -276,7 +290,7 @@ func (s *Service) assistantRegistryRead(r *http.Request, sub adminAuthSubject, n
 	req.URL = &url.URL{Path: path, RawQuery: query.Encode()}
 	req.RequestURI = req.URL.RequestURI()
 	target := sub
-	if op.Domain == AdminDomainProjectEnvironment {
+	if op.Domain == AdminDomainProject || op.Domain == AdminDomainProjectEnvironment {
 		requestedDomain := authzDomainForProjectEnvironment(normalizeAccountID(ids["project"]), normalizeAccountID(ids["environment"]))
 		if sub.domain != AdminGlobalDomain && requestedDomain != sub.domain {
 			return nil, forbiddenTool

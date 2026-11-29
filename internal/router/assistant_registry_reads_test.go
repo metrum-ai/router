@@ -36,12 +36,16 @@ func TestAssistantRegistryReadInventory(t *testing.T) {
 		if !generic {
 			continue
 		}
-		if !assistantReviewedGET(op) || len(proj.Fields) == 0 {
+		if !assistantReviewedRead(op) || len(proj.Fields) == 0 {
 			t.Fatal(op.ID)
 		}
 		ids := map[string]string{}
 		for _, match := range params.FindAllStringSubmatch(op.Path, -1) {
 			ids[match[1]] = "sample"
+		}
+		if op.ID == "simulatePolicySet" {
+			ids["object"] = "admin:reports"
+			ids["action"] = "read"
 		}
 		if op.ID == "diffPolicySet" {
 			ids["against"] = "previous"
