@@ -3,6 +3,7 @@
 import { spawnSync } from "node:child_process";
 import { isDeepStrictEqual } from "node:util";
 import { catalogRows, groundedChart } from "./grounded-chart.mjs";
+import { remainingQuotaChart } from "./remaining-quota-chart.mjs";
 import { quotaPivot, quotaDetail } from "./quota-assertions.mjs";
 import { check } from "./evidence.mjs";
 
@@ -77,6 +78,7 @@ export function evaluate(c, evidence) {
           /^(get|list)/.test(call.name) && !failedTool(call)).map(call=>call.name)).size>=a.minimum; break;
         case "catalog_rows": ok=catalogRows(a,evidence); break;
         case "grounded_chart": ok=groundedChart(a,evidence,failedTool); break;
+        case "remaining_quota_chart": ok=remainingQuotaChart(evidence,failedTool); break;
         case "quota_pivot": ok=quotaPivot({...a,columns:c.render.columns},evidence); break;
         case "quota_detail": ok=quotaDetail(turns[a.turn],a,evidence.truth[a.id]); break;
         case "jq": ok=select(a.select,evidence)===true; break;

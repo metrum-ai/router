@@ -89,6 +89,7 @@ export async function snapshot(turn) {
       return {source, headers, rows};
     }
     return {text:text(el),answer:nodes("[data-assistant-answer]").map(text).join("\n"),
+      otherVisuals:nodes("iframe,canvas").filter(n=>!n.closest("section[data-chart-kind]") || n.matches("iframe")).length,
       headings:nodes("h1,h2,h3,h4").map(text),
       charts:nodes("[data-chart-id]").filter(n=>n.querySelector("canvas")).map(n=>n.dataset.chartId),
       controlledCharts:nodes("section[data-chart-kind]").filter(n=>!n.closest("[data-assistant-answer]")).map(n=>({

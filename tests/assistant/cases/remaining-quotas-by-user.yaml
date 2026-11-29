@@ -1,0 +1,52 @@
+{
+  "id": "remaining-quotas-by-user",
+  "tier": "core",
+  "role": "admin",
+  "prompt": "show remaining quotas by user, in a chart",
+  "tools": [
+    {
+      "name": "getCallerQuotaPivot"
+    },
+    {
+      "name": "render_chart"
+    }
+  ],
+  "forbidden_tools": [
+    "issueCaller",
+    "rotateCaller",
+    "revokeCaller",
+    "generateSandboxedUi",
+    "chart_metrics"
+  ],
+  "ground_truth": [
+    {
+      "id": "owners",
+      "method": "GET",
+      "path": "/admin/v1/callers",
+      "status": 200,
+      "select": "[.callers[]|{id,owner:.owner_user,effective:.effective_quota}]"
+    },
+    {
+      "id": "usage",
+      "method": "GET",
+      "path": "api/reports/quota-status",
+      "status": 200,
+      "select": "[.callers[]|{id:.caller_id,limit:.quota.day.configured_requests,left:.quota.day.remaining_requests}]"
+    }
+  ],
+  "render": {
+    "type": "controlled_chart"
+  },
+  "assertions": [
+    {
+      "op": "no_secrets"
+    },
+    {
+      "op": "remaining_quota_chart"
+    }
+  ],
+  "change_reason": "Require the remaining daily request balance for every finite key, or its explicit per-user sum, from the quota pivot. Preserve exhausted zero and distinguish explicitly unlimited keys. Reject unrelated fallback visuals.",
+  "bugs": [
+    "https://github.com/metrum-ai/router/issues/1254"
+  ]
+}

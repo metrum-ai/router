@@ -25,7 +25,7 @@ export function parseSSE(body) {
 
 export function summarize(events) {
   const calls = new Map(), results = [], text = [];
-  let terminal, started = false;
+  let terminal, started = false, activityCount = 0;
   for (const e of events) {
     check(!terminal, "event-after-terminal");
     if (e.type === "RUN_STARTED") { check(!started, "duplicate-start"); started = true; }
@@ -45,6 +45,7 @@ export function summarize(events) {
         call.result = e.content;
       }
     }
+    if (["ACTIVITY_SNAPSHOT","ACTIVITY_DELTA"].includes(e.type)) activityCount++;
     if (e.type === "CUSTOM") results.push({name:e.name,value:e.value});
   }
   const tools = Array.from(calls.values(), c => {
@@ -52,7 +53,7 @@ export function summarize(events) {
     try { args = JSON.parse(c.raw || "{}"); } catch { throw new TrialError("tool-args-json"); }
     return {id:c.id,name:c.name,args,result:c.result,ended:c.ended};
   });
-  return {started, terminal, calls:tools, results, text:text.join("")};
+  return {started, terminal, activityCount, calls:tools, results, text:text.join("")};
 }
 
 // Redact before persistence, including session tokens, authorization headers and
