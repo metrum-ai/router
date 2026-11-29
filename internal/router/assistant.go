@@ -160,7 +160,7 @@ type assistantRunStateKey struct{}
 
 func assistantAPIPath(path string) bool {
 	switch path {
-	case "/api/assistant/approvals", "/api/assistant/apply", "/api/assistant/info", "/api/assistant/csrf", "/api/assistant/run", "/api/assistant/agent/default/run", "/api/assistant/sandbox/read", "/api/assistant/sandbox/frame":
+	case "/api/assistant/forms", "/api/assistant/forms/submit", "/api/assistant/forms/cancel", "/api/assistant/approvals", "/api/assistant/apply", "/api/assistant/info", "/api/assistant/csrf", "/api/assistant/run", "/api/assistant/agent/default/run", "/api/assistant/sandbox/read", "/api/assistant/sandbox/frame":
 		return true
 	}
 	return false
@@ -264,6 +264,8 @@ func (s *Service) handleAssistant(w http.ResponseWriter, r *http.Request, prefix
 		return
 	}
 	switch path {
+	case "/api/assistant/forms", "/api/assistant/forms/submit", "/api/assistant/forms/cancel":
+		s.handleAssistantInput(w, r, sub, path)
 	case "/api/assistant/approvals":
 		s.handleConsoleApprovals(w, r, sub)
 	case "/api/assistant/apply":
@@ -382,7 +384,12 @@ func (s *Service) serveAssistantRun(w http.ResponseWriter, r *http.Request, sub 
 			tools = append(tools, def)
 		}
 	}
+	var inputOps []string
 	if registry, err := AdminV1DefaultRegistry(); err == nil {
+		inputOps = s.assistantInputOperations(r, sub, registry)
+		if len(inputOps) > 0 {
+			tools = append(tools, assistantInputDefinition(inputOps))
+		}
 		definitions := assistantKeyDefinitions()
 		if s.consoleWriteEnabled() && s.consoleWrites.mux != nil {
 			for _, name := range []string{proposeCallerEdit, proposeCallerQuota, proposeCallerRevocation} {
@@ -425,7 +432,7 @@ func (s *Service) serveAssistantRun(w http.ResponseWriter, r *http.Request, sub 
 		event("TEXT_MESSAGE_CONTENT", map[string]any{"messageId": textID, "delta": delta})
 	}
 	used, err := s.runAssistantPi(ctx, a, messages, tools, func(name string, args json.RawMessage) (any, error) {
-		if name != "getAdminReportSummary" && name != "chart_metrics" && name != "generateSandboxedUi" && !assistantKeyOperation(name) && name != "getCallerQuotaPivot" && !assistantIncidentOperation(name) && assistantProposalOperation(name) == "" {
+		if name != assistantInputTool && name != "getAdminReportSummary" && name != "chart_metrics" && name != "generateSandboxedUi" && !assistantKeyOperation(name) && name != "getCallerQuotaPivot" && !assistantIncidentOperation(name) && assistantProposalOperation(name) == "" {
 			return nil, errors.New("unavailable tool")
 		}
 		sequence++
@@ -433,7 +440,9 @@ func (s *Service) serveAssistantRun(w http.ResponseWriter, r *http.Request, sub 
 		event("TOOL_CALL_START", map[string]any{"toolCallId": id, "toolCallName": name})
 		var result any
 		var err error
-		if name == "generateSandboxedUi" {
+		if name == assistantInputTool {
+			result, err = s.assistantRequestInput(r.WithContext(ctx), sub, inputOps, args, event)
+		} else if name == "generateSandboxedUi" {
 			err = emitAssistantVisual(args, id+"-activity", event)
 			result = map[string]string{"status": "rendered"}
 		} else if name == "getCallerQuotaPivot" {
@@ -454,6 +463,10 @@ func (s *Service) serveAssistantRun(w http.ResponseWriter, r *http.Request, sub 
 		}
 		status := 200
 		resultContent := "OK"
+		if name == assistantInputTool && err == nil {
+			terminal, _ := json.Marshal(result)
+			resultContent = string(terminal)
+		}
 		if err != nil {
 			issue := classifyAssistantToolError(err)
 			failureJSON, _ := json.Marshal(map[string]assistantToolError{"error": issue})
@@ -463,13 +476,13 @@ func (s *Service) serveAssistantRun(w http.ResponseWriter, r *http.Request, sub 
 		}
 		s.recordAdminSecurityAccess(r, sub, status, "", "admin:assistant", name)
 		safeArgs := string(args)
-		if name == "generateSandboxedUi" || assistantProposalOperation(name) != "" {
+		if name == assistantInputTool || name == "generateSandboxedUi" || assistantProposalOperation(name) != "" {
 			safeArgs = "{}"
 		}
 		event("TOOL_CALL_ARGS", map[string]any{"toolCallId": id, "delta": safeArgs})
 		event("TOOL_CALL_END", map[string]any{"toolCallId": id})
 		event("TOOL_CALL_RESULT", map[string]any{"messageId": id + "-result", "toolCallId": id, "content": resultContent, "role": "tool"})
-		if err == nil && name != "generateSandboxedUi" && assistantProposalOperation(name) == "" {
+		if err == nil && name != assistantInputTool && name != "generateSandboxedUi" && assistantProposalOperation(name) == "" {
 			browserResult := result
 			if detail, ok := result.(assistantKeyResult); ok && detail.EffectiveQuota != nil {
 				// The controlled table consumes the formatted rows; Pi also receives the field origins.
