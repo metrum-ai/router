@@ -22,7 +22,7 @@ func (s *Service) assistantRegistryProposals(r *http.Request, sub adminAuthSubje
 	}
 	var ids []string
 	for _, op := range reg.Operations() {
-		if !s.policyProposalAllowed(r, sub, op) || assistantOperationPolicies[op.ID].Class != assistantPropose || !consoleProposalContract(op) ||
+		if consoleClientForm(op.ID) || !s.policyProposalAllowed(r, sub, op) || assistantOperationPolicies[op.ID].Class != assistantPropose || !consoleProposalContract(op) ||
 			(op.Request != nil && !fixedConsoleBody(op) && op.ID != "containCaller") || op.SensitiveResponse != (op.ID == "rotateCaller") || (strings.Contains(op.Path, "...}") && op.ID != "removeConfigGroupTarget") {
 			continue
 		}
@@ -36,6 +36,9 @@ func (s *Service) assistantRegistryProposals(r *http.Request, sub adminAuthSubje
 			continue
 		}
 		if op.Domain == AdminDomainProject && strings.Contains(sub.domain, "/") {
+			continue
+		}
+		if consoleClientOperation(op.ID) && !s.consoleClientAllowed(sub, op) {
 			continue
 		}
 		global := op.Domain == AdminDomainGlobal || op.Domain == AdminDomainGlobalWildcard
@@ -65,7 +68,7 @@ func assistantRegistryProposalDefinition(ids []string, reg *AdminV1Registry) map
 	}
 	return map[string]any{"type": "function", "function": map[string]any{
 		"name":        assistantRegistryProposalTool,
-		"description": "Prepare an operation for console confirmation. Supply only the named resource identifiers in params. For containCaller supply id to suspend the caller. Release uses the admin listener. For removeConfigGroupTarget use group and target_id (provider/model reference). Available routes: " + strings.Join(routes, "; "),
+		"description": "Prepare an operation for console confirmation. Supply only the named resource identifiers in params. For containCaller supply id and action (suspend or resume). For removeConfigGroupTarget use group and target_id (provider/model reference). Available routes: " + strings.Join(routes, "; "),
 		"parameters": map[string]any{"type": "object", "required": []string{"operation", "params"}, "additionalProperties": false,
 			"properties": map[string]any{"operation": map[string]any{"type": "string", "enum": ids}, "params": map[string]any{"type": "object", "maxProperties": 8, "additionalProperties": map[string]any{"type": "string", "maxLength": 128}}}},
 	}}

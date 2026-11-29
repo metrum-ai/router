@@ -107,7 +107,12 @@ export async function snapshot(turn) {
           !footer.checkVisibility({opacityProperty:true,visibilityProperty:true})) continue;
       nativeOffers.push(text(footer));
     }
-    return {nativeOffers,text:text(el),answer:nodes("[data-assistant-answer]").map(text).join("\n"),
+    return {nativeOffers,text:text(el),answer:nodes("[data-assistant-answer]").map(node=>{
+      const label=node.querySelector(":scope > .sr-only:first-child");
+      const answer=text(node);
+      const prefix=label?.textContent.trim();
+      return prefix && answer.startsWith(prefix) ? answer.slice(prefix.length).trimStart() : answer;
+    }).join("\n"),
       otherVisuals:nodes("iframe,canvas").filter(n=>!n.closest("section[data-chart-kind]") || n.matches("iframe")).length,
       headings:nodes("h1,h2,h3,h4").map(text),
       charts:nodes("[data-chart-id]").filter(n=>n.querySelector("canvas")).map(n=>n.dataset.chartId),

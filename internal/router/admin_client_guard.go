@@ -6,6 +6,7 @@ package router
 import (
 	"context"
 	"errors"
+	"gorm.io/gorm"
 	"net/http"
 	"strings"
 	"time"
@@ -204,7 +205,10 @@ func (s *Service) adminClientActorCoversClientPermissions(ctx context.Context, a
 	if s == nil || s.adminClients == nil || s.machineGeneration.Load() == nil {
 		return ErrAuthorizationUnavailable
 	}
-	authorizer := s.currentAuthorizer()
+	return s.adminClientCoverage(ctx, s.adminClients.db, s.currentAuthorizer(), actorSubject, clientID, candidate)
+}
+
+func (s *Service) adminClientCoverage(ctx context.Context, db *gorm.DB, authorizer *authorizer, actorSubject, clientID string, candidate *adminClientCredential) error {
 	if authorizer == nil || authorizer.enforcer == nil {
 		return ErrAuthorizationUnavailable
 	}
@@ -215,7 +219,7 @@ func (s *Service) adminClientActorCoversClientPermissions(ctx context.Context, a
 		Subject  string
 	}
 	var credentials []credential
-	if err := s.adminClients.db.WithContext(ctx).Raw("SELECT x.id,x.kind,x.identity,x.subject FROM "+adminClientCredentialTable+" x JOIN "+adminClientTable+" c ON c.id=x.client_id WHERE x.client_id=? AND c.status='active' AND x.status='active' AND x.expires_at>? ORDER BY x.subject,x.id", clientID, time.Now().UTC()).Scan(&credentials).Error; err != nil {
+	if err := db.WithContext(ctx).Raw("SELECT x.id,x.kind,x.identity,x.subject FROM "+adminClientCredentialTable+" x JOIN "+adminClientTable+" c ON c.id=x.client_id WHERE x.client_id=? AND c.status='active' AND x.status='active' AND x.expires_at>? ORDER BY x.subject,x.id", clientID, time.Now().UTC()).Scan(&credentials).Error; err != nil {
 		return err
 	}
 	generation := s.machineGeneration.Load()
@@ -224,7 +228,7 @@ func (s *Service) adminClientActorCoversClientPermissions(ctx context.Context, a
 		return err
 	}
 	checked := make(map[string]bool)
-	permissionDomains := map[string]struct{}{AdminGlobalDomain: {}}
+
 	for _, credential := range credentials {
 		working := false
 		for _, principal := range principals {
@@ -245,6 +249,11 @@ func (s *Service) adminClientActorCoversClientPermissions(ctx context.Context, a
 			}
 		}
 	}
+	return s.actorCoversAdminSubjects(ctx, authorizer, actorSubject, checked)
+}
+
+func (s *Service) actorCoversAdminSubjects(ctx context.Context, authorizer *authorizer, actorSubject string, checked map[string]bool) error {
+	permissionDomains := map[string]struct{}{AdminGlobalDomain: {}}
 	for subject := range checked {
 		permissions, err := adminImplicitPermissionsAcrossDomains(authorizer.enforcer, subject)
 		if err != nil {
@@ -256,8 +265,17 @@ func (s *Service) adminClientActorCoversClientPermissions(ctx context.Context, a
 			}
 		}
 	}
+	operations := AdminV1Operations()
+	actor, _ := PrincipalFrom(ctx)
+	if actor.Kind == "console" {
+		registry, err := s.adminV1ProductionRegistry()
+		if err != nil {
+			return ErrAuthorizationUnavailable
+		}
+		operations = registry.Operations()
+	}
 	for subject := range checked {
-		for _, operation := range AdminV1Operations() {
+		for _, operation := range operations {
 			checks := append([]AdminCheck{{Object: operation.Object, Action: operation.Action}}, operation.ExtraChecks...)
 			for _, check := range checks {
 				domains := []string{AdminGlobalDomain}
@@ -273,6 +291,9 @@ func (s *Service) adminClientActorCoversClientPermissions(ctx context.Context, a
 						continue
 					}
 					actorAllowed := authorizer.permits(actorSubject, domain, check.Object, check.Action)
+					if actor.Kind == "console" && consoleGovernanceObject(check.Object) {
+						actorAllowed = authorizer.enforceConsoleGovernance(authorizationSubject{subject: actorSubject, domain: domain}, check.Object, check.Action)
+					}
 					if !actorAllowed {
 						return ErrAdminForbidden
 					}

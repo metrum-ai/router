@@ -372,7 +372,7 @@ func (a *authorizer) enforce(subject authorizationSubject, object, action string
 }
 
 func consoleGovernanceObject(object string) bool {
-	return object == "admin:policy" || object == adminClientsObject
+	return object == "admin:policy" || object == adminClientsObject || object == adminKeyObject
 }
 
 // Console governance needs an explicit grant for this object and action. Casbin

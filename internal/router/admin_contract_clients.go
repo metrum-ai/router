@@ -171,6 +171,12 @@ func readAdminClientBody[T any](w http.ResponseWriter, r *http.Request, out *T) 
 
 func adminClientStoreError(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
+	case errors.Is(err, ErrLastPolicyAdmin):
+		adminClientGuardFailure(w, r, err)
+	case errors.Is(err, ErrAdminForbidden):
+		adminKeyProblem(w, r, http.StatusForbidden, "admin-forbidden")
+	case errors.Is(err, errClientTargetChanged):
+		writeAdminProblemCode(w, r, http.StatusPreconditionFailed, "precondition-failed", "the reviewed admin client changed")
 	case errors.Is(err, errAdminClientInvalidRequest):
 		adminKeyProblem(w, r, http.StatusBadRequest, "admin-client-invalid-request")
 	case errors.Is(err, errAdminClientNotFound):
@@ -319,6 +325,9 @@ func (s *Service) handleAdminClientCredentialRegister(w http.ResponseWriter, r *
 			return
 		}
 		defer unlock()
+	} else if principal.Kind == "console" {
+		s.usage.policyMutationMu.Lock()
+		defer s.usage.policyMutationMu.Unlock()
 	}
 	actor, requestID := adminClientAuditActor(r)
 	if err := store.registerCredentialWithAudit(r.Context(), r.PathValue("client"), credential, actor, requestID); err != nil {

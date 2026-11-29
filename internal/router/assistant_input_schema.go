@@ -29,12 +29,13 @@ type assistantFormField struct {
 	Source     string          `json:"source,omitempty"`
 }
 type assistantFormSchema struct {
-	Fields        []assistantFormField `json:"fields"`
-	operation     Operation
-	quota         QuotaConfig
-	issueScope    map[string]string
-	existingGroup *bool
-	partial       *partialConfigForm
+	Fields           []assistantFormField `json:"fields"`
+	operation        Operation
+	quota            QuotaConfig
+	issueScope       map[string]string
+	existingGroup    *bool
+	partial          *partialConfigForm
+	clientPrincipals []Principal
 }
 
 // Follow the same request prototype and JSON tags used to generate the public
@@ -94,6 +95,49 @@ func (s *Service) assistantInputSchema(r *http.Request, sub adminAuthSubject, op
 			return schema, forbiddenTool
 		}
 		return policyInputSchema(op, fields, suggestions)
+	}
+	if adminKeyForm(operation) {
+		return adminKeyInputSchema(op, fields, suggestions)
+	}
+	if consoleClientForm(operation) {
+		if !s.consoleClientAllowed(sub, op) {
+			return schema, forbiddenTool
+		}
+		if _, _, denied := s.reportsAuthorize(r, sub, op.Object, op.Action, true); denied {
+			return schema, forbiddenTool
+		}
+		if credentialForm(operation) {
+			return s.clientCredentialSchema(r, op, params, fields, suggestions)
+		}
+		required := []string{"name"}
+		if operation == "createAdminClient" {
+			required = []string{"id", "name"}
+		}
+		if len(suggestions) != 0 || len(fields) != len(required) {
+			return schema, invalidToolArgs
+		}
+		schema.operation = op
+		for _, field := range required {
+			typ, ok := inputRequestType(op, field)
+			if !ok || typ.Kind() != reflect.String || !slices.Contains(fields, field) {
+				return schema, invalidToolArgs
+			}
+			label := "Client name"
+			if field == "id" {
+				label = "Client ID (" + params["client"] + ")"
+			}
+			schema.Fields = append(schema.Fields, assistantFormField{Name: field, Label: label, Type: "text", Required: true})
+		}
+		return schema, nil
+	}
+	if operation == savePostureReport {
+		return s.postureSchema(r, sub, op, fields, suggestions)
+	}
+	if operation == "labelTrainingOutcome" {
+		if _, _, denied := s.reportsAuthorize(r, sub, op.Object, op.Action, true); denied {
+			return schema, forbiddenTool
+		}
+		return trainingInputSchema(op, fields, suggestions)
 	}
 	if partialConfigOperation(operation) {
 		return s.partialConfigSchema(r, sub, reg, op, params, fields, suggestions)
@@ -362,6 +406,9 @@ func (f assistantFormField) value(raw json.RawMessage) (any, string) {
 		if (f.Name == "user_id" || f.Name == "set_id") && !consoleResourceID.MatchString(v) {
 			return nil, "invalid"
 		}
+		if f.Name == "task_hash" && !validTrainingHash(v) {
+			return nil, "invalid-hash"
+		}
 		if f.Name == "api_key_env" && (!validEnvName(v) || len(v) > 128 || jsonContainsSecretShape(v)) {
 			return nil, "invalid-reference"
 		}
@@ -403,7 +450,7 @@ func (f assistantFormField) value(raw json.RawMessage) (any, string) {
 		}
 		return v, ""
 	case "number":
-		if strings.HasPrefix(f.Name, "budget.") {
+		if f.Name == "quality" || strings.HasPrefix(f.Name, "budget.") {
 			var v float64
 			if json.Unmarshal(raw, &v) != nil || v < 0 || v > float64(*f.Max) {
 				return nil, "invalid-number"
@@ -507,6 +554,9 @@ func (schema assistantFormSchema) hasSecretField() bool {
 }
 
 func (schema assistantFormSchema) validate(values map[string]json.RawMessage) (json.RawMessage, map[string]string) {
+	if schema.operation.ID == savePostureReport {
+		return postureFormBody(values)
+	}
 	if schema.hasSecretField() {
 		return nil, map[string]string{"form": "private-input-required"}
 	}
@@ -526,6 +576,10 @@ func (schema assistantFormSchema) validate(values map[string]json.RawMessage) (j
 		}
 	}
 	body := map[string]any{}
+	if schema.operation.ID == "labelTrainingOutcome" {
+		body["version"] = "router-outcome-v1"
+		body["backend"] = "acme-support-v1"
+	}
 	for k, v := range schema.issueScope {
 		body[k] = v
 	}
@@ -585,6 +639,16 @@ func (schema assistantFormSchema) validate(values map[string]json.RawMessage) (j
 		}
 		body["provider"] = provider
 		body["model_ref"] = ref
+	}
+	if schema.operation.ID == "revokeAdminClientCredential" {
+		return nil, nil
+	}
+	if schema.operation.ID == "registerAdminClientCredential" {
+		b, ok := resolveClientRegistration(schema.clientPrincipals, body)
+		if !ok {
+			return nil, map[string]string{"form": "invalid-credential-reference"}
+		}
+		return b, nil
 	}
 	raw, err := json.Marshal(body)
 	if err != nil {

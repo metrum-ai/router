@@ -626,13 +626,17 @@ func (s *usageStore) CreateTrainingOutcomeAudited(capture contentCaptureRecord, 
 	if s == nil || s.db == nil {
 		return fmt.Errorf("content store is disabled")
 	}
-	record.ReasonCode = defaultString(record.ReasonCode, "training_label")
-	return auditTransaction(s.db, func(tx *gorm.DB) error {
-		if err := insertAdminAuditUsageTx(tx, record); err != nil {
+	return auditTransaction(s.db, func(tx *gorm.DB) error { return insertTrainingOutcomeTx(tx, capture, &record) })
+}
+
+func insertTrainingOutcomeTx(tx *gorm.DB, capture contentCaptureRecord, record *AdminAuditRecord) error {
+	if record != nil {
+		record.ReasonCode = defaultString(record.ReasonCode, "training_label")
+		if err := insertAdminAuditUsageTx(tx, *record); err != nil {
 			return err
 		}
-		return tx.Create(&capture).Error
-	})
+	}
+	return tx.Create(&capture).Error
 }
 
 func (s *usageStore) ContentCaptureTargetDomainsByRequestID(requestID string) ([]string, error) {

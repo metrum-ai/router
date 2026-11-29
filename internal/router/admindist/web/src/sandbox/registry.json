@@ -1,4 +1,6 @@
 {
+  "listAdminKeys": {"root": "keys", "fields": ["id", "subject", "status", "expiresAt", "createdAt", "revokedAt", "generations", "revision"], "ids": [], "window": false, "columns": {"id": "string", "subject": "string", "status": "string", "expiresAt": "string", "createdAt": "string", "revokedAt": "string", "generations": "number", "revision": "number"}},
+  "getAdminKey": {"root": "", "fields": ["id", "subject", "status", "expiresAt", "createdAt", "revokedAt", "generations", "revision"], "ids": ["id"], "window": false, "columns": {"id": "string", "subject": "string", "status": "string", "expiresAt": "string", "createdAt": "string", "revokedAt": "string", "generations": "number", "revision": "number"}},
   "simulatePolicySet": {"root": "", "fields": ["allowed", "revision"], "ids": ["set_id", "object", "action"], "window": false, "columns": {"allowed": "boolean", "revision": "number"}},
   "validatePolicySet": {"root": "", "fields": ["valid", "can_activate", "revision"], "ids": ["set_id"], "window": false, "columns": {"valid": "boolean", "can_activate": "boolean", "revision": "number"}},
   "diffPolicySet": {"root": "", "fields": ["revision", "#added", "#removed"], "ids": ["set_id", "against"], "window": false, "columns": {"revision": "number", "addedCount": "number", "removedCount": "number"}},

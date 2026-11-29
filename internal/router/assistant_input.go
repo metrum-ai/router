@@ -62,6 +62,20 @@ func (s *Service) inputTarget(r *http.Request, sub adminAuthSubject, in assistan
 	if !ok || !s.policyProposalAllowed(r, sub, op) || assistantOperationPolicies[in.Operation].Class != assistantPropose {
 		return "", "", forbiddenTool
 	}
+	// The operator selects the credential after opening the revoke form.
+	if op.ID == "revokeAdminClientCredential" {
+		if !validInputParams(op.ID, in.Params) {
+			return "", "", invalidToolArgs
+		}
+		if !s.consoleClientAllowed(sub, op) {
+			return "", "", forbiddenTool
+		}
+		if _, _, denied := s.reportsAuthorize(r, sub, op.Object, op.Action, true); denied {
+			return "", "", forbiddenTool
+		}
+		tag, err := s.consoleTargetETag(r, op, in.Params)
+		return AdminGlobalDomain, tag, err
+	}
 	path, ok := formWritePath(op, in.Params)
 	if !ok {
 		return "", "", invalidToolArgs
@@ -73,6 +87,11 @@ func (s *Service) inputTarget(r *http.Request, sub adminAuthSubject, in assistan
 
 	var domain string
 	switch op.Domain {
+	case AdminDomainHandler:
+		if op.ID != savePostureReport {
+			return "", "", forbiddenTool
+		}
+		domain = sub.domain
 	case AdminDomainCallerTarget, AdminDomainProject, AdminDomainProjectEnvironment:
 		domain, err = AdminV1CallerResourceDomain(s.configControlPlane, s.cfg.Server.ConfigSource.RuntimeScope, target)
 	case AdminDomainGlobal, AdminDomainGlobalWildcard:
@@ -83,11 +102,17 @@ func (s *Service) inputTarget(r *http.Request, sub adminAuthSubject, in assistan
 	if err != nil || domain == "" || ((op.Domain == AdminDomainCallerTarget || op.Domain == AdminDomainProject || op.Domain == AdminDomainProjectEnvironment) && sub.domain != AdminGlobalDomain && sub.domain != domain) {
 		return "", "", forbiddenTool
 	}
+	if consoleClientOperation(op.ID) && !s.consoleClientAllowed(sub, op) {
+		return "", "", forbiddenTool
+	}
 	sub.domain = domain
 	if _, _, denied := s.reportsAuthorize(r, sub, op.Object, op.Action, false); denied {
 		return "", "", forbiddenTool
 	}
-	rev, _, err := s.consoleProposalETag(op.ID, target)
+	rev, err := s.consoleTargetETag(target, op, in.Params)
+	if errors.Is(err, errClientTargetChanged) {
+		return domain, "", err
+	}
 	if err != nil || rev == "" {
 		return "", "", unavailableTool
 	}
@@ -179,7 +204,7 @@ func (s *Service) inputDescriptor(r *http.Request, sub adminAuthSubject, row ass
 		return in, form, schema, "", unavailableTool
 	}
 	domain, rev, err := s.inputTarget(r, sub, in)
-	if err != nil {
+	if err != nil && !errors.Is(err, errClientTargetChanged) {
 		return in, form, schema, "", err
 	}
 	if domain != row.TargetDomain {
@@ -354,6 +379,14 @@ func (s *Service) handleAssistantInput(w http.ResponseWriter, r *http.Request, s
 		if len(invalid) > 0 {
 			writeJSON(w, 422, map[string]any{"errors": invalid})
 			return
+		}
+		if in.Operation == "revokeAdminClientCredential" {
+			var id string
+			if json.Unmarshal(values["id"], &id) != nil {
+				w.WriteHeader(422)
+				return
+			}
+			in.Params["credential"] = id
 		}
 		var domain string
 		p, domain, err = s.prepareConsoleWrite(r, sub, in.Operation, in.Params, body)

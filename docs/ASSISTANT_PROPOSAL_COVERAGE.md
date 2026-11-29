@@ -3,7 +3,7 @@
 
 # Confirmed conversation operations for #1237
 
-The console supports 46 of the 54 propose-class operations in the registry. Each path requires a mounted operation, an authenticated console session with assistant access, console writes enabled and the grants listed below.
+The console supports all 58 propose-class operations in the registry. Each path requires a mounted operation, an authenticated console session with assistant access, console writes enabled and the grants listed below.
 
 | Operation | Domain | Required object/action | Revision | Typed confirmation | Path or gap |
 |---|---|---|---|---|---|
@@ -11,13 +11,13 @@ The console supports 46 of the 54 propose-class operations in the registry. Each
 | `activatePolicySet` | global | admin:policy/activate and security-admin membership | policy | yes | Confirmed dispatch |
 | `addConfigGroupTarget` | global | admin:config/write; admin:config/force (body.force) | config | no | Form |
 | `bulkConfigGroupTargets` | global | admin:config/write | config | no | Form |
-| `containCaller` | global and stored caller | admin:containment/contain in both domains | config | yes | Suspend by caller ID. Release uses the admin listener. |
-| `createAdminClient` | global | admin:clients/create | none | no | Client store |
+| `containCaller` | global and stored caller | admin:containment/contain in both domains | config | yes | Suspend or resume by caller ID. Admin-owned release also requires caller administration. |
+| `createAdminClient` | global | admin:clients/create | client target | yes | Operator ID and name form |
 | `createPolicyRoleMembership` | global | admin:policy/write and security-admin membership | policy | yes | Trusted form |
 | `createPolicyRule` | global | admin:policy/write and security-admin membership | policy | yes | Trusted form |
 | `createPolicySet` | global | admin:policy/write and security-admin membership | policy | yes | Trusted form |
 | `deleteAdminAuditEvent` | credential | admin:audit/delete | audit event hash | yes | Oldest anchored usage event in the credential domain |
-| `deleteAdminClient` | global | admin:clients/delete | none | yes | Client store |
+| `deleteAdminClient` | global | admin:clients/delete | client target | yes | Bodyless |
 | `deleteCaller` | caller-target | admin:callers/delete | config | yes | Bodyless |
 | `deleteConfigGroup` | global | admin:config/write | config | yes | Bodyless |
 | `deleteContentCapture` | captured-row | content:capture/delete | selection hash | yes | Reviewed captures for one request in its capture-time domain |
@@ -28,11 +28,14 @@ The console supports 46 of the 54 propose-class operations in the registry. Each
 | `deleteProjectEnvironment` | global | admin:projects/write | config | yes | Bodyless |
 | `deleteProjectEnvironmentMembership` | project-environment | admin:memberships/write | config | yes | Bodyless |
 | `deleteProjectMembership` | project | admin:memberships/write | config | yes | Bodyless |
-| `disableAdminClient` | global | admin:clients/disable | none | no | Client store |
+| `disableAdminClient` | global | admin:clients/disable | client target | yes | Bodyless |
 | `disableProvider` | global | admin:providers/write | config | no | Bodyless |
-| `enableAdminClient` | global | admin:clients/enable | none | no | Client store |
+| `enableAdminClient` | global | admin:clients/enable | client target | yes | Bodyless |
+| `issueAdminKey` | global | admin:keys/issue | config | yes | Expiry form and one-time credential |
+| `rotateAdminKey` | global | admin:keys/rotate | config and key | yes | Overlap form and one-time credential |
+| `revokeAdminKey` | global | admin:keys/revoke | config and key | yes | Confirmed revocation |
 | `issueCaller` | caller-target | admin:callers/issue | config | no | Form |
-| `labelTrainingOutcome` | global | content:training/label | none | no | Training outcome |
+| `labelTrainingOutcome` | global | content:training/label | capture identity | no | Private outcome form |
 | `promoteConfigGroupShadow` | global | admin:shadow/write; admin:config/write (always); admin:config/force (body.force) | config | no | Fixed body |
 | `purgeExpiredContentCaptures` | global | content:capture/purge | selection hash | yes | Reviewed set of expired captures |
 | `putConfigGroup` | global | admin:config/write | config | no | Form |
@@ -43,20 +46,21 @@ The console supports 46 of the 54 propose-class operations in the registry. Each
 | `putRetentionPolicy` | global | admin:retention/write; admin:retention/force (body.force) | config | conditional | Form |
 | `removeConfigGroupTarget` | global | admin:config/write; admin:config/force (body.force) | config | no | Bodyless |
 | `replaceConfigGroupTargets` | global | admin:config/write; admin:config/force (body.force) | config | no | Form |
+| `registerAdminClientCredential` | global | admin:clients/register | client target | yes | Operator form matched to trusted credential inventory |
 | `replacePolicyRoleMembership` | global | admin:policy/write and security-admin membership | policy | yes | Trusted form |
 | `replacePolicyRule` | global | admin:policy/write and security-admin membership | policy | yes | Trusted form |
 | `replacePolicySet` | global | admin:policy/write and security-admin membership | policy | yes | Trusted form |
-| `revokeAdminClientCredential` | global | admin:clients/revoke | none | yes | Client store |
+| `revokeAdminClientCredential` | global | admin:clients/revoke | client target | yes | Operator selects an active binding |
 | `revokeCaller` | caller-target | admin:callers/revoke | config | yes | Bodyless |
 | `rollbackConfigGroup` | global | admin:config/activate | config | yes | Form |
 | `rollbackConfigSet` | global | admin:config/activate | config | yes | Form |
 | `rollbackPolicySet` | global | admin:policy/rollback and security-admin membership | policy | yes | Confirmed dispatch |
 | `rotateCaller` | caller-target | admin:callers/rotate | config | yes | One-time browser credential delivery |
-| `saveAdminSecurityPostureReport` | handler | admin:security_reports/write | none | no | Posture report |
+| `saveAdminSecurityPostureReport` | handler | admin:security_reports/write | none | no | Confirmed operator-entered summary |
 | `startConfigGroupShadow` | global | admin:shadow/write | config | no | Form |
 | `startControlPlaneBackup` | global | admin:backup/write | none | no | Bodyless asynchronous start |
 | `stopConfigGroupShadow` | global | admin:shadow/write | config | no | Fixed body |
-| `updateAdminClient` | global | admin:clients/update | none | no | Client store |
+| `updateAdminClient` | global | admin:clients/update | client target | yes | Operator name form |
 | `updateCaller` | caller-target | admin:callers/update | config | no | Form |
 | `updateCallerQuota` | caller-target | admin:quotas/write | config | no | Form |
 | `validateConfigGroupTargets` | global | admin:config/write | none | no | Confirmed validation form |
@@ -72,6 +76,10 @@ Project forms edit an existing project’s name, description, status, budget cei
 
 Retention forms edit global settings and individual settings of existing retention classes. Config read grants access to the stored declarations. The router merges edits against the reviewed revision and derives the force flag with the canonical deletion-risk check. An increase in deletion authority requires retention force and typed confirmation. Both handlers preserve unrelated YAML declarations.
 
+Client lifecycle proposals require security-admin membership and explicit global grants for `admin:policy/write`, `admin:clients/get` and the operation action. Create reviews an absent client ID. Update, disable, enable, delete and credential registration or revocation bind the approval to the stored client and its active credential bindings. The client store compares that state inside the lifecycle transaction. Last-use and warning timestamps can advance independently. Revocation uses the stored public credential ID as one escaped URL segment.
+
+Create requires the operator to enter the reviewed client ID and name. Update accepts the name through an operator form. The model supplies resource identifiers and receives form status. Confirmation returns a bounded status receipt. All seven operations require the displayed phrase. Disable, delete and revoke retain the canonical target-permission coverage and last-policy-administrator checks. Disable revokes the client’s credentials. Enable permits replacement registration. Registration resolves the operator-entered public descriptor against trusted inventory. Credential material never enters the proposal.
+
 Backup confirmation starts one asynchronous job and returns its operation ID and acceptance status. An identical confirmation returns the stored receipt. The operation-status and backup-download endpoints each enforce their own read grant.
 
 The assistant exposes `validatePolicySet` and `simulatePolicySet` as scoped reads. Both invoke the mounted policy preview POSTs with global `admin:policy/read` under the current console identity.
@@ -80,10 +88,4 @@ Audit deletion takes an event ID and checks the signed-in credential domain. Onl
 
 Capture maintenance binds a selection of 1–128 rows to the typed confirmation. The audited deletion transaction checks ownership and retention metadata again. A changed selection returns HTTP 412. Retries replay the recorded outcome.
 
-## Remaining dependencies
-
-- **Client store.** These operations have no config revision. They need client-store preconditions and replay semantics, plus reviewed typed client metadata for create/update.
-- **Caller release.** The reports console permits suspension through a typed assistant proposal or the CSRF-protected Security Console. The proposal resolves the caller ID from the active set, binds the stored domain, and requires the operator to type `SUSPEND <id>`. The mount checks the global containment grant and the handler rechecks the stored domain and grant inside its transaction. An unbound global console dispatch for a scoped caller receives HTTP 403 (`containment-forbidden`), and a stale revision receives HTTP 412.
-- Release uses the admin listener via `routerctl release` or `POST /admin/v1/containment`. A containment-only operator can resume a containment-owned suspension. Resuming an admin-owned suspension also requires caller issue, rotate and revoke in the stored domain. The reports endpoint returns HTTP 400 (`containment-invalid-request`) for a CSRF-authenticated resume. The end-to-end release test checks that inference stays blocked until the admin listener accepts release. See [Admin authentication](ADMIN_AUTH.md).
-- **Training outcome.** Requires a typed outcome and usage-store replay without a config revision.
-- **Posture report.** Requires a bounded structured findings payload and handler-domain dispatch. The registry declares an open request shape.
+The assistant dispatches confirmed suspend and resume proposals to `POST /admin/v1/containment`. Both require the global containment grant and the same grant in the caller’s stored domain. The operator types `SUSPEND <id>` or `RESUME <id>`. Resuming a suspension whose source is anything other than `containment` also requires issue, rotate and revoke in the caller’s domain. Preparation and review check those grants, and the canonical handler checks the source and grants inside its write transaction. The separate reports Security Console endpoint continues to reject resume with HTTP 400.

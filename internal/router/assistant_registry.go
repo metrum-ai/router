@@ -18,7 +18,6 @@ type assistantOperationPolicy struct {
 }
 
 var (
-	keyWorkflow       = assistantOperationPolicy{Class: assistantExcluded, Reason: "Admin key management uses its dedicated credential workflow."}
 	dedicatedWorkflow = assistantOperationPolicy{Class: assistantExcluded, Reason: "Requires a dedicated administrative workflow."}
 	sensitiveData     = assistantOperationPolicy{Class: assistantExcluded, Reason: "Response may contain sensitive administrative data."}
 	bulkExport        = assistantOperationPolicy{Class: assistantExcluded, Reason: "Bulk export is outside the assistant surface."}
@@ -29,11 +28,11 @@ var (
 
 // Explicit IDs keep new operations unavailable until their policy is reviewed.
 var assistantOperationPolicies = map[string]assistantOperationPolicy{
-	"issueAdminKey":                       keyWorkflow,
-	"listAdminKeys":                       keyWorkflow,
-	"getAdminKey":                         keyWorkflow,
-	"rotateAdminKey":                      keyWorkflow,
-	"revokeAdminKey":                      keyWorkflow,
+	"issueAdminKey":                       typedProposal,
+	"listAdminKeys":                       scopedRead,
+	"getAdminKey":                         scopedRead,
+	"rotateAdminKey":                      typedProposal,
+	"revokeAdminKey":                      typedProposal,
 	"containCallerWebhook":                dedicatedWorkflow,
 	"diffConfig":                          sensitiveData,
 	"exportAdminAudit":                    bulkExport,
@@ -52,7 +51,7 @@ var assistantOperationPolicies = map[string]assistantOperationPolicy{
 	"planQuotaDefaultsMigration":          dedicatedWorkflow,
 	"importConfigSet":                     dedicatedWorkflow,
 	"putProvider":                         confirmedProposal,
-	"registerAdminClientCredential":       dedicatedWorkflow,
+	"registerAdminClientCredential":       typedProposal,
 	"resolveToolApproval":                 dedicatedWorkflow,
 	"startControlPlaneRestore":            dedicatedWorkflow,
 	"activateConfigSet":                   typedProposal,
@@ -60,7 +59,7 @@ var assistantOperationPolicies = map[string]assistantOperationPolicy{
 	"addConfigGroupTarget":                confirmedProposal,
 	"bulkConfigGroupTargets":              confirmedProposal,
 	"containCaller":                       typedProposal,
-	"createAdminClient":                   confirmedProposal,
+	"createAdminClient":                   typedProposal,
 	"createPolicyRoleMembership":          typedProposal,
 	"createPolicyRule":                    typedProposal,
 	"createPolicySet":                     typedProposal,
@@ -76,9 +75,9 @@ var assistantOperationPolicies = map[string]assistantOperationPolicy{
 	"deleteProjectEnvironment":            typedProposal,
 	"deleteProjectMembership":             typedProposal,
 	"deleteProjectEnvironmentMembership":  typedProposal,
-	"disableAdminClient":                  confirmedProposal,
+	"disableAdminClient":                  typedProposal,
 	"disableProvider":                     confirmedProposal,
-	"enableAdminClient":                   confirmedProposal,
+	"enableAdminClient":                   typedProposal,
 	"issueCaller":                         confirmedProposal,
 	"labelTrainingOutcome":                confirmedProposal,
 	"promoteConfigGroupShadow":            confirmedProposal,
@@ -104,7 +103,7 @@ var assistantOperationPolicies = map[string]assistantOperationPolicy{
 	"startConfigGroupShadow":              confirmedProposal,
 	"startControlPlaneBackup":             confirmedProposal,
 	"stopConfigGroupShadow":               confirmedProposal,
-	"updateAdminClient":                   confirmedProposal,
+	"updateAdminClient":                   typedProposal,
 	"issuePreparedHoneytoken":             sensitiveData,
 	"updateCaller":                        confirmedProposal,
 	"updateCallerQuota":                   confirmedProposal,

@@ -6937,15 +6937,30 @@ func (s *Service) monitorAdminClientCredentials() {
 }
 
 func (s *Service) adminClientLifecycleRecorder(tx *gorm.DB, event adminClientLifecycleEvent) error {
-	return insertAdminCredentialEventTx(tx, AdminCredentialEvent{Kind: "client", Lifecycle: event.Action, ClientID: event.ClientID, CredentialID: event.CredentialID, Subject: adminAuditFieldValue(event.Subject), Actor: adminAuditFieldValue(event.Actor), RequestID: event.RequestID, Issuer: "local", Outcome: "success"})
+	kind := "client"
+	if actor, ok := PrincipalFrom(tx.Statement.Context); ok && actor.Kind == "console" {
+		kind = "console"
+	}
+	return insertAdminCredentialEventTx(tx, AdminCredentialEvent{Kind: kind, Lifecycle: event.Action, ClientID: event.ClientID, CredentialID: event.CredentialID, Subject: adminAuditFieldValue(event.Subject), Actor: adminAuditFieldValue(event.Actor), RequestID: event.RequestID, Issuer: "local", Outcome: "success"})
 }
 
 // adminKeyLifecycleRecorder is the production #869 adapter for API-issued key
 // lifecycle events. Only bounded enumerations and redacted identifiers reach the
 // event row; no secret, verifier or request text is ever included.
 func (s *Service) adminKeyLifecycleRecorder(tx *gorm.DB, event adminKeyLifecycleEvent) error {
+	kind, actor, requestID := "adminkey", "", ""
+	if p, ok := PrincipalFrom(tx.Statement.Context); ok && p.Kind == "console" {
+		if err := s.checkConsoleAdminKeyEvent(tx, event, p); err != nil {
+			return err
+		}
+		meta, ok := AdminAuditMetaFrom(tx.Statement.Context)
+		if !ok || meta.Subject != p.Subject || meta.Kind != p.Kind {
+			return ErrAuthorizationUnavailable
+		}
+		kind, actor, requestID = p.Kind, p.Subject, meta.RequestID
+	}
 	return insertAdminCredentialEventTx(tx, AdminCredentialEvent{
-		Kind:         "adminkey",
+		Kind: kind, Actor: actor, RequestID: requestID,
 		Lifecycle:    event.Action,
 		CredentialID: event.KeyID,
 		Subject:      adminAuditFieldValue(event.Subject),

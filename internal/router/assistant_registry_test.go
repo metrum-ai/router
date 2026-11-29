@@ -5,6 +5,8 @@ package router
 
 import (
 	"net/http"
+	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -49,7 +51,7 @@ func TestAssistantRegistryCoverage(t *testing.T) {
 		if proposable && (resolved.ID != op.ID || resolved.Method != op.Method || resolved.Path != op.Path || resolved.SensitiveResponse != op.SensitiveResponse || metadata != policy) {
 			t.Errorf("proposal metadata mismatch for %s", op.ID)
 		}
-		destructive := op.ID == "containCaller" || policyWriteOperation(op.ID)
+		destructive := op.ID == "issueAdminKey" || op.ID == "containCaller" || policyWriteOperation(op.ID) || consoleClientOperation(op.ID)
 		for _, prefix := range []string{"delete", "revoke", "rotate", "purge", "rollback", "activate"} {
 			if strings.HasPrefix(op.ID, prefix) && policy.Class == assistantPropose {
 				destructive = true
@@ -74,6 +76,43 @@ func TestAssistantRegistryConfirmation(t *testing.T) {
 	for _, id := range strings.Fields("containCaller deleteAdminAuditEvent deleteProject deleteProjectEnvironment deletePolicySet deleteAdminClient revokeCaller revokeAdminClientCredential rotateCaller purgeExpiredContentCaptures rollbackConfigSet rollbackPolicySet activateConfigSet activatePolicySet") {
 		if _, policy, ok := registry.assistantProposalMetadata(id); !ok || !policy.Destructive {
 			t.Errorf("%s requires typed confirmation", id)
+		}
+	}
+}
+
+func TestAllProposalOperationsHaveAConsolePath(t *testing.T) {
+	t.Setenv("INVENTORY_ADMIN_HASH", configAdminTestTokenHash())
+	s, _ := newMountedConsoleFixtureWithConfig(t, func(cfg string) string {
+		cfg = strings.Replace(cfg, "    path_prefix: /admin", "    path_prefix: /admin\n    security: {enabled: true}", 1)
+		cfg = strings.Replace(cfg, "    basic:", "    api_keys:\n      - {key_id: bootstrap, key_hash_env: INVENTORY_ADMIN_HASH, domain: '*', permissions: ['config:read']}\n    basic:", 1)
+		cfg = strings.Replace(cfg, `subject: "basic:admin", domain: search/dev`, `subject: "basic:admin", domain: '*'`, 1)
+		return strings.Replace(cfg, "  identifiers:", `        - "p, basic:admin, *, *, .*"
+        - "p, basic:admin, *, admin:policy, read|write|activate|rollback"
+        - "p, basic:admin, *, admin:clients, list|get|review|create|update|disable|enable|delete|register|revoke"
+        - "p, basic:admin, *, admin:keys, list|get|issue|rotate|revoke"
+        - "g, basic:admin, security-admin, *"
+  identifiers:`, 1)
+	})
+	r := httptest.NewRequest(http.MethodPost, "http://localhost/admin/api/assistant/run", nil)
+	r.RemoteAddr = "127.0.0.1:1234"
+	r.SetBasicAuth("admin", "fixture")
+	sub, ok := s.authenticateAdminSubject(httptest.NewRecorder(), r)
+	if !ok {
+		t.Fatal("fixture login")
+	}
+	reg, err := s.adminV1ProductionRegistry()
+	if err != nil {
+		t.Fatal(err)
+	}
+	forms := s.assistantInputOperations(r, sub, reg)
+	proposals := s.assistantRegistryProposals(r, sub, reg)
+	for _, op := range reg.Operations() {
+		policy := assistantOperationPolicies[op.ID]
+		if policy.Class == assistantPropose && !slices.Contains(forms, op.ID) && !slices.Contains(proposals, op.ID) {
+			t.Errorf("%s has no discoverable proposal or form", op.ID)
+		}
+		if consoleGovernanceObject(op.Object) && !op.NoSideEffect && adminOperationMutates(op) && (policy.Class != assistantPropose || !policy.Destructive) {
+			t.Errorf("%s requires a typed proposal", op.ID)
 		}
 	}
 }

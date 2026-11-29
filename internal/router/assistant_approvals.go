@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -129,6 +130,12 @@ func (s *Service) reviewApproval(r *http.Request, sub adminAuthSubject, row cons
 	} else if p.Backup != nil {
 		return p, false
 	}
+	if adminKeyForm(op.ID) {
+		body, ok := consoleAdminKeyBody(op, p.Body)
+		if !ok || !bytes.Equal(body, p.Body) {
+			return p, false
+		}
+	}
 	if policyWriteOperation(op.ID) {
 		if !s.policyProposalAllowed(r, sub, op) {
 			return p, false
@@ -140,11 +147,17 @@ func (s *Service) reviewApproval(r *http.Request, sub adminAuthSubject, row cons
 	}
 	if op.ID == "containCaller" {
 		var body callerContainmentRequest
-		if json.Unmarshal(p.Body, &body) != nil || !bytes.Equal(p.Body, suspensionBody(body.CallerID)) || p.Path != op.Path || p.Phrase != "SUSPEND "+body.CallerID {
+		if json.Unmarshal(p.Body, &body) != nil || (body.Action != "suspend" && body.Action != "resume") || !bytes.Equal(p.Body, containmentBody(body.CallerID, body.Action)) || p.Path != op.Path || p.Phrase != strings.ToUpper(body.Action)+" "+body.CallerID {
 			return p, false
 		}
-		domain, allowed := s.suspensionDomain(r, sub, op, body.CallerID)
-		return p, allowed && domain == row.TargetDomain
+		domain, allowed := s.containmentDomain(r, sub, op, body.CallerID)
+		if !allowed || domain != row.TargetDomain {
+			return p, false
+		}
+		if body.Action == "resume" {
+			_, allowed = s.authorizeResume(r, sub, domain, body.CallerID, p.ResumeRequiresCallerWrite, false)
+		}
+		return p, allowed
 	}
 	if captureMaintenance(op.ID) && (p.CaptureCount < 1 || p.CaptureCount > maxConsoleCaptures) {
 		return p, false
@@ -152,7 +165,10 @@ func (s *Service) reviewApproval(r *http.Request, sub adminAuthSubject, row cons
 	if p.Destructive && p.Phrase != p.confirmationPhrase() {
 		return p, false
 	}
-	if op.ID == "putProvider" || consoleValidation(op.ID) {
+	if consoleClientOperation(op.ID) && !s.consoleClientAllowed(sub, op) {
+		return p, false
+	}
+	if op.ID == "labelTrainingOutcome" || op.ID == savePostureReport || consoleClientOperation(op.ID) || op.ID == "putProvider" || consoleValidation(op.ID) {
 		if _, valid := consoleWriteBody(op, p.Body); !valid {
 			return p, false
 		}
@@ -170,6 +186,13 @@ func (s *Service) reviewApproval(r *http.Request, sub adminAuthSubject, row cons
 	for i, part := range pattern {
 		if strings.HasPrefix(part, "{") && strings.HasSuffix(part, "}") {
 			name := strings.TrimSuffix(part[1:len(part)-1], "...")
+			if op.ID == "revokeAdminClientCredential" && name == "credential" {
+				id, err := url.PathUnescape(actual[i])
+				if err != nil {
+					return p, false
+				}
+				actual[i] = id
+			}
 			params[name] = actual[i]
 			target.SetPathValue(name, actual[i])
 		}
@@ -177,7 +200,11 @@ func (s *Service) reviewApproval(r *http.Request, sub adminAuthSubject, row cons
 	if policyWriteOperation(op.ID) && !validPolicyParams(op.ID, params) {
 		return p, false
 	}
-	if path, valid := consoleWritePath(op.Path, params); !valid || path != p.Path {
+	path, valid := consoleWritePath(op.Path, params)
+	if op.ID == "revokeAdminClientCredential" {
+		path, valid = clientRevokePath(op, params)
+	}
+	if !valid || path != p.Path {
 		return p, false
 	}
 	if partialConfigOperation(op.ID) && (!s.partialReadAllowed(r, sub, reg, op.ID) || !partialProjectDomain(sub, op.ID, params["project"])) {
@@ -195,6 +222,10 @@ func (s *Service) reviewApproval(r *http.Request, sub adminAuthSubject, row cons
 		// Rows may have been deleted on a previous apply. Reauthorize the
 		// reviewed domain for replay; the handler verifies live ownership on write.
 
+	case AdminDomainHandler:
+		if op.ID != savePostureReport || !s.cfg.Server.AdminReports.Security.Enabled || row.TargetDomain != sub.domain {
+			return p, false
+		}
 	case AdminDomainCallerTarget, AdminDomainProject, AdminDomainProjectEnvironment:
 		current, err := AdminV1CallerResourceDomain(s.configControlPlane, s.cfg.Server.ConfigSource.RuntimeScope, target)
 		if err != nil || current == "" || current != row.TargetDomain || (sub.domain != AdminGlobalDomain && current != sub.domain) {
@@ -210,6 +241,12 @@ func (s *Service) reviewApproval(r *http.Request, sub adminAuthSubject, row cons
 	sub.domain = row.TargetDomain
 	if _, _, denied := s.reportsAuthorize(r, sub, op.Object, op.Action, false); denied {
 		return p, false
+	}
+	if op.ID == "labelTrainingOutcome" {
+		current, _, err := s.consoleProposalETag(op.ID, target)
+		if err != nil || current != p.ETag {
+			return p, false
+		}
 	}
 	if op.ID == "validateConfigGroupTargets" {
 		catalog, ok := reg.Lookup("listModelCatalog")
@@ -241,9 +278,9 @@ func (s *Service) claimApproval(r *http.Request, owner consoleWriteBinding, prop
 	// The canonical admin dispatch owns idempotent replay even if a process
 	// stops between committing the mutation and recording its HTTP status.
 	states := []string{"pending", "applying"}
-	// A backup has no revision guard. If a worker disappears after admission,
+	// Backup and posture submission have no resource revision guard. After admission,
 	// leave the outcome unknown even if the mount's replay record expires.
-	if proposal.Operation == consoleStartBackup {
+	if proposal.Operation == consoleStartBackup || proposal.Operation == savePostureReport || adminKeyForm(proposal.Operation) {
 		states = []string{"pending"}
 	}
 	q := s.ownedApprovals(r, owner).Where("id = ? AND state IN ? AND expires > ?", proposal.ID, states, time.Now().UnixMilli()).Update("state", "applying")

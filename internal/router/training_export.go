@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"mime"
 	"net/http"
@@ -17,6 +18,9 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 const trainingObject = "content:training"
@@ -127,51 +131,78 @@ func (s *Service) handleTrainingOutcome(w http.ResponseWriter, r *http.Request) 
 		writeJSON(w, 400, map[string]string{"error": "invalid-task-hash"})
 		return
 	}
-	var capture contentCaptureRecord
-	// Labels cannot manufacture capture consent. Only an extant, non-expired,
-	// complete encrypted request can receive a label. No raw transcript upload.
-	err := s.usage.db.Where("request_id = ? AND scope = ? AND encrypted = ? AND truncated = ? AND deletion_requested = ? AND retention_until > ?", r.PathValue("request_id"), contentCaptureScopeRequest, true, false, false, formatUsageTime(time.Now().UTC())).First(&capture).Error
-	if err != nil {
-		writeJSON(w, 404, map[string]string{"error": "captured-request-not-found"})
-		return
-	}
-	raw, _ := json.Marshal(label)
-	text, nonce, err := encryptContentCaptureValue(s.contentCaptureKeys, capture.EncryptionLocalKeyID, string(raw))
-	if err != nil {
-		writeJSON(w, 500, map[string]string{"error": "label-encryption-failed"})
-		return
-	}
-	capture.ID = 0
-	capture.Scope = "training_outcome_v1"
-	capture.ContentText = text
-	capture.EncryptionNonce = nonce
-	capture.ContentBytes = len(raw)
-	// Repeated feedback is rejected. Concurrent multi-replica duplicates are
-	// also rejected by the exporter as ambiguous, never arbitrarily selected.
-	var n int64
-	s.usage.db.Model(&contentCaptureRecord{}).Where("request_id = ? AND scope = ?", capture.RequestID, capture.Scope).Count(&n)
-	if n != 0 {
-		writeJSON(w, 409, map[string]string{"error": "outcome-already-recorded"})
-		return
-	}
+	var audit *AdminAuditRecord
 	if adminPlaneAuthorized(r) {
 		meta, ok := AdminAuditMetaFrom(r.Context())
 		if !ok {
 			writeJSON(w, 503, map[string]string{"error": "audit-unavailable"})
 			return
 		}
-		if err := s.usage.CreateTrainingOutcomeAudited(capture, auditRecordFromMeta(meta, "training_label")); err != nil {
-			writeJSON(w, 500, map[string]string{"error": "label-write-failed"})
-			return
-		}
-		writeJSON(w, 201, map[string]string{"status": "recorded"})
-		return
+		record := auditRecordFromMeta(meta, "training_label")
+		audit = &record
 	}
-	if err := s.usage.db.Create(&capture).Error; err != nil {
+	raw, _ := json.Marshal(label)
+	db := s.usage.db.WithContext(r.Context())
+	err := retryAuditedTxConflict(db, func() error {
+		return auditTransaction(db, func(tx *gorm.DB) error {
+			// Serialize all writers for this request on the original capture. The
+			// eligibility check, duplicate check, label and audit share one transaction.
+			var capture contentCaptureRecord
+			q := eligibleTrainingCapture(tx, r.PathValue("request_id")).Omit("ContentText", "EncryptionNonce").Clauses(clause.Locking{Strength: "UPDATE"})
+			if err := q.First(&capture).Error; err != nil {
+				return err
+			}
+			if capture.RetentionUntil <= formatUsageTime(time.Now().UTC()) {
+				return gorm.ErrRecordNotFound
+			}
+			if principal, ok := PrincipalFrom(r.Context()); ok && principal.Kind == "console" && r.Header.Get("If-Match") != trainingCaptureETag(capture.ID) {
+				return errTrainingTargetChanged
+			}
+			var count int64
+			if err := tx.Model(&contentCaptureRecord{}).Where("request_id = ? AND scope = ?", capture.RequestID, "training_outcome_v1").Count(&count).Error; err != nil {
+				return err
+			}
+			if count != 0 {
+				return errTrainingAlreadyLabeled
+			}
+			text, nonce, err := encryptContentCaptureValue(s.contentCaptureKeys, capture.EncryptionLocalKeyID, string(raw))
+			if err != nil {
+				return errTrainingEncryption
+			}
+			capture.ID = 0
+			capture.Scope = "training_outcome_v1"
+			capture.ContentText = text
+			capture.EncryptionNonce = nonce
+			capture.ContentBytes = len(raw)
+			return insertTrainingOutcomeTx(tx, capture, audit)
+		})
+	})
+	switch {
+	case errors.Is(err, gorm.ErrRecordNotFound):
+		writeJSON(w, 404, map[string]string{"error": "captured-request-not-found"})
+	case errors.Is(err, errTrainingTargetChanged):
+		writeJSON(w, 412, map[string]string{"error": "capture-changed"})
+	case errors.Is(err, errTrainingAlreadyLabeled):
+		writeJSON(w, 409, map[string]string{"error": "outcome-already-recorded"})
+	case errors.Is(err, errTrainingEncryption):
+		writeJSON(w, 500, map[string]string{"error": "label-encryption-failed"})
+	case err != nil:
 		writeJSON(w, 500, map[string]string{"error": "label-write-failed"})
-		return
+	default:
+		writeJSON(w, 201, map[string]string{"status": "recorded"})
 	}
-	writeJSON(w, 201, map[string]string{"status": "recorded"})
+}
+
+var (
+	errTrainingAlreadyLabeled = errors.New("training outcome already exists")
+	errTrainingTargetChanged  = errors.New("reviewed capture has changed")
+	errTrainingEncryption     = errors.New("training outcome encryption failed")
+)
+
+func trainingCaptureETag(id uint) string { return fmt.Sprintf(`"capture-%d"`, id) }
+
+func eligibleTrainingCapture(db *gorm.DB, id string) *gorm.DB {
+	return db.Model(&contentCaptureRecord{}).Where("request_id = ? AND scope = ? AND encrypted = ? AND truncated = ? AND deletion_requested = ? AND retention_until > ?", id, contentCaptureScopeRequest, true, false, false, formatUsageTime(time.Now().UTC()))
 }
 
 func trainingHash(b []byte) string { h := sha256.Sum256(b); return hex.EncodeToString(h[:]) }

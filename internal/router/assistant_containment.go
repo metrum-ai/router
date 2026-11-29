@@ -11,15 +11,14 @@ import (
 
 type reviewedContainmentDomainKey struct{}
 
-// The console can suspend. Release requires credentials on the admin listener.
-func suspensionBody(id string) json.RawMessage {
-	body, _ := json.Marshal(callerContainmentRequest{CallerID: id, Action: "suspend", Reason: "operator-reviewed"})
+func containmentBody(id, action string) json.RawMessage {
+	body, _ := json.Marshal(callerContainmentRequest{CallerID: id, Action: action, Reason: "operator-reviewed"})
 	return body
 }
 
 // Resolve the stored caller on both proposal and review. The global primary
 // decision belongs to the registry; the caller decision belongs to its row.
-func (s *Service) suspensionDomain(r *http.Request, sub adminAuthSubject, op Operation, id string) (string, bool) {
+func (s *Service) containmentDomain(r *http.Request, sub adminAuthSubject, op Operation, id string) (string, bool) {
 	if !consoleResourceID.MatchString(id) {
 		return "", false
 	}
@@ -38,6 +37,34 @@ func (s *Service) suspensionDomain(r *http.Request, sub adminAuthSubject, op Ope
 	sub.domain = domain
 	_, _, denied := s.reportsAuthorize(r, sub, op.Object, op.Action, false)
 	return domain, !denied
+}
+
+// Keep the reviewed grant requirement through replay, when a successful
+// resume has already cleared the suspension source.
+func (s *Service) authorizeResume(r *http.Request, sub adminAuthSubject, domain, id string, required, submitting bool) (bool, bool) {
+	cfg, _, err := s.assistantQuotaConfig(r)
+	if err != nil {
+		return required, false
+	}
+	for _, caller := range cfg.Callers {
+		if caller.ID != id {
+			continue
+		}
+		if authzDomainForProjectEnvironment(caller.Project, caller.Environment) != domain || (submitting && caller.Status != accountStatusSuspended) {
+			return required, false
+		}
+		required = required || (caller.Status == accountStatusSuspended && caller.ContainmentSource != "containment")
+		if required {
+			sub.domain = domain
+			for _, action := range containmentCallerWriteActions {
+				if _, _, denied := s.reportsAuthorize(r, sub, authzObjectAdminCallers, action, false); denied {
+					return required, false
+				}
+			}
+		}
+		return required, true
+	}
+	return required, false
 }
 
 // The canonical caller handler supplies the domain read inside its transaction.

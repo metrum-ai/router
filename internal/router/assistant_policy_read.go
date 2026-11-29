@@ -10,7 +10,8 @@ import (
 )
 
 var sandboxRegistry = sync.OnceValues(func() (*AdminV1Registry, error) {
-	return NewAdminV1Registry(append(AdminV1Operations(), policyOperationSpecs()...))
+	ops := append(AdminV1Operations(), policyOperationSpecs()...)
+	return NewAdminV1Registry(append(ops, adminKeyOperations()...))
 })
 
 // A registered operation also needs an explicit projection and dispatch binding.
