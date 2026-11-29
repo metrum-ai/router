@@ -25,7 +25,7 @@
       "method": "GET",
       "path": "/admin/v1/callers",
       "status": 200,
-      "select": "[.callers[]|{id,owner_user,project,environment,status,effective:.effective_quota}]|sort_by(.id)"
+      "select": "[.callers[]|{id,owner_user,project,environment,status,allow,rate,metrics_admin,content_admin,token_issued_at,honeytoken_label,honeytoken_planted_at,effective:.effective_quota}]|sort_by(.id)"
     }
   ],
   "render": {
