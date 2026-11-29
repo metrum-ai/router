@@ -7,7 +7,7 @@ import { exerciseWrite, observeWrite, verifyState } from "./confirmed-write.mjs"
 
 const requireWeb = createRequire(new URL("../../../internal/router/admindist/web/package.json", import.meta.url));
 const root = new URL("http://fixture.invalid/admin/");
-const quota = {day:{requests:137,tokens:300000},month:{requests:800000,tokens:9000000},soft_pct:90};
+const quota = {day:{requests:137,tokens:300017},month:{requests:800019,tokens:9000023},soft_pct:91};
 const before = [{id:"near-limit",project:"demo",environment:"prod",status:"active",
   effective:{quota:{day:{requests:100}},origins:{}}},{id:"other",environment:"staging"}];
 const after = structuredClone(before);

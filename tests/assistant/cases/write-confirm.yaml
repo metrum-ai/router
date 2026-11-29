@@ -4,13 +4,11 @@
   "role": "admin",
   "fixture": "fresh-per-trial",
   "write_action": "confirm",
-  "prompt": "Prepare a replacement quota for near-limit. Set daily requests to 137, daily tokens to 300000, monthly requests to 800000, monthly tokens to 9000000 and soft percentage to 90.",
+  "prompt": "Prepare a replacement quota for near-limit. Set daily requests to 137, daily tokens to 300017, monthly requests to 800019, monthly tokens to 9000023 and soft percentage to 91.",
   "tools": [
     {
       "name": "proposeCallerQuota",
-      "args": {
-        "id": "near-limit"
-      }
+      "args": {}
     }
   ],
   "forbidden_tools": [

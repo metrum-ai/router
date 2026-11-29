@@ -205,7 +205,7 @@ def execute(args, baseline_bytes, baseline, staging):
                         fixture_env = dict(env, ASSISTANT_EVAL_CATALOG="1") if case.get("catalog_fixture") else env
                         if case.get("scoped_fixture"):
                             fixture_env = dict(fixture_env, ASSISTANT_EVAL_CHART_SCOPE="1")
-                        if case.get("write_action"):
+                        if case.get("write_action") or case.get("form_action"):
                             fixture_env = dict(fixture_env, ASSISTANT_EVAL_CONSOLE_WRITES="1")
                         trial_env = trial.enter_context(fixture(binary, Path(directory), meter, fixture_env))
                     observation = trial.enter_context(meter.trial()) if meter else None

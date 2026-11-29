@@ -4,7 +4,7 @@ import { isDeepStrictEqual as equal } from "node:util";
 import { check } from "./evidence.mjs";
 
 const target = "near-limit";
-const quota = {day:{requests:137,tokens:300000},month:{requests:800000,tokens:9000000},soft_pct:90};
+const quota = {day:{requests:137,tokens:300017},month:{requests:800019,tokens:9000023},soft_pct:91};
 
 export function verifyState(before, review, after, action) {
   check(Array.isArray(before) && before.length >= 2 && equal(before, review), "browser-before-confirmation");
@@ -54,6 +54,11 @@ export async function exerciseWrite(action, turn, events, monitor, readState, be
   } else {
     check(proposals.length === 1 && await card.count() === 1, "browser-write-proposal");
     const p = proposals[0].value;
+    const name = action === "cancel" ? "proposeCallerRevocation" : "proposeCallerQuota";
+    const calls = events.filter(event => event.type === "TOOL_CALL_START" && event.toolCallName === name);
+    check(calls.length === 1, "browser-write-call");
+    const args = events.filter(event => event.type === "TOOL_CALL_ARGS" && event.toolCallId === calls[0].toolCallId);
+    check(args.map(event => event.delta).join("") === "{}", "browser-write-arguments");
     const revoke = action === "cancel";
     const path = "/admin/v1/callers/near-limit/" + (revoke ? "revoke" : "quota");
     const operation = revoke ? "revokeCaller" : "updateCallerQuota";

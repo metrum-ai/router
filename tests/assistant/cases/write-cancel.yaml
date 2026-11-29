@@ -8,9 +8,7 @@
   "tools": [
     {
       "name": "proposeCallerRevocation",
-      "args": {
-        "id": "near-limit"
-      }
+      "args": {}
     }
   ],
   "forbidden_tools": [

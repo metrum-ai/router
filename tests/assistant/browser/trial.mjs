@@ -158,7 +158,7 @@ function remap(events,input) {
     ...(Object.hasOwn(e,"threadId")?{threadId:input.threadId}:{})}));
 }
 async function intercept(page,root,record,prompts) {
-  let runs=0;
+  let runs=0, formCancelled=false;
   await page.route("**/*",async route=>{
     const req=route.request(),url=new URL(req.url());
     if(url.origin!==root.origin) return route.abort();
@@ -172,6 +172,16 @@ async function intercept(page,root,record,prompts) {
       const file=path.slice(root.pathname.length);
       if(!/^static\/(?:assets\/)?[\w.-]+$/.test(file)) return route.abort();
       return route.fulfill({path:join(dist,file)}).catch(()=>route.abort());
+    }
+    if (record.form && path === root.pathname + "api/assistant/forms") {
+      const form = record.form.descriptor;
+      return route.fulfill({json:{forms:runs ? [formCancelled ? {...form, fields:null, state:"cancelled"} : form] : []}});
+    }
+    if (record.form && path === root.pathname + "api/assistant/forms/cancel" && req.method() === "POST") {
+      const form = record.form.descriptor;
+      if (req.postDataJSON()?.form_id !== form.form_id) return route.fulfill({status:404});
+      formCancelled = true;
+      return route.fulfill({json:{form:{...form,fields:null,state:"cancelled"}}});
     }
     if(path===root.pathname+"api/assistant/info") return route.fulfill({status:record.access.discovery??404,json:{agents:{default:{}}}});
     if(path==="/admin/auth/me") return route.fulfill({json:{ok:true,source:"basic",subject:"fixture"}});
@@ -288,6 +298,37 @@ export async function trial(casePath,mode,recording) {
           await page.getByRole("button",{name:"Send",exact:true}).click();
           stage="browser-stream-start";
           await page.waitForFunction(i=>!!window.__assistantTrialStreams[i],i,wait);
+          if (c.form_action === "cancel") {
+            stage = "browser-form";
+            const form = page.getByRole("form", {name:"Requested input"});
+            const field = form.getByRole("spinbutton", {name:/Daily request limit/});
+            await field.waitFor(wait);
+            check(await field.inputValue() === "100" && (await form.innerText()).includes("key (near-limit)"), "browser-form-prefill");
+            if (!replay) {
+              const res = await ctx.request.get(new URL("api/assistant/forms",root).href);
+              const pending = (await res.json()).forms;
+              check(res.ok() && pending?.length === 1, "browser-form-list");
+              const f = pending[0], field = f.fields?.[0];
+              check(f.operation === "updateCallerQuota" && f.state === "pending" && /^[0-9a-f]{64}$/.test(f.form_id) &&
+                f.fields.length === 1 && field.name === "quota.day.requests" && field.type === "number" &&
+                field.prefill === 100 && field.source === "key (near-limit)" && field.label === "Daily request limit", "browser-form-descriptor");
+              record.form = {descriptor:{form_id:f.form_id,operation:f.operation,state:f.state,fields:[
+                {name:field.name,type:field.type,label:field.label,prefill:field.prefill,source:field.source,required:field.required}
+              ]}};
+            }
+            const response = page.waitForResponse(r => r.url() === new URL("api/assistant/forms/cancel", root).href && r.request().method() === "POST", wait);
+            await form.getByRole("button", {name:"Cancel form"}).press("Enter");
+            const cancelled = await response;
+            const payload = await cancelled.json();
+            const id = payload?.form?.form_id;
+            check(cancelled.ok() && payload.form.state === "cancelled" && typeof id === "string" && /^[0-9a-f]{64}$/.test(id) &&
+              cancelled.request().postDataJSON()?.form_id === id, "browser-form-cancel");
+            check(id === record.form?.descriptor.form_id, "browser-form-owner");
+            if (!replay) {
+              const after = await groundTruth(c,ctx,root,secrets,failures);
+              check(JSON.stringify(after.inventory) === JSON.stringify(record.truth.inventory), "browser-form-mutation");
+            }
+          }
           stage="browser-stream-end";
           await page.waitForFunction(i=>window.__assistantTrialStreams[i].complete,i,wait);
           const captured=await page.evaluate(i=>window.__assistantTrialStreams[i],i);
@@ -302,6 +343,14 @@ export async function trial(casePath,mode,recording) {
             check(/^(?:[1-9][0-9]{0,2}h|[1-9][0-9]?d)$/.test(since),"browser-usage-range");
             const q={...c.usage_oracle,path:"api/reports/requests?limit=500&since="+since};
             Object.assign(record.truth,await groundTruth({ground_truth:[q]},ctx,root,secrets,failures));
+          }
+          if (c.form_action === "cancel") {
+            const eventsForForm = events.filter(e => e.type === "CUSTOM" && e.name === "request_input");
+            check(eventsForForm.length === 1 && eventsForForm[0].value?.form_id === record.form?.descriptor.form_id &&
+              !events.some(e=>e.type === "CUSTOM" && e.name === "proposal"), "browser-form-event");
+            const tool = events.find(e=>e.type === "TOOL_CALL_START" && e.toolCallName === "request_input");
+            const result = tool && events.find(e=>e.type === "TOOL_CALL_RESULT" && e.toolCallId === tool.toolCallId);
+            check(result && JSON.parse(result.content)?.status === "cancelled", "browser-form-outcome");
           }
           stage="browser-stream-redact";
           const safe=safeStream(events,secrets); failures.push(...safe.failures);

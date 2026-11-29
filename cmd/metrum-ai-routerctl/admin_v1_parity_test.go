@@ -4,6 +4,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -146,9 +147,11 @@ func TestOnlineCommandsUseAdminV1WithoutDatabaseCredentials(t *testing.T) {
 		cmd := exec.Command(binary, args...)
 		cmd.Dir = dir
 		cmd.Env = envWithoutDatabaseCredentials(token)
-		output, err := cmd.CombinedOutput()
+		var stderr bytes.Buffer
+		cmd.Stderr = &stderr
+		output, err := cmd.Output()
 		if err != nil {
-			t.Fatalf("routerctl %v: %v: %s", args, err, output)
+			t.Fatalf("routerctl %v: %v", args, err)
 		}
 		if args[0] == "callers" && args[1] == "update" {
 			var receipt struct {
@@ -158,7 +161,7 @@ func TestOnlineCommandsUseAdminV1WithoutDatabaseCredentials(t *testing.T) {
 				t.Fatal("removed rate limit missing from CLI output")
 			}
 		}
-		if strings.Contains(string(output), token) {
+		if bytes.Contains(output, []byte(token)) || strings.Contains(stderr.String(), token) {
 			t.Fatalf("routerctl %v leaked admin credential", args)
 		}
 	}
