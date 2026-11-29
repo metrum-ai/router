@@ -192,7 +192,9 @@ export function readResult(name: string, value: unknown): ReadResult | undefined
     for (const row of value.rows) {
       if (!record(row) || !shortText(row.id) || !row.id.trim()) return;
       for (const [key, cell] of Object.entries(row)) {
-        if (key === "honeytoken" && name === "listCallers") {
+        if (key === "allow" && name === "listCallers") {
+          if (!Array.isArray(cell) || !cell.every(shortText)) return;
+        } else if (key === "honeytoken" && name === "listCallers") {
           if (typeof cell !== "boolean") return;
         } else if (!(metadataKeys.has(key) || (name === "getCallerQuota" && key === "quota")) || !shortText(cell)) return;
       }
