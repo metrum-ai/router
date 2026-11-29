@@ -166,6 +166,8 @@ func (s *Service) runAssistantModelWithTools(ctx context.Context, cfg AssistantC
 	var complete assistantCompleteRound
 	var used int
 	switch cfg.Backend.Mode {
+	case "external_process":
+		return s.runAssistantProcess(ctx, cfg, history[1:], defs, read, publish)
 	case "external_service":
 		var err error
 		complete, err = s.newAssistantServiceRound(cfg.Backend.ExternalService)

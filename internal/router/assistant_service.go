@@ -29,8 +29,9 @@ import (
 var externalEnvName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
 type AssistantBackendConfig struct {
-	Mode            string                  `yaml:"mode,omitempty" json:"mode,omitempty"`
-	ExternalService *AssistantServiceConfig `yaml:"external_service,omitempty" json:"external_service,omitempty"`
+	ExternalProcess *AssistantExternalProcessConfig `yaml:"external_process,omitempty" json:"external_process,omitempty"`
+	Mode            string                          `yaml:"mode,omitempty" json:"mode,omitempty"`
+	ExternalService *AssistantServiceConfig         `yaml:"external_service,omitempty" json:"external_service,omitempty"`
 }
 
 type AssistantServiceConfig struct {

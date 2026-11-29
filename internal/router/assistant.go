@@ -82,7 +82,15 @@ func (a AssistantConfig) validate() error {
 	if err != nil || timeout <= 0 || timeout > 5*time.Minute || a.MaxTokens <= 0 || a.MaxTokens > 32768 || a.RequestsPerMinute <= 0 || a.DailyTokenBudget <= 0 {
 		return errors.New("invalid server.admin_reports.assistant timeout or limits")
 	}
+	if a.Backend.Mode != "external_process" && a.Backend.ExternalProcess != nil {
+		return errors.New("external_process settings require external_process mode")
+	}
 	switch a.Backend.Mode {
+	case "external_process":
+		if a.Backend.ExternalService != nil {
+			return errors.New("external_service settings require external_service mode")
+		}
+		return a.Backend.ExternalProcess.validate()
 	case "external_service":
 		if a.Backend.ExternalService == nil {
 			return errors.New("external_service backend configuration is required")
@@ -110,6 +118,9 @@ func (a AssistantConfig) validate() error {
 func (a AssistantConfig) available() bool {
 	if !a.Enabled || a.Backend.Mode == "disabled" {
 		return false
+	}
+	if a.Backend.Mode == "external_process" {
+		return a.Backend.ExternalProcess != nil
 	}
 	if a.Backend.Mode == "external_service" {
 		c := a.Backend.ExternalService
@@ -277,9 +288,14 @@ func (s *Service) handleAssistant(w http.ResponseWriter, r *http.Request, prefix
 			s.handleAdminSecurityCSRFToken(w, r, prefix)
 			return
 		}
+		if a.Backend.Mode == "external_process" {
+			s.assistantRPCHealth.discover(w, r)
+			return
+		}
 		runtimeMode := "embedded-go"
 		if a.Backend.Mode == "external_service" {
 			runtimeMode = "external-service"
+
 		}
 		writeJSON(w, 200, map[string]any{"version": "1.90.2", "mode": "sse", "runtime": map[string]any{"mode": runtimeMode, "state": "ready"}, "agents": map[string]any{"default": map[string]string{"name": "Router assistant", "description": "Console assistant"}}})
 	case "/api/assistant/run", "/api/assistant/agent/default/run":
@@ -291,6 +307,11 @@ func (s *Service) handleAssistant(w http.ResponseWriter, r *http.Request, prefix
 		if !s.validAdminReportsCSRF(w, r, prefix+path) {
 			noteAssistantFailure(r, assistantFailure{class: "csrf-invalid", reason: "The console security token was rejected."})
 			return
+		}
+		if a.Backend.Mode == "external_process" {
+			if _, ok := s.assistantRPCHealth.available(w, r); !ok {
+				return
+			}
 		}
 		s.serveAssistantRun(w, r, a, sub)
 	default:
