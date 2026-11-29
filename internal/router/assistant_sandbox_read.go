@@ -39,6 +39,34 @@ func sandboxPermission(name string) (string, string, bool) {
 	return "", "", false
 }
 
+// sandboxSourceAccess checks the source grants at layout time and again on fetch.
+func (s *Service) sandboxSourceAccess(r *http.Request, subject adminAuthSubject, name string) (localOnly bool, status int) {
+	object, action, known := sandboxPermission(name)
+	if !known {
+		return false, http.StatusBadRequest
+	}
+	if assistantRegistryReadOperation(name) && !assistantKeyOperation(name) {
+		op, ok := sandboxRegistryRead(name)
+		if !ok || !s.assistantReadAllowed(r, subject, op) {
+			return false, http.StatusForbidden
+		}
+	} else {
+		key, _ := assistantKeyContractFor(name)
+		if status, _, denied := s.reportsAuthorize(r, subject, object, action, key.global); denied {
+			return false, status
+		}
+	}
+	if name == "getCallerQuotaPivot" && !s.assistantQuotaPivotGrants(r, subject) {
+		return false, http.StatusForbidden
+	}
+	_, _, localOnly = s.reportsAuthorize(r, subject, object, action, true)
+	project, env := splitAuthzDomain(subject.domain)
+	if localOnly && project == "" && env == "" {
+		return false, http.StatusForbidden
+	}
+	return localOnly, http.StatusOK
+}
+
 func (s *Service) handleSandboxRead(w http.ResponseWriter, r *http.Request, subject adminAuthSubject) {
 	recorder := &adminReportStatusWriter{ResponseWriter: w}
 	w = recorder
@@ -75,22 +103,14 @@ func (s *Service) handleSandboxRead(w http.ResponseWriter, r *http.Request, subj
 		http.Error(w, "invalid read", 400)
 		return
 	}
-	object, action, known := sandboxPermission(name)
-	if !known {
-		http.Error(w, "unknown read", 400)
+	localOnly, status := s.sandboxSourceAccess(r, subject, name)
+	if status == http.StatusBadRequest {
+		http.Error(w, "unknown read", status)
 		return
 	}
 	audit = "sandbox-" + name
-	op, registered := sandboxRegistryRead(name)
-	requireGlobal := registered && op.Domain == AdminDomainGlobal
-	if status, _, denied := s.reportsAuthorize(r, subject, object, action, requireGlobal); denied {
+	if status != http.StatusOK {
 		http.Error(w, "read denied", status)
-		return
-	}
-	_, _, localOnly := s.reportsAuthorize(r, subject, object, action, true)
-	project, env := splitAuthzDomain(subject.domain)
-	if localOnly && project == "" && env == "" {
-		http.Error(w, "read denied", 403)
 		return
 	}
 	args, err := visualSourceArgs(name, string(fields["args"]))

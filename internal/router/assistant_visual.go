@@ -10,6 +10,7 @@ import (
 	"errors"
 	"html"
 	"io"
+	"net/http"
 	"regexp"
 	"slices"
 	"strings"
@@ -178,7 +179,7 @@ func visualLabel(text string) bool {
 	return false
 }
 
-func assistantVisualHTML(layout string) (string, error) {
+func assistantVisualHTML(layout string, allowed func(string) bool) (string, error) {
 	if len(layout) == 0 || len(layout) > visualHTMLLimit || strings.Contains(layout, "<!") {
 		return "", errVisualLayout
 	}
@@ -238,6 +239,9 @@ func assistantVisualHTML(layout string) (string, error) {
 				if err != nil || sources >= 8 {
 					return "", errVisualLayout
 				}
+				if allowed == nil || !allowed(source) {
+					return "", forbiddenTool
+				}
 				sources++
 				output.WriteString(` data-source="` + source + `" data-args="` + html.EscapeString(canonical) + `"`)
 			}
@@ -266,7 +270,14 @@ func assistantVisualHTML(layout string) (string, error) {
 	return output.String(), nil
 }
 
-func emitAssistantVisual(args json.RawMessage, messageID string, emit func(string, map[string]any)) error {
+func (s *Service) emitAuthorizedVisual(r *http.Request, subject adminAuthSubject, args json.RawMessage, messageID string, emit func(string, map[string]any)) error {
+	return emitAssistantVisual(args, messageID, func(source string) bool {
+		_, status := s.sandboxSourceAccess(r, subject, source)
+		return status == http.StatusOK
+	}, emit)
+}
+
+func emitAssistantVisual(args json.RawMessage, messageID string, allowed func(string) bool, emit func(string, map[string]any)) error {
 	if len(args) > 8*visualHTMLLimit || !utf8.Valid(args) || len(messageID) > 256 || strings.TrimSpace(messageID) == "" || emit == nil {
 		return errVisualLayout
 	}
@@ -281,7 +292,7 @@ func emitAssistantVisual(args json.RawMessage, messageID string, emit func(strin
 	if json.Unmarshal(fields["html"], &layout) != nil {
 		return errVisualLayout
 	}
-	validated, err := assistantVisualHTML(layout)
+	validated, err := assistantVisualHTML(layout, allowed)
 	if err != nil {
 		return err
 	}

@@ -531,7 +531,7 @@ func (s *Service) serveAssistantRun(w http.ResponseWriter, r *http.Request, sub 
 		var result any
 		var err error
 		if name == "generateSandboxedUi" {
-			err = emitAssistantVisual(args, id+"-activity", event)
+			err = s.emitAuthorizedVisual(r.WithContext(ctx), sub, args, id+"-activity", event)
 			result = map[string]string{"status": "rendered"}
 		} else if name == "render_chart" {
 			var ref struct {
