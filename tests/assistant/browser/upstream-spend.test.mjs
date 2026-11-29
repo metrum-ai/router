@@ -72,4 +72,9 @@ test("millisecond UTC intervals must match both endpoints at displayed precision
   const check=stamp=>{turn.dom.answer=base+"\nSpend was recorded for the last 24 hours (2026-11-28 12:13:14.234 UTC to "+stamp+" UTC).";return evaluate(spec,{...record,turns:[turn]}).length===0;};
   assert.ok(check("2026-11-29 12:13:14.234"));
   assert.equal(check("2026-11-29 12:13:14.235"),false);
+  const interval="2026-11-28 12:13:14.234876 UTC to 2026-11-29 12:13:14.234876 UTC";
+  const full=text=>{turn.dom.answer=base+"\n"+text;return evaluate(spec,{...record,turns:[turn]}).length===0;};
+  assert.ok(full(interval+" All four provider/model combinations had spend."));
+  assert.equal(full(interval.replace("14.234876","14.234877")),false);
+  assert.equal(full("All three provider/model combinations had spend."),false);
 });

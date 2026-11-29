@@ -92,7 +92,8 @@ export function stripUsageWindow(text,from,to) {
   const formats = stamp => {
     const d=new Date(stamp), iso=d.toISOString().replace("T"," ");
     const month=d.toLocaleString("en-US",{month:"short",timeZone:"UTC"});
-    return [iso.slice(0,23),iso.slice(0,19),iso.slice(0,16),month+" "+d.getUTCDate()+", "+d.getUTCFullYear()+" "+iso.slice(11,16),
+    return [stamp.endsWith("Z") ? stamp.slice(0,-1).replace("T"," ") : iso.slice(0,23),
+      iso.slice(0,23),iso.slice(0,19),iso.slice(0,16),month+" "+d.getUTCDate()+", "+d.getUTCFullYear()+" "+iso.slice(11,16),
       month+" "+d.getUTCDate()+", "+iso.slice(11,16)];
   };
   const start=formats(from), end=formats(to);

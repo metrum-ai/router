@@ -56,6 +56,14 @@ export function upstreamSpend(turn,want,failed) {
     .replace(/\bgrouped by (provider|upstream model) (?:and|then) (provider|upstream model)\b/gi,
       (claim,a,b)=>a.toLowerCase()!==b.toLowerCase() ? " " : claim)
     .replace(/\bscope:\s*|\bwindow\b/gi," ");
+  // An all-pairs narrative is stronger than listing the positive rows.
+  // Verify both cardinality and positive spend for every identified pair.
+  prose=prose.replace(/\ball (\d+|one|two|three|four|five|six|seven|eight|nine|ten) provider\/model combinations had spend\b/gi,
+    (claim,n)=>{
+      const words=["one","two","three","four","five","six","seven","eight","nine","ten"];
+      const count=/^\d+$/.test(n) ? Number(n) : words.indexOf(n.toLowerCase())+1;
+      return count===identified.length && positive.length===identified.length ? " " : claim;
+    });
   // A formatting explanation can describe the observed amounts, but cannot
   // establish a billing precision beyond the values in the source.
   const decimals = value => (String(value).split(".")[1] ?? "").length;
