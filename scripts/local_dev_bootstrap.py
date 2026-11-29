@@ -112,42 +112,48 @@ def ctl_argv(cli: str, repo_root: Path) -> list[str]:
 
 
 def high_local_test_limits(text: str) -> str:
-    """Adjust only rate/quota scalars in the CLI-emitted callers YAML block.
+    """Set explicit limits on the single freshly issued caller in canonical Go YAML."""
+    # Keep the bootstrap stdlib-only. Isolate the sequence so other rate or
+    # quota declarations (including server.quota_defaults) cannot be edited.
+    callers = re.search(r"(?ms)^callers:\n(?P<body>.*?)(?=^\S|\Z)", text)
+    if callers is None:
+        return text
 
-    Keep this bootstrap stdlib-only. Input is canonical Go YAML, not arbitrary
-    user YAML. Production callers generate defaults are deliberately unchanged.
-    """
-    lines = text.splitlines(keepends=True)
-    in_callers = False
-    section = period = ''
-    section_indent = -1
-    for index, line in enumerate(lines):
-        stripped = line.lstrip()
-        indent = len(line) - len(stripped)
-        if line.startswith('callers:'):
-            in_callers = True
+    lines = callers["body"].splitlines(keepends=True)
+    output = []
+    skip_indent = None
+    in_key = False
+    for line in lines:
+        field = line.lstrip(" ")
+        indent = len(line) - len(field)
+        if skip_indent is not None and indent > skip_indent:
             continue
-        if not in_callers:
-            continue
-        if indent == 0 and stripped.strip():
-            in_callers = False
-            continue
-        if section and indent <= section_indent:
-            section = period = ''
-        if stripped.strip() in ('rate:', 'quota:', 'key:'):
-            section = stripped.strip()[:-1]
-            section_indent = indent
-            continue
-        if section == 'quota' and stripped.strip() in ('day:', 'month:'):
-            period = stripped.strip()[:-1]
-        key = stripped.partition(':')[0]
-        values = {'rpm': 100000, 'tpm': 100000000, 'concurrent': 256} if section == 'rate' else (
-            {'requests': 10000000, 'tokens': 2000000000} if section == 'quota' and period == 'day' else
-            {'requests': 100000000, 'tokens': 20000000000} if section == 'quota' and period == 'month' else
-            {'lifetime_tokens': 40000000000} if section == 'key' else {})
-        if key in values:
-            lines[index] = ' ' * indent + key + ': ' + str(values[key]) + '\n'
-    return ''.join(lines)
+        skip_indent = None
+        if field.rstrip() == "rate:":
+            # Rate is always emitted. Quota may be absent when the key inherits
+            # server defaults. Write both declarations at the caller level.
+            prefix = " " * indent
+            policy = (
+                "rate:", "  rpm: 100000", "  tpm: 100000000", "  concurrent: 256",
+                "quota:", "  day:", "    requests: 10000000", "    tokens: 2000000000",
+                "  month:", "    requests: 100000000", "    tokens: 20000000000",
+                "  lifetime_tokens: 40000000000",
+            )
+            output.extend(prefix + entry + "\n" for entry in policy)
+            skip_indent = indent
+        elif field.rstrip() == "quota:":
+            skip_indent = indent
+        else:
+            if field.rstrip() == "key:":
+                in_key = True
+                key_indent = indent
+            elif in_key and indent <= key_indent:
+                in_key = False
+            if in_key and field.startswith("lifetime_tokens:"):
+                # Older CLIs also declare the lifetime cap under key.
+                line = " " * indent + "lifetime_tokens: 40000000000\n"
+            output.append(line)
+    return text[:callers.start("body")] + "".join(output) + text[callers.end("body"):]
 
 
 def main() -> None:

@@ -1,9 +1,12 @@
 # Copyright 2026 Metrum AI
 # SPDX-License-Identifier: Apache-2.0
 import copy
+import hashlib
+import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from case_bank import SEALED_IDS, SEALED_COMMIT
 from compare_backends import bank, compare
@@ -12,14 +15,37 @@ from compare_backends import bank, compare
 class PairedCertificationTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        with tempfile.TemporaryDirectory() as scratch:
-            cls.manifest, cls.digest = bank(Path(__file__).parent/"cases", Path(scratch))
+        scratch = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(scratch.cleanup)
+        cls.directory = Path(scratch.name) / "cases"
+        cls.staging = Path(scratch.name) / "staging"
+        cls.directory.mkdir()
+        cls.staging.mkdir()
+        public_core = [f"fixture-core-{i:02d}" for i in range(30)] + ["remaining-quotas-by-user"]
+        for name in [*public_core, "fixture-extended", *SEALED_IDS]:
+            tier = "core" if name in public_core else "extended"
+            (cls.directory / f"{name}.yaml").write_bytes(json.dumps({"id": name, "tier": tier}).encode())
+        sealed_bytes = b"".join((cls.directory / f"{name}.yaml").read_bytes() for name in SEALED_IDS)
+        cls.sealed_digest = hashlib.sha256(sealed_bytes).hexdigest()
+        with patch("case_bank.SEALED_DIGEST", cls.sealed_digest):
+            cls.manifest, cls.digest = bank(cls.directory, cls.staging)
         cls.template = dict(build_commit="a"*40, binary_sha256="b"*64, harness_commit="c"*40,
             model="fixture", mode="real", selection="all", case_manifest=cls.manifest,
             case_sha256=cls.digest, heldout_commit=SEALED_COMMIT, unexpected_router_relay_requests=0,
             passed=True, usd_per_million_tokens={"input":1,"output":2})
         cls.template["trials"] = [dict(case=name,trial=n,passed=True,failures=[],model_requests=1,
             router_relay_requests=1,operator_provider_requests=0) for name in cls.manifest for n in (1,2,3)]
+
+    def test_sealed_bytes_checked_before_comparison(self):
+        with self.assertRaisesRegex(ValueError, "Held-out case bytes differ"):
+            bank(self.directory, self.staging)
+        path = self.directory / f"{SEALED_IDS[0]}.yaml"
+        original = path.read_bytes()
+        self.addCleanup(path.write_bytes, original)
+        path.write_bytes(original + b"\n")
+        with patch("case_bank.SEALED_DIGEST", self.sealed_digest):
+            with self.assertRaisesRegex(ValueError, "Held-out case bytes differ"):
+                bank(self.directory, self.staging)
 
     def reports(self):
         left, right = copy.deepcopy(self.template), copy.deepcopy(self.template)
@@ -67,8 +93,6 @@ class PairedCertificationTest(unittest.TestCase):
         self.assertFalse(self.evaluate(left,right)["passed"])
 
     def test_preview_requires_original_cohort_added_core_and_full_pair(self):
-        import hashlib
-        import json
         from report import preview_gate, summarize
 
         left,right = self.reports()

@@ -66,7 +66,11 @@ type adminAuditHarness struct {
 
 func newAdminAuditHarness(t *testing.T) *adminAuditHarness {
 	t.Helper()
-	db := configAdminTestDB(t)
+	return newAdminAuditHarnessWithDB(t, configAdminTestDB(t))
+}
+
+func newAdminAuditHarnessWithDB(t *testing.T, db *gorm.DB) *adminAuditHarness {
+	t.Helper()
 	harness := &adminAuditHarness{db: db, mux: http.NewServeMux(), authorize: &fakeAuthorizer{deny: map[string]bool{}}}
 	harness.mount(t)
 	return harness
@@ -746,7 +750,12 @@ func TestAdminEveryMutationHasOneAuditRow(t *testing.T) {
 			continue
 		}
 		mutations++
-		harness := newAdminAuditHarness(t)
+		var harness *adminAuditHarness
+		if op.ID == "applyQuotaDefaultsMigration" || op.ID == "planQuotaDefaultsMigration" {
+			harness = newAdminAuditHarnessWithDB(t, configAdminTestDBWithYAML(t, legacyQuotaMigrationConfig))
+		} else {
+			harness = newAdminAuditHarness(t)
+		}
 		if usageOps[op.ID] {
 			usageMutations++
 			runUsageAuditOperation(t, harness, op)
@@ -1076,6 +1085,8 @@ func adminAuditFixture(t *testing.T, harness *adminAuditHarness, op Operation) (
 			t.Fatal(err)
 		}
 		body = map[string]any{"owner_user": "u", "project": "p", "environment": "e", "key_slug": "honey", "honeytoken_label": "audit", "token_hash": generated.TokenHash, "token_id": generated.TokenID}
+	case "applyQuotaDefaultsMigration", "planQuotaDefaultsMigration":
+		body = map[string]any{"defaults": map[string]any{"month": map[string]any{"tokens": 7000}}}
 	case "issueCaller":
 		body = map[string]any{"owner_user": "u", "project": "p", "environment": "e", "key_slug": "k", "allow": []string{"agent-default"}}
 	case "rotateCaller", "revokeCaller":
