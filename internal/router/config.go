@@ -2337,7 +2337,7 @@ func (c *Config) validate(requireAdminKeyEnv bool) error {
 	if err := validateServerTrafficShape(c.Server.TrafficShape); err != nil {
 		return err
 	}
-	if err := validateAdminPlane(&c.Admin); err != nil {
+	if err := validateAdminPlanePaths(&c.Admin, true); err != nil {
 		return err
 	}
 	if err := validateExperimentProfiles(c.Server.ExperimentProfiles); err != nil {

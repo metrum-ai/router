@@ -270,6 +270,12 @@ func AdminListenIsLoopback(listen string) bool {
 // config load, so a bad admin block stops the process before any listener
 // binds.
 func validateAdminPlane(cfg *AdminPlaneConfig) error {
+	return validateAdminPlanePaths(cfg, false)
+}
+
+// Canonical documents may contain a socket path relative to the instance base.
+// A listener always requires the resolved absolute path.
+func validateAdminPlanePaths(cfg *AdminPlaneConfig, allowRelative bool) error {
 	if cfg == nil {
 		return nil
 	}
@@ -277,7 +283,7 @@ func validateAdminPlane(cfg *AdminPlaneConfig) error {
 		if runtime.GOOS == "windows" {
 			return fmt.Errorf("admin.unix_socket is not supported on Windows")
 		}
-		if !filepath.IsAbs(path) || len(path) > 100 {
+		if (!allowRelative && !filepath.IsAbs(path)) || len(path) > 100 {
 			return fmt.Errorf("admin.unix_socket.path must be an absolute path of at most 100 bytes")
 		}
 	}

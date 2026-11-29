@@ -6,6 +6,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+- Serving storage, Unix sockets and TLS material now resolve from the instance config directory or `server.data_dir`, including on database refresh.
+
 ### Removed
 
 - Removed unsupported router Docker and Compose build, packaging, and deployment tooling (#1212). Hardware reference configurations, sizing notes, and historical results remain available.

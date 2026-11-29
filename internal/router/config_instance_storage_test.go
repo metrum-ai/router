@@ -41,3 +41,20 @@ func TestServingStoragePathsUseInstanceBase(t *testing.T) {
 		}
 	}
 }
+
+func TestServingConfigResolvesRelativeAdminSocket(t *testing.T) {
+	t.Setenv("MOCK_API_KEY", "fixture")
+	dir := t.TempDir()
+	path := filepath.Join(dir, "router.yaml")
+	doc := "admin:\n  unix_socket: {path: admin.sock}\n" + serveAuthCanonicalYAML()
+	if err := os.WriteFile(path, []byte(doc), 0600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := LoadConfigForServe(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := cfg.Admin.UnixSocket.Path, filepath.Join(dir, "admin.sock"); got != want {
+		t.Fatalf("admin socket = %q, want %q", got, want)
+	}
+}

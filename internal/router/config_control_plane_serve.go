@@ -104,6 +104,9 @@ func LoadConfigForServe(path string) (*Config, error) {
 		return nil, err
 	}
 	cfg, err := loadConfigForServeFromBootstrap(bootstrap)
+	if err == nil {
+		err = validateAdminPlane(&cfg.Admin)
+	}
 	if err != nil {
 		redactor := newSecretRedactor()
 		redactor.addConfig(bootstrap)
