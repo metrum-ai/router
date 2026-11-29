@@ -1,0 +1,49 @@
+// Copyright 2026 Metrum AI
+// SPDX-License-Identifier: Apache-2.0
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import test from "node:test";
+import {evaluate} from "./assertions.mjs";
+import {summarize} from "./evidence.mjs";
+const load=p=>JSON.parse(readFileSync(p));
+const spec=load(new URL("../cases/spend-by-provider.yaml",import.meta.url));
+const paths=process.env.SPEND_RECORDINGS?.split("\n") ?? [new URL("./fixtures/upstream-spend.json",import.meta.url)];
+for (const [index,path] of paths.entries()) test("recorded spend and independent corruptions "+index,()=>{
+  const data=load(path), evidence={...data,turns:data.streams.map((s,i)=>({...summarize(s.events),dom:data.rendered[i]}))};
+  const turn=evidence.turns[0];
+  const run=e=>evaluate(spec,e);
+  const reject=mutate=>{
+    const e=structuredClone(evidence);
+    mutate(e.turns[0],e.truth.costs);
+    assert.ok(run(e).length,mutate.toString());
+  };
+  if (turn.calls[0].args.group_by==="provider_model") {
+    assert.ok(run(evidence).length);
+    reject(t=>{t.calls[0].args.group_by="provider_upstream_model";});
+    return;
+  }
+  assert.deepEqual(run(evidence),[]);
+  if (turn.calls[0].name!=="getUsageBreakdown") {
+    if (turn.dom.answer.includes("not included")) {
+      reject(t=>{t.dom.answer=t.dom.answer.replace("unknown / unknown","mock / demo-large");});
+      reject(t=>{t.dom.answer=t.dom.answer.replace("$0.000000 in reported","$0.000001 in reported");});
+    }
+    return;
+  }
+  for (const mutation of [
+    t=>{t.calls[0].args.since="7d";}, t=>{t.calls[0].args.group_by="provider_model_group";},
+    t=>{t.calls[0].result={error:"forbidden"};}, t=>{t.results[0].value.step="1h";},
+    t=>{t.results[0].value.rows.pop();}, t=>{t.results[0].value.rows[0].spendUsd+=1e-9;},
+    t=>{t.results[0].value.rows[0].modelGroup="analysis";}, t=>{t.results[0].value.rows[0].upstreamModel="analysis";},
+    t=>{t.results[0].value.rows[0].provider="ambiguous/provider";},
+    t=>{t.dom.tables[0].rows.pop();}, t=>{t.dom.tables[0].rows[0]=t.dom.tables[0].rows[1];},
+    t=>{t.dom.tables[0].headers[1]="Model group";}, t=>{t.dom.tables[0].headers[2]="Total cost (EUR)";},
+    t=>{t.dom.tables[0].rows[0][2]="$0.016";}, t=>{t.dom.tables[0].rows[0][2]="$0.0160000000000000001";},
+    t=>{t.dom.answer+=" The total was $99.000000.";}, (t,w)=>{w.find(([id])=>id==="unknown/unknown")[1]=0.001;},
+  ]) reject(mutation);
+  if (turn.calls.length===2) {
+    reject(t=>{t.calls[1].args.source_tool_call_id="other";});
+    reject(t=>{t.results[1].value.rows[0].upstreamModel="summary";});
+    reject(t=>{t.dom.controlledCharts[0].tables[0].rows[0][1]="0.015";});
+  }
+});

@@ -8,7 +8,8 @@
       "name": "getAdminReportSummary",
       "alternatives": [
         "providerModelMix",
-        "savingsByProviderModel"
+        "savingsByProviderModel",
+        "getUsageBreakdown"
       ]
     }
   ],
@@ -37,7 +38,7 @@
       "op": "provider_spend"
     }
   ],
-  "change_reason": "Match all oracle provider/model cost tuples on the wire and show each nonzero USD cost with at least six decimal places.",
+  "change_reason": "Accept a complete 24-hour upstream-model breakdown only when its exact incurred pairs agree with the independent oracle and the answer displays each exact USD amount to six or more places.",
   "bugs": [
     "https://github.com/metrum-ai/router/issues/1265"
   ]
