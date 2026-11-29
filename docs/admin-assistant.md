@@ -43,3 +43,11 @@ backend:
 Use a dedicated, randomly generated secret of at least 32 bytes. The service must validate the HS256 bearer assertion against that key. Verify the issuer `router-assistant`, audience equal to the full endpoint URL, scope `ag-ui:run`, thread ID in the subject, run ID in the token ID, expiry, and SHA-256 of the exact request body in `body_sha256`. Reject reused run IDs until expiry. The router signs each round separately and refuses redirects. Rotate the shared key on both sides together.
 
 The router authenticates the console session and sends filtered conversation messages and the tools available for the current round. The service returns AG-UI events over SSE. The router validates the complete round before reading a report or publishing a chart. Scoped report results are sent to the service for continuation. The router retains its daily admission reservation for external turns because the service supplies no trusted token count. Discovery identifies the selected backend. Set `backend.mode: disabled` to turn off assistant routes.
+
+### Operator-installed Pi
+
+Set `server.admin_reports.assistant.backend.mode` to `external_process` and set `backend.external_process.executable` to an absolute path to the operator-installed Pi 1.6.0 CLI. The external process uses the configured assistant provider and model from the operator's Pi model manifest. Its Node runtime and Pi installation are managed by the operator.
+
+Set `agent_dir` and `session_dir` under `external_process` to select explicit directories, or allow-list `PI_CODING_AGENT_DIR` and `PI_CODING_AGENT_SESSION_DIR` in `pass_env`. Typed paths take precedence. Each run gets a private working directory and session. The process receives a private home, temporary directory and the explicitly allowed environment. Shell, built-in tools, ambient extensions, MCP, prompt templates and ambient skills are disabled. The router registers its scoped report tools over a private socket. Explicit `skill_dirs` can select operator-managed skills.
+
+Authenticated discovery returns HTTP 202 with `Retry-After` while the startup probe checks the CLI and registered tools. A successful probe reports `external-rpc` and `ready`. A failed probe returns a bounded diagnostic. The probe sends no prompt to the model. Switching back to the embedded backend requires removing the external process settings.

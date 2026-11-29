@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Run console assistant turns through operator-installed Pi with a private session and grant-scoped router tools.
+
 - The console assistant can delegate turns to an operator-managed HTTPS AG-UI service under the current console session grants.
 
 - Database-backed admins can edit caller model groups, rate limits and descriptive labels through `updateCaller` and `routerctl callers update`.
