@@ -50,8 +50,8 @@ const (
 // DefaultDirectoryURL is the Let's Encrypt production ACME directory.
 const DefaultDirectoryURL = "https://acme-v02.api.letsencrypt.org/directory"
 
-// DefaultCacheDir is where certificates and the ACME account key are stored.
-const DefaultCacheDir = "/var/lib/metrum-ai-router/tls"
+// DefaultCacheDir is the cache subdirectory of the router instance base.
+const DefaultCacheDir = "tls"
 
 // Key types accepted by Config.KeyType.
 const (

@@ -72,7 +72,7 @@ server:
       email: ops@example.com
       accept_tos: true
       directory_url: https://acme-v02.api.letsencrypt.org/directory
-      cache_dir: /var/lib/metrum-ai-router/tls
+      cache_dir: tls # relative to the instance base
       dns:
         provider: cloudflare
         zone: example.com
@@ -88,7 +88,7 @@ server:
   `allow_insecure_directory: true`, exists for local test CAs and must not be
   used in production.
 - `cache_dir` holds the certificate, its private key and the ACME account key
-  with owner-only permissions. It is created with mode `0700` and tightened if
+  with owner-only permissions. It defaults to `tls` under the instance base. The base is the configuration file’s directory unless `server.data_dir` sets another directory. A relative `server.data_dir` is resolved against the configuration file. It is created with mode `0700` and tightened if
   it is group- or world-readable.
 
 Optional settings and their defaults:
