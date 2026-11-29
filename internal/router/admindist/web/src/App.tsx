@@ -48,6 +48,7 @@ type SecurityPostureSummary = {
   schema: string;
   generated_at: string;
   outcome: "pass" | "warn" | "fail";
+  explicitly_unlimited_callers?: { id: string; project: string; environment: string; source: string; scope: string }[];
   findings: { check: string; status: "pass" | "warn" | "fail"; severity: string }[];
 };
 
@@ -284,6 +285,16 @@ export default function App() {
                   </li>
                 ))}
               </ul>
+              {Boolean(securityPosture.explicitly_unlimited_callers?.length) && (
+                <div className="mt-4">
+                  <h3 className="font-semibold">Caller keys with explicitly unlimited quotas</h3>
+                  <ul className="mt-2 space-y-1 text-sm">
+                    {securityPosture.explicitly_unlimited_callers?.map(key => (
+                      <li key={key.id}><code>{key.id}</code> · {key.project}/{key.environment} · {key.source} ({key.scope})</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
             </section>
           )}
           {requestId ? <RequestDetail key={requestId} id={requestId} /> : <ReportPanel

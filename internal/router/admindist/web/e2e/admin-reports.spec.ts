@@ -352,6 +352,7 @@ test("admin reports shell renders every tab with mocked report APIs", async ({ p
   await reportNav.locator('[data-report-tab="security-events"]').click();
   await expect(page.getByRole("region", { name: "Latest security posture self-test" })).toContainText("caller-key-age");
   await expect(page.getByRole("region", { name: "Latest security posture self-test" })).toContainText("warn");
+  await expect(page.getByRole("listitem").filter({ hasText: "unlimited-key" })).toHaveText("unlimited-key · demo/dev · project_default (demo/dev)");
 
   expect(consoleErrors).toEqual([]);
 });
@@ -869,6 +870,7 @@ function responseForRoute(route: Route) {
       generated_at: "2026-11-16T06:00:00Z",
       outcome: "warn",
       findings: [{ check: "caller-key-age", status: "warn", severity: "medium" }],
+      explicitly_unlimited_callers: [{ id: "unlimited-key", project: "demo", environment: "dev", source: "project_default", scope: "demo/dev" }],
     };
   }
   if (endpoint === "savings") {

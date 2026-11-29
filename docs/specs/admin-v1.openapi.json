@@ -9801,7 +9801,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "description": "Open object. Documented members: schema, generated_at, outcome, findings.",
+                  "description": "Open object. Documented members: schema, generated_at, outcome, findings, explicitly_unlimited_callers.",
                   "type": "object"
                 }
               }
