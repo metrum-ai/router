@@ -10,7 +10,7 @@ import re
 from case_bank import case_files, cohort, SEALED_COMMIT
 import tempfile
 from readiness import RUNTIME_MODES
-from report import summarize
+from report import preview_gate, summarize
 
 
 TIERS = ("core", "extended", "heldout")
@@ -35,7 +35,7 @@ def bank(directory, staging):
     return manifest, digest.hexdigest()
 
 
-def compare(left, right, manifest, digest):
+def compare(left, right, manifest, digest, baseline_bytes=None):
     require(sum(c["tier"] == "heldout" for c in manifest.values()) == 20, "Expected 20 held-out cases")
     require(all(any(c["tier"] == tier for c in manifest.values()) for tier in TIERS), "Missing cohort")
     require(left is not None, "Embedded Go report required")
@@ -95,6 +95,13 @@ def compare(left, right, manifest, digest):
         all_passed = all(v["passed"] for v in verdicts)
         require(report.get("passed") is all_passed, "Inconsistent backend verdict")
         result["passed"] &= all_passed and (report.get("unexpected_router_relay_requests") == 0)
+    result["preview_eligible"] = False
+    if baseline_bytes is not None:
+        baseline_digest = hashlib.sha256(baseline_bytes).hexdigest()
+        require(all(r.get("baseline_sha256") == baseline_digest for r in reports.values()), "Accepted baseline mismatch")
+        baseline = json.loads(baseline_bytes)
+        result["core_comparisons"] = {b: preview_gate(r, baseline) for b,r in reports.items()}
+        result["preview_eligible"] = result["passed"] and all(g["eligible"] for g in result["core_comparisons"].values())
     return result
 
 
@@ -103,17 +110,19 @@ def main():
     p.add_argument("--embedded", type=Path, required=True)
     for name in ("external","output"):
         p.add_argument("--"+name, type=Path, required=True)
+    p.add_argument("--accepted-baseline", type=Path)
     args = p.parse_args()
     paths = {"embedded": args.embedded, "external_process": args.external}
     data = {key:path.read_bytes() for key,path in paths.items() if path is not None}
     with tempfile.TemporaryDirectory() as staging:
-        result = compare(json.loads(data["embedded"]), json.loads(data["external_process"]), *bank(Path(__file__).parent/"cases",Path(staging)))
+        result = compare(json.loads(data["embedded"]), json.loads(data["external_process"]), *bank(Path(__file__).parent/"cases",Path(staging)),
+                         args.accepted_baseline.read_bytes() if args.accepted_baseline else None)
     result["report_sha256"] = {k:hashlib.sha256(v).hexdigest() for k,v in data.items()}
     args.output.mkdir(parents=True, exist_ok=False, mode=0o700)
     (args.output/"comparison.json").write_text(json.dumps(result,indent=2,allow_nan=False)+"\n")
     lines = ["# Assistant certification", "", f"Candidate `{result['build_commit']}`",
              "", "Certification gate: " + ("PASS" if result["passed"] else "FAIL"),
-             "", "| Cohort | Measure | " + " | ".join(data) + " |", "|---|---|" + "---:|"*len(data)]
+             "", "PREVIEW eligible: " + str(result["preview_eligible"]), "", "| Cohort | Measure | " + " | ".join(data) + " |", "|---|---|" + "---:|"*len(data)]
     for tier, columns in result["cohorts"].items():
         for key in columns["external_process"]:
             values = [columns[b][key] for b in data]
@@ -124,7 +133,7 @@ def main():
         marks = [" / ".join("pass" if p else "fail" for p in c[b]["trials"]) for b in data]
         lines.append("| " + " | ".join([name,c["tier"],*marks]) + " |")
     (args.output/"comparison.md").write_text("\n".join(lines)+"\n")
-    return 0 if result["passed"] else 1
+    return 0 if (result["preview_eligible"] if args.accepted_baseline else result["passed"]) else 1
 
 
 if __name__ == "__main__":

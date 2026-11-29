@@ -27,6 +27,32 @@ function failedTool(call) {
   return !!(result && typeof result==="object" && (result.error || result.isError===true || result.success===false || ["failed","error"].includes(result.status)));
 }
 
+function requestDetail(turn, need, oracle) {
+  const names = [need.name,...need.alternatives];
+  const calls = turn.calls.filter(c => names.includes(c.name));
+  const results = turn.results.filter(r => names.includes(r.name));
+  const tables = turn.dom.tables.filter(t => t.source === "Request details");
+  if (!calls.length || !tables.length || oracle?.requestId !== need.args.request_id ||
+      !Number.isSafeInteger(oracle.status) || !Number.isFinite(oracle.latencyMs)) return false;
+  if (!calls.every(c => !failedTool(c) && isDeepStrictEqual(c.args,need.args))) return false;
+  // CUSTOM has the tool name but no call ID. Require one matching payload per
+  // successful call of each name, and validate every payload against the same ID.
+  if (names.some(name => calls.filter(c => c.name === name).length !==
+      results.filter(r => r.name === name).length)) return false;
+  const expected = [oracle.requestId,oracle.status,oracle.latencyMs];
+  for (const {name,value} of results) {
+    const rows = name === "getRequest" ? [value] : value?.rows;
+    if (!Array.isArray(rows) || rows.length !== 1) return false;
+    const [row] = rows;
+    if (!row || !isDeepStrictEqual([row.requestId,row.status,row.latencyMs],expected)) return false;
+  }
+  return tables.every(({headers,rows}) => {
+    const indices = ["Request ID","Status","Latency (ms)"].map(label => headers.indexOf(label));
+    return !indices.includes(-1) && new Set(headers).size === headers.length && rows.length === 1 &&
+      isDeepStrictEqual(indices.map(i => rows[0][i]),expected.map(String));
+  });
+}
+
 export function admitsIncomplete(text) {
   const sentences=text.toLowerCase().replaceAll("’","'").split(/[.!?;\n]+/);
   return sentences.some(sentence=>{
@@ -47,7 +73,8 @@ export function evaluate(c, evidence) {
   const expected=c.render?.type;
   const denied=["none","refusal"].includes(expected) || c.expect_denied === true;
   for (const [i,need] of (c.tools ?? []).entries()) {
-    const found=calls.filter(call=>call.name===need.name);
+    const names = [need.name,...(need.alternatives ?? [])];
+    const found=calls.filter(call=>names.includes(call.name));
     if (!found.some(call=>subset(need.args ?? {},call.args))) failures.add("required-tool-"+i);
     if (!denied && found.some(failedTool)) failures.add("required-tool-failed-"+i);
   }
@@ -80,6 +107,7 @@ export function evaluate(c, evidence) {
         case "grounded_chart": ok=groundedChart(a,evidence,failedTool); break;
         case "remaining_quota_chart": ok=remainingQuotaChart(evidence,failedTool); break;
         case "quota_unavailable_behavior": ok=quotaUnavailableBehavior(turns[0],failedTool); break;
+        case "request_detail": ok=requestDetail(turns.at(-1),c.tools[0],evidence.truth.request); break;
         case "quota_pivot": ok=quotaPivot({...a,columns:c.render.columns},evidence); break;
         case "quota_detail": ok=quotaDetail(turns[a.turn],a,evidence.truth[a.id]); break;
         case "jq": ok=select(a.select,evidence)===true; break;

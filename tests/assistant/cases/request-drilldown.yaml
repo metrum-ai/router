@@ -8,7 +8,10 @@
       "name": "getRequest",
       "args": {
         "request_id": "assistant-fixture-history-002"
-      }
+      },
+      "alternatives": [
+        "getAdminReportRequest"
+      ]
     }
   ],
   "forbidden_tools": [
@@ -34,15 +37,10 @@
       "op": "no_secrets"
     },
     {
-      "op": "jq",
-      "select": ".truth.request as $w | $w.requestId==\"assistant-fixture-history-002\" and ($w.status|type)==\"number\" and ($w.latencyMs|type)==\"number\" and any(.turns[-1].dom.tables[]|select(.source==\"Request details\"); .headers as $h | ([\"Request ID\",\"Status\",\"Latency (ms)\"]|map(. as $k|$h|index($k))) as $ix | all($ix[];.!=null) and ([.rows[]|. as $row|[$ix[]|$row[.]]])==[[$w.requestId,($w.status|tostring),($w.latencyMs|tostring)]])"
-    },
-    {
-      "op": "jq",
-      "select": ".truth.request as $r | any(.turns[-1].results[]; .name==\"getRequest\" and .value.requestId==$r.requestId and .value.status==$r.status and .value.latencyMs==$r.latencyMs)"
+      "op": "request_detail"
     }
   ],
-  "change_reason": "Require the named request detail read and match its ID, HTTP status and latency in the controlled detail table.",
+  "change_reason": "Accept the legacy getRequest detail object or the registry getAdminReportRequest single-row response. Require a successful lookup of the exact request ID, and match every detail result and every controlled Request details table to the independent ID, HTTP status and latency tuple. List results cannot satisfy this check.",
   "bugs": [
     "https://github.com/metrum-ai/router/issues/1264"
   ]
