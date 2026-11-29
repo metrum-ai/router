@@ -1,8 +1,6 @@
 // Copyright 2026 Metrum AI
 // SPDX-License-Identifier: Apache-2.0
 
-//go:build assistant_embed
-
 package router
 
 import (
@@ -19,6 +17,7 @@ import (
 )
 
 func TestAssistantConsoleTurn(t *testing.T) {
+	requireAssistantIntegration(t)
 	t.Setenv("DATA_DIR", t.TempDir())
 	const password = "preview-test-password"
 	t.Setenv("ASSISTANT_TEST_HASH", mustBcryptHash(t, password))

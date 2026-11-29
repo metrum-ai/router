@@ -108,3 +108,5 @@ func TestMaterializeAssistantAgentRejectsLinkedRuntime(t *testing.T) {
 		t.Fatal("accepted symlink instead of private agent directory")
 	}
 }
+
+func requireAssistantIntegration(t *testing.T) { t.Helper() }

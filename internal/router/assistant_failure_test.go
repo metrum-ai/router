@@ -48,6 +48,7 @@ func TestAssistantProviderFailureAllowlist(t *testing.T) {
 }
 
 func TestAssistantRunFailureEventAndLog(t *testing.T) {
+	requireAssistantIntegration(t)
 	t.Setenv("DATA_DIR", t.TempDir())
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(400)
