@@ -136,5 +136,11 @@ func loadConfigForServeFromBootstrap(bootstrap *Config) (*Config, error) {
 	// Preserve the bootstrap config_source block so runtime refresh keeps the
 	// same database coordinates without requiring them inside the document.
 	cfg.Server.ConfigSource = bootstrap.Server.ConfigSource
+	cfg.inheritBootstrapPaths(bootstrap)
 	return cfg, nil
+}
+
+func (c *Config) inheritBootstrapPaths(bootstrap *Config) {
+	c.baseDir = bootstrap.baseDir
+	c.Server.DataDir = bootstrap.Server.DataDir
 }

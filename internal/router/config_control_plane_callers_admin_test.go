@@ -762,7 +762,9 @@ callers:
 	dir := t.TempDir()
 	usageDBDisabled := false
 	cfg := &Config{
+		baseDir: dir,
 		Server: ServerConfig{
+			DataDir:           "private",
 			Identifiers:       IdentifierConfig{Mode: "passthrough"},
 			Listen:            ":0",
 			DefaultModelGroup: "default",
@@ -791,6 +793,15 @@ callers:
 	}
 	// Point the service at the same SQLite file used by the test DB.
 	cfg.Server.ConfigSource.Path = db.Config.Dialector.(*sqlite.Dialector).DSN
+	loaded, err := loadConfigForServeFromBootstrap(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantBase := filepath.Join(dir, "private")
+	if got := loaded.InstanceBaseDir(); got != wantBase {
+		t.Fatalf("database bootstrap base %q, want %q", got, wantBase)
+	}
+
 	svc, err := New(cfg)
 	if err != nil {
 		t.Fatal(err)
@@ -906,6 +917,10 @@ callers:
 	if err := svc.reloadActiveConfigFromDB(); err != nil {
 		t.Fatalf("reloadActiveConfigFromDB: %v", err)
 	}
+	if got := svc.configSnapshot.Load().InstanceBaseDir(); got != wantBase {
+		t.Fatalf("reloaded base %q, want %q", got, wantBase)
+	}
+
 	log.SetOutput(oldLogWriter)
 	if !strings.Contains(reloadLogs.String(), "server.security.events changed; restart required") {
 		t.Fatalf("stream config reload did not explain restart requirement: %s", reloadLogs.String())

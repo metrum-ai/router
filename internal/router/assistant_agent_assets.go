@@ -24,37 +24,11 @@ import (
 var assistantAgentArchive []byte
 
 func assistantRuntimeRoot(dataDir string) (string, error) {
-	if dataDir == "" {
-		return "", errors.New("assistant data directory is required")
-	}
-	root, err := filepath.Abs(dataDir)
+	agent, err := assistantAgentRoot(dataDir)
 	if err != nil {
 		return "", err
 	}
-	if err := os.MkdirAll(root, 0700); err != nil {
-		return "", err
-	}
-	st, err := os.Lstat(root)
-	if err != nil {
-		return "", err
-	}
-	if !assistantRuntimeOwned(st) || !st.IsDir() || st.Mode().Perm()&0022 != 0 {
-		return "", errors.New("assistant data directory must be a directory writable only by its owner")
-	}
-	for _, part := range []string{"agent", "runtime"} {
-		root = filepath.Join(root, part)
-		if err := os.Mkdir(root, 0700); err != nil && !errors.Is(err, fs.ErrExist) {
-			return "", err
-		}
-		st, err := os.Lstat(root)
-		if err != nil {
-			return "", err
-		}
-		if !assistantRuntimeOwned(st) || !st.IsDir() || st.Mode().Perm()&0077 != 0 {
-			return "", fmt.Errorf("assistant runtime directory must be private: %s", root)
-		}
-	}
-	return root, nil
+	return privateAssistantDir(agent, "runtime")
 }
 
 func materializeAssistantRPC(dataDir string) (cli, extension string, err error) {

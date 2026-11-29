@@ -935,6 +935,7 @@ var configApplyModeInventory = map[string]string{
 	"server.identifiers.transform.previous.key":                                                       "restart_required",
 	"server.identifiers.transform.previous.key_id":                                                    "restart_required",
 	"server.idle_timeout_ms":                                                                          "restart_required",
+	"server.data_dir":                                                                                 "restart_required",
 	"server.listen":                                                                                   "restart_required",
 	"server.logging.keep":                                                                             "restart_required",
 	"server.logging.path":                                                                             "restart_required",

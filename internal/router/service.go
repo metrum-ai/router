@@ -58,6 +58,7 @@ var defaultImageURLLookup egressLookupIPFunc = func(ctx context.Context, host st
 }
 
 type Service struct {
+	instanceBaseDir    string
 	assistantDrain     assistantDrain
 	assistantLimits    assistantLimits
 	assistantRPCHealth *assistantRPCHealth
@@ -434,6 +435,7 @@ func newServiceWithUsageStore(cfg *Config, openUsageStore func(UsageDBConfig) (*
 		tokenExchange.quota = quota
 	}
 	s := &Service{
+		instanceBaseDir:    cfg.InstanceBaseDir(),
 		identifiers:        identifiers,
 		cfg:                cfg,
 		mux:                http.NewServeMux(),
@@ -636,7 +638,7 @@ func newServiceWithUsageStore(cfg *Config, openUsageStore func(UsageDBConfig) (*
 		s.startProviderUsageReconciliation()
 	}
 	if cfg.Server.AdminReports.Enabled && cfg.Server.AdminReports.Assistant.Enabled {
-		s.assistantRPCHealth = startAssistantRPCHealth(cfg.Server.AdminReports.Assistant)
+		s.assistantRPCHealth = startAssistantRPCHealth(s.instanceBaseDir, cfg.Server.AdminReports.Assistant)
 	}
 	return s, nil
 }
@@ -856,6 +858,7 @@ func (s *Service) reloadActiveConfigFromDB() error {
 	// Preserve the bootstrap config_source block so runtime refresh keeps the
 	// same database coordinates without requiring them inside the document.
 	newCfg.Server.ConfigSource = s.cfg.Server.ConfigSource
+	newCfg.inheritBootstrapPaths(s.cfg)
 	if err := newCfg.Validate(); err != nil {
 		return fmt.Errorf("reload active config: validate: %w", err)
 	}
