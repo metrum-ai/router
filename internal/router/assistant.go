@@ -460,8 +460,19 @@ func (s *Service) serveAssistantRun(w http.ResponseWriter, r *http.Request, sub 
 	if s.assistantQuotaPivotGrants(r, sub) {
 		tools = append(tools, assistantQuotaPivotDefinition())
 	}
+	registryReads := s.assistantRegistryReadDefinitions(r, sub)
+	canonical := map[string]bool{}
+	for _, def := range registryReads {
+		canonical[def["function"].(map[string]any)["name"].(string)] = true
+	}
 	for _, def := range assistantIncidentDefinitions() {
 		name := def["function"].(map[string]any)["name"].(string)
+		// Keep the legacy sandbox endpoints and their role-specific fallback, but
+		// show one request lookup and one request inventory when their canonical
+		// registry operations are available to this subject.
+		if (name == "getRequest" && canonical["getAdminReportRequest"]) || (name == "listRequests" && canonical["listAdminReportRequests"]) {
+			continue
+		}
 		object, action, supported := sandboxPermission(name)
 		if supported && s.assistantReportGrant(r, sub, object, action) {
 			tools = append(tools, def)
@@ -484,7 +495,7 @@ func (s *Service) serveAssistantRun(w http.ResponseWriter, r *http.Request, sub 
 	for _, tool := range tools {
 		available[tool["function"].(map[string]any)["name"].(string)] = true
 	}
-	for _, tool := range s.assistantRegistryReadDefinitions(r, sub) {
+	for _, tool := range registryReads {
 		name := tool["function"].(map[string]any)["name"].(string)
 		if !available[name] {
 			tools = append(tools, tool)

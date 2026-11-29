@@ -33,7 +33,7 @@ func chartSource(name string, source any, table string) (chartDataset, error) {
 	d.fields = chartFields{}
 	switch name {
 	case "getUsageBreakdown":
-		categories = "bucket provider modelGroup callerKey"
+		categories = "bucket provider modelGroup upstreamModel callerKey"
 		d.fields = chartFields{"requests": "requests", "errors": "errors", "spendUsd": "USD", "tokens": "tokens"}
 	case "getCallerQuotaPivot":
 		categories = "user callerKey status source scope unlimited"
