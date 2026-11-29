@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestAssistantRPCProcessRecentHistory(t *testing.T) {
@@ -92,5 +93,37 @@ func TestAssistantCLIAgentDirectoryCapability(t *testing.T) {
 		if err != nil || got != hasFlag {
 			t.Fatalf("help advertises --agent-dir=%t, detected %t: %v", hasFlag, got, err)
 		}
+	}
+}
+
+// A verified probe has no prompt. Its child can finish the handshake before
+// the extension runtime finishes disposing resources on stdin EOF.
+func TestAssistantRPCProbeSlowDisposal(t *testing.T) {
+	const script = `
+const fs = require("node:fs");
+const flags = "--mode --tools --no-tools --no-builtin-tools --no-extensions --no-mcp --no-context-files --no-skills --no-prompt-templates --no-themes --no-approve --offline --provider --model --session --session-dir --extension --system-prompt PI_CODING_AGENT_DIR PI_CODING_AGENT_SESSION_DIR";
+if (process.argv[2] === "--version") { console.log("1.6.0"); return; }
+if (process.argv[2] === "--help") { console.log(flags.split(" ").join("\n")); return; }
+const req = require("node:http").request({socketPath:process.env.ROUTER_TOOL_SOCKET,method:"POST",path:"/ready",
+ headers:{authorization:"Bearer "+process.env.ROUTER_TOOL_TOKEN}}, res=>res.resume());
+req.end('{"tools":[]}');
+const input = require("node:readline").createInterface({input:process.stdin});
+input.on("line",line=>{
+ const {id,type} = JSON.parse(line);
+ const data = type === "get_state" ? {model:{provider:"router-relay",id:"fixture"}} : {commands:[]};
+ console.log(JSON.stringify({id,type:"response",command:type,success:true,data}));
+});
+input.on("close",()=>setInterval(()=>{},60000));
+`
+	node, entry, dir := piTestNode(t, script)
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	err := executeAssistantRPC(ctx, node, entry, entry, dir, assistantPiRun{Model: "fixture"}, nil, nil)
+	if err != nil {
+		t.Fatalf("completed probe reported %v during child disposal", err)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil || len(entries) != 0 {
+		t.Fatal("probe left private state")
 	}
 }
