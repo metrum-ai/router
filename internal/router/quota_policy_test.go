@@ -9,6 +9,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"gopkg.in/yaml.v3"
 )
 
 func TestResolvedCallerQuotaMixedOrigins(t *testing.T) {
@@ -87,5 +89,50 @@ func TestQuotaActivationRechecksStampedValidDocument(t *testing.T) {
 	var id string
 	if err := db.Raw("SELECT id FROM router_config_sets WHERE status='active' AND runtime_scope='staging'").Scan(&id).Error; err != nil || id != "set-1" {
 		t.Fatalf("active set %q, error %v", id, err)
+	}
+}
+
+func TestQuotaIssuePreservesCanonicalPartialDeclaration(t *testing.T) {
+	db := callerAdminTestDB(t)
+	var doc configControlPlaneDocumentRow
+	if err := db.First(&doc).Error; err != nil {
+		t.Fatal(err)
+	}
+	// A missing declaration must reject issuance before either representation changes.
+	bare := strings.Replace(doc.CanonicalYAML, "  quota_defaults: {unlimited: true}\n", "", 1)
+	update := func(raw string) {
+		t.Helper()
+		if err := db.Model(&doc).Update("canonical_yaml", raw).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	update(bare)
+	mux := callerAdminTestMux(t, db, nil)
+	req := map[string]any{"owner_user": "alice", "project": "search", "allow": []string{"default"}}
+	if got := callerAdminRequest(t, mux, "POST", "/admin/callers/issue", req, true).Code; got != 400 {
+		t.Fatalf("unresolved issue status %d", got)
+	}
+	var n int64
+	if err := db.Model(&callerRow{}).Count(&n).Error; err != nil || n != 0 {
+		t.Fatalf("caller rows = %d, err = %v", n, err)
+	}
+	update(strings.Replace(bare, "server:\n", "server:\n  quota_defaults: {day: {requests: 11}}\n", 1))
+	req["quota"] = QuotaConfig{Month: BudgetConfig{Requests: 50}}
+	if got := callerAdminRequest(t, mux, "POST", "/admin/callers/issue", req, true).Code; got != 201 {
+		t.Fatalf("partial issue status %d", got)
+	}
+	if err := db.First(&doc).Error; err != nil {
+		t.Fatal(err)
+	}
+	var cfg Config
+	if err := yaml.Unmarshal([]byte(doc.CanonicalYAML), &cfg); err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.Callers) != 1 || cfg.Callers[0].Quota != (QuotaConfig{Month: BudgetConfig{Requests: 50}}) {
+		t.Fatal("stored declaration differs from issued monthly limit")
+	}
+	policy, err := cfg.ResolveCallerQuota(cfg.Callers[0])
+	if err != nil || policy.Quota.Day.Requests != 11 || policy.Origins["day.requests"].Source != "global_default" || policy.Origins["month.requests"].Source != "key" {
+		t.Fatalf("reloaded policy %+v, %v", policy, err)
 	}
 }
