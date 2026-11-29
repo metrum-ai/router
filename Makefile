@@ -1008,7 +1008,7 @@ clean:
 # Prepare before copying the standalone preview directory to the service host.
 .PHONY: prepare-admin-assistant-example
 prepare-admin-assistant-example:
-	GOOS=$(GOOS) GOARCH=$(GOARCH) go build -trimpath -o examples/admin-assistant/bin/ ./cmd/metrum-ai-routerctl ./cmd/metrum-ai-router-migrate ./examples/admin-assistant/seed-client
+	GOOS=$(GOOS) GOARCH=$(GOARCH) go build -trimpath -buildvcs=false -ldflags "$(BUILD_LDFLAGS)" -o examples/admin-assistant/bin/ ./cmd/metrum-ai-routerctl ./cmd/metrum-ai-router-migrate ./examples/admin-assistant/seed-client
 
 .PHONY: assistant-eval
 assistant-eval:
