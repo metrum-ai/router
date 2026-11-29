@@ -562,7 +562,7 @@ func TestAdminKeyAuthorizationThroughUnixSocket(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("Unix sockets are unavailable on Windows")
 	}
-	e := newAdminKeyE2EWithSocket(t, filepath.Join(t.TempDir(), "admin.sock"))
+	e := newAdminKeyE2EWithSocket(t, filepath.Join(privateSocketTestDir(t), "admin.sock"))
 	response, body := e.do(t, http.MethodPost, "/admin/v1/admin-keys", e.token,
 		map[string]any{"expires_at": e.now.Add(time.Hour).Format(time.RFC3339)},
 		map[string]string{"If-Match": AdminETagForRevision(7), "Idempotency-Key": "unix-socket-issue"})
@@ -706,7 +706,7 @@ func TestConsoleURLMachineListeners(t *testing.T) {
 				if runtime.GOOS == "windows" {
 					t.Skip("Unix socket unavailable")
 				}
-				socket = filepath.Join(t.TempDir(), "admin.sock")
+				socket = filepath.Join(privateSocketTestDir(t), "admin.sock")
 			}
 			e := newAdminKeyE2EWithSocket(t, socket)
 			const path = "/admin/v1/admin-keys"

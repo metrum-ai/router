@@ -71,7 +71,7 @@ func TestCFOReportUnixSocketOption(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("Unix sockets are unavailable on Windows")
 	}
-	socket := filepath.Join(t.TempDir(), "admin.sock")
+	socket := filepath.Join(privateSocketTestDir(t), "admin.sock")
 	plane, err := router.NewAdminPlane(&router.AdminPlaneConfig{Enabled: true, UnixSocket: router.AdminUnixSocketConfig{Path: socket, Mode: "0600"}}, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer rtr_admin_fake" {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
@@ -115,7 +115,7 @@ func TestRouterctlSocketReachesRealAdminHandler(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	socket := filepath.Join(t.TempDir(), "admin.sock")
+	socket := filepath.Join(privateSocketTestDir(t), "admin.sock")
 	cfg.Admin.Enabled = true
 	cfg.Admin.Listen = ""
 	cfg.Admin.UnixSocket = router.AdminUnixSocketConfig{Path: socket, Mode: "0600"}
@@ -190,4 +190,13 @@ func TestCFOReportDoesNotFollowRedirects(t *testing.T) {
 	if redirected {
 		t.Fatal("followed redirect")
 	}
+}
+
+func privateSocketTestDir(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.Chmod(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	return dir
 }

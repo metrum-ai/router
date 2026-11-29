@@ -10,36 +10,26 @@ import (
 	"net"
 	"os"
 	"path/filepath"
-	"sync"
 	"syscall"
 	"time"
 )
 
-// Umask is process-wide, so serialize its temporary change while binding sockets.
-var adminUnixUmaskMu sync.Mutex
-
-// The socket starts owner-only; AdminPlane applies the configured mode before
-// serving. Keep owner execute bits available to concurrently created directories.
-const adminSocketBindUmask = 0077
-
 func listenAdminUnixSocket(path string) (*net.UnixListener, error) {
 	parent := filepath.Dir(path)
-	dir, err := os.Stat(parent)
+	dir, err := os.Lstat(parent)
 	if err != nil {
 		return nil, fmt.Errorf("admin unix socket parent: %w", err)
 	}
 	if !dir.IsDir() {
 		return nil, fmt.Errorf("admin unix socket parent is not a directory")
 	}
-	if dir.Mode().Perm()&0022 != 0 && dir.Mode()&os.ModeSticky == 0 {
-		return nil, fmt.Errorf("admin unix socket parent is writable by other users and is not sticky")
+	// The private parent prevents other users reaching the socket until
+	// AdminPlane applies the configured permissions before Serve.
+	if dir.Mode().Perm() != 0700 || dir.Sys().(*syscall.Stat_t).Uid != uint32(os.Geteuid()) {
+		return nil, fmt.Errorf("admin unix socket parent must be owned by the service user with mode 0700")
 	}
 
-	adminUnixUmaskMu.Lock()
-	oldMask := syscall.Umask(adminSocketBindUmask)
 	ln, listenErr := net.Listen("unix", path)
-	syscall.Umask(oldMask)
-	adminUnixUmaskMu.Unlock()
 	if listenErr == nil {
 		return ln.(*net.UnixListener), nil
 	}
@@ -64,11 +54,7 @@ func listenAdminUnixSocket(path string) (*net.UnixListener, error) {
 	if err := os.Remove(path); err != nil {
 		return nil, fmt.Errorf("remove stale admin unix socket %q: %w", path, err)
 	}
-	adminUnixUmaskMu.Lock()
-	oldMask = syscall.Umask(adminSocketBindUmask)
 	ln, listenErr = net.Listen("unix", path)
-	syscall.Umask(oldMask)
-	adminUnixUmaskMu.Unlock()
 	if listenErr != nil {
 		return nil, fmt.Errorf("rebind stale admin unix socket %q: %w", path, listenErr)
 	}
