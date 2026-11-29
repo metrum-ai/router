@@ -22,13 +22,16 @@ type assistantUsageBucket struct {
 	CallerKey     string  `json:"callerKey,omitempty"`
 	Requests      int64   `json:"requests"`
 	Errors        int64   `json:"errors"`
+	Fallbacks     int64   `json:"fallbacks"`
+	InputTokens   int64   `json:"inputTokens"`
+	OutputTokens  int64   `json:"outputTokens"`
 	Tokens        int64   `json:"tokens"`
 	SpendUSD      float64 `json:"spendUsd"`
 }
 
 func assistantUsageDefinition() map[string]any {
 	return map[string]any{"type": "function", "function": map[string]any{
-		"name": "getUsageBreakdown", "description": "Read scoped request and HTTP error counts, total tokens and USD spend grouped by selected dimensions. Errors count responses with status 400 or above. Choose the categorical dimension and time bucket together in one read. Rows include the actual period and a source reference for custom charts. For a published report chart, chart_metrics displays the complete preset directly.",
+		"name": "getUsageBreakdown", "description": "Read scoped request and HTTP error counts, fallback counts, input/output/total tokens and USD spend grouped by selected dimensions. Errors count responses with status 400 or above. Choose the categorical dimension and time bucket together in one read. The result identifies the enforced scope, included population and actual period. Reuse from and to for an exact interval. For a published report chart, chart_metrics displays the complete preset directly.",
 		"parameters": map[string]any{"type": "object", "additionalProperties": false, "properties": map[string]any{
 			"since":    map[string]any{"type": "string", "description": "Relative range. When the user gives no period, omit since and from to use the configured report window."},
 			"from":     map[string]any{"type": "string", "format": "date-time", "description": "Inclusive RFC3339 start, exclusive with since."},
@@ -73,6 +76,19 @@ func (s *Service) assistantUsageBreakdown(r *http.Request, sub adminAuthSubject,
 	if !ok {
 		return nil, invalidToolArgs
 	}
+	scope := map[string]string{"kind": "global"}
+	if deniedGlobal {
+		if filters.CallerProject == "" && filters.CallerEnvironment == "" {
+			return nil, forbiddenTool
+		}
+		scope = map[string]string{"kind": "domain"}
+		if filters.CallerProject != "" {
+			scope["project"] = filters.CallerProject
+		}
+		if filters.CallerEnvironment != "" {
+			scope["environment"] = filters.CallerEnvironment
+		}
+	}
 	if !s.requireAdminReportUsageStore(w) {
 		return nil, unavailableTool
 	}
@@ -112,12 +128,17 @@ func (s *Service) assistantUsageBreakdown(r *http.Request, sub adminAuthSubject,
 	default:
 		return nil, invalidToolArgs
 	}
-	const metrics = "COUNT(*) AS requests, COALESCE(SUM(CASE WHEN status >= 400 THEN 1 ELSE 0 END),0) AS errors, COALESCE(SUM(total_tokens),0) AS tokens, COALESCE(SUM(total_cost_usd),0) AS spend_usd"
+	const metrics = "COUNT(*) AS requests, COALESCE(SUM(CASE WHEN status >= 400 THEN 1 ELSE 0 END),0) AS errors, COALESCE(SUM(CASE WHEN fallback_used THEN 1 ELSE 0 END),0) AS fallbacks, COALESCE(SUM(input_tokens),0) AS input_tokens, COALESCE(SUM(output_tokens),0) AS output_tokens, COALESCE(SUM(total_tokens),0) AS tokens, COALESCE(SUM(total_cost_usd),0) AS spend_usd"
 	rows := make([]assistantUsageBucket, 0)
 	limit := min(filters.Limit, assistantKeyMaxRows)
+	population := "all_requests"
 	query := s.usage.usageRowsQuery(filters.UsageReportOptions).WithContext(r.Context())
 	if groupBy == "provider_upstream_model" {
+		population = "requests_with_provider_and_upstream_model"
 		query = query.Where("target_model <> ?", "")
+	}
+	if groupBy == "provider" {
+		population = "requests_with_provider"
 	}
 	if groupBy == "provider" || groupBy == "provider_upstream_model" {
 		query = query.Where("target_provider <> ?", "")
@@ -141,5 +162,5 @@ func (s *Service) assistantUsageBreakdown(r *http.Request, sub adminAuthSubject,
 			rows[i].Bucket += "T00:00:00Z"
 		}
 	}
-	return map[string]any{"rows": rows, "from": filters.From.UTC().Format(time.RFC3339Nano), "to": filters.To.UTC().Format(time.RFC3339Nano), "step": step, "group_by": groupBy}, nil
+	return map[string]any{"scope": scope, "population": population, "rows": rows, "from": filters.From.UTC().Format(time.RFC3339Nano), "to": filters.To.UTC().Format(time.RFC3339Nano), "step": step, "group_by": groupBy}, nil
 }

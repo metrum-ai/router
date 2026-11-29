@@ -30,7 +30,7 @@ func TestScopedUsageBreakdownWindowAndDimensions(t *testing.T) {
 		{"wrong-env", "local", "prod", "foreign", "a", time.Minute, 500},
 		{"after", "local", "test", "p", "a", 2 * time.Hour, 500},
 	} {
-		emitUsageForTest(t, svc, logRecord{TS: start.Add(event.offset).Format(time.RFC3339), RequestID: event.id, CallerID: "key", CallerProject: event.project, CallerEnvironment: event.env, TargetProvider: event.provider, ResolvedGroup: event.model, TargetModel: "upstream-" + event.model, Status: event.status, Usage: Usage{TotalTokens: 3}})
+		emitUsageForTest(t, svc, logRecord{TS: start.Add(event.offset).Format(time.RFC3339), RequestID: event.id, CallerID: "key", CallerProject: event.project, CallerEnvironment: event.env, TargetProvider: event.provider, ResolvedGroup: event.model, TargetModel: "upstream-" + event.model, Status: event.status, FallbackUsed: event.id == "two", Usage: Usage{InputTokens: 2, OutputTokens: 1, TotalTokens: 3}})
 	}
 	req := httptest.NewRequest("POST", "/assistant?caller_project=other", nil)
 	sub := adminAuthSubject{subject: "basic:admin", domain: "local/test", source: "basic"}
@@ -43,6 +43,9 @@ func TestScopedUsageBreakdownWindowAndDimensions(t *testing.T) {
 			t.Fatal(err)
 		}
 		result := out.(map[string]any)
+		if !reflect.DeepEqual(result["scope"], map[string]string{"kind": "domain", "project": "local", "environment": "test"}) {
+			t.Fatalf("incorrect enforced scope: %v", result["scope"])
+		}
 		if result["from"] != start.Format(time.RFC3339) || result["to"] != end.Format(time.RFC3339) {
 			t.Fatalf("wrong interval: %v", result)
 		}
@@ -53,7 +56,15 @@ func TestScopedUsageBreakdownWindowAndDimensions(t *testing.T) {
 		t.Fatalf("upstream identity: %+v", upstreams)
 	}
 	provider := read("provider", "1h")
-	want := []assistantUsageBucket{{Bucket: "2026-01-01T23:00:00Z", Provider: "p", Requests: 2, Errors: 1, Tokens: 6}, {Bucket: "2026-01-02T00:00:00Z", Provider: "q", Requests: 1, Tokens: 3}}
+	want := []assistantUsageBucket{{Bucket: "2026-01-01T23:00:00Z", Provider: "p", Requests: 2, Errors: 1, Fallbacks: 1, InputTokens: 4, OutputTokens: 2, Tokens: 6}, {Bucket: "2026-01-02T00:00:00Z", Provider: "q", Requests: 1, InputTokens: 2, OutputTokens: 1, Tokens: 3}}
+	total := read("time", "total")
+	if total["population"] != "all_requests" || provider["population"] != "requests_with_provider" || read("provider_upstream_model", "total")["population"] != "requests_with_provider_and_upstream_model" {
+		t.Fatal("incorrect population")
+	}
+	scoped := total["rows"].([]assistantUsageBucket)[0]
+	if scoped.Requests != 4 || scoped.InputTokens != 8 || scoped.OutputTokens != 4 || scoped.Fallbacks != 1 {
+		t.Fatalf("incorrect scoped measures: %+v", scoped)
+	}
 	if !reflect.DeepEqual(provider["rows"], want) {
 		t.Fatalf("provider census: %+v", provider["rows"])
 	}
@@ -63,6 +74,11 @@ func TestScopedUsageBreakdownWindowAndDimensions(t *testing.T) {
 	defaultWindow, err := svc.assistantUsageBreakdown(req, sub, args)
 	if err != nil || !reflect.DeepEqual(defaultWindow, provider) {
 		t.Fatalf("default window and explicit window differ: %v", err)
+	}
+	// A raw summary may contain traffic even when no daily rollup has been finalized.
+	chartArgs, _ := json.Marshal(map[string]string{"metric": "requests", "step": "1d", "from": start.Format(time.RFC3339), "to": end.Format(time.RFC3339)})
+	if chart, err := svc.assistantReadTool(req, sub, "chart_metrics", chartArgs); err == nil || chart != nil {
+		t.Fatal("empty daily rollup presented as an observed chart")
 	}
 	cache := map[string]assistantChartRead{}
 	if _, err := rememberAssistantRead(cache, "usage", "getUsageBreakdown", provider); err != nil {
