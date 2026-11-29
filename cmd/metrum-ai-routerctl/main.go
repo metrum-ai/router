@@ -1695,14 +1695,28 @@ func writeNewPrivateFile(path string, contents []byte) error {
 	if err != nil {
 		return err
 	}
-	defer f.Close()
-	if err := f.Chmod(0600); err != nil {
-		return err
+	return securePrivateFile(f, contents)
+}
+
+type privateOutputFile interface {
+	io.WriteCloser
+	Chmod(os.FileMode) error
+	Sync() error
+}
+
+func securePrivateFile(f privateOutputFile, contents []byte) error {
+	var err error
+	if err = f.Chmod(0600); err == nil {
+		var n int
+		n, err = f.Write(contents)
+		if err == nil && n != len(contents) {
+			err = io.ErrShortWrite
+		}
 	}
-	if _, err := f.Write(contents); err != nil {
-		return err
+	if err == nil {
+		err = f.Sync()
 	}
-	return f.Sync()
+	return errors.Join(err, f.Close())
 }
 
 // redactEnvReference returns name when it is a well-formed environment

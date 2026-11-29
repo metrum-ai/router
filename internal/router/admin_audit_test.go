@@ -1070,6 +1070,12 @@ func adminAuditFixture(t *testing.T, harness *adminAuditHarness, op Operation) (
 	target = strings.ReplaceAll(target, "{target_id...}", "alpha/a-one")
 	body := map[string]any{}
 	switch op.ID {
+	case "issuePreparedHoneytoken":
+		generated, err := GenerateCallerToken(TokenGenerateOptions{OwnerUser: "u", Project: "p", Environment: "e", KeySlug: "honey", HoneytokenLabel: "audit"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		body = map[string]any{"owner_user": "u", "project": "p", "environment": "e", "key_slug": "honey", "honeytoken_label": "audit", "token_hash": generated.TokenHash, "token_id": generated.TokenID}
 	case "issueCaller":
 		body = map[string]any{"owner_user": "u", "project": "p", "environment": "e", "key_slug": "k", "allow": []string{"agent-default"}}
 	case "rotateCaller", "revokeCaller":

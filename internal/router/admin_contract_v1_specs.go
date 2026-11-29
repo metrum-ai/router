@@ -438,7 +438,7 @@ var adminV1OperationSpecs = []Operation{
 	{
 		ID: "issueCaller", Method: "POST", Path: "/admin/v1/callers/issue", LegacyPath: "/admin/callers/issue",
 		Summary:     "Issue a caller credential",
-		Description: "The raw caller token is returned exactly once in the response and is never stored or logged.",
+		Description: "Supplying token_hash or token_id, including empty or null values, returns 422. The raw caller token is returned exactly once in the response and is never stored or logged.",
 		Object:      authzObjectAdminCallers, Action: authzActionIssue, Domain: AdminDomainCallerTarget,
 		Request:       callerAdminIssueRequest{},
 		SuccessStatus: 201,
@@ -446,6 +446,18 @@ var adminV1OperationSpecs = []Operation{
 		Errors:        []int{409, 422},
 		Concurrency:   AdminConcurrencyRevision, Idempotency: AdminIdempotencyStore, SensitiveResponse: true,
 		RateClass: AdminRateClassWrite, HandlerKey: "callers.issue",
+	},
+	{
+		ID: "issuePreparedHoneytoken", Method: "POST", Path: "/admin/v1/honeytokens/issue",
+		Summary:     "Activate a locally secured honeytoken",
+		Description: "Registers a prepared verifier for a canary-only caller after the client secures its token.",
+		Object:      authzObjectAdminCallers, Action: authzActionIssue, Domain: AdminDomainCallerTarget,
+		Request:       preparedHoneytokenRequest{},
+		SuccessStatus: 201,
+		Response:      callerAdminIssueResponse{},
+		Errors:        []int{409, 422},
+		Concurrency:   AdminConcurrencyRevision, Idempotency: AdminIdempotencyStore, SensitiveResponse: true,
+		RateClass: AdminRateClassWrite, HandlerKey: "honeytokens.issue",
 	},
 	{
 		ID: "rotateCaller", Method: "POST", Path: "/admin/v1/callers/{id}/rotate", LegacyPath: "/admin/callers/{id}/rotate",

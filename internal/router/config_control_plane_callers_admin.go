@@ -43,7 +43,7 @@ const (
 // authenticated subject and enforces the operation's declared policy.
 // AfterMutate is invoked once after every successful mutation so the runtime can bump its configuration revision and
 // schedule a reload; it is called outside the database transaction. If
-// AfterMutate returns an error, the mutation is rolled back.
+// AfterMutate returns an error, the issue operation reports a reload failure after commit.
 type CallerAdminDeps struct {
 	DB           *gorm.DB
 	RuntimeScope string
@@ -310,6 +310,7 @@ func (h *callerAdminHandler) handlerKeys() map[string]http.HandlerFunc {
 	for _, entry := range h.callerAdminPatterns() {
 		out[entry.key] = entry.handler
 	}
+	out["honeytokens.issue"] = h.handlePreparedHoneytoken
 	out["callers.containment"] = h.handleContainment
 	out["containment.webhook"] = h.handleWebhookContainment
 	return out
@@ -512,11 +513,49 @@ type callerAdminIssueResponse struct {
 }
 
 func (h *callerAdminHandler) handleIssue(w http.ResponseWriter, r *http.Request) {
+	h.issue(w, r, false)
+}
+
+func (h *callerAdminHandler) handlePreparedHoneytoken(w http.ResponseWriter, r *http.Request) {
+	h.issue(w, r, true)
+}
+
+type preparedHoneytokenRequest struct {
+	OwnerUser       string     `json:"owner_user"`
+	Project         string     `json:"project"`
+	Environment     string     `json:"environment"`
+	KeySlug         string     `json:"key_slug"`
+	Allow           []string   `json:"allow"`
+	MetricsAdmin    bool       `json:"metrics_admin"`
+	ContentAdmin    bool       `json:"content_admin"`
+	Rate            RateConfig `json:"rate"`
+	HoneytokenLabel string     `json:"honeytoken_label,omitempty"`
+	TokenHash       string     `json:"token_hash"`
+	TokenID         string     `json:"token_id"`
+}
+
+func (h *callerAdminHandler) issue(w http.ResponseWriter, r *http.Request, prepared bool) {
 	if !h.authorize(w, r, authzActionIssue) {
 		return
 	}
-	var req callerAdminIssueRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	var req preparedHoneytokenRequest
+	decoder := json.NewDecoder(r.Body)
+	var decodeErr error
+	if prepared {
+		decodeErr = decoder.Decode(&req)
+	} else {
+		fields := struct {
+			*preparedHoneytokenRequest
+			TokenHash json.RawMessage `json:"token_hash"`
+			TokenID   json.RawMessage `json:"token_id"`
+		}{preparedHoneytokenRequest: &req}
+		decodeErr = decoder.Decode(&fields)
+		if decodeErr == nil && (fields.TokenHash != nil || fields.TokenID != nil) {
+			writeCallerAdminError(w, http.StatusUnprocessableEntity, "callers-prepared-verifier-forbidden")
+			return
+		}
+	}
+	if decodeErr != nil {
 		writeCallerAdminError(w, http.StatusBadRequest, "callers-invalid-request")
 		return
 	}
@@ -543,6 +582,16 @@ func (h *callerAdminHandler) handleIssue(w http.ResponseWriter, r *http.Request)
 	if err != nil {
 		writeCallerAdminError(w, http.StatusBadRequest, "callers-invalid-request")
 		return
+	}
+	if prepared {
+		verifier, err := parseCallerTokenHash(req.TokenHash)
+		if generated.Caller.Honeytoken == nil || req.TokenID != generated.TokenID ||
+			err != nil || verifier.iterations != CallerTokenHashDefaultIterations {
+			writeCallerAdminError(w, http.StatusBadRequest, "callers-invalid-request")
+			return
+		}
+		generated.Caller.TokenHash = req.TokenHash
+		generated.Token = ""
 	}
 	caller := generated.Caller
 	if caller.Honeytoken != nil {

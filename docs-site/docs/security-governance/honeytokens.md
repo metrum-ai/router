@@ -41,16 +41,20 @@ metrum-ai-routerctl honeytoken issue \
 
 The command prints the caller record, including its verifier, but never prints
 the raw token. For database-backed deployments, pass `--router-url` and
-`--admin-key-file`; issuance uses `/admin/v1/callers/issue` and commits the
-metadata to the active config set before writing the token file. The current
-database config projection does not model canary groups, so database-mode
-issuance creates a detector-only key with no model allow list.
+`--admin-key-file`; issuance sends the verifier to `/admin/v1/honeytokens/issue`
+after securing the token in a new mode-0600 file. The server commits the
+caller and authorized canary groups in one transaction. The ordinary
+`POST /admin/v1/callers/issue` endpoint generates its own credential and
+returns HTTP 422 when the request includes `token_hash` or `token_id`, even
+when the value is an empty string or null.
 
 To add a honeytoken caller to a file config and authorize canary groups in one
 operation, pass `--write --config router.yaml --canary-groups canary-a`. The
 named groups must already be configured as canaries. A config write creates a
-backup; restart or activate the updated configuration before planting the key.
-The token file is written only after the config merge succeeds. Keep the token
+backup. Restart or activate the updated configuration before planting the key.
+The CLI validates the proposed merge and secures the output before writing the config.
+
+A definitive API rejection or local write failure before config replacement leaves the saved token inactive. A timeout, unreadable success response, reload failure, or error after config replacement can leave activation unresolved. Keep the file private. Before planting or retrying, inspect the active caller record and verify that its stored hash matches the saved token. The caller ID and label alone cannot establish a match. Keep the token
 file restricted and plant the token only in locations approved for the
 detection exercise.
 
