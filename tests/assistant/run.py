@@ -146,7 +146,6 @@ def main():
         metadata["baseline_sha256"] = hashlib.sha256(baseline_bytes).hexdigest()
     trials = []
     with ExitStack() as stack:
-        shared_env = env
         meter = None
         if args.mode == "real":
             private = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="router-eval-")))
@@ -168,15 +167,12 @@ def main():
             metadata["usd_per_million_tokens"] = rates
             metadata["price_source"] = "gpt-6-luna evaluation price snapshot from 757a762b"
             meter = stack.enter_context(Meter())
-            if any(case.get("fixture") != "fresh-per-trial" for case in cases):
-                shared_env = stack.enter_context(fixture(binary, private, meter, env))
-            (output/"recordings").mkdir()
         for case, path in pairs:
             for n in range(1,4 if meter else 2):
                 destination = output/"recordings"/f"{case['id']}-{n}.json" if meter else args.recordings/f"{case['id']}-1.json"
                 with ExitStack() as trial:
-                    trial_env = shared_env
-                    if meter and case.get("fixture") == "fresh-per-trial":
+                    trial_env = env
+                    if meter:
                         directory = trial.enter_context(tempfile.TemporaryDirectory(dir=private))
                         trial_env = trial.enter_context(fixture(binary, Path(directory), meter, env))
                     observation = trial.enter_context(meter.trial()) if meter else None
