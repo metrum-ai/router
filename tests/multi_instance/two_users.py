@@ -90,7 +90,7 @@ def stop(proc):
             raise
 
 
-def start(stack, parent, binary, user):
+def start(stack, parent, binary, user, absolute_files=False):
     base = parent / user
     base.mkdir(mode=0o700)
     cred = identity(user)
@@ -117,6 +117,11 @@ def start(stack, parent, binary, user):
     config.write_text(config.read_text().replace("server:\n", "server:\n"+tls, 1)
                       .replace("127.0.0.1:8080", f"127.0.0.1:{port}")
                       .replace("      provider: openai", f"      provider: openai\n      base_url: http://127.0.0.1:{model.server_port}/v1"))
+    if absolute_files:
+        config_text = config.read_text()
+        for name in ("state.json", "requests.jsonl", "usage.sqlite"):
+            config_text = config_text.replace(name, str(base/name))
+        config.write_text(config_text)
     for path in [base, *base.rglob("*")]:
         os.chown(path, cred["user"], cred["group"])
         path.chmod(0o700 if path.is_dir() else 0o600)
@@ -162,15 +167,35 @@ def private_resources(base):
     def first(pattern):
         return next(base.rglob(pattern))
     rpc = first("rpc.sock")
+    node = first("node")
     paths = [base/"preview.yaml", base/"usage.sqlite", first("turn.jsonl"), first("models.json"),
-             first("router-extension.mjs"), first("node"), next((base/"tls/certs").glob("*.json"))]
+             first("router-extension.mjs"), node, next((base/"tls/certs").glob("*.json"))]
     assert (base/"tls/account").is_dir()
     with sqlite3.connect((base/"usage.sqlite").as_uri()+"?mode=ro", uri=True) as db:
         assert db.execute("SELECT count(*) FROM sqlite_schema WHERE type='table'").fetchone()[0] > 0
     assert stat.S_ISSOCK(rpc.stat().st_mode)
     assert stat.S_IMODE(rpc.parent.stat().st_mode) == 0o700
     assert all(path.is_file() for path in paths)
-    return paths, rpc
+    run_dirs = [rpc.parent/name for name in ("agent", "sessions", "home", "work", "tmp")]
+    for path in run_dirs:
+        assert path.is_dir() and stat.S_IMODE(path.stat().st_mode) == 0o700
+        assert path.stat().st_uid == base.stat().st_uid
+    # Validate the live executable and private cwd/HOME, even when the runner
+    # also has system Node on PATH. Ignore unrelated processes exiting mid-scan.
+    for process in Path("/proc").glob("[0-9]*"):
+        try:
+            if process.stat().st_uid != base.stat().st_uid or not (process/"exe").samefile(node):
+                continue
+            if not (process/"cwd").samefile(rpc.parent/"work"):
+                continue
+            environment = (process/"environ").read_bytes().split(b"\0")
+            assert os.fsencode("HOME="+str(rpc.parent/"home")) in environment
+            break
+        except (FileNotFoundError, PermissionError, ProcessLookupError):
+            continue
+    else:
+        raise AssertionError("no live embedded Node process in the private working directory")
+    return paths + run_dirs, rpc
 
 
 def check_denied(user, files, rpc):
@@ -194,7 +219,8 @@ with socket.socket(socket.AF_UNIX) as sock:
 """, rpc, *files], **identity(user), check=True)
 
 
-def main(binary, left, right):
+def main(binary, left, right, mode="relative"):
+    assert mode in ("absolute", "relative")
     assert os.geteuid() == 0 and identity(left)["user"] != identity(right)["user"]
     with tempfile.TemporaryDirectory(prefix="mi-") as temporary, ExitStack() as stack:
         parent = Path(temporary)
@@ -202,7 +228,7 @@ def main(binary, left, right):
         executable = parent/"router"
         shutil.copyfile(binary, executable)
         executable.chmod(0o755)
-        a, b = (start(stack, parent, executable, user) for user in (left, right))
+        a, b = (start(stack, parent, executable, user, mode == "absolute") for user in (left, right))
         with concurrent.futures.ThreadPoolExecutor(2) as pool:
             jobs = [pool.submit(instance[3]) for instance in (a,b)]
             try:

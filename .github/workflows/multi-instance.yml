@@ -37,8 +37,12 @@ jobs:
         run: |
           make assistant-release-pi assistant-release-node
           go build -tags assistant_embed -o "$RUNNER_TEMP/router" ./cmd/metrum-ai-router
-      - name: Serve two instances as different OS accounts
+      - name: Create two unprivileged accounts
         run: |
           sudo useradd --system --no-create-home router-test-a
           sudo useradd --system --no-create-home router-test-b
+      - name: Verify explicitly configured instance files
+        run: sudo python3 -B tests/multi_instance/two_users.py "$RUNNER_TEMP/router" router-test-a router-test-b absolute
+      - name: Verify config-relative instance files
+        run: |
           sudo python3 -B tests/multi_instance/two_users.py "$RUNNER_TEMP/router" router-test-a router-test-b
