@@ -12,6 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Resolve serving and admin ACME certificate caches under the router instance base. The security doctor flags an existing cache at the former default for upgrade planning (#1273).
+
 - Secure honeytoken output before activating the caller in file or database configuration.
 
 ## [5.0.0] - 2026-11-18
