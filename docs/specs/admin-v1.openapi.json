@@ -1344,6 +1344,9 @@
           },
           "token_id": {
             "type": "string"
+          },
+          "token_issued_at": {
+            "type": "string"
           }
         },
         "required": [
