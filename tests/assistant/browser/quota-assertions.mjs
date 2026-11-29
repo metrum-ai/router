@@ -13,6 +13,7 @@ export function quotaPivot(c, evidence) {
   if (!owners.length || owners.length !== usage.length || byKey.size !== owners.length ||
       new Set(owners.map(o => o.id)).size !== owners.length) return false;
   const rows = [];
+  const alternatives = new Map();
   for (const {id,owner,effective} of owners) {
     const u = byKey.get(id);
     if (!u || !id || !owner || !effective?.quota || !effective.source || !effective.scope) return false;
@@ -20,7 +21,21 @@ export function quotaPivot(c, evidence) {
     const limit = q.day?.requests ?? 0;
     const unlimited = q.unlimited === true;
     if (u.limit !== limit || (unlimited && limit !== 0)) return false;
-    const src = positive(limit) ? effective.origins["day.requests"] : effective;
+    let src = effective;
+    if (positive(limit)) {
+      src = effective.origins["day.requests"];
+    } else if (!unlimited) {
+      // The pivot must show a real finite bound when there is no daily request cap.
+      const dimensions = [
+        ["day.tokens",q.day?.tokens,"daily tokens"], ["month.requests",q.month?.requests,"monthly requests"],
+        ["month.tokens",q.month?.tokens,"monthly tokens"], ["lifetime_tokens",q.lifetime_tokens,"lifetime tokens"],
+      ];
+      const bound = dimensions.find(([,n]) => positive(n));
+      if (!bound) return false;
+      const [dimension,value,label] = bound;
+      src = effective.origins?.[dimension];
+      alternatives.set(id,{value,label});
+    }
     if (!src?.source || !src.scope) return false;
     if (limit !== 0 && (!positive(limit) || !Number.isSafeInteger(u.left) || u.left < 0 || u.left > limit)) return false;
     rows.push({user:owner,callerKey:id,dailyRequestLimit:limit || null,remainingRequests:limit ? u.left : null,
@@ -33,15 +48,36 @@ export function quotaPivot(c, evidence) {
     if (!row || !Object.entries(want).every(([k,v]) => row[k] === v)) return false;
   }
   const results = turn.results.filter(r => r.name === "getCallerQuotaPivot");
-  if (!results.length || !results.every(r => equal(sorted(r.value.rows), sorted(rows)))) return false;
+  const fields = Object.keys(rows[0]);
+  const projected = row => Object.fromEntries(fields.map(k => [k,row[k]]));
+  if (!results.length || !results.every(r => equal(sorted(r.value.rows.map(projected)), sorted(rows)))) return false;
   const tables = turn.dom.tables.filter(t => t.source === "Caller quotas by user");
-  const visible = sorted(rows).map(r => {
-    const noLimit = r.unlimited ? "Unlimited (explicit)" : "No daily request limit";
-    const show = n => n === null ? noLimit : n.toLocaleString("en-US");
-    return [r.user,r.callerKey,show(r.dailyRequestLimit),show(r.remainingRequests),r.source,r.scope];
+  const show = n => n.toLocaleString("en-US");
+  return tables.length > 0 && tables.every(table => {
+    const columns = c.columns.map(label => table.headers.indexOf(label));
+    if (columns.includes(-1) || new Set(table.headers).size !== table.headers.length ||
+        table.rows.length !== rows.length) return false;
+    const visible = new Map(table.rows.map(cells => [cells[columns[1]],cells]));
+    return rows.every(r => {
+      const cells = visible.get(r.callerKey);
+      if (!cells || cells.length !== table.headers.length) return false;
+      const [user,key,limit,left,source,scope] = columns.map(i => cells[i]);
+      if (user !== r.user || key !== r.callerKey || source !== r.source || scope !== r.scope) return false;
+      if (r.unlimited) return limit === "Unlimited (explicit)" && left === limit;
+      if (r.dailyRequestLimit !== null)
+        return limit === show(r.dailyRequestLimit) && left === show(r.remainingRequests);
+      const {value,label} = alternatives.get(key);
+      const valueCell = cells.some((cell,i) => {
+        if (columns.slice(0,2).includes(i) || columns.slice(4).includes(i)) return false;
+        const text = (table.headers[i] + " " + cell).toLowerCase().replaceAll(",","");
+        const [period,unit] = label.split(" ");
+        return text.includes(period) && text.includes(unit.replace(/s$/,"")) &&
+          (cell.replaceAll(",","").match(/\d+/g) ?? []).includes(String(value));
+      });
+      return limit.includes("No daily request limit") && left === "No daily request limit" &&
+        valueCell && !cells.some(cell => /unlimited/i.test(cell));
+    });
   });
-  return tables.length > 0 && tables.every(t => equal(t.headers,c.columns) &&
-    equal([...t.rows].sort((a,b)=>a[1].localeCompare(b[1])), visible));
 }
 
 export function quotaPolicy(effective, expected) {

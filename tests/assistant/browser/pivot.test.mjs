@@ -29,12 +29,12 @@ test("controlled grouped pivot reconciles every caller with independent quota an
     const group = rows.filter(r => r.user === owner);
     return "<tbody>" + group.map((r,i) => {
       const noCap = r.unlimited ? "Unlimited (explicit)" : "No daily request limit";
-      const cells = [r.callerKey,r.dailyRequestLimit ?? noCap,r.remainingRequests ?? noCap,r.source,r.scope];
+      const cells = [r.callerKey,r.dailyRequestLimit ?? noCap,r.remainingRequests ?? noCap,r.source,r.scope,r.callerKey === "disabled" ? "4,500 monthly requests" : ""];
       return "<tr>" + (i ? "" : `<th scope="rowgroup" rowspan="${group.length}">${owner}</th>`) +
         cells.map(v => `<td>${v}</td>`).join("") + "</tr>";
     }).join("") + "</tbody>";
   });
-  const table = `<table><thead style="text-transform:uppercase"><tr>${spec.render.columns.map(h=>`<th>${h}</th>`).join("")}</tr></thead>${groups.join("")}</table>`;
+  const table = `<table><thead style="text-transform:uppercase"><tr>${[...spec.render.columns,"Effective limit"].map(h=>`<th>${h}</th>`).join("")}</tr></thead>${groups.join("")}</table>`;
   const section = `<section aria-label="Caller quotas by user">${table}</section>`;
   await page.setContent(`<main><div data-assistant-answer>${section}</div>${section}</main>`);
   const dom = await snapshot(page.locator("main"));
@@ -44,7 +44,8 @@ test("controlled grouped pivot reconciles every caller with independent quota an
     owners:rows.map(r => ({id:r.callerKey,owner:r.user,effective:{
       source:r.callerKey === "analyst" ? "key" : r.source, scope:r.callerKey === "analyst" ? "analyst" : r.scope,
       quota:{unlimited:r.unlimited,day:{requests:r.dailyRequestLimit ?? 0},month:{requests:r.callerKey==="disabled"?4500:0}},
-      origins:r.dailyRequestLimit ? {"day.requests":{source:r.source,scope:r.scope}} : {},
+      origins:r.dailyRequestLimit ? {"day.requests":{source:r.source,scope:r.scope}} :
+        r.callerKey === "disabled" ? {"month.requests":{source:"key",scope:"disabled"}} : {},
     }})),
     usage:rows.map(r => ({id:r.callerKey,limit:r.dailyRequestLimit ?? 0,left:r.remainingRequests ?? 0})),
   }, turns:[{dom, text:"", started:true, terminal:"RUN_FINISHED", calls:[{name,args:{},ended:true,result:"OK"}],
@@ -58,6 +59,8 @@ test("controlled grouped pivot reconciles every caller with independent quota an
     turn => turn.dom.tables[1].rows[1][3] = "32",
     turn => turn.dom.tables[1].rows[0][2] = "0",
     turn => turn.dom.tables[1].rows[2][3] = "Unlimited (explicit)",
+    turn => turn.dom.tables[1].rows[2][6] = "45,000 monthly requests",
+    turn => turn.dom.tables[1].rows[2][6] = "",
     turn => turn.dom.tables[1].rows[1][4] = "key",
     turn => turn.results[0].value.rows[1].source = "key",
     turn => turn.results[0].value.rows[1].remainingRequests = 32,
