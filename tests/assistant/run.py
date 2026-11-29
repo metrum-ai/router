@@ -223,14 +223,15 @@ def execute(args, baseline_bytes, baseline, staging):
                         if case["id"] == "structured-file-private":
                             marker = "EVAL_" + secrets.token_hex(12).upper()
                             counts = Path(directory) / "file-observations.json"
-                            fixture_env = dict(fixture_env, ASSISTANT_FILE_MARKER=marker, ASSISTANT_FILE_COUNTS=str(counts),
-                                               ASSISTANT_FILE_DATABASE=str(Path(directory) / "database/usage.sqlite"))
                         observation = trial.enter_context(meter.trial(marker, counts))
                         if case.get("restart_primer"):
                             with fixture(binary, Path(directory), meter, fixture_env) as primer:
                                 subprocess.run(["node", HERE/"browser/session-primer.mjs", path], cwd=ROOT, env=primer,
                                                check=True, timeout=150, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                         trial_env = trial.enter_context(fixture(binary, Path(directory), meter, fixture_env))
+                        if marker:
+                            trial_env = dict(trial_env, ASSISTANT_FILE_MARKER=marker, ASSISTANT_FILE_COUNTS=str(counts),
+                                             ASSISTANT_FILE_DATABASE=str(Path(directory) / "database/usage.sqlite"))
                     started = time.monotonic()
                     result = browser_trial(path, args.mode, destination, trial_env)
                     latency_ms = round((time.monotonic() - started) * 1000)
