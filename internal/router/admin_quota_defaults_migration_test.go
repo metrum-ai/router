@@ -11,9 +11,8 @@ import (
 	"testing"
 )
 
-func TestAdminQuotaDefaultsMigration(t *testing.T) {
-	// This legacy active document predates quota defaults.
-	const legacyConfig = `server:
+// This legacy active document predates quota defaults.
+const legacyQuotaMigrationConfig = `server:
   default_model_group: local
   identifiers:
     mode: passthrough
@@ -33,7 +32,9 @@ models:
 # custom preservation
 x-preserved: retained
 `
-	db := configAdminTestDBWithYAML(t, legacyConfig)
+
+func TestAdminQuotaDefaultsMigration(t *testing.T) {
+	db := configAdminTestDBWithYAML(t, legacyQuotaMigrationConfig)
 	reloads := 0
 	h := adminResourceTestHandlerWithReload(db, func() error { reloads++; return nil })
 	read := adminHeaders("adminkey:read", adminPermissionConfigRead)
