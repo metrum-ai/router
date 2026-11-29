@@ -15,6 +15,10 @@ Existing callers load with empty descriptive labels. To delegate caller edits, g
 
 To delegate retired caller deletion, grant `admin:callers` action `delete` in the caller’s project/environment and enable `admin:callers:delete` for scoped API keys. Revoke the caller before running `metrum-ai-routerctl callers delete [admin flags] CALLER_ID`.
 
+## Existing ACME caches
+
+The serving and admin ACME listeners now default to the `tls` subdirectory of the instance base (the configuration file’s directory, or its `server.data_dir` override). Relative `cache_dir` values also resolve from the instance base. Before restarting an instance that used the former default, set `server.tls.acme.cache_dir` or `admin.tls.acme.cache_dir` explicitly to `/var/lib/metrum-ai-router/tls` to reuse its account key and certificates. For a previously relative setting, use the absolute path to the existing cache. Run `metrum-ai-routerctl doctor --security --config <file>` to check for the former default directory. The router does not move existing keys or certificates.
+
 ## Upgrading a former Compose installation to v5.1.0
 
 The source tree no longer includes the Compose bundles or their upgrade scripts. Before retiring an existing stack, record the configuration and database locations, drain traffic, and back up the configuration, credentials and usage database. Install the [release binary](/docs/installation/binary) and point it at the existing configuration and persistent storage. Complete the migration checks and verify readiness before switching traffic. Kubernetes deployments continue to supply their own router image.
