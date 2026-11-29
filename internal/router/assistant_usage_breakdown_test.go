@@ -57,6 +57,13 @@ func TestScopedUsageBreakdownWindowAndDimensions(t *testing.T) {
 	if !reflect.DeepEqual(provider["rows"], want) {
 		t.Fatalf("provider census: %+v", provider["rows"])
 	}
+	// An unspecified period uses report configuration even for reads with both axes.
+	svc.cfg.Server.AdminReports.DefaultSince = "2h"
+	args, _ := json.Marshal(map[string]string{"to": end.Format(time.RFC3339), "step": "1h", "group_by": "provider"})
+	defaultWindow, err := svc.assistantUsageBreakdown(req, sub, args)
+	if err != nil || !reflect.DeepEqual(defaultWindow, provider) {
+		t.Fatalf("default window and explicit window differ: %v", err)
+	}
 	cache := map[string]assistantChartRead{}
 	if _, err := rememberAssistantRead(cache, "usage", "getUsageBreakdown", provider); err != nil {
 		t.Fatal(err)
