@@ -214,7 +214,7 @@ export async function trial(casePath,mode,recording) {
       record.access.discovery=info.status();
       if (info.status() === 503) {
         const errorClass = info.headers()["x-assistant-error-class"];
-        const known = ["agent-unavailable", "agent-protocol", "agent-incompatible-version", "agent-tool-mismatch"];
+        const known = ["agent-unavailable", "agent-protocol", "agent-incompatible-version", "agent-missing-flag", "agent-tool-mismatch"];
         record.access.discoveryClass = known.includes(errorClass) ? errorClass : "unknown";
       }
       record.truth=await groundTruth(c,ctx,root,secrets,failures);
