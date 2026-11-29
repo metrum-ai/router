@@ -91,7 +91,7 @@ export function evaluate(c, evidence) {
   const usageGroups=c.assertions?.some(a=>a.alternative==="usage_group_table") &&
     !evidence.turns.some(t=>t.calls.some(call=>call.name==="getAdminReportSummary"));
   if (usageGroups) {
-    c = {...c, tools:[{name:"getUsageBreakdown",args:{since:"24h",group_by:"model_group"}},{name:"render_chart"}]};
+    c = {...c, tools:[{name:"getUsageBreakdown",args:{since:"24h",group_by:"model_group"}}]};
   }
   if (c.hourly_usage_alternative && evidence.turns.some(t=>t.dom.controlledCharts?.length)) {
     c = {...c, tools:[{name:"getUsageBreakdown"}, {name:"render_chart"}],

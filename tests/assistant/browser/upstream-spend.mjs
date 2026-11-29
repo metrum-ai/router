@@ -1,7 +1,7 @@
 // Copyright 2026 Metrum AI
 // SPDX-License-Identifier: Apache-2.0
 import {isDeepStrictEqual as equal} from "node:util";
-import {neutral, spendProse} from "./visible-fields.mjs";
+import {neutral, spendProse, stripUsageWindow} from "./visible-fields.mjs";
 
 const sorted=rows=>rows.map(r=>JSON.stringify(r)).sort();
 const matches=(rows,want)=>equal(sorted(rows),sorted(want));
@@ -51,9 +51,21 @@ export function upstreamSpend(turn,want,failed) {
     });
     if (!matches(rows,positive)) return false;
   }
-  let prose=dom.answer;
-  const stamp=s=>new Date(s).toISOString().replace("T"," ");
-  for (const width of [19,16]) prose=prose.replace(stamp(v.from).slice(0,width)+"–"+stamp(v.to).slice(0,width)+" UTC","");
+  let prose=stripUsageWindow(dom.answer,v.from,v.to)
+    .replace(/\bgrouped by (provider|upstream model) (?:and|then) (provider|upstream model)\b/gi,
+      (claim,a,b)=>a.toLowerCase()!==b.toLowerCase() ? " " : claim)
+    .replace(/\bscope:\s*|\bwindow\b/gi," ");
+  // A formatting explanation can describe the observed amounts, but cannot
+  // establish a billing precision beyond the values in the source.
+  const decimals = value => (String(value).split(".")[1] ?? "").length;
+  // Bind each precision claim separately to its subject and to observed values.
+  prose=prose.replace(/\b(source|displayed|values)\s+((?:reports?|reported|costs?|above|are|shown|padded|formatted|to|with|at)\s+)+(three|six|\d+) decimal places\b/gi,
+    (claim,subject,_words,places)=>{
+      const n=({three:3,six:6})[places.toLowerCase()] ?? Number(places);
+      const correct=subject.toLowerCase()==="source" ? positive.every(([,v])=>decimals(v)===n) :
+        answers.every(t=>t.rows.every(r=>decimals(r[t.headers.findIndex(h=>/cost \(usd\)$/i.test(h))])===n));
+      return correct ? " " : claim;
+    });
   if (/\d{4}-\d\d-\d\d/.test(prose)) return false;
   return spendProse(prose,answers,want);
 }

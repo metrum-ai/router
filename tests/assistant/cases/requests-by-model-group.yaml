@@ -38,7 +38,7 @@
       "alternative": "usage_group_table"
     }
   ],
-  "change_reason": "Accept a complete 24-hour model-group usage read and its source-linked controlled table when every group and request count agrees with the independent summary oracle and visible cells.",
+  "change_reason": "Accept a complete 24-hour model-group usage read and its source-linked controlled table when every group and request count agrees with the independent summary oracle and visible cells. The host may render the scoped breakdown directly. A Markdown-only table is insufficient. Check every displayed count, scoped source row and stated UTC window.",
   "bugs": [
     "https://github.com/metrum-ai/router/issues/1265"
   ]
