@@ -23,8 +23,8 @@ var callerQuotaNotFound = assistantToolError{"not-found", "No visible caller mat
 var assistantKeyContracts = []assistantKeyContract{
 	{"listCallers", authzObjectAdminCallers, authzActionList, "", "List visible caller IDs with status, environment, project and allowed model groups. Use these rows to resolve descriptive caller references.", false},
 	{"getCallerQuota", authzObjectAdminQuotas, authzActionRead, "id", "Read one caller’s effective daily, monthly and lifetime policy by caller ID (id). For example, effective_quota.quota.month.requests is the monthly cap and effective_quota.origins[\"month.requests\"] gives its source and scope. Look up each requested dimension separately. For a descriptive reference or a not-found result, use listCallers to match status, environment and project. Retry with the matching row’s id, or ask which ID if several match.", false},
-	{"listAdminClients", adminClientsObject, "list", "", "Enumerate registered administrative machine clients and credentials across the directory. For a known client ID, getAdminClient reads its individual record.", true},
-	{"getAdminClient", adminClientsObject, "get", "client", "Read the authoritative detail for a named administrative client. Its credential rows contain credential IDs, status, creation, expiration and last use in UTC when recorded. The client argument is the administrative client ID.", true},
+	{"listAdminClients", adminClientsObject, "list", "", "List registered admin machine clients and their credential metadata.", true},
+	{"getAdminClient", adminClientsObject, "get", "client", "Read one admin machine client and its credential metadata by client ID.", true},
 	{"getAdminClientAccessReview", adminClientsObject, "review", "", "Review admin machine credentials and their effective permissions.", true},
 }
 
