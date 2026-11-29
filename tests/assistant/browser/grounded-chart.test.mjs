@@ -88,7 +88,8 @@ test("policy domains keep wildcard, project and descendant rules exact",()=>{
     rows:[...expected,["demo2/prod","budgets","read"]]};
   const results=[{name:"listPolicyRules",value:{rows:[{domain:"demo2/prod"}]}}];
   const passes=rows=>catalogRows(rule,{truth:{rows:expected},turns:[{results,dom:{tables:[{...inventory,rows}]}}]});
-  assert.ok(passes(inventory.rows));
+  assert.ok(passes(expected));
+  assert.equal(passes(inventory.rows),false);
   for (const domain of ["*","demo","demo/prod","demo/new","unverified"]) {
     assert.equal(passes([...inventory.rows,[domain,"unexpected","edit"]]),false);
   }

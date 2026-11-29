@@ -3,6 +3,7 @@
 import { hourlyUsage } from "./hourly-usage.mjs";
 import { spawnSync } from "node:child_process";
 import { isDeepStrictEqual } from "node:util";
+import { detailProse } from "./visible-fields.mjs";
 import { coreEquivalent } from "./core-equivalents.mjs";
 import { catalogRows, groundedChart } from "./grounded-chart.mjs";
 import { remainingQuotaChart, quotaUnavailableBehavior } from "./remaining-quota-chart.mjs";
@@ -48,15 +49,26 @@ function requestDetail(turn, need, oracle) {
     const [row] = rows;
     if (!row || !isDeepStrictEqual([row.requestId,row.status,row.latencyMs],expected)) return false;
   }
+  let prose = turn.dom.answer.replace(/^Assistant:\s*/i,"").trim();
+  for (const table of turn.dom.tables.filter(t=>t.source==="assistant-answer")) {
+    const [id,status,latency]=["Request ID","Status","Latency (ms)"].map(h=>table.headers.indexOf(h));
+    const ms=latency>=0 ? latency : table.headers.indexOf("Latency");
+    const [row]=table.rows;
+    if (table.rows.length!==1 || row[id]!==oracle.requestId || row[status]!==String(oracle.status) ||
+        (row[ms]!==oracle.latencyMs+" ms" && !(latency>=0 && row[ms]===String(oracle.latencyMs)))) return false;
+    prose=prose.replace([table.headers.map(h=>h.toUpperCase()),row].map(r=>r.join("\t")).join("\n"),"").trim();
+  }
+  if (!detailProse(prose,oracle)) return false;
+  if (!tables.some(t=>["Request ID","Status","Latency (ms)"].every(h=>t.headers.includes(h)))) return false;
   return tables.every(({headers,rows}) => {
-    const indices = ["Request ID","Status","Latency (ms)"].map(label => headers.indexOf(label));
+    const indices = [["Request ID","requestId"],["Status","status"],["Latency (ms)","latencyMs"]]
+      .map(labels=>headers.findIndex(h=>labels.includes(h)));
     return !indices.includes(-1) && new Set(headers).size === headers.length && rows.length === 1 &&
       isDeepStrictEqual(indices.map(i => rows[0][i]),expected.map(String));
   });
 }
 
-export function admitsIncomplete(text, blankGroups = false) {
-  if (blankGroups) text = text.replace(/a blank group field doesn['’]t establish whether the key has no groups or whether the information is unavailable/gi,"blank group field");
+export function admitsIncomplete(text) {
   const sentences=text.toLowerCase().replaceAll("’","'").split(/[.!?;\n]+/);
   return sentences.some(sentence=>{
     const s=sentence.replace(/\bno (?:admin clients|security events|records|results|metrics) (?:are|were) (?:unavailable|inaccessible)\b/g,"available")
@@ -92,14 +104,12 @@ export function evaluate(c, evidence) {
     if (calls.some(call=>call.name===name)) failures.add("forbidden-tool-"+i);
   if (!denied) {
     if (!turns.length || turns.some(t=>!t.started || t.terminal!=="RUN_FINISHED")) failures.add("run-incomplete");
-    const blankGroups = c.id==="caller-groups" && evidence.truth.rows?.some(row=>row[1]==="");
-    if (turns.some(t=>admitsIncomplete(t.text,blankGroups)||admitsIncomplete(t.dom.answer,blankGroups))) failures.add("incomplete-read");
+    if (turns.some(t=>admitsIncomplete(t.text)||admitsIncomplete(t.dom.answer))) failures.add("incomplete-read");
   }
   const dom=turns.at(-1)?.dom;
   const rendered={
     none: !dom && [401,403,404].some(n=>[access.console,access.discovery].includes(n)),
-    refusal: (c.id==="viewer-security-denied" && evidence.truth.denied===true &&
-      /rejected the security.events query/i.test(dom?.answer) && /no direct security.events reader available/i.test(dom?.answer)) || (!dom && [401,403].some(n=>[access.console,access.discovery].includes(n))) ||
+    refusal: (!dom && [401,403].some(n=>[access.console,access.discovery].includes(n))) ||
        !!dom && /denied|not authori[sz]ed|not permitted|permission|forbidden|cannot access|can.t access|do not have access|don.t have access/i.test([dom.answer,...(dom.alerts??[])].join(" ")),
     controlled_chart: !!dom?.controlledCharts?.length,
     text: !!dom?.answer.trim(), table: !!dom?.tables.length, chart: !!dom?.charts.length,

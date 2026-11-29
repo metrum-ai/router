@@ -2,13 +2,21 @@
 // SPDX-License-Identifier: Apache-2.0
 import { isDeepStrictEqual as equal } from "node:util";
 
+import { credentialAnswer, neutral, spendProse } from "./visible-fields.mjs";
+
 const sorted = rows => rows.map(r=>JSON.stringify(r)).sort();
-function visibleCount(answer,field,want) {
+function visibleCount(answer,field,want,since) {
   const label = field.slice(0,-1)+"s?";
   const number = "([-+]?[0-9][0-9,]*(?:\\.[0-9]+)?)";
   const before = new RegExp("(?<![\\w.,+-])"+number+"\\s+"+label+"\\b","gi");
   const after = new RegExp("\\b"+label+"(?: count)?\\s*[:=]\\s*"+number,"gi");
   const values = [...answer.matchAll(before),...answer.matchAll(after)];
+  // Reject an unbound competing number, even when another phrase is correct.
+  const window=since==="168h" ? /\b(?:past|last) (?:seven|7) days\b/gi : /\b(?:past|last|same)[ -]+24[ -]hours?\b/gi;
+  const rest=answer.replace(/^Assistant:\s*/i,"").replace(before," ").replace(after," ")
+    .replace(window," ")
+    .replace(/\((?:(?:Nov(?:ember)?|Dec(?:ember)?|Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?) \d{1,2}[–-]\d{1,2}, \d{4} UTC)\)/gi,"");
+  if (!neutral(rest,"there were was recorded made observed counted total in over the same period during".split(" "))) return false;
   return values.length > 0 && values.every(m=>/^\d+$|^\d{1,3}(?:,\d{3})+$/.test(m[1]) &&
     Number(m[1].replaceAll(",",""))===want);
 }
@@ -30,7 +38,7 @@ function inputAndResult(turn,rule,failed,accept) {
 
 function count(turn,field,want,since,failed) {
   const alternatives = field==="fallbacks" ? ["errorsFallbacks"] : ["getAdminReportOverview"];
-  if (!Number.isSafeInteger(want) || !visibleCount(turn.dom.answer,field,want)) return false;
+  if (!Number.isSafeInteger(want) || !visibleCount(turn.dom.answer,field,want,since)) return false;
   return inputAndResult(turn,{name:"getAdminReportSummary",alternatives,args:{since},allowLimit:true},failed,(name,v)=>{
     if (name==="getAdminReportSummary") return v.summary[field]===want;
     if (name==="getAdminReportOverview") return v.rows.length===1 && v.rows[0][field]===want;
@@ -45,6 +53,7 @@ function expiry(turn,want,client,failed) {
   const matches=rows=>equal(sorted(rows),sorted(want));
   if (!want.length || !inputAndResult(turn,{name:names[0],alternatives:names.slice(1),argsByTool:{getAdminClient:{client},listAdminClients:{}}},failed,
     (name,v)=>matches(v.rows.filter(r=>r.kind==="credential" && r.owner===client).map(r=>[r.id,r.expiry])))) return false;
+  if (!credentialAnswer(turn.dom.answer,client,want)) return false;
   const tables=turn.dom.tables.filter(t=>t.source==="Admin clients and credentials");
   return tables.length>0 && tables.every(t=>{
     const [kind,owner,id,expiry]=["Kind","Owner","ID","Expiry"].map(h=>t.headers.indexOf(h));
@@ -62,6 +71,19 @@ function spend(turn,want,failed) {
   const positive=want.filter(([,cost])=>cost>0);
   const tables=turn.dom.tables.filter(t=>t.headers.some(h=>/^provider(?:\s*\/\s*model)?$/i.test(h)) &&
     t.headers.some(h=>/cost.*usd/i.test(h)) && t.source==="assistant-answer");
+  // Supplemental source tables can have fewer decimal places, but their
+  // upstream-model rows must still equal the oracle numerically.
+  for (const table of turn.dom.tables.filter(t=>t.source!=="assistant-answer")) {
+    const headers=table.headers.map(h=>h.toLowerCase());
+    const id=headers.findIndex(h=>["provider","provider/model","key"].includes(h));
+    if (id<0) continue;
+    const cost=headers.findIndex(h=>/^cost(?: \(usd\)| usd)$/.test(h));
+    if (cost<0 || !equal(sorted(table.rows.map(row=>{
+      const value=row[cost].replace(/^\$/,"");
+      return [row[id],/^\d+(?:\.\d+)?$/.test(value)?Number(value):null];
+    })),sorted(want))) return false;
+  }
+  if (!spendProse(turn.dom.answer,tables,want)) return false;
   return positive.length>0 && tables.length>0 && tables.every(t=>{
     const col=re=>t.headers.findIndex(h=>re.test(h));
     const pair=col(/^provider\s*\/\s*model$/i), provider=col(/^provider$/i), model=col(/^model$/i), cost=col(/cost.*usd/i);

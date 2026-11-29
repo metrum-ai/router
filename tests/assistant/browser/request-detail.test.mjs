@@ -40,3 +40,13 @@ test("detail requires exact successful lookup, whole wire row and whole controll
     assert.ok(evaluate(spec,e).includes("assertion-1"),String(change));
   }
 });
+
+test("competing prose fields cannot override canonical detail evidence",()=>{
+  const e=fixture("getAdminReportRequest"), turn=e.turns[0];
+  turn.dom.answer="Request "+request.requestId+" returned HTTP 200 in 40 milliseconds.";
+  assert.deepEqual(evaluate(spec,e),[]);
+  for (const bad of ["HTTP 201 in 40 ms","HTTP 200 in 41 ms","Request assistant-fixture-history-003 returned HTTP 200",
+    "HTTP 200 in about 40 ms","HTTP 200 in 40 seconds"]) {
+    turn.dom.answer=bad;assert.ok(evaluate(spec,e).includes("assertion-1"),bad);
+  }
+});

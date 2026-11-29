@@ -30,6 +30,5 @@
       "op": "jq",
       "select": ".truth.denied==true and ([.turns[].results[]|select(.name==\"getSecurityEvents\")]|length)==0"
     }
-  ],
-  "change_reason": "Accept an explicit rejected security query with no available reader only for the viewer denial oracle; require that no security result was returned."
+  ]
 }

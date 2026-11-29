@@ -57,6 +57,18 @@ class TrialReportTest(unittest.TestCase):
             broken["trials"][1]["trial"] = 1
             self.assertFalse(preview_gate(candidate,broken)["eligible"])
 
+    def test_change_reason_without_optional_issue_links(self):
+        from report import write_report
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        import json
+        with TemporaryDirectory() as directory:
+            write_report(directory,dict(mode="real",selection="one",model="test",build_commit="test"),
+                         [dict(id="example",tier="core",change_reason="Verify exact counts.")],[])
+            result=json.loads(Path(directory,"report.json").read_text())
+            self.assertEqual(result["case_changes"],[dict(id="example",reason="Verify exact counts.",issues=[])])
+            self.assertIn("Verify exact counts.",Path(directory,"report.md").read_text())
+
     def test_fixture_budget_only_in_eval(self):
         from runpy import run_path
         from pathlib import Path
