@@ -19,11 +19,11 @@ def response(body, status=200):
     return reply
 
 
-def post(meter, path="/v1/chat/completions", token=None):
+def post(meter, path="/v1/chat/completions", token=None, body=b'{"messages":["private prompt"]}'):
     url = urlsplit(meter.base_url)
     client = http.client.HTTPConnection(url.hostname, url.port, timeout=3)
     try:
-        client.request("POST", path, b'{"messages":["private prompt"]}', {
+        client.request("POST", path, body, {
             "Authorization": "Bearer " + (token or meter.token),
             "X-Private": "do not forward",
         })
@@ -61,6 +61,24 @@ class MeterTest(unittest.TestCase):
         self.assertEqual(observation.result["calls"][0]["cached_tokens"], 3)
         self.assertNotIn("private", json.dumps(observation.result))
         self.assertNotIn("test-only", json.dumps(observation.result))
+
+    def test_responses_stream_terminal_usage(self):
+        usage = {"input_tokens": 20, "output_tokens": 13, "total_tokens": 33,
+                 "input_tokens_details": {"cached_tokens": 12},
+                 "output_tokens_details": {"reasoning_tokens": 9}}
+        payload = b'data: {"type":"response.created","response":{"usage":{"output_tokens":999}}}\n\n'
+        payload += b"data: " + json.dumps({"type": "response.completed",
+            "response": {"output": ["private"], "usage": usage}}).encode() + b"\n\n"
+        self.upstream.return_value.getresponse.return_value = response(payload)
+        with self.meter.trial() as observation:
+            self.assertEqual(post(self.meter, "/v1/responses", body=b'{"reasoning":{"effort":"medium"},"input":"private"}'), (200, payload))
+        self.assertEqual(observation.result["transports"], ["responses"])
+        self.assertEqual(observation.result["reasoning_efforts"], ["medium"])
+        self.assertEqual(self.upstream.return_value.request.call_args.args[1], "/v1/responses")
+        for key, value in dict(prompt_tokens=20, completion_tokens=13, total_tokens=33,
+                               cached_tokens=12, reasoning_tokens=9).items():
+            self.assertEqual(observation.result[key], value)
+        self.assertNotIn("private", json.dumps(observation.result))
 
     def test_destination_and_trial_isolation(self):
         self.assertEqual(post(self.meter)[0], 409)

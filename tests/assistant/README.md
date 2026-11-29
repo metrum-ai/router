@@ -51,3 +51,5 @@ pass counts and preview eligibility come from the complete three-trial real
 evaluation identified by the manifest’s source report digest.
 
 On the evaluator-only branch, CI loads the renderer, complete case bank and browser assertions from the reviewed candidate. The manifest records the case hash and any change reason and issue references from its real report. Integrated branches exercise their checked-out versions.
+
+Select the agent for real trials with `make assistant-eval BACKEND=embedded` or `make assistant-eval BACKEND=external_process`. For external trials, set `ROUTER_TEST_PI_EXECUTABLE` to the absolute path of the installed Pi 1.6.0 CLI. Each trial uses private Pi credentials for the loopback meter. The official provider credential stays in the meter process. The evaluator checks the selected backend during discovery and records the backend in its report.

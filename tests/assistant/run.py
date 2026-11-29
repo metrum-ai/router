@@ -14,6 +14,7 @@ import time
 from http.client import HTTPConnection
 from urllib.parse import urlsplit
 
+from operator_pi import operator_env
 from meter import Meter
 from readiness import ReadinessFailure, wait_for_assistant
 from report import write_report
@@ -46,9 +47,14 @@ def fixture(binary, directory, meter, env):
     # Replay does not require the Linux real-fixture transport.
     from fixture_transport import fixture_endpoints, router_identity
 
-    child = dict(env, OPENAI_API_KEY=meter.token, DATA_DIR=str(directory),
+    child = dict(env, DATA_DIR=str(directory),
                  ROUTER_BIN=str(binary), PORT="0", ROUTER_ADMIN_PASSWORD_HASH=TEST_HASH,
                  ASSISTANT_EVAL="1", ASSISTANT_EVAL_MODEL_URL=meter.base_url)
+    if env.get("ASSISTANT_EVAL_BACKEND") == "external_process":
+        child.update(operator_env(directory, meter))
+        child.pop("ASSISTANT_EVAL_MODEL_URL")
+    else:
+        child["ASSISTANT_EVAL_RELAY_TOKEN"] = meter.token
     proc = subprocess.Popen(["sh", ROOT / "examples/admin-assistant/start.sh"], cwd=ROOT,
                             env=child, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
@@ -80,7 +86,7 @@ def fixture(binary, directory, meter, env):
             finally:
                 conn.close()
             try:
-                wait_for_assistant(url, "admin", TEST_PASSWORD)
+                wait_for_assistant(url, "admin", TEST_PASSWORD, expected_backend=env.get("ASSISTANT_EVAL_BACKEND"))
             except ReadinessFailure as exc:
                 env = dict(env, ASSISTANT_FIXTURE_FAILURE=str(exc))
             yield dict(env, ASSISTANT_CONSOLE_URL=url, ASSISTANT_TEST_PASSWORD=TEST_PASSWORD,
@@ -125,6 +131,8 @@ def estimated_cost(calls, rates):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--backend", choices=("embedded", "external_process"), default="embedded")
+    parser.add_argument("--pi-cli", type=Path, help="Absolute operator-installed Pi executable for external process trials")
     parser.add_argument("--mode", choices=("real", "replay"), default="real")
     parser.add_argument("--select", default="all", help="all, core, extended, or one case ID")
     parser.add_argument("--binary", type=Path)
@@ -140,7 +148,7 @@ def main():
     cases = [case for case, _ in pairs]
     env = {key: os.environ[key] for key in CHILD_ENV if key in os.environ}
     commit = subprocess.check_output(["git","rev-parse","HEAD"], cwd=ROOT, text=True).strip()
-    metadata = dict(mode=args.mode, build_commit=commit, harness_commit=commit, model="gpt-6-luna",
+    metadata = dict(mode=args.mode, backend=args.backend, build_commit=commit, harness_commit=commit, model="gpt-6-luna",
                     selection=args.select, case_sha256=hashlib.sha256(b"".join(p.read_bytes() for _,p in pairs)).hexdigest())
     if baseline_bytes is not None:
         metadata["baseline_sha256"] = hashlib.sha256(baseline_bytes).hexdigest()
@@ -166,7 +174,13 @@ def main():
             rates = json.loads((HERE / "eval-rates.json").read_text())
             metadata["usd_per_million_tokens"] = rates
             metadata["price_source"] = "gpt-6-luna evaluation price snapshot from 757a762b"
-            meter = stack.enter_context(Meter())
+            env["ASSISTANT_EVAL_BACKEND"] = args.backend
+            if args.backend == "external_process":
+                cli = args.pi_cli or os.environ.get("ROUTER_TEST_PI_EXECUTABLE")
+                if not cli or not Path(cli).is_absolute() or not os.access(cli, os.X_OK):
+                    raise ValueError("External evaluation requires an absolute executable --pi-cli or ROUTER_TEST_PI_EXECUTABLE")
+                env["ASSISTANT_EVAL_PI_CLI"] = str(Path(cli).resolve(strict=True))
+            meter = stack.enter_context(Meter(backend=args.backend))
         for case, path in pairs:
             for n in range(1,4 if meter else 2):
                 destination = output/"recordings"/f"{case['id']}-{n}.json" if meter else args.recordings/f"{case['id']}-1.json"
