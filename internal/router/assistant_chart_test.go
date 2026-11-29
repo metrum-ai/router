@@ -6,6 +6,7 @@ package router
 import (
 	"encoding/json"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -86,6 +87,23 @@ func TestAssistantChartTemporalOrder(t *testing.T) {
 	byCount := mustChart(t, "getUsageBreakdown", usage, map[string]any{"x": "bucket", "sort": "asc"})
 	if byCount.Rows[0]["bucket"] != "2026-11-29T09:00:00Z" {
 		t.Fatal(byCount.Rows)
+	}
+}
+
+func TestAssistantChartSortRecovery(t *testing.T) {
+	encoding := map[string]any{"kind": "stacked_bar", "x": "bucket", "y": "requests", "series": "provider", "aggregate": "sum", "sort_by": "x"}
+	got, err := renderAssistantChart("getUsageBreakdown", json.RawMessage(chartUsageFixture), chartArgs(t, encoding))
+	if got != nil || err == nil {
+		t.Fatal("missing sort direction accepted")
+	}
+	issue := classifyAssistantToolError(err)
+	if issue.Class != "invalid-arguments" || !strings.Contains(issue.Message, "asc or desc") || !strings.Contains(issue.Message, "same source reference") {
+		t.Fatal(issue)
+	}
+	encoding["sort"] = "asc"
+	chart := mustChart(t, "getUsageBreakdown", chartUsageFixture, encoding)
+	if len(chart.Rows) != 3 || chart.Rows[0]["bucket"] != "day1" {
+		t.Fatal(chart.Rows)
 	}
 }
 

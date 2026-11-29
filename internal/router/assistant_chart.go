@@ -70,7 +70,7 @@ func assistantChartDefinition() map[string]any {
 		"aggregate":           "Reduction within each x/series group. With none, each source record is one point.",
 		"source_table":        "Named row set when a report has multiple tables.",
 		"sort":                "Direction for ranking by numeric measure. Omit to preserve source order, including chronological usage buckets.",
-		"sort_by":             "Field to sort when a direction is supplied: x sorts horizontal categories or UTC buckets; measure ranks numeric values (default).",
+		"sort_by":             "Use x for categories or UTC buckets and measure for numeric values. Set sort to asc or desc when specifying sort_by, or omit both to preserve source order. With topN, sort defaults to desc.",
 		"topN":                "Maximum number of output points after sorting. Omit for the whole population.",
 	} {
 		// Copy the schema: string fields share a template.
@@ -109,8 +109,11 @@ func renderAssistantChart(sourceName string, source any, args json.RawMessage) (
 	if e.TopN != nil && e.Sort == "" {
 		e.Sort = "desc"
 	}
-	if e.SortBy != "" && (e.Sort == "" || (e.SortBy != "measure" && e.SortBy != "x")) {
+	if e.SortBy != "" && e.SortBy != "measure" && e.SortBy != "x" {
 		return nil, invalidToolArgs
+	}
+	if e.SortBy != "" && e.Sort == "" {
+		return nil, assistantToolError{"invalid-arguments", "Set sort to asc or desc with sort_by, or omit both to preserve source order. Retry render_chart with the same source reference."}
 	}
 	measure := e.Y
 	dims := []string{e.X}
