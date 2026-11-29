@@ -512,7 +512,18 @@ def assert_consolidated_ci() -> None:
         require("${{ env.COMPAT_CACHE }}" in lanes[name] and "COMPAT_CACHE=$RUNNER_TEMP/router-compat" in lanes[name]
                 and "scripts/ci_tester_pins.py" in lanes[name] and "steps.pins.outputs.openai" in lanes[name]
                 and "steps.pins.outputs.anthropic" in lanes[name], f"{name} missing commit-keyed tester cache")
-    require("actions/setup-node@" not in text, "Node setup returned to lanes that do not need it")
+    node_setups = [(name, step) for name, job in lanes.items() for step in steps(job)
+                   if "actions/setup-node@" in step]
+    require(len(node_setups) == 1 and node_setups[0][0] == "router",
+            "only the router assistant tests need Node setup")
+    shard_guard = "if: matrix.shard == 0 && env.CI_RUN_GO == '1'"
+    assistant_tests = next(step for step in steps(lanes["router"])
+                           if step.startswith("name: Test source and release assistant builds"))
+    for step in (node_setups[0][1], assistant_tests):
+        require(shard_guard in [line.strip() for line in step.splitlines()],
+                "Node setup and assistant tests must run only on active router shard zero")
+    require("ROUTER_ASSISTANT_DEV_DIR=" in assistant_tests and "-tags assistant_embed" in assistant_tests,
+            "assistant CI must exercise both development and embedded release builds")
     for name in ("router", "other-go", "other", "warm"):
         setup = next((step for step in steps(lanes[name]) if step.startswith("name: Isolate job caches")), None)
         require(setup is not None, f"{name} missing job-local cache setup")

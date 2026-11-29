@@ -45,7 +45,7 @@ jobs:
           CI_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || '' }}
         run: python3 scripts/ci_changes.py
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
-        if: matrix.shard == 0 || env.CI_RUN_GO == '1'
+        if: env.CI_RUN_GO == '1'
         with:
           go-version-file: go.mod
           cache: false
@@ -70,11 +70,11 @@ jobs:
           python3 scripts/check_go_toolchain.py
           python3 -m unittest discover -s scripts -p test_check_go_toolchain.py
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        if: matrix.shard == 0
+        if: matrix.shard == 0 && env.CI_RUN_GO == '1'
         with:
           node-version: "24.22.3"
       - name: Test source and release assistant builds
-        if: matrix.shard == 0
+        if: matrix.shard == 0 && env.CI_RUN_GO == '1'
         run: |
           make check-assistant-source-assets
           python3 -m unittest discover -s scripts -p test_check_assistant_source_assets.py
