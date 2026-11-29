@@ -4,6 +4,7 @@
 package router
 
 import (
+	"bytes"
 	"encoding/json"
 	"maps"
 	"net/http"
@@ -302,7 +303,7 @@ func (f *assistantFormField) callerField(t reflect.Type, cfg *Config, c CallerCo
 }
 
 func (f assistantFormField) value(raw json.RawMessage) (any, string) {
-	if len(raw) == 0 || len(raw) > 8192 || string(raw) == "null" {
+	if len(raw) == 0 || len(raw) > 8192 || bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
 		return nil, "invalid"
 	}
 	switch f.Type {
@@ -361,14 +362,16 @@ func (f assistantFormField) value(raw json.RawMessage) (any, string) {
 		}
 		return values, ""
 	case "key-value":
-		var labels map[string]string
-		if json.Unmarshal(raw, &labels) != nil || labels == nil {
+		var input map[string]*string
+		if json.Unmarshal(raw, &input) != nil || input == nil {
 			return nil, "invalid"
 		}
-		for key := range labels {
-			if authzPolicyFieldLooksSensitive(key) {
+		labels := make(map[string]string, len(input))
+		for key, v := range input {
+			if v == nil || authzPolicyFieldLooksSensitive(key) {
 				return nil, "invalid"
 			}
+			labels[key] = *v
 		}
 		patch := adminCallerUpdateRequest{Labels: &labels}
 		if patch.apply(&Config{}, &CallerConfig{}) != nil {

@@ -126,7 +126,7 @@ func TestAssistantInputRegistryAndGrants(t *testing.T) {
 
 func TestAssistantInputFieldTypesAndUnsetQuota(t *testing.T) {
 	for _, tc := range []struct{ kind, yes, no string }{
-		{"boolean", "true", `"true"`}, {"date", `"2026-11-29"`, `"2026-11-31"`}, {"duration", `"90m"`, `"someday"`},
+		{"key-value", `{"a":"b"}`, `{"a":null}`}, {"boolean", "false", " null "}, {"boolean", "true", `"true"`}, {"date", `"2026-11-29"`, `"2026-11-31"`}, {"duration", `"90m"`, `"someday"`},
 		{"single-choice", `"known"`, `"invented"`}, {"text", `"approved label"`, `"a\nline"`}, {"secret", `"browser-only"`, "false"},
 	} {
 		f := assistantFormField{Type: tc.kind, Choices: []string{"known"}}
