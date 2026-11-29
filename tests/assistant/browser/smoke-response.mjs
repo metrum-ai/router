@@ -6,8 +6,13 @@ const fromWeb = createRequire(new URL("../../../internal/router/admindist/web/pa
 
 // Project GFM into visible text. URLs and list markers are not answer content.
 function visible(token) {
-  if (token.type === "table") return [token.header,...token.rows].flat()
-    .map(cell=>cell.tokens.map(visible).join("")).join(" ");
+  if (token.type === "table") {
+    const cellText = cell => cell.tokens.map(visible).join("");
+    // AssistantMarkdown renders the table head with CSS text-transform: uppercase.
+    // Chromium innerText includes the transformed heading; body cells retain case.
+    return [...token.header.map(cell=>cellText(cell).toUpperCase()),
+      ...token.rows.flat().map(cellText)].join(" ");
+  }
   if (token.type === "list") return token.items.map(visible).join(" ");
   if (token.tokens) return token.tokens.map(visible).join("");
   if (token.type === "image" || token.type === "hr") return "";

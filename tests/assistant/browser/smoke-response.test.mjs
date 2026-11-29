@@ -78,3 +78,22 @@ test("upstream reasoning rejects explicit truncation despite complete catalog ro
   assert.deepEqual(run(answer+"\nAnswer truncated."),["assertion-3"]);
   assert.deepEqual(run(answer,"\nAnswer truncated"),["assertion-3"]);
 });
+
+test("GFM headings match Chromium uppercase styling; identifiers, numbers and body case remain exact",async t=>{
+  const {createRequire}=await import("node:module");
+  const fromWeb=createRequire(new URL("../../../internal/router/admindist/web/package.json",import.meta.url));
+  const browser=await fromWeb("playwright").chromium.launch();
+  t.after(()=>browser.close());
+  const page=await browser.newPage();
+  await page.setContent('<style>thead th{text-transform:uppercase}</style><article>Assistant: <table><thead><tr><th>Model</th><th>Effort</th></tr></thead><tbody><tr><td>Model-X</td><td>0.12</td></tr></tbody></table></article>');
+  const completeReply="| Model | Effort |\n|---|---|\n| Model-X | 0.12 |";
+  const check=async()=>completeVisibleReply({terminal:"RUN_FINISHED",completeReply,dom:{answer:await page.locator("article").innerText()}});
+  assert.ok(await check());
+  for(const [selector,bad,original] of [["td:first-child","model-x","Model-X"],["td:last-child","0.21","0.12"],
+    ["th:last-child","Limit","Effort"],["td:last-child","","0.12"]]){
+    const cell=page.locator(selector);
+    await cell.evaluate((el,text)=>el.textContent=text,bad);
+    assert.equal(await check(),false);
+    await cell.evaluate((el,text)=>el.textContent=text,original);
+  }
+});
