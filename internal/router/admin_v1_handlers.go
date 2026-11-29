@@ -192,6 +192,9 @@ func (s *Service) adminCredentialDomain(principal Principal) string {
 	if s == nil || s.cfg == nil {
 		return AdminGlobalDomain
 	}
+	if principal.Kind == "console" && principal.consoleDomain != "" {
+		return principal.consoleDomain
+	}
 	if principal.Kind == "adminkey" {
 		keyID := strings.TrimPrefix(principal.Subject, "adminkey:")
 		for _, key := range s.cfg.Server.AdminAuth.APIKeys {

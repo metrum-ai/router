@@ -135,6 +135,8 @@ func (a *AssistantConfig) defaults() {
 }
 
 func (a AssistantConfig) validate() error {
+	// Canonical configuration mutations validate YAML before startup defaults run.
+	a.defaults()
 	if !a.Enabled {
 		return nil
 	}
@@ -250,7 +252,7 @@ type assistantRunStateKey struct{}
 
 func assistantAPIPath(path string) bool {
 	switch path {
-	case "/api/assistant/info", "/api/assistant/csrf", "/api/assistant/run", "/api/assistant/agent/default/run", "/api/assistant/sandbox/read", "/api/assistant/sandbox/frame":
+	case "/api/assistant/forms", "/api/assistant/forms/submit", "/api/assistant/forms/cancel", "/api/assistant/approvals", "/api/assistant/apply", "/api/assistant/info", "/api/assistant/csrf", "/api/assistant/run", "/api/assistant/agent/default/run", "/api/assistant/sandbox/read", "/api/assistant/sandbox/frame":
 		return true
 	}
 	return false
@@ -354,6 +356,12 @@ func (s *Service) handleAssistant(w http.ResponseWriter, r *http.Request, prefix
 		return
 	}
 	switch path {
+	case "/api/assistant/forms", "/api/assistant/forms/submit", "/api/assistant/forms/cancel":
+		s.handleAssistantInput(w, r, sub, path)
+	case "/api/assistant/approvals":
+		s.handleConsoleApprovals(w, r, sub)
+	case "/api/assistant/apply":
+		s.handleConsoleWriteApply(w, r, sub)
 	case "/api/assistant/sandbox/frame":
 		if r.Method != http.MethodGet {
 			w.Header().Set("Allow", "GET")
@@ -378,6 +386,7 @@ func (s *Service) handleAssistant(w http.ResponseWriter, r *http.Request, prefix
 			return
 		}
 		if path == "/api/assistant/csrf" {
+
 			s.handleAdminSecurityCSRFToken(w, r, prefix)
 			return
 		}
@@ -457,6 +466,24 @@ func (s *Service) serveAssistantRun(w http.ResponseWriter, r *http.Request, sub 
 	if len(disabled) > 0 {
 		ctx = context.WithValue(ctx, assistantDisabledReadsKey{}, disabled)
 	}
+	var inputOps []string
+	if registry, err := s.adminV1ProductionRegistry(); err == nil && s.consoleWriteEnabled() && s.consoleWrites.mux != nil {
+		inputOps = s.assistantInputOperations(r, sub, registry)
+		if len(inputOps) > 0 {
+			available[assistantInputTool] = true
+			tools = append(tools, assistantInputDefinition(inputOps))
+		}
+		for _, name := range []string{proposeCallerEdit, proposeCallerQuota, proposeCallerRevocation} {
+			op, ok := registry.Lookup(assistantProposalOperation(name))
+			if !ok {
+				continue
+			}
+			if _, _, denied := s.reportsAuthorize(r, sub, op.Object, op.Action, op.Domain == AdminDomainGlobal); !denied {
+				available[name] = true
+				tools = append(tools, assistantProposalDefinition(name))
+			}
+		}
+	}
 	inventory := make(map[string]string) // Source read status for this run.
 	readResults := make(map[string]assistantChartRead)
 	w.Header().Set("Content-Type", "text/event-stream")
@@ -493,7 +520,9 @@ func (s *Service) serveAssistantRun(w http.ResponseWriter, r *http.Request, sub 
 		event("TOOL_CALL_START", map[string]any{"toolCallId": id, "toolCallName": name})
 		var result any
 		var err error
-		if name == "generateSandboxedUi" {
+		if name == assistantInputTool {
+			result, err = s.assistantRequestInput(r.WithContext(ctx), sub, inputOps, args, event)
+		} else if name == "generateSandboxedUi" {
 			err = s.emitAuthorizedVisual(r.WithContext(ctx), sub, args, id+"-activity", event)
 			result = map[string]string{"status": "rendered"}
 		} else if name == "render_chart" {
@@ -513,6 +542,13 @@ func (s *Service) serveAssistantRun(w http.ResponseWriter, r *http.Request, sub 
 			result, err = s.assistantQuotaPivot(r.WithContext(ctx), sub, args)
 		} else if assistantIncidentOperation(name) {
 			result, err = s.assistantIncidentRead(r.WithContext(ctx), sub, name, args)
+		} else if assistantProposalOperation(name) != "" {
+			var proposal consoleWriteProposal
+			proposal, err = s.assistantPrepareProposal(r.WithContext(ctx), sub, name, args)
+			if err == nil {
+				event("CUSTOM", map[string]any{"name": "proposal", "value": proposal})
+				result = map[string]string{"status": "awaiting-user-confirmation"}
+			}
 		} else if assistantKeyOperation(name) {
 			result, err = s.assistantKeyRead(r.WithContext(ctx), sub, name, args)
 		} else if assistantRegistryReadOperation(name) && name != "getAdminReportSummary" {
@@ -533,6 +569,10 @@ func (s *Service) serveAssistantRun(w http.ResponseWriter, r *http.Request, sub 
 		}
 		status := 200
 		resultContent := "OK"
+		if name == assistantInputTool && err == nil {
+			terminal, _ := json.Marshal(result)
+			resultContent = string(terminal)
+		}
 		if err != nil {
 			issue := classifyAssistantToolError(err)
 			if issue.Class == "unavailable" {
@@ -545,13 +585,13 @@ func (s *Service) serveAssistantRun(w http.ResponseWriter, r *http.Request, sub 
 		}
 		s.recordAdminSecurityAccess(r, sub, status, "", "admin:assistant", name)
 		safeArgs := string(args)
-		if name == "generateSandboxedUi" {
+		if name == assistantInputTool || name == "generateSandboxedUi" || assistantProposalOperation(name) != "" {
 			safeArgs = "{}"
 		}
 		event("TOOL_CALL_ARGS", map[string]any{"toolCallId": id, "delta": safeArgs})
 		event("TOOL_CALL_END", map[string]any{"toolCallId": id})
 		event("TOOL_CALL_RESULT", map[string]any{"messageId": id + "-result", "toolCallId": id, "content": resultContent, "role": "tool"})
-		if err == nil && name != "generateSandboxedUi" {
+		if err == nil && name != assistantInputTool && name != "generateSandboxedUi" && assistantProposalOperation(name) == "" {
 			browserResult := result
 			if detail, ok := result.(assistantKeyResult); ok && detail.EffectiveQuota != nil {
 				// The controlled table consumes the formatted rows; Pi also receives the field origins.

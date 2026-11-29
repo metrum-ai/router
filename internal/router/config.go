@@ -1474,6 +1474,9 @@ type CallerConfig struct {
 	// TokenIssuedAt is the UTC RFC3339 issuance time used by posture checks.
 	TokenIssuedAt string            `yaml:"token_issued_at,omitempty" json:"token_issued_at,omitempty"`
 	Honeytoken    *HoneytokenConfig `yaml:"honeytoken,omitempty" json:"honeytoken,omitempty"`
+
+	// Labels are descriptive metadata and do not participate in authorization.
+	Labels map[string]string `yaml:"labels,omitempty" json:"labels,omitempty"`
 }
 
 // HoneytokenConfig marks a decoy caller key. Label records where operators planted it.

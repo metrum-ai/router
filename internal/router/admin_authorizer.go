@@ -126,7 +126,7 @@ func (s *Service) Authorize(ctx context.Context, principal Principal, domain, ob
 		default:
 			return ErrAdminForbidden
 		}
-	} else if !validMachinePrincipal(principal) || strings.TrimSpace(domain) == "" || strings.TrimSpace(object) == "" || strings.TrimSpace(action) == "" {
+	} else if !(validMachinePrincipal(principal) || s.validConsoleDecision(ctx, principal, domain)) || strings.TrimSpace(domain) == "" || strings.TrimSpace(object) == "" || strings.TrimSpace(action) == "" {
 		return ErrAdminForbidden
 	}
 	snapshot := s.currentAuthorizer()

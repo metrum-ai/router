@@ -6,6 +6,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Added
+
+- Database-backed admins can edit caller model groups, rate limits and descriptive labels through `updateCaller` and `routerctl callers update`.
+
 ### Breaking
 
 - v5.1 refuses to start when a caller has no effective quota. Before upgrading, migrate a copy of the v5.0 configuration and review the limits. See the [upgrade guide](docs-site/docs/release-notes/upgrade-guide.md).
@@ -13,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - The admin console assistant supports an operator-installed Pi CLI over RPC. Router builds ship without a Node or Pi runtime payload. Authorized operators can chart reports, inspect caller and admin credential metadata, and read configured quotas.
+- Authorized console input forms can be restored on another device and submitted for separate confirmation. Managed deployments can provision the optional `assistant-inputs` migration on SQLite or PostgreSQL.
+
+- With console writes enabled, authenticated operators can review and confirm assistant proposals for caller edits, quota changes and revocation through the admin v1 API.
+
 
 ### Fixed
 

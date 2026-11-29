@@ -5,6 +5,10 @@ doc_type: reference
 
 # Upgrade Guide
 
+## Caller metadata and scoped edits
+
+Existing callers load with empty descriptive labels. To delegate caller edits, grant the operator `admin:callers` action `update` on the intended project/environment and, for scoped API keys, enable `admin:callers:update`. Existing credentials continue to work. No database migration is required.
+
 ## Breaking change for v5.0.0 callers without quotas
 
 Before starting v5.1, check that every caller resolves to a quota. The router checks the caller, its environment, its project and then `server.quota_defaults`. Existing positive limits count. To permit unlimited usage, declare `unlimited: true` explicitly. Startup diagnostics identify callers that still need a policy.
@@ -37,6 +41,8 @@ Remove the legacy `server.admin_reports.assistant.runtime` setting during upgrad
 Authenticated discovery at `{root}/api/assistant/info` returns HTTP 202 with `runtime.state=starting` and a `Retry-After` header during the per-process Pi capability check. The console waits automatically. API clients can poll until HTTP 200 with `runtime.state=ready` or HTTP 503 with `runtime.state=failed`. A failed probe includes a safe diagnostic class; correct the reported runtime problem and restart.
 
 To enable API key inventory in chat, grant `admin:assistant/use` and the operations needed by the operator. Caller inventory uses `admin:callers/list` in the selected domain. Quota details require `admin:quotas/read`. Admin client inventory requires the global `admin:clients/list` grant, detail requires `get`, and effective permission review requires `review`. Existing grants continue to apply.
+
+Set `server.admin_reports.assistant.allow_console_writes: true` on a database-backed deployment to enable proposals for caller edits, quota changes and revocations. The default is `false`. An operator needs the corresponding `admin:callers/update`, `admin:quotas/write` or `admin:callers/revoke` grant for the target domain. Quota changes also use a quota read to preserve the other limits. The confirmation card shows the operation, resource, revision and proposed values. Revocation requires typing the displayed phrase. If the revision changes, request a new proposal and review the updated values.
 
 ## v5.1.0 console bookmarks and proxy paths
 
@@ -1543,3 +1549,7 @@ serving.
 ## Packaged production and development configurations
 
 The packaged production example binds to `127.0.0.1:8080`, enables security reports and stops each provider at a configured hourly ceiling of USD 1. Review the ceilings for your workload. Replace each caller credential block with its generated production ID, verifier, format, entropy and actual UTC issuance date. Run `metrum-ai-routerctl doctor --security --config config/config.yaml --fail-on warn` after provisioning. Use `config/config.dev.example.yaml` only for local development. Existing deployments retain their configured listeners and budgets.
+
+### Assistant input forms
+
+For deployments using managed usage database migrations and confirmed console writes, apply `metrum-ai-router-migrate --scope assistant-inputs --action apply --config <bootstrap.yaml>` before enabling input forms. The independent scope creates the form table and indexes. Existing approvals remain usable before the form migration. Auto-safe deployments apply this migration at router startup.

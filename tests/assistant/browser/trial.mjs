@@ -6,6 +6,7 @@ import { dirname, basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { request } from "node:http";
 import { check, digest, parseSSE, redact, safeStream, summarize, TrialError } from "./evidence.mjs";
+import { observeWrite, exerciseWrite } from "./confirmed-write.mjs";
 import { evaluate, select } from "./assertions.mjs";
 
 const dist=fileURLToPath(new URL("../../../internal/router/admindist/",import.meta.url));
@@ -257,6 +258,14 @@ export async function trial(casePath,mode,recording) {
       }
       record.truth=await groundTruth(c,ctx,root,secrets,failures);
     }
+    let writeMonitor;
+    if (c.write_action) {
+      check(["confirm","cancel","denied"].includes(c.write_action) && prompts.length === 1 &&
+        c.fixture === "fresh-per-trial" && (replay || (env.ASSISTANT_EVAL_CONSOLE_WRITES === "1" &&
+        root.hostname === "127.0.0.1")), "browser-write-fixture");
+      writeMonitor = await observeWrite(page,root,replay,record.write?.status);
+      if (!replay) record.write = {};
+    }
     if(record.access.console===200) {
       stage="browser-navigate";
       await page.goto(root.href,{waitUntil:"domcontentloaded"});
@@ -305,6 +314,17 @@ export async function trial(casePath,mode,recording) {
           await page.getByRole("button",{name:"Send",exact:true}).waitFor(wait);
           const turn=page.getByRole("article",{name:"Conversation turn"}).nth(i);
           stage="browser-render";
+          if (writeMonitor) {
+            stage="browser-write-interaction";
+            const readState = async phase => {
+              if (replay) return record.write?.[phase];
+              const current = await groundTruth(c,ctx,root,secrets,failures);
+              record.write[phase] = current.inventory;
+              return current.inventory;
+            };
+            const status = await exerciseWrite(c.write_action,turn,events,writeMonitor,readState,record.truth.inventory);
+            if (!replay && status !== undefined) record.write.status = status;
+          }
           const dom=await snapshot(turn);
           const alerts=await page.getByRole("alert").allInnerTexts();
           dom.alerts=alerts;

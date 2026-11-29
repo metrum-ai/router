@@ -63,6 +63,7 @@ type Service struct {
 	assistantLimits           assistantLimits
 	assistantServiceTransport http.RoundTripper
 
+	consoleWrites      consoleWriteRuntime
 	assistantRPCHealth *assistantRPCHealth
 	identifiers        IdentifierTransform
 	cfg                *Config
@@ -631,6 +632,12 @@ func newServiceWithUsageStore(cfg *Config, openUsageStore func(UsageDBConfig) (*
 		if mountErr != nil {
 			s.Close()
 			return nil, fmt.Errorf("mount admin v1: %w", mountErr)
+		}
+	}
+	if cfg.Server.AdminReports.Enabled && cfg.Server.AdminReports.Assistant.AllowConsoleWrites && cfg.Server.AdminReports.Assistant.Enabled {
+		if err := s.mountConsoleWrites(); err != nil {
+			s.Close()
+			return nil, err
 		}
 	}
 	// Admin audit retention runs once per database that holds admin audit tables, and stops

@@ -81,3 +81,23 @@ census for the source read’s window. The catalog cases use a fresh synthetic
 configuration with distinct weights, reasoning support, an active policy and
 a synthetic private header canary. No provider credentials are used by the
 fixture upstream.
+
+### Confirmed console writes
+
+The extended cases `write-confirm`, `write-cancel` and `write-denied` require the
+confirmed-writes product and its eval fixture configuration. Each real trial
+starts a fresh loopback fixture with console writes enabled. The viewer has
+Assistant access and lacks quota write permission.
+
+The evaluator reads the caller inventory through the independent admin socket
+before the prompt, at review and after the interaction. Confirmation checks the
+proposal operation, target, displayed replacement body and ETag, then permits
+one browser apply with the issued reference and session CSRF. It checks the HTTP
+outcome, the status inside the trusted card, every caller's quota and origins,
+and the inventory's ownership, environment and status. Cancellation exercises
+the destructive phrase gate. Denial requires a refusal without a proposal card.
+Both cases block apply requests and require unchanged inventory.
+
+Replay reads the recorded state snapshots and apply status, drives the same
+renderer and runs the same assertions offline. These extended cases have no
+reviewed real recordings in the 757a762b core bank.

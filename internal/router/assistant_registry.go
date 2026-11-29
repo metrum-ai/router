@@ -101,6 +101,7 @@ var assistantOperationPolicies = map[string]assistantOperationPolicy{
 	"stopConfigGroupShadow":               confirmedProposal,
 	"updateAdminClient":                   confirmedProposal,
 	"issuePreparedHoneytoken":             sensitiveData,
+	"updateCaller":                        confirmedProposal,
 	"updateCallerQuota":                   confirmedProposal,
 	"validateConfigGroupTargets":          confirmedProposal,
 	"validatePolicySet":                   confirmedProposal,
