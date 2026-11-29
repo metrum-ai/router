@@ -34,6 +34,7 @@
     },
     {
       "op": "quota_detail",
+      "alternative": "complete_quota_pivot",
       "id": "policy",
       "expected": {
         "source": "key",
@@ -56,7 +57,7 @@
       "turn": 0
     }
   ],
-  "change_reason": "Check a daily key override together with its inherited project monthly limit and each limit\u2019s source.",
+  "change_reason": "Accept a scoped pivot only when every effective cap and its independent origin match the oracle and the complete controlled caller row and visible request-limit claims agree.",
   "bugs": [
     "https://github.com/metrum-ai/router/issues/1272"
   ]
