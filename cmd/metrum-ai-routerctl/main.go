@@ -389,6 +389,10 @@ func configCommand(args []string) {
 		die("usage: metrum-ai-routerctl config <validate|diff|patch-eligibility|import|export|activate|rollback> [flags]")
 	}
 	switch args[0] {
+	case "migrate":
+		if err := migrateQuotaDefaults(args[1:]); err != nil {
+			die("%v", err)
+		}
 	case "patch-eligibility":
 		fs := flag.NewFlagSet("config patch-eligibility", flag.ExitOnError)
 		path := fs.String("config", "", "router configuration path")
