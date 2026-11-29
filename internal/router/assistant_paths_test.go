@@ -62,6 +62,20 @@ func TestAssistantInstanceDirPermissions(t *testing.T) {
 	if _, err := assistantAgentRoot(base); err == nil {
 		t.Fatal("accepted readable agent directory")
 	}
+	unrelated := filepath.Join(base, "sessions")
+	if err := os.Mkdir(unrelated, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(unrelated, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := privateAssistantDir(base, "sessions"); err == nil {
+		t.Fatal("repaired an unrelated directory")
+	}
+	st, err := os.Lstat(unrelated)
+	if err != nil || st.Mode() != os.ModeDir|0600 {
+		t.Fatalf("unrelated directory mode changed: %v", err)
+	}
 	if _, err := assistantAgentRoot(""); err == nil {
 		t.Fatal("accepted empty instance base")
 	}

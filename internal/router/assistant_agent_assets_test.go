@@ -110,3 +110,31 @@ func TestMaterializeAssistantAgentRejectsLinkedRuntime(t *testing.T) {
 }
 
 func requireAssistantIntegration(t *testing.T) { t.Helper() }
+
+func TestAssistantColdProbeRepairsOldSocketBindModes(t *testing.T) {
+	dir := t.TempDir()
+	agent := filepath.Join(dir, "agent")
+	cache := filepath.Join(agent, "runtime")
+	if err := os.MkdirAll(cache, 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{cache, agent} {
+		if err := os.Chmod(path, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cfg := AssistantConfig{Enabled: true}
+	cfg.defaults()
+	h := startAssistantRPCHealth(dir, cfg)
+	defer h.cancel()
+	result, err := h.wait(t.Context())
+	if err != nil || !result.Ready {
+		t.Fatalf("startup after repair: %+v, %v", result, err)
+	}
+	for _, path := range []string{agent, cache} {
+		st, err := os.Stat(path)
+		if err != nil || st.Mode().Perm() != 0700 {
+			t.Fatalf("directory repair failed: %s", path)
+		}
+	}
+}
