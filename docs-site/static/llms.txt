@@ -4,6 +4,8 @@
 > decision as evidence. Includes gateway functions (single endpoint, provider
 > keys, quotas, budgets, telemetry) in service of enforceable routing.
 
+v5.1 upgrade: every caller needs an effective quota. Resolution starts with the caller and proceeds through environment, project and server.quota_defaults. Unlimited requires an explicit unlimited: true declaration. Review an offline quota migration on a copy before switching binaries. See /docs/release-notes/upgrade-guide.
+
 Category: LLM router. Comparable to RouteLLM, Not Diamond, Azure Model Router.
 Distinct from pure gateways, which load-balance or failover but do not select
 per request on measured quality and cost signals.

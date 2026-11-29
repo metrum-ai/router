@@ -5,6 +5,17 @@ doc_type: reference
 
 # Upgrade Guide
 
+## Breaking change for v5.0.0 callers without quotas
+
+Before starting v5.1, check that every caller resolves to a quota. The router checks the caller, its environment, its project and then `server.quota_defaults`. Existing positive limits count. To permit unlimited usage, declare `unlimited: true` explicitly. Startup diagnostics identify callers that still need a policy.
+
+1. Back up the active configuration and matching databases. Keep the v5.0.0 package available. For file-backed installations, make a separate private working copy of the configuration.
+2. Run the **v5.1** `metrum-ai-routerctl config migrate --help`. Select finite limits appropriate for your deployment with `--day-requests`, `--day-tokens`, `--month-requests`, `--month-tokens` and `--lifetime-tokens`. Run `metrum-ai-routerctl config migrate --quota-defaults --config <working-copy> --dry-run` with those limits and review the proposed defaults.
+3. Apply the reviewed plan to the copy by replacing `--dry-run` with `--write`. Review the resulting global limits and existing caller overrides. Start the candidate with the migrated configuration against isolated storage and confirm readiness before switching traffic.
+4. For rollback, restore the v5.0.0 package and its matching database snapshots. v5.0.0 can load the migrated file. Its enforcement follows v5.0.0 rules, so check legacy per-caller limits before reopening traffic.
+
+For a database-backed configuration, back up the config store and review the migration proposal for the active configuration through the admin API. Apply it against the reviewed revision. Editing the bootstrap file alone does not update the active database revision.
+
 ## Instance storage paths
 
 On startup and config refresh, the router resolves relative state, SQLite, request and security log, Unix socket, authorization policy and TLS material paths against the instance base. By default the base is the directory containing the configuration file. A relative `server.data_dir` selects a subdirectory of that directory. DB-backed deployments use the bootstrap file to choose the base on each replica.

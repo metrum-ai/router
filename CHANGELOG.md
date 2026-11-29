@@ -6,6 +6,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Breaking
+
+- v5.1 refuses to start when a caller has no effective quota. Before upgrading, migrate a copy of the v5.0 configuration and review the limits. See the [upgrade guide](docs-site/docs/release-notes/upgrade-guide.md).
+
 ### Added
 
 - The admin console assistant runs Pi in a separate Node child with Node 24.22.3 bundled on Linux x64 and configurable system Node fallback. It can chart authorized report data and render validated custom layouts using read-only session-scoped functions. Operators with the corresponding grants can inspect caller and admin credential metadata and read configured caller quotas in chat.
