@@ -21,7 +21,7 @@ overrides that dimension with 1,000,000 and inherits 600 daily requests from
 the global default. Research production callers inherit the global monthly
 limit of 20,000. The two seeded daily counters use explicit key limits.
 
-Both `mock` and `mock-backup` serve `demo-small` and `demo-large` for the `summary` and `analysis` groups. The seven-day usage and security history includes fallback attempts. The machine-client IDs are `demo-automation`, `demo-disabled`, and `demo-expiring`. The last has a synthetic credential descriptor expiring seven days after initialization. Its temporary key is discarded. Policy inventory includes `preview-baseline` and `preview-draft`. The active canonical config supplies the serving rules and viewer role membership.
+Both `mock` and `mock-backup` serve `demo-small` and `demo-large` for the `summary` and `analysis` groups. The seven-day history includes fallback attempts. Each six-hour cache cycle has one miss-only hour (0%), one hour with a miss and a hit (50%), and four bypass-only hours with no measured rate. Successful upstream requests also have distinct upstream and downstream durations for calculating output and total tokens per second. The machine-client IDs are `demo-automation`, `demo-disabled`, and `demo-expiring`. The last has a synthetic credential descriptor expiring seven days after initialization. Its temporary key is discarded. Policy inventory includes `preview-baseline` and `preview-draft`. The active canonical config supplies the serving rules and viewer role membership.
 
 ## Local evaluation
 
