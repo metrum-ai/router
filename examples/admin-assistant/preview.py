@@ -241,6 +241,10 @@ def main():
     os.umask(0o077)
     binary = Path(os.environ["ROUTER_BIN"]).resolve(strict=True)
     work = Path(os.environ["DATA_DIR"]).resolve(strict=True)
+    if os.getenv("ASSISTANT_EVAL") == "1":
+        info = work.stat()
+        if info.st_uid != os.geteuid() or info.st_mode & 0o777 != 0o700:
+            raise SystemExit("oracle socket requires DATA_DIR owned by the preview user with mode 0700")
     os.environ["DATA_DIR"] = os.environ["TMPDIR"] = os.environ["SQLITE_TMPDIR"] = str(work)
     port = int(os.environ.get("PORT", 8080))
     url = f"http://127.0.0.1:{port}"
