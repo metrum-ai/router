@@ -59,8 +59,17 @@ def exercise(old_example, old, candidate, eval_mode):
         port_socket.bind(("127.0.0.1",0))
         port = port_socket.getsockname()[1]
         port_socket.close()
+        def quota_status():
+            auth = base64.b64encode(("admin:"+TEST_PASSWORD).encode()).decode()
+            request = Request(f"http://127.0.0.1:{port}/admin/api/reports/quota-status",
+                              headers={"Authorization":"Basic "+auth})
+            with urlopen(request, timeout=10) as response:
+                return {c["caller_id"]:c["quota"]["day"] for c in json.load(response)["callers"]}
+
         with running(old_example, old, data, port, eval_mode):
-            pass
+            previous = quota_status()
+            assert previous["exhausted"]["remaining_requests"] == 0
+            assert previous["near-limit"]["requests"] == 95
 
         env = dict(os.environ, ROUTER_ADMIN_PASSWORD_HASH=TEST_HASH, OPENAI_API_KEY="fixture")
         if eval_mode == "1":
@@ -114,11 +123,12 @@ def exercise(old_example, old, candidate, eval_mode):
         with running(EXAMPLE,candidate,data,port,eval_mode):
             after = inventory()
             assert set(after) == set(pending)
-            headers = {"Authorization":"Basic "+base64.b64encode(("admin:"+TEST_PASSWORD).encode()).decode()}
-            with urlopen(Request(f"http://127.0.0.1:{port}/admin/api/reports/quota-status",headers=headers)) as res:
-                limits = {c["caller_id"]:c["quota"]["day"]["configured_requests"] for c in json.load(res)["callers"]}
+            current = quota_status()
+            limits = {caller: day["configured_requests"] for caller, day in current.items()}
             assert limits["writer"] == limits["alex-demo-staging"] == 0
             assert limits["near-limit"] == 317 and limits["reviewer"] == 600
+            for caller in ("exhausted", "near-limit"):
+                assert current[caller]["requests"] == previous[caller]["requests"]
         assert len(after) == len(before)+1 and set(before) < set(after)
         assert after[operator_id] != "active" and list(after.values()).count("active") == 1
         assert config(candidate,"export","--set-id",operator_id) == edited
