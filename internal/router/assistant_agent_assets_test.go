@@ -123,10 +123,9 @@ func TestAssistantColdProbeRepairsOldSocketBindModes(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	t.Setenv("DATA_DIR", dir)
 	cfg := AssistantConfig{Enabled: true}
 	cfg.defaults()
-	h := startAssistantRPCHealth(cfg)
+	h := startAssistantRPCHealth(dir, cfg)
 	defer h.cancel()
 	result, err := h.wait(t.Context())
 	if err != nil || !result.Ready {
