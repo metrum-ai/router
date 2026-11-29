@@ -47,6 +47,7 @@ test("chat attaches scoped router visuals to their own turn and preserves the re
     expect(request.headers()["x-csrf-token"]).toBe("test-csrf");
     const { threadId, runId, messages } = request.postDataJSON();
     const first = run++ === 0;
+    expect(request.postDataJSON().forwardedProps?.previousReportPeriod).toEqual(first ? undefined : period);
     expect(messages.at(-1).content).toBe(first ? "Chart request volume" : "Summarize usage");
     const messageId = runId + "-answer";
     const events = [

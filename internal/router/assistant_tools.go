@@ -57,7 +57,7 @@ func assistantReadToolDefinitions() []map[string]any {
 	var defs []map[string]any
 	for _, name := range []string{"getAdminReportSummary", "chart_metrics"} {
 		props := map[string]any{}
-		for key, desc := range map[string]string{"from": "Start timestamp (RFC3339).", "to": "End timestamp (RFC3339).", "since": "Lookback duration, such as 24h."} {
+		for key, desc := range map[string]string{"from": "Start timestamp (RFC3339). Reuse both exact report bounds when a follow-up refers to the same interval.", "to": "End timestamp (RFC3339).", "since": "Lookback duration, such as 24h."} {
 			props[key] = map[string]any{"type": "string", "description": desc, "minLength": 1}
 		}
 		params := map[string]any{"type": "object", "properties": props, "additionalProperties": false}

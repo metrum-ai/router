@@ -79,6 +79,7 @@ function Chat() {
   const [prompt, setPrompt] = useState("");
   const [error, setError] = useState("");
   const [incomplete, setIncomplete] = useState<Record<string, string>>({});
+  const reportPeriod = useRef<{turn: string; from: string; to: string} | undefined>(undefined);
   const active = useRef({ id: "", text: "" });
   function markIncomplete() {
     const { id, text } = active.current;
@@ -108,6 +109,13 @@ function Chat() {
       onCustomEvent({ event, input }) {
         const turn = [...input.messages].reverse().find(m => m.role === "user")?.id;
         const result = readResult(event.name, event.value);
+        if (turn && result && event.value && typeof event.value === "object") {
+          const bounds = event.value.period ?? event.value;
+          if (typeof bounds?.from === "string" && typeof bounds.to === "string" &&
+              bounds.from.length <= 40 && bounds.to.length <= 40 && Date.parse(bounds.from) < Date.parse(bounds.to)) {
+            reportPeriod.current = { turn, from: bounds.from, to: bounds.to };
+          }
+        }
         if (turn && result) setResults(current => [...current.slice(-15), { turn, result }]);
       },
       onRunFinalized() {
@@ -146,7 +154,12 @@ function Chat() {
       active.current = { id: randomUUID(), text: "" };
       agent.addMessage({ id: active.current.id, role: "user", content: text.trim() });
       setPrompt("");
-      await agent.runAgent();
+      const prior = reportPeriod.current;
+      reportPeriod.current = undefined;
+      const previousUser = [...history].reverse().find(message => message.role === "user");
+      await agent.runAgent(prior && prior.turn === previousUser?.id ? {
+        forwardedProps: {previousReportPeriod: {from: prior.from, to: prior.to}},
+      } : undefined);
     } catch (cause) {
       if (active.current.text) markIncomplete();
       setError(current => current || (cause instanceof AssistantHTTPError ? cause.message : genericFailure));

@@ -234,12 +234,33 @@ func (l *assistantLimits) reserve(a AssistantConfig, n int) (func(int), assistan
 }
 
 type assistantRunInput struct {
-	ThreadID string `json:"threadId"`
-	RunID    string `json:"runId"`
-	Messages []struct {
+	ForwardedProps json.RawMessage `json:"forwardedProps"`
+	ThreadID       string          `json:"threadId"`
+	RunID          string          `json:"runId"`
+	Messages       []struct {
 		Role    string          `json:"role"`
 		Content json.RawMessage `json:"content"`
 	} `json:"messages"`
+}
+
+// Previous report bounds are browser context. Accept dates only, without
+// treating any browser-provided text or permissions as system instructions.
+func previousReportContext(raw json.RawMessage) string {
+	var props struct {
+		Period adminReportPeriod `json:"previousReportPeriod"`
+	}
+	if json.Unmarshal(raw, &props) != nil {
+		return ""
+	}
+	from, err := time.Parse(time.RFC3339Nano, props.Period.From)
+	if err != nil {
+		return ""
+	}
+	to, err := time.Parse(time.RFC3339Nano, props.Period.To)
+	if err != nil || !to.After(from) {
+		return ""
+	}
+	return "\n\nPrevious report interval: from=" + from.UTC().Format(time.RFC3339Nano) + ", to=" + to.UTC().Format(time.RFC3339Nano) + "."
 }
 
 type assistantRunState struct {
@@ -438,6 +459,11 @@ func (s *Service) serveAssistantRun(w http.ResponseWriter, r *http.Request, sub 
 	if len(messages) == 0 || messages[len(messages)-1].Role != "user" {
 		rejectAssistantRun(w, r, http.StatusBadRequest, errAssistantInput)
 		return
+	}
+	if n := len(messages); n >= 3 && messages[n-2].Role == "assistant" {
+		interval := previousReportContext(input.ForwardedProps)
+		messages[n-2].Content += interval
+		size += len(interval)
 	}
 	runCtx, release, accepted := s.assistantDrain.begin(r.Context())
 	if !accepted {
