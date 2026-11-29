@@ -289,11 +289,7 @@ func (s *Service) handleAssistant(w http.ResponseWriter, r *http.Request, prefix
 			s.handleAdminSecurityCSRFToken(w, r, prefix)
 			return
 		}
-		health, ok := s.assistantRPCHealth.available(w, r)
-		if !ok {
-			return
-		}
-		writeJSON(w, 200, map[string]any{"version": "1.90.2", "mode": "sse", "runtime": health, "agents": map[string]any{"default": map[string]string{"name": "Router assistant", "description": "Read authorized router reports"}}})
+		s.assistantRPCHealth.discover(w, r)
 	case "/api/assistant/run", "/api/assistant/agent/default/run":
 		if r.Method != "POST" {
 			w.Header().Set("Allow", "POST")

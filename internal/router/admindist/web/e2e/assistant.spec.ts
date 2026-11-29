@@ -345,3 +345,48 @@ test("scoped results group caller quotas and render security drill-down and prov
   await expect(report.getByRole("table").filter({ hasText: "Model group" })).toContainText("models");
   await expect(page.getByRole("log")).not.toContainText("unexpected-field");
 });
+
+test("starting discovery backs off until ready and a later run 503 stays an error", async ({ page }) => {
+  let polls = 0;
+  await page.route("**/api/assistant/info", route => ++polls < 3
+    ? route.fulfill({status:202, json:{runtime:{state:"starting"}, agents:{}}})
+    : route.fulfill({json:{runtime:{state:"ready"}, agents:{default:{}}}}));
+  await page.route("**/api/assistant/csrf", route => route.fulfill({json:{csrf_token:"fixture"}}));
+  await page.route("**/api/assistant/agent/default/run", route => route.fulfill({status:503}));
+  await page.goto(prefix + "/");
+  await expect(page.getByText("Assistant is starting", {exact:true})).toBeVisible();
+  await expect(page.getByLabel("Message to assistant")).toHaveCount(0);
+  await page.getByLabel("Message to assistant").fill("Show requests");
+  await page.getByRole("button", {name:"Send", exact:true}).click();
+  await expect(page.getByRole("alert")).toContainText("503");
+  expect(polls).toBe(3);
+});
+
+test("leaving the assistant during startup cancels discovery polling", async ({ page }) => {
+  let polls = 0;
+  await page.route("**/api/assistant/info", route => {
+    polls++;
+    return route.fulfill({status:202, json:{runtime:{state:"starting"}, agents:{}}});
+  });
+  await page.clock.install();
+  await page.goto(prefix + "/");
+  await expect(page.getByText("Assistant is starting", {exact:true})).toBeVisible();
+  // Restore a report history entry in the same document. Its cleanup must
+  // cancel the timer even though the browser still has the React app mounted.
+  await page.evaluate(path => {
+    history.pushState({}, "", path);
+    window.dispatchEvent(new PopStateEvent("popstate"));
+  }, prefix + "/reports");
+  await expect(page.getByText("Assistant is starting", {exact:true})).toHaveCount(0);
+  const count = polls;
+  await page.clock.runFor(10000);
+  expect(polls).toBe(count);
+});
+
+test("failed discovery shows an error and keeps reports accessible", async ({ page }) => {
+  await page.route("**/api/assistant/info", route => route.fulfill({status:503, json:{runtime:{state:"failed"},agents:{}}}));
+  await page.goto(prefix + "/");
+  await expect(page.getByRole("alert")).toContainText("unavailable");
+  await expect(page.getByRole("link", {name:"Reports", exact:true})).toBeVisible();
+  await expect(page.getByLabel("Message to assistant")).toHaveCount(0);
+});

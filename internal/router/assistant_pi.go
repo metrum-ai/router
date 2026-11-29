@@ -292,12 +292,17 @@ func executeAssistantRPC(ctx context.Context, node, cli, extension, dataDir stri
 	defer func() {
 		// Native RPC treats EOF on stdin as an orderly shutdown request.
 		_ = stdin.Close()
-		timer := time.AfterFunc(2*time.Second, func() { _ = cmd.Process.Kill(); _ = stdout.Close() })
+		killed := make(chan bool, 1)
+		timer := time.AfterFunc(2*time.Second, func() {
+			killed <- cmd.Process.Kill() == nil
+			_ = stdout.Close()
+		})
 		<-client.readDone
 		waitErr := cmd.Wait()
-		timer.Stop()
+		forcedProbeExit := !timer.Stop() && <-killed && len(run.Messages) == 0
 		client.Close()
-		if result == nil && waitErr != nil {
+		// The parent may reap a verified, prompt-free probe after its disposal grace.
+		if result == nil && waitErr != nil && !forcedProbeExit {
 			result = errPiUnavailable
 		}
 	}()

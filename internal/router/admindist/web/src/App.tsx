@@ -57,21 +57,46 @@ export default function App() {
   const activeTab = home ? "overview" : page.tab;
   const { requestId } = page;
   const [identity, setIdentity] = useState<string | null>();
+  const [discovery, setDiscovery] = useState<"loading" | "starting" | "failed">("loading");
   useEffect(() => {
+    setDiscovery("loading");
     if (!home) { setIdentity(undefined); return; }
     const controller = new AbortController();
     const options = { credentials: "same-origin", redirect: "error", cache: "no-store", signal: controller.signal } as const;
+    let timer: number | undefined;
+    let delay = 1000;
     async function discover() {
-      const info = await fetch(consoleURL("api/assistant/info"), options);
-      if (!info.ok || !(await info.json()).agents?.default) return null;
-      const response = await fetch(new URL("/admin/auth/me", document.baseURI), options);
-      if (!response.ok) return null;
-      const me = await response.json();
-      if (me.ok !== true || !["basic", "oidc_session"].includes(me.source) || typeof me.subject !== "string" || !me.subject.trim()) return null;
-      return me.subject;
+      try {
+        const info = await fetch(consoleURL("api/assistant/info"), options);
+        if (controller.signal.aborted) return;
+        if (info.status === 403 || info.status === 404 || info.status === 401) {
+          setIdentity(null);
+          return;
+        }
+        if (info.status === 202 && (await info.json()).runtime?.state === "starting") {
+          if (controller.signal.aborted) return;
+          setDiscovery("starting");
+          timer = window.setTimeout(discover, delay);
+          delay = Math.min(delay * 2, 4000);
+          return;
+        }
+        if (!info.ok) throw new Error();
+        if (!(await info.json()).agents?.default) {
+          if (!controller.signal.aborted) setIdentity(null);
+          return;
+        }
+        const response = await fetch(new URL("/admin/auth/me", document.baseURI), options);
+        if (!response.ok) throw new Error();
+        const me = await response.json();
+        if (controller.signal.aborted) return;
+        setIdentity(me.ok === true && ["basic", "oidc_session"].includes(me.source) &&
+          typeof me.subject === "string" && me.subject.trim() ? me.subject : null);
+      } catch {
+        if (!controller.signal.aborted) setDiscovery("failed");
+      }
     }
-    void discover().catch(() => null).then(subject => { if (!controller.signal.aborted) setIdentity(subject); });
-    return () => controller.abort();
+    void discover();
+    return () => { controller.abort(); window.clearTimeout(timer); };
   }, [home]);
   const [filters, setFilters] = useState<ReportFilters>(filtersFromUrl);
   const [draftFilters, setDraftFilters] = useState<ReportFilters>(filtersFromUrl);
@@ -227,7 +252,8 @@ export default function App() {
         {identity && <span aria-label="Signed-in user" className="max-w-[36vw] truncate text-sm text-white/70">{identity}</span>}
       </header>
       {identity ? <Suspense fallback={<p role="status" className="p-4">Loading conversation…</p>}><Assistant /></Suspense> :
-        <p role="status" className="flex-1 p-4">Loading console…</p>}
+        discovery === "failed" ? <p role="alert" className="flex-1 p-4">The assistant service is unavailable.</p> :
+        <p role="status" className="flex-1 p-4">{discovery === "starting" ? "Assistant is starting" : "Loading console…"}</p>}
       {footer && <div className="shrink-0 px-4 pb-2 sm:px-8">{footer}</div>}
     </div>;
   }

@@ -18,6 +18,10 @@ import (
 // Umask is process-wide, so serialize its temporary change while binding sockets.
 var adminUnixUmaskMu sync.Mutex
 
+// The socket starts owner-only; AdminPlane applies the configured mode before
+// serving. Keep owner execute bits available to concurrently created directories.
+const adminSocketBindUmask = 0077
+
 func listenAdminUnixSocket(path string) (*net.UnixListener, error) {
 	parent := filepath.Dir(path)
 	dir, err := os.Stat(parent)
@@ -32,7 +36,7 @@ func listenAdminUnixSocket(path string) (*net.UnixListener, error) {
 	}
 
 	adminUnixUmaskMu.Lock()
-	oldMask := syscall.Umask(0177)
+	oldMask := syscall.Umask(adminSocketBindUmask)
 	ln, listenErr := net.Listen("unix", path)
 	syscall.Umask(oldMask)
 	adminUnixUmaskMu.Unlock()
@@ -61,7 +65,7 @@ func listenAdminUnixSocket(path string) (*net.UnixListener, error) {
 		return nil, fmt.Errorf("remove stale admin unix socket %q: %w", path, err)
 	}
 	adminUnixUmaskMu.Lock()
-	oldMask = syscall.Umask(0177)
+	oldMask = syscall.Umask(adminSocketBindUmask)
 	ln, listenErr = net.Listen("unix", path)
 	syscall.Umask(oldMask)
 	adminUnixUmaskMu.Unlock()

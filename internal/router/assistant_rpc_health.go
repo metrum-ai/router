@@ -16,6 +16,7 @@ var (
 )
 
 type assistantRPCDiagnostic struct {
+	State   string `json:"state"`
 	Ready   bool   `json:"ready"`
 	Mode    string `json:"mode"`
 	Version string `json:"version,omitempty"`
@@ -42,9 +43,11 @@ func startAssistantRPCHealth(dir string, cfg AssistantConfig) *assistantRPCHealt
 		}
 		h.result = assistantRPCDiagnostic{Mode: "embedded-rpc", Ready: err == nil}
 		if err == nil {
+			h.result.State = "ready"
 			h.result.Version = "1.6.0"
 			return
 		}
+		h.result.State = "failed"
 		f := classifyAssistantFailure(err)
 		h.result.Class, h.result.Detail = f.class, f.reason
 		if ctx.Err() != context.Canceled {
@@ -56,7 +59,7 @@ func startAssistantRPCHealth(dir string, cfg AssistantConfig) *assistantRPCHealt
 
 func (h *assistantRPCHealth) wait(ctx context.Context) (assistantRPCDiagnostic, error) {
 	if h == nil {
-		return assistantRPCDiagnostic{Mode: "embedded-rpc", Class: errPiUnavailable.class, Detail: errPiUnavailable.reason}, nil
+		return assistantRPCDiagnostic{Mode: "embedded-rpc", State: "failed", Class: errPiUnavailable.class, Detail: errPiUnavailable.reason}, nil
 	}
 	select {
 	case <-h.done:
@@ -82,6 +85,23 @@ func probeEmbeddedAssistantRPC(ctx context.Context, dir string, cfg AssistantCon
 	run.Tools = append(run.Tools, assistantQuotaPivotDefinition())
 	run.Tools = append(run.Tools, assistantIncidentDefinitions()...)
 	return executeAssistantRPC(ctx, node, cli, extension, dir, run, nil, nil)
+}
+
+// discovery returns immediately while the single process-wide probe is pending.
+func (h *assistantRPCHealth) discover(w http.ResponseWriter, r *http.Request) {
+	if h != nil {
+		select {
+		case <-h.done:
+		default:
+			w.Header().Set("Retry-After", "1")
+			writeJSON(w, http.StatusAccepted, map[string]any{"agents": map[string]any{}, "runtime": assistantRPCDiagnostic{Mode: "embedded-rpc", State: "starting"}})
+			return
+		}
+	}
+	health, ok := h.available(w, r)
+	if ok {
+		writeJSON(w, http.StatusOK, map[string]any{"version": "1.90.2", "mode": "sse", "runtime": health, "agents": map[string]any{"default": map[string]string{"name": "Router assistant", "description": "Read authorized router reports"}}})
+	}
 }
 
 func (h *assistantRPCHealth) available(w http.ResponseWriter, r *http.Request) (assistantRPCDiagnostic, bool) {
