@@ -62,7 +62,7 @@ async function run(request, receive, send, signal) {
   let calls = 0;
   let rounds = 0;
   let remaining = maxTokens;
-  const reserve = Math.min(512, Math.ceil(maxTokens / 4));
+  const reserve = Math.min(4096, Math.ceil(maxTokens / 4));
   let cap;
   let bound;
   let synthesis = false;

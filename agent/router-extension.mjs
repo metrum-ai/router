@@ -68,7 +68,7 @@ export default async function routerExtension(pi) {
   const toolRounds = Number(process.env.ROUTER_TOOL_ROUNDS);
   const toolCalls = Number(process.env.ROUTER_TOOL_CALLS);
   let remaining = Number(process.env.ROUTER_OUTPUT_TOKENS);
-  const reserve = Math.min(512, Math.ceil(remaining / 4));
+  const reserve = Math.min(4096, Math.ceil(remaining / 4));
   pi.on("before_provider_request", ({payload}, ctx) => {
     // Only the stateless Responses adapter has this reviewed payload contract.
     if (ctx.model?.api !== "openai-responses" || !object(payload) ||

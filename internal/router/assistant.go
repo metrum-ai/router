@@ -121,7 +121,7 @@ func (a *AssistantConfig) defaults() {
 		}
 	}
 	if a.MaxTokens == 0 {
-		a.MaxTokens = 2048
+		a.MaxTokens = 16384
 	}
 	if a.RequestsPerMinute == 0 {
 		a.RequestsPerMinute = 12

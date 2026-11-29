@@ -20,6 +20,9 @@ import (
 	"time"
 )
 
+// Tool-enabled rounds leave this share of the original output budget for synthesis.
+func assistantFinalReserve(maxTokens int) int { return min(4096, (maxTokens+3)/4) }
+
 // assistantRelay grants one run access to one configured model endpoint.
 type assistantRelay struct {
 	URL, Token              string
@@ -138,7 +141,7 @@ func (s *Service) startAssistantRelay(ctx context.Context, cfg AssistantConfig, 
 		}
 		recovering := a.finalPending
 		a.finalPending = false
-		reserve := min(512, (cfg.MaxTokens+3)/4)
+		reserve := assistantFinalReserve(cfg.MaxTokens)
 		cap := a.remaining
 		if recovering {
 			cap = min(cap, reserve)

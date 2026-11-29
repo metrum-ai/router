@@ -32,6 +32,8 @@ The source tree no longer includes the Compose bundles or their upgrade scripts.
 
 ## Assistant runtime
 
+When `server.admin_reports.assistant.max_tokens` is omitted, the per-run completion allowance increases from 2,048 to 16,384. Set an explicit value of 2,048 to retain the previous allowance. Admission reserves the configured allowance against the daily budget before a run starts.
+
 Remove the legacy `server.admin_reports.assistant.runtime` setting during upgrade. The default embedded backend runs in the router process. To use an operator-managed Pi installation, configure `server.admin_reports.assistant.backend.mode: external_process` and set `backend.external_process.executable` to the absolute path of Pi CLI 1.6.0. Configure provider credentials for that process in its Pi agent directory or through the explicit environment allowlist.
 
 Authenticated discovery at `{root}/api/assistant/info` returns HTTP 202 with `runtime.state=starting` and a `Retry-After` header during the per-process Pi capability check. The console waits automatically. API clients can poll until HTTP 200 with `runtime.state=ready` or HTTP 503 with `runtime.state=failed`. A failed probe includes a safe diagnostic class; correct the reported runtime problem and restart.
