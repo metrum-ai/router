@@ -51,5 +51,5 @@
       }
     }
   ],
-  "change_reason": "Require the exact viewer domain on each source and the all_requests population for breakdowns. Check the caller partition against a complete viewer-authenticated request census and reject contradictory visible claims. Older recordings without this evidence cannot qualify under this contract."
+  "change_reason": "Require the exact viewer domain on each source and the all_requests population for breakdowns. Check the caller partition against a complete viewer-authenticated request census and reject contradictory visible claims. Older recordings without this evidence cannot qualify under this contract. Verify both endpoints of an ASCII UTC range against the actual scoped report at the precision shown."
 }
