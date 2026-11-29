@@ -58,6 +58,7 @@ var defaultImageURLLookup egressLookupIPFunc = func(ctx context.Context, host st
 }
 
 type Service struct {
+	assistantLimits    assistantLimits
 	identifiers        IdentifierTransform
 	cfg                *Config
 	mux                *http.ServeMux
@@ -383,6 +384,9 @@ func newServiceWithUsageStore(cfg *Config, openUsageStore func(UsageDBConfig) (*
 	if err != nil {
 		return nil, err
 	}
+	if a := cfg.Server.AdminReports.Assistant; a.Enabled && !a.available() {
+		log.Printf("admin assistant disabled: provider credential unavailable")
+	}
 	logger, err := newRequestLogger(cfg.Server.Logging.Path)
 	if err != nil {
 		return nil, err
@@ -608,7 +612,7 @@ func newServiceWithUsageStore(cfg *Config, openUsageStore func(UsageDBConfig) (*
 		s.securityEventStream = stream
 	}
 	s.routes()
-	s.registerAdminReportsContainmentRoute()
+	s.registerAdminReportsPostRoutes()
 	s.initAdminPlane()
 	// Admin v1 is mounted only after machine auth has been initialized. A
 	// listener with no configured authenticator remains health-only and fails

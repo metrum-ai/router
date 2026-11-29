@@ -90,8 +90,11 @@ type adminScalarReportResponse struct {
 	GeneratedUTC string                   `json:"generatedUtc"`
 }
 
-func (s *Service) registerAdminReportsContainmentRoute() {
+func (s *Service) registerAdminReportsPostRoutes() {
 	s.mux.HandleFunc("POST /admin/reports/api/security/containment", s.handleAdminReports)
+	prefix := cleanAdminReportsPrefix(s.cfg.Server.AdminReports.PathPrefix)
+	s.mux.HandleFunc("POST "+prefix+"/api/assistant/run", s.handleAdminReports)
+	s.mux.HandleFunc("POST "+prefix+"/api/assistant/agent/default/run", s.handleAdminReports)
 }
 
 type adminSecurityReportResponse struct {
@@ -1013,6 +1016,10 @@ func (s *Service) handleAdminReports(w http.ResponseWriter, r *http.Request) {
 		s.recordAdminSecurityAccess(r, adminAuthSubject{}, http.StatusUnauthorized, "unauthorized", authzObjectAdminReports, authzActionRead)
 		return
 	}
+	if relPath == "/assistant" || strings.HasPrefix(relPath, "/api/assistant/") {
+		s.handleAssistant(w, r, prefix, relPath, subject)
+		return
+	}
 	action := "read"
 	if r.Method == http.MethodPost && strings.HasSuffix(relPath, "/api/security/posture/latest") {
 		action = "write"
@@ -1118,7 +1125,7 @@ func (s *Service) handleAdminReports(w http.ResponseWriter, r *http.Request) {
 		if !s.requireAdminSecurityReports(w) {
 			return
 		}
-		if !s.validAdminReportsCSRF(w, r, prefix) {
+		if !s.validAdminReportsCSRF(w, r, prefix+"/api/security/containment") {
 			return
 		}
 		s.handleAdminReportsContainment(w, r, subject)
@@ -1204,15 +1211,24 @@ func (s *Service) handleAdminSecurityCSRFToken(w http.ResponseWriter, r *http.Re
 	writeJSON(w, http.StatusOK, map[string]string{"csrf_token": token})
 }
 
-func (s *Service) validAdminReportsCSRF(w http.ResponseWriter, r *http.Request, prefix string) bool {
+func (s *Service) validAdminReportsCSRF(w http.ResponseWriter, r *http.Request, expectedPath string) bool {
 	cookie, err := r.Cookie(adminReportsCSRFCookie)
 	token := r.Header.Get("X-CSRF-Token")
 	origin, originErr := url.Parse(r.Header.Get("Origin"))
 	scheme := "http"
-	if r.TLS != nil {
+	proxyCIDRs := s.cfg.Server.AdminAuth.Basic.TrustedProxyCIDRs
+	if requestIsHTTPS(r, proxyCIDRs) {
 		scheme = "https"
+	} else if origin != nil && origin.Scheme == "https" && r.Header.Get("X-Forwarded-Proto") == "" {
+		// A configured TLS terminator can omit the scheme header. Still require its
+		// actual TCP peer to be trusted, the exact Origin host and the CSRF token.
+		proxyRequest := r.Clone(r.Context())
+		proxyRequest.Header.Set("X-Forwarded-Proto", "https")
+		if requestIsHTTPS(proxyRequest, proxyCIDRs) {
+			scheme = "https"
+		}
 	}
-	if cookie == nil || err != nil || token == "" || len(token) != len(cookie.Value) || subtle.ConstantTimeCompare([]byte(token), []byte(cookie.Value)) != 1 || originErr != nil || origin == nil || origin.Scheme != scheme || !strings.EqualFold(origin.Host, r.Host) || r.URL.Path != prefix+"/api/security/containment" {
+	if cookie == nil || err != nil || token == "" || len(token) != len(cookie.Value) || subtle.ConstantTimeCompare([]byte(token), []byte(cookie.Value)) != 1 || originErr != nil || origin == nil || origin.Scheme != scheme || !strings.EqualFold(origin.Host, r.Host) || r.URL.Path != expectedPath {
 		writeAdminSurfaceError(w, r, http.StatusForbidden, "csrf-invalid", "csrf-invalid")
 		return false
 	}

@@ -22,11 +22,17 @@ server:
     authorization:
       enabled: true
       policy:
+        - p, basic:admin, *, admin:assistant, use
         - p, basic:admin, *, admin:reports, read|drilldown|export
         - p, basic:admin, *, admin:security_reports, read|export
   admin_reports:
     enabled: true
     path_prefix: /admin/reports
+    assistant:
+      enabled: true
+      model: gpt-6-luna
+      provider: openai
+      api_key_env: OPENAI_API_KEY
 state_path: state.json
 providers:
   mock: {dialect: openai-chat, base_url: "http://127.0.0.1:MOCK_PORT/v1"}

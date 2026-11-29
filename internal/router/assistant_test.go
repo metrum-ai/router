@@ -1,0 +1,111 @@
+// Copyright 2026 Metrum AI
+// SPDX-License-Identifier: Apache-2.0
+
+package router
+
+import (
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/cookiejar"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestAssistantConsoleTurn(t *testing.T) {
+	const password = "preview-test-password"
+	t.Setenv("ASSISTANT_TEST_HASH", mustBcryptHash(t, password))
+	t.Setenv("ASSISTANT_TEST_MODEL_KEY", "test-fixture")
+	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Model    string
+			Tools    []json.RawMessage
+			Messages []struct {
+				Role    string
+				Content string
+			}
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Model != "gpt-6-luna" || len(req.Tools) != 2 {
+			t.Error("invalid model request")
+			w.WriteHeader(400)
+			return
+		}
+		var turn any = map[string]any{"role": "assistant", "content": "Chart ready."}
+		if req.Messages[len(req.Messages)-1].Role != "tool" {
+			turn = map[string]any{"role": "assistant", "tool_calls": []any{map[string]any{"id": "call-1", "type": "function", "function": map[string]string{"name": "chart_metrics", "arguments": `{"metric":"requests","group_by":"time","since":"1h","step":"1h"}`}}}}
+		}
+		writeJSON(w, 200, map[string]any{"choices": []any{map[string]any{"message": turn}}, "usage": map[string]int{"completion_tokens": 5, "total_tokens": 50}})
+	}))
+	defer provider.Close()
+	dir := t.TempDir()
+	cfg := testConfig(t, provider.URL, "fixture", dir)
+	cfg.Server.UsageDB = freshSQLiteUsageDBConfigForTest(filepath.Join(dir, "usage.sqlite"))
+	cfg.Server.AdminReports = AdminReportsConfig{Enabled: true, PathPrefix: "/admin/reports/ops", DefaultSince: "24h", MaxRange: "31d", MaxRows: 100, Assistant: AssistantConfig{Enabled: true, BaseURL: provider.URL, APIKeyEnv: "ASSISTANT_TEST_MODEL_KEY", RequestsPerMinute: 1}}
+	cfg.Server.AdminReports.Assistant.defaults()
+	cfg.Server.AdminAuth.Basic = AdminBasicAuthConfig{Enabled: true, AllowInsecureHTTP: true, TrustedProxyCIDRs: []string{"127.0.0.1/32"}}
+	for _, user := range []string{"admin", "viewer"} {
+		cfg.Server.AdminAuth.Basic.Users = append(cfg.Server.AdminAuth.Basic.Users, AdminBasicAuthUser{Username: user, Subject: "basic:" + user, Domain: "local/test", PasswordHashEnv: "ASSISTANT_TEST_HASH"})
+	}
+	cfg.Server.AdminAuth.Authorization = AdminAuthorizationConfig{Enabled: true, Policy: []string{"p, basic:admin, local/test, admin:assistant, use", "p, basic:admin, local/test, admin:reports, read", "p, basic:viewer, local/test, admin:reports, read"}}
+	svc, err := New(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer svc.Close()
+	server := httptest.NewServer(svc.Handler())
+	defer server.Close()
+	client := server.Client()
+	client.Jar, _ = cookiejar.New(nil)
+	call := func(user, method, path, csrf string, want int) string {
+		t.Helper()
+		req, err := http.NewRequest(method, server.URL+path, strings.NewReader(`{"threadId":"thread","runId":"run","messages":[{"role":"user","content":"Chart requests"}]}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if user != "" {
+			req.SetBasicAuth(user, password)
+		}
+		req.Header.Set("Origin", strings.Replace(server.URL, "http://", "https://", 1))
+		req.Header.Set("X-Forwarded-Proto", "https")
+		req.Header.Set("X-CSRF-Token", csrf)
+		resp, err := client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		body, err := io.ReadAll(resp.Body)
+		if err != nil || resp.StatusCode != want {
+			t.Fatalf("%s: %d %s", path, resp.StatusCode, body)
+		}
+		return string(body)
+	}
+	const root = "/admin/reports/ops"
+	const api = root + "/api/assistant/"
+	call("", "GET", root+"/assistant", "", 401)
+	call("viewer", "GET", root+"/assistant", "", 403)
+	if html := call("admin", "GET", root+"/assistant", "", 200); !strings.Contains(html, "id=\"root\"") {
+		t.Fatal("bookmark did not return console")
+	}
+	call("admin", "GET", "/admin/assistant", "", 404)
+	call("", "GET", api+"info", "", 401)
+	call("viewer", "GET", api+"info", "", 403)
+	call("admin", "GET", api+"info", "", 200)
+	call("admin", "POST", api+"run", "", 403)
+	var csrf struct {
+		Token string `json:"csrf_token"`
+	}
+	if err := json.Unmarshal([]byte(call("admin", "GET", api+"csrf", "", 200)), &csrf); err != nil {
+		t.Fatal(err)
+	}
+	stream := call("admin", "POST", api+"agent/default/run", csrf.Token, 200)
+	for _, marker := range []string{"RUN_STARTED", "TOOL_CALL_START", "TOOL_CALL_ARGS", "TOOL_CALL_END", "TOOL_CALL_RESULT", "chart_metrics", "TEXT_MESSAGE_CONTENT", "Chart ready.", "RUN_FINISHED"} {
+		if !strings.Contains(stream, marker) {
+			t.Fatalf("missing %s in %s", marker, stream)
+		}
+	}
+	call("admin", "POST", api+"run", csrf.Token, 429)
+	t.Setenv("ASSISTANT_TEST_MODEL_KEY", "")
+	call("admin", "GET", api+"info", "", 404)
+}

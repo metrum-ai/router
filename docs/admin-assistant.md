@@ -1,0 +1,29 @@
+<!-- Copyright 2026 Metrum AI -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
+# Admin assistant
+
+The assistant lets an authenticated console operator ask questions about usage and request charts. It is disabled by default. Enable reports, configure a Basic or OIDC console identity, and add a Casbin grant for `admin:assistant` with action `use`. Reading usage requires `admin:reports` with action `read` in the appropriate domain.
+
+```yaml
+server:
+  admin_reports:
+    enabled: true
+    assistant:
+      enabled: true
+      provider: openai
+      model: gpt-6-luna
+      api_key_env: OPENAI_API_KEY
+      max_tokens: 2048
+      requests_per_minute: 12
+      daily_token_budget: 500000
+      timeout: 50s
+```
+
+For OpenRouter, set `provider: openrouter`, `api_key_env: OPENROUTER_API_KEY`, and a model ID supported by your OpenRouter account. The default OpenRouter base URL is `https://openrouter.ai/api/v1`. Supply credentials through the router process environment. An unavailable key disables the assistant.
+
+Open `/admin/reports/assistant` or select **Assistant** in the reports navigation. For a custom reports prefix, append `/assistant` to that prefix. The bookmark uses the same console login and assistant grant.
+
+Ask “Chart requests by hour for the last 24 hours.” The router validates the tool parameters and obtains the series from the same scoped usage report as the console. Only server-generated series are passed to the chart renderer. Conversation history stays in the browser for the current view. The configured model receives conversation text and authorized tool results.
+
+Request and token counters apply per router process. The minute counter uses UTC minute boundaries. The token counter resets at UTC midnight and on process restart. A turn that exceeds an admission limit receives HTTP 429.
