@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 )
@@ -41,14 +42,14 @@ func TestAssistantModelReadLoop(t *testing.T) {
 				}
 				turns++
 				if turns == 1 {
-					if p.Max != 32 || len(p.Messages) != 2 {
+					if p.Max != 24 || len(p.Messages) != 2 {
 						t.Error("unexpected first request")
 					}
 					fmt.Fprint(w, `{"choices":[{"message":{"role":"assistant","content":null,"tool_calls":[{"id":"a","type":"function","function":{"name":"read","arguments":"{}"}}]}}],"usage":{"total_tokens":12,"completion_tokens":2}}`)
 					return
 				}
 				last := p.Messages[len(p.Messages)-1]
-				if p.Max != 30 || last.Role != "tool" || last.ID != "a" || !strings.Contains(last.Content, "data") {
+				if p.Max != 22 || last.Role != "tool" || last.ID != "a" || !strings.Contains(last.Content, "data") {
 					t.Error("invalid tool continuation")
 				}
 				fmt.Fprint(w, `{"choices":[{"message":{"role":"assistant","content":"finished"}}],"usage":{"total_tokens":19,"completion_tokens":3}}`)
@@ -104,18 +105,72 @@ func TestAssistantModelRejectsInvalidResponses(t *testing.T) {
 	}
 }
 
-func TestAssistantModelStopsRepeatedToolRequests(t *testing.T) {
-	requests, callbacks := 0, 0
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		requests++
-		fmt.Fprintf(w, `{"choices":[{"message":{"role":"assistant","tool_calls":[{"id":"call-%d","type":"function","function":{"name":"read","arguments":"{}"}}]}}],"usage":{"total_tokens":4,"completion_tokens":1}}`, requests)
-	}))
-	defer srv.Close()
-	cfg := AssistantConfig{Enabled: true, BaseURL: srv.URL, APIKeyEnv: "ASSISTANT_TEST_KEY"}
-	t.Setenv(cfg.APIKeyEnv, "fixture")
-	tools := []map[string]any{{"type": "function", "function": map[string]any{"name": "read"}}}
-	_, used, err := (&Service{httpClient: srv.Client()}).runAssistantModel(context.Background(), cfg, []assistantMessage{{"user", "show usage"}}, tools, func(string, json.RawMessage) (any, error) { callbacks++; return "ok", nil })
-	if !errors.Is(err, errAssistantLimit) || requests != assistantModelRounds || callbacks != requests-1 || used != 4*requests {
-		t.Fatalf("requests=%d callbacks=%d usage=%d err=%v", requests, callbacks, used, err)
+func TestAssistantFinalAnswerAtRunBound(t *testing.T) {
+	data, err := os.ReadFile("testdata/assistant/openai-multi-read.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var turns []json.RawMessage
+	if err = json.Unmarshal(data, &turns); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		class                 string
+		rounds, calls, tokens int
+	}{
+		{"rounds", 2, 24, 512}, {"tool-calls", 12, 2, 512}, {"tokens", 12, 24, 38},
+	} {
+		t.Run(tc.class, func(t *testing.T) {
+			requests, reads, spent := 0, 0, 0
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				var p struct {
+					Tools    []json.RawMessage
+					Messages []assistantModelTurn
+					Cap      int `json:"max_completion_tokens"`
+				}
+				if err := json.NewDecoder(r.Body).Decode(&p); err != nil {
+					t.Error(err)
+				}
+				if requests >= 3 {
+					t.Error("extra model call")
+					http.Error(w, "extra", 500)
+					return
+				}
+				if requests == 2 {
+					if len(p.Tools) > 0 || p.Messages[len(p.Messages)-2].Role != "tool" || p.Cap > tc.tokens-spent {
+						t.Error("invalid final synthesis request")
+					}
+				}
+				var response map[string]any
+				json.Unmarshal(turns[requests], &response)
+				if tc.class == "tokens" && requests == 2 {
+					response["usage"] = map[string]int{"completion_tokens": 4, "total_tokens": 40}
+					response["choices"] = []any{map[string]any{"message": assistantMessage{"assistant", "12 requests"}}}
+				}
+				spent += []int{15, 13, 0}[requests]
+				requests++
+				json.NewEncoder(w).Encode(response)
+			}))
+			defer srv.Close()
+			cfg := AssistantConfig{Enabled: true, BaseURL: srv.URL, APIKeyEnv: "ASSISTANT_TEST_KEY", MaxRounds: tc.rounds, MaxToolCalls: tc.calls, MaxTokens: tc.tokens}
+			t.Setenv(cfg.APIKeyEnv, "fixture")
+			answer, _, err := (&Service{httpClient: srv.Client()}).runAssistantModel(context.Background(), cfg, []assistantMessage{{"user", "Summarize and chart request volume"}}, assistantReadToolDefinitions(), func(string, json.RawMessage) (any, error) { reads++; return map[string]int{"requests": 12}, nil })
+			if err != nil || reads != 2 || requests != 3 || !strings.Contains(answer, "12") || !strings.Contains(answer, "("+tc.class+")") {
+				t.Fatalf("calls=%d reads=%d answer=%q err=%v", requests, reads, answer, err)
+			}
+		})
+	}
+}
+func TestAssistantAdmissionLimits(t *testing.T) {
+	cfg := AssistantConfig{RequestsPerMinute: 1, DailyTokenBudget: 16}
+	var limits assistantLimits
+	if _, f := limits.reserve(cfg, 17); f.class != "daily-budget" {
+		t.Fatal(f)
+	}
+	if _, f := limits.reserve(cfg, 8); f.class != "" {
+		t.Fatal(f)
+	}
+	if _, f := limits.reserve(cfg, 8); f.class != "rate-limit" {
+		t.Fatal(f)
 	}
 }

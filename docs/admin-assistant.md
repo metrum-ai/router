@@ -14,6 +14,8 @@ server:
       provider: openai
       model: gpt-6-luna
       api_key_env: OPENAI_API_KEY
+      max_rounds: 12
+      max_tool_calls: 24
       max_tokens: 2048
       requests_per_minute: 12
       daily_token_budget: 500000
@@ -25,6 +27,8 @@ For OpenRouter, set `provider: openrouter`, `api_key_env: OPENROUTER_API_KEY`, a
 Open `/admin/` to chat. If the deployment sets a custom console prefix, open that root with a trailing slash. When the assistant is disabled or the user lacks the assistant grant, the console opens the reports overview. Each inline report links to its full page.
 
 Ask “Chart requests by hour for the last 24 hours.” The router validates the tool parameters and obtains the series from the same scoped usage report as the console. Only server-generated series are passed to the chart renderer. Conversation history stays in the browser for the current view. The configured model receives conversation text and authorized tool results.
+
+Each run permits up to 12 model rounds and 24 tool calls. Operators can lower either bound. The router reserves up to one quarter of the completion token allowance (at most 512 tokens) for one final answer with tools disabled. When a bound is reached, the answer identifies the limit and uses the results gathered so far.
 
 Request and token counters apply per router process. The minute counter uses UTC minute boundaries. The token counter resets at UTC midnight and on process restart. A turn that exceeds an admission limit receives HTTP 429.
 

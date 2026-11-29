@@ -39,7 +39,7 @@ func TestAssistantProviderFailureAllowlist(t *testing.T) {
 	for _, tc := range []struct {
 		err   error
 		class string
-	}{{context.Canceled, "assistant-canceled"}, {context.DeadlineExceeded, "assistant-timeout"}, {errAssistantLimit, "assistant-limit"}, {errAssistantCall, "tool-call-invalid"}, {errAssistantTool, "tool-failed"}, {errors.New("private details"), "assistant-failed"}} {
+	}{{context.Canceled, "assistant-canceled"}, {context.DeadlineExceeded, "assistant-timeout"}, {errAssistantSize, "message-size"}, {errAssistantCall, "tool-call-invalid"}, {errAssistantTool, "tool-failed"}, {errors.New("private details"), "assistant-failed"}} {
 		f := classifyAssistantFailure(tc.err)
 		if f.class != tc.class || strings.Contains(f.reason, "private details") {
 			t.Errorf("unexpected classification %+v", f)

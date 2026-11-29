@@ -21,7 +21,9 @@ const runErrors = new Map<string, string>([
   ["provider-auth", "The model provider denied access. Check its configured credentials."],
   ["provider-rate-limit", "The model provider reached its rate or quota limit."],
   ["provider-unavailable", "The model provider is unavailable. Try again later."],
-  ["assistant-limit", "The assistant reached its processing limit."],
+  ["rate-limit", "Too many assistant requests this minute. Try again next minute."],
+  ["daily-budget", "The daily assistant token budget is exhausted. Try again after midnight UTC."],
+  ["message-size", "The assistant conversation exceeded its size limit."],
   ["assistant-input", "The assistant could not accept this input."],
   ["tool-failed", "The assistant could not complete a read tool."],
   ["tool-call-invalid", "The model requested an invalid or unavailable tool."],
@@ -33,7 +35,7 @@ const runErrors = new Map<string, string>([
 ]);
 
 class AssistantHTTPError extends Error {
-  constructor(status: number) {
+  constructor(status: number, code?: string | null) {
     const reasons: Record<number, string> = {
       400: "The assistant rejected the request.",
       401: "Your console session needs authentication.",
@@ -44,7 +46,7 @@ class AssistantHTTPError extends Error {
       503: "The assistant service is unavailable. Try again later.",
       504: "The assistant request timed out. Try again.",
     };
-    super(`${reasons[status] ?? "Assistant request failed."} (HTTP ${status})`);
+    super(code && runErrors.has(code) ? `${runErrors.get(code)} (${code})` : `${reasons[status] ?? "Assistant request failed."} (HTTP ${status})`);
   }
 }
 
@@ -57,7 +59,7 @@ async function runRequest(_url: RequestInfo | URL, init?: RequestInit) {
   const headers = new Headers(init?.headers);
   headers.set("X-CSRF-Token", csrf_token);
   const response = await fetch(consoleURL("api/assistant/agent/default/run"), { ...init, ...options, method: "POST", headers });
-  if (!response.ok) throw new AssistantHTTPError(response.status);
+  if (!response.ok) throw new AssistantHTTPError(response.status, response.headers.get("X-Assistant-Error-Class"));
   return response;
 }
 

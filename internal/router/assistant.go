@@ -24,6 +24,8 @@ type AssistantConfig struct {
 	BaseURL            string `yaml:"base_url" json:"base_url"`
 	Model              string `yaml:"model" json:"model"`
 	APIKeyEnv          string `yaml:"api_key_env" json:"api_key_env"`
+	MaxRounds          int    `yaml:"max_rounds" json:"max_rounds"`
+	MaxToolCalls       int    `yaml:"max_tool_calls" json:"max_tool_calls"`
 	MaxTokens          int    `yaml:"max_tokens" json:"max_tokens"`
 	RequestsPerMinute  int    `yaml:"requests_per_minute" json:"requests_per_minute"`
 	DailyTokenBudget   int    `yaml:"daily_token_budget" json:"daily_token_budget"`
@@ -32,6 +34,12 @@ type AssistantConfig struct {
 }
 
 func (a *AssistantConfig) defaults() {
+	if a.MaxRounds == 0 {
+		a.MaxRounds = 12
+	}
+	if a.MaxToolCalls == 0 {
+		a.MaxToolCalls = 24
+	}
 	if !a.Enabled {
 		return
 	}
@@ -76,7 +84,7 @@ func (a AssistantConfig) validate() error {
 	}
 	timeout, err := time.ParseDuration(a.Timeout)
 	u, e := url.Parse(a.BaseURL)
-	if err != nil || timeout <= 0 || timeout > 5*time.Minute || e != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") || u.User != nil || a.MaxTokens <= 0 || a.MaxTokens > 32768 || a.RequestsPerMinute <= 0 || a.DailyTokenBudget <= 0 {
+	if err != nil || timeout <= 0 || timeout > 5*time.Minute || e != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") || u.User != nil || a.MaxRounds < 1 || a.MaxRounds > 12 || a.MaxToolCalls < 1 || a.MaxToolCalls > 24 || a.MaxTokens <= 0 || a.MaxTokens > 32768 || a.RequestsPerMinute <= 0 || a.DailyTokenBudget <= 0 {
 		return errors.New("invalid server.admin_reports.assistant endpoint, timeout or limits")
 	}
 	return nil
@@ -90,7 +98,7 @@ type assistantLimits struct {
 	requests, tokens int
 }
 
-func (l *assistantLimits) reserve(a AssistantConfig, n int) (func(int), bool) {
+func (l *assistantLimits) reserve(a AssistantConfig, n int) (func(int), assistantFailure) {
 	now := time.Now().Unix()
 	day := now / 86400
 	l.mu.Lock()
@@ -103,8 +111,11 @@ func (l *assistantLimits) reserve(a AssistantConfig, n int) (func(int), bool) {
 		l.minute = now / 60
 		l.requests = 0
 	}
-	if l.requests >= a.RequestsPerMinute || n > a.DailyTokenBudget-l.tokens {
-		return nil, false
+	if l.requests >= a.RequestsPerMinute {
+		return nil, errAssistantRate
+	}
+	if n > a.DailyTokenBudget-l.tokens {
+		return nil, errAssistantDaily
 	}
 	l.requests++
 	l.tokens += n
@@ -114,7 +125,7 @@ func (l *assistantLimits) reserve(a AssistantConfig, n int) (func(int), bool) {
 		if l.day == day && used > 0 {
 			l.tokens += used - n
 		}
-	}, true
+	}, assistantFailure{}
 }
 
 type assistantRunInput struct {
@@ -271,6 +282,7 @@ func logAssistantFailure(f assistantFailure) {
 
 func rejectAssistantRun(w http.ResponseWriter, r *http.Request, status int, f assistantFailure) {
 	noteAssistantFailure(r, f)
+	w.Header().Set("X-Assistant-Error-Class", f.class)
 	http.Error(w, f.reason, status)
 }
 
@@ -302,9 +314,9 @@ func (s *Service) serveAssistantRun(w http.ResponseWriter, r *http.Request, sub 
 		rejectAssistantRun(w, r, http.StatusBadRequest, errAssistantInput)
 		return
 	}
-	finish, ok := s.assistantLimits.reserve(a, size+a.MaxTokens)
-	if !ok {
-		rejectAssistantRun(w, r, http.StatusTooManyRequests, errAssistantLimit)
+	finish, admission := s.assistantLimits.reserve(a, size+a.MaxTokens)
+	if admission.class != "" {
+		rejectAssistantRun(w, r, http.StatusTooManyRequests, admission)
 		return
 	}
 	timeout, _ := time.ParseDuration(a.Timeout)
