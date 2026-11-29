@@ -27,7 +27,7 @@ var errVisualLayout = errors.New("invalid assistant visual layout")
 func assistantVisualDefinition() map[string]any {
 	return map[string]any{"type": "function", "function": map[string]any{
 		"name":        "generateSandboxedUi",
-		"description": `Build a read-only layout with section and div containers. Put an empty div with data-source and optional data-args (a JSON object) wherever authorized data should appear. Use getMetricSeries (metric, optional group_by and step), getReportSummary, listRequests, getRequest (request_id), or getSecurityEvents. Time filters are since or from/to; list reads also accept limit (1–100). Use h2, h3, p or span for short labels such as Requests or Security events. Provide no measurements or code. Example: <section><h2>Requests</h2><div data-source="getMetricSeries" data-args='{"metric":"requests"}'></div></section>`,
+		"description": `For an explicitly requested custom report layout, build a read-only layout with section and div containers. For an ordinary chart request use chart_metrics. Put an empty div with data-source and optional data-args (a JSON object) wherever authorized data should appear. Use getMetricSeries (metric, optional group_by and step), getReportSummary, listRequests, getRequest (request_id), or getSecurityEvents. Time filters are since or from/to; list reads also accept limit (1–100). Use h2, h3, p or span for short labels such as Requests or Security events. Provide no measurements or code. Example: <section><h2>Requests</h2><div data-source="getMetricSeries" data-args='{"metric":"requests"}'></div></section>`,
 		"parameters":  map[string]any{"type": "object", "additionalProperties": false, "required": []string{"html"}, "properties": map[string]any{"html": map[string]any{"type": "string", "minLength": 1, "maxLength": visualHTMLLimit}}},
 	}}
 }
@@ -145,7 +145,7 @@ func visualSourceArgs(source, raw string) (string, error) {
 // report labels, including when the input spells a character as an entity.
 func visualLabel(text string) bool {
 	switch strings.ToLower(strings.TrimSpace(text)) {
-	case "", "overview", "summary", "usage", "usage overview", "report summary", "metrics", "requests", "recent requests", "request details", "security", "security events", "cost", "latency", "throughput", "cache", "tokens", "errors", "savings":
+	case "", "overview", "summary", "usage", "usage overview", "report summary", "metrics", "requests", "recent requests", "request details", "security", "security events", "cost", "latency", "throughput", "cache", "tokens", "token usage by provider", "errors", "savings":
 		return true
 	}
 	return false

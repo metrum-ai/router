@@ -353,7 +353,16 @@ func (s *Service) serveAssistantRun(w http.ResponseWriter, r *http.Request, sub 
 	}
 	event("RUN_STARTED", map[string]any{"threadId": input.ThreadID, "runId": input.RunID})
 	sequence := 0
-	text, used, err := s.runAssistantModel(ctx, a, messages, tools, func(name string, args json.RawMessage) (any, error) {
+	textID := input.RunID + "-answer"
+	textOpen := false
+	onText := func(delta string) {
+		if !textOpen {
+			event("TEXT_MESSAGE_START", map[string]any{"messageId": textID, "role": "assistant"})
+			textOpen = true
+		}
+		event("TEXT_MESSAGE_CONTENT", map[string]any{"messageId": textID, "delta": delta})
+	}
+	used, err := s.runAssistantPi(ctx, a, messages, tools, func(name string, args json.RawMessage) (any, error) {
 		if name != "getAdminReportSummary" && name != "chart_metrics" && name != "generateSandboxedUi" {
 			return nil, errors.New("unavailable tool")
 		}
@@ -369,8 +378,13 @@ func (s *Service) serveAssistantRun(w http.ResponseWriter, r *http.Request, sub 
 			result, err = s.assistantReadTool(r.WithContext(ctx), sub, name, args)
 		}
 		status := 200
+		resultContent := "OK"
 		if err != nil {
-			status = 403
+			issue := classifyAssistantToolError(err)
+			failureJSON, _ := json.Marshal(map[string]assistantToolError{"error": issue})
+			resultContent = string(failureJSON)
+			slog.Warn("assistant_tool_failed", "tool", name, "class", issue.Class)
+			status = map[string]int{"invalid-arguments": 400, "forbidden": 403, "not-found": 404, "unavailable": 503, "internal": 500}[issue.Class]
 		}
 		s.recordAdminSecurityAccess(r, sub, status, "", "admin:assistant", name)
 		safeArgs := string(args)
@@ -379,12 +393,15 @@ func (s *Service) serveAssistantRun(w http.ResponseWriter, r *http.Request, sub 
 		}
 		event("TOOL_CALL_ARGS", map[string]any{"toolCallId": id, "delta": safeArgs})
 		event("TOOL_CALL_END", map[string]any{"toolCallId": id})
-		event("TOOL_CALL_RESULT", map[string]any{"messageId": id + "-result", "toolCallId": id, "content": http.StatusText(status), "role": "tool"})
+		event("TOOL_CALL_RESULT", map[string]any{"messageId": id + "-result", "toolCallId": id, "content": resultContent, "role": "tool"})
 		if err == nil && name != "generateSandboxedUi" {
 			event("CUSTOM", map[string]any{"name": name, "value": result})
 		}
 		return result, err
-	})
+	}, onText)
+	if textOpen {
+		event("TEXT_MESSAGE_END", map[string]any{"messageId": textID})
+	}
 	finish(used)
 	if err != nil {
 		failure := classifyAssistantFailure(err)
@@ -392,10 +409,6 @@ func (s *Service) serveAssistantRun(w http.ResponseWriter, r *http.Request, sub 
 		event("RUN_ERROR", map[string]any{"message": failure.reason, "code": failure.class})
 		return
 	}
-	id := input.RunID + "-answer"
-	event("TEXT_MESSAGE_START", map[string]any{"messageId": id, "role": "assistant"})
-	event("TEXT_MESSAGE_CONTENT", map[string]any{"messageId": id, "delta": text})
-	event("TEXT_MESSAGE_END", map[string]any{"messageId": id})
 	event("RUN_FINISHED", map[string]any{"threadId": input.ThreadID, "runId": input.RunID})
 }
 

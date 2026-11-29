@@ -1,0 +1,207 @@
+// Copyright 2026 Metrum AI
+// SPDX-License-Identifier: Apache-2.0
+
+package router
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"crypto/rand"
+	"crypto/subtle"
+	"encoding/base64"
+	"encoding/json"
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"strings"
+	"sync"
+	"time"
+)
+
+// assistantRelay grants one run access to one configured model endpoint.
+type assistantRelay struct {
+	URL, Token              string
+	server                  *http.Server
+	mu                      sync.Mutex
+	rounds, remaining, used int
+	active                  chan struct{}
+	closed                  bool
+	cancel                  context.CancelFunc
+	failure                 error
+}
+
+func (a *assistantRelay) Close() {
+	a.mu.Lock()
+	a.closed = true
+	active := a.active
+	a.mu.Unlock()
+	a.cancel()
+	_ = a.server.Close()
+	if active != nil {
+		<-active
+	}
+}
+func (a *assistantRelay) Usage() int     { a.mu.Lock(); defer a.mu.Unlock(); return a.used }
+func (a *assistantRelay) Failure() error { a.mu.Lock(); defer a.mu.Unlock(); return a.failure }
+func (s *Service) newAssistantRelay(ctx context.Context, cfg AssistantConfig) (*assistantRelay, error) {
+	cfg.defaults()
+	endpoint, err := upstreamEndpoint(cfg.BaseURL, "openai-chat", Target{})
+	key := os.Getenv(cfg.APIKeyEnv)
+	if err != nil || key == "" || s.httpClient == nil || cfg.MaxTokens < 1 || cfg.MaxRounds < 1 {
+		return nil, errAssistantConfig
+	}
+	listener, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		return nil, errAssistantNetwork
+	}
+	var secret [32]byte
+	rand.Read(secret[:])
+	ctx, cancel := context.WithCancel(ctx)
+	a := &assistantRelay{cancel: cancel, URL: "http://" + listener.Addr().String() + "/v1", Token: base64.RawURLEncoding.EncodeToString(secret[:]), remaining: cfg.MaxTokens}
+	client := *s.httpClient
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	a.server = &http.Server{BaseContext: func(net.Listener) context.Context { return ctx }, ReadHeaderTimeout: 3 * time.Second, IdleTimeout: 5 * time.Second, MaxHeaderBytes: 8192}
+	a.server.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "POST" || r.URL.RequestURI() != "/v1/chat/completions" || subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+a.Token)) != 1 {
+			http.NotFound(w, r)
+			return
+		}
+		var p map[string]json.RawMessage
+		raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, assistantModelBytes))
+		if err != nil || json.Unmarshal(raw, &p) != nil {
+			http.Error(w, "invalid request", 400)
+			return
+		}
+		var model string
+		var stream bool
+		if json.Unmarshal(p["model"], &model) != nil || model != cfg.Model || json.Unmarshal(p["stream"], &stream) != nil || !stream {
+			http.Error(w, "invalid model request", 400)
+			return
+		}
+		a.mu.Lock()
+		if a.closed {
+			a.mu.Unlock()
+			http.NotFound(w, r)
+			return
+		}
+		if a.active != nil || a.remaining <= 0 || a.rounds >= cfg.MaxRounds+1 || (a.rounds >= cfg.MaxRounds && len(p["tools"]) > 0) {
+			if a.remaining <= 0 {
+				a.failure = errAssistantTokens
+			} else {
+				a.failure = errAssistantRounds
+			}
+			a.mu.Unlock()
+			http.Error(w, "run limit reached", 429)
+			return
+		}
+		cap := a.remaining
+		if len(p["tools"]) > 0 {
+			cap -= min(512, (cfg.MaxTokens+3)/4)
+		}
+		if cap <= 0 {
+			a.failure = errAssistantTokens
+			a.mu.Unlock()
+			http.Error(w, "tool budget exhausted", 429)
+			return
+		}
+		a.active = make(chan struct{})
+		a.rounds++
+		a.mu.Unlock()
+		var failure error
+		var done bool
+		defer func() {
+			a.mu.Lock()
+			close(a.active)
+			a.active = nil
+			if failure != nil {
+				a.failure = failure
+			}
+			a.mu.Unlock()
+			if done && failure == nil {
+				_, _ = io.WriteString(w, "data: [DONE]\n\n")
+			}
+		}()
+		for _, k := range []string{"max_tokens", "max_completion_tokens"} {
+			var n int
+			if json.Unmarshal(p[k], &n) == nil && n > 0 {
+				cap = min(n, cap)
+			}
+			delete(p, k)
+		}
+		p["max_completion_tokens"], _ = json.Marshal(cap)
+		p["stream_options"] = json.RawMessage(`{"include_usage":true}`)
+		if cfg.Provider == "openai" && cfg.Model == "gpt-6-luna" && len(p["tools"]) > 0 {
+			p["reasoning_effort"] = json.RawMessage(`"none"`)
+		}
+		raw, _ = json.Marshal(p)
+		req, err := http.NewRequestWithContext(r.Context(), "POST", endpoint, bytes.NewReader(raw))
+		if err != nil {
+			failure = errAssistantConfig
+			http.Error(w, "invalid upstream", 502)
+			return
+		}
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Authorization", "Bearer "+key)
+		resp, err := client.Do(req)
+		if err != nil {
+			failure = errAssistantNetwork
+			http.Error(w, "upstream unavailable", 502)
+			return
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode != 200 {
+			failure = assistantProviderFailure(resp)
+			http.Error(w, "model request rejected", 502)
+			return
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		scanner := bufio.NewScanner(resp.Body)
+		scanner.Buffer(make([]byte, 4096), assistantModelBytes)
+		total, completion, size := 0, 0, 0
+		for scanner.Scan() {
+			line := scanner.Text()
+			size += len(line) + 1
+			if size > 4*assistantModelBytes {
+				failure = errAssistantSize
+				break
+			}
+			if payload, ok := strings.CutPrefix(line, "data:"); ok {
+				if strings.TrimSpace(payload) == "[DONE]" {
+					done = true
+					break
+				}
+				var chunk struct {
+					Usage *struct {
+						Total      int `json:"total_tokens"`
+						Completion int `json:"completion_tokens"`
+					} `json:"usage"`
+				}
+				if json.Unmarshal([]byte(payload), &chunk) == nil && chunk.Usage != nil {
+					total = chunk.Usage.Total
+					completion = chunk.Usage.Completion
+				}
+			}
+			if _, err = io.WriteString(w, line+"\n"); err != nil {
+				break
+			}
+			if line == "" {
+				_ = http.NewResponseController(w).Flush()
+			}
+		}
+		if scanner.Err() != nil {
+			failure = errAssistantNetwork
+		}
+		if total <= 0 || completion < 0 || completion > cap || total < completion {
+			total = cap
+			completion = cap
+		}
+		a.mu.Lock()
+		a.remaining -= completion
+		a.used += min(total, assistantModelBytes*2)
+		a.mu.Unlock()
+	})
+	go func() { _ = a.server.Serve(listener) }()
+	return a, nil
+}

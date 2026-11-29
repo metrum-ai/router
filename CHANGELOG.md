@@ -6,6 +6,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Added
+
+- The admin console assistant runs Pi in an isolated system-Node child. It can chart authorized report data and render validated custom layouts using read-only session-scoped functions.
+
 ### Removed
 
 - Removed unsupported router Docker and Compose build, packaging, and deployment tooling (#1212). Hardware reference configurations, sizing notes, and historical results remain available.
@@ -68,8 +72,6 @@ before upgrading from v4.8.0.
 - v5.0.0 removes caller `token_sha256` verifiers. Non-empty legacy fields fail at load; empty legacy fields are ignored; migrate held tokens with `metrum-ai-routerctl callers migrate-legacy --config <config.yaml> --id <caller-id> --token-file <private-file>` (or `--token-file -` for stdin) or rotate them. Migration preserves status and unknown entropy; disabled or revoked callers are cleaned without receiving a token. Rotation preserves status and revocation metadata; use `--reactivate` only to explicitly restore access. Token generation and rotation now emit only salted verifiers.
 
 ### Added
-
-- The admin assistant can render validated custom report layouts with audited session-scoped reads in an isolated frame.
 
 - Add an optional admin Unix socket with configurable owner/mode and `metrum-ai-routerctl --socket` transport; existing authentication and authorization stay in force.
 - Governed per-domain fine-tuning operator workflow: opt-in encrypted capture, DLP-filtered export, external training and preregistered gates, bounded shadow, audited promotion, one-call rollback, and independent retention for copied datasets.

@@ -9,7 +9,7 @@ export type Args = Record<string, string | number>;
 export type Binding = { name: Operation; args: Args };
 export type LayoutNode = { tag: string; children: (string | LayoutNode)[]; binding?: Binding };
 
-const labels = new Set(["overview", "summary", "usage", "usage overview", "report summary", "metrics", "requests", "recent requests", "request details", "security", "security events", "cost", "latency", "throughput", "cache", "tokens", "errors", "savings"]);
+const labels = new Set(["overview", "summary", "usage", "usage overview", "report summary", "metrics", "requests", "recent requests", "request details", "security", "security events", "cost", "latency", "throughput", "cache", "tokens", "token usage by provider", "errors", "savings"]);
 const metrics = ["requests", "cost", "latency", "throughput", "cache", "cache_hit_rate", "tokens", "errors_fallbacks", "error_fallback_rates"];
 
 export function validArgs(name: string, args: unknown): args is Args {

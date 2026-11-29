@@ -1,10 +1,13 @@
 // Copyright 2026 Metrum AI
 // SPDX-License-Identifier: Apache-2.0
 
+//go:build assistant_embed
+
 package router
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/cookiejar"
@@ -16,6 +19,7 @@ import (
 )
 
 func TestAssistantConsoleTurn(t *testing.T) {
+	t.Setenv("DATA_DIR", t.TempDir())
 	const password = "preview-test-password"
 	t.Setenv("ASSISTANT_TEST_HASH", mustBcryptHash(t, password))
 	t.Setenv("ASSISTANT_TEST_MODEL_KEY", "test-fixture")
@@ -31,7 +35,7 @@ func TestAssistantConsoleTurn(t *testing.T) {
 			Tools    []json.RawMessage
 			Messages []struct {
 				Role    string
-				Content string
+				Content json.RawMessage
 			}
 		}
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Model != "gpt-6-luna" || len(req.Tools) != 3 {
@@ -43,13 +47,29 @@ func TestAssistantConsoleTurn(t *testing.T) {
 			writeJSON(w, 400, map[string]any{"error": map[string]any{"type": "invalid_request_error", "param": "reasoning_effort", "code": nil}})
 			return
 		}
-		var turn any = map[string]any{"role": "assistant", "content": "Chart ready."}
+		w.Header().Set("Content-Type", "text/event-stream")
+		delta := map[string]any{"role": "assistant", "content": "Chart ready."}
+		finish := "stop"
 		if req.Messages[len(req.Messages)-1].Role != "tool" {
-			w.Header().Set("Content-Type", "application/json")
-			_, _ = w.Write(recorded)
-			return
+			var fixture struct {
+				Choices []struct {
+					Message struct {
+						ToolCalls []map[string]any `json:"tool_calls"`
+					}
+				}
+			}
+			if json.Unmarshal(recorded, &fixture) != nil {
+				t.Error("invalid chart fixture")
+				return
+			}
+			calls := fixture.Choices[0].Message.ToolCalls
+			calls[0]["index"] = 0
+			delta = map[string]any{"role": "assistant", "tool_calls": calls}
+			finish = "tool_calls"
 		}
-		writeJSON(w, 200, map[string]any{"choices": []any{map[string]any{"message": turn}}, "usage": map[string]int{"completion_tokens": 5, "total_tokens": 50}})
+		chunk := map[string]any{"id": "fixture", "model": req.Model, "choices": []any{map[string]any{"index": 0, "delta": delta, "finish_reason": finish}}, "usage": map[string]int{"completion_tokens": 5, "total_tokens": 50, "prompt_tokens": 45}}
+		body, _ := json.Marshal(chunk)
+		fmt.Fprintf(w, "data: %s\n\ndata: [DONE]\n\n", body)
 	}))
 	defer provider.Close()
 	dir := t.TempDir()

@@ -9,6 +9,10 @@ doc_type: reference
 
 The source tree no longer includes the Compose bundles or their upgrade scripts. Before retiring an existing stack, record the configuration and database locations, drain traffic, and back up the configuration, credentials and usage database. Install the [release binary](/docs/installation/binary) and point it at the existing configuration and persistent storage. Complete the migration checks and verify readiness before switching traffic. Kubernetes deployments continue to supply their own router image.
 
+## System-Node assistant preview
+
+For this preview, put Node 24 on the service PATH and set `DATA_DIR` to a private writable directory. The binary materializes the bundled Pi application there on first use. The router keeps the configured model provider credential in its own process. The disabled assistant requires no Node installation.
+
 ## v5.1.0 console bookmarks and proxy paths
 
 The default browser console root moves to `/admin`. An explicit `server.admin_reports.path_prefix` remains the console root, including `/admin/reports` from an existing configuration. Remove that setting to adopt the new default. Update reverse-proxy rules to forward the console pages, `{root}/static/`, `{root}/api/`, and the existing `/admin/auth/` login endpoints to the serving port. Keep the machine API on its admin listener.

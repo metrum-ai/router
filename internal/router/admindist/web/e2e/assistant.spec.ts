@@ -173,14 +173,14 @@ test("native activity renderer reads through an opaque frame using session CSRF"
   });
   await page.route("**/api/assistant/csrf", route => route.fulfill({ json: { csrf_token: "test-csrf" } }));
   const bindings = [
-    { name: "getReportSummary", args: { since: "6h" } }, { name: "getMetricSeries", args: { metric: "requests" } },
+    { name: "getReportSummary", args: { since: "6h" } }, { name: "getMetricSeries", args: { metric: "tokens", group_by: "provider" } },
     { name: "listRequests", args: { limit: 1 } }, { name: "getRequest", args: { request_id: "sample" } },
     { name: "getSecurityEvents", args: { since: "1h" } },
   ];
   let runs = 0;
   await page.route("**/api/assistant/agent/default/run", route => {
     const { threadId, runId } = route.request().postDataJSON();
-    const html = runs++ === 0 ? "<section><h2>Summary</h2>" + bindings.map(b => `<div data-source="${b.name}" data-args='${JSON.stringify(b.args)}'></div>`).join("") + "</section>" :
+    const html = runs++ === 0 ? "<section><h2>Token usage by provider</h2>" + bindings.map(b => `<div data-source="${b.name}" data-args='${JSON.stringify(b.args)}'></div>`).join("") + "</section>" :
       '<section><a href="https://example.invalid">Overview</a></section>';
     const activity = { messageId: runId + "-visual", activityType: "open-generative-ui" };
     const events = [
@@ -201,7 +201,7 @@ test("native activity renderer reads through an opaque frame using session CSRF"
   await expect(frame).toHaveAttribute("sandbox", "allow-scripts");
   await expect(frame).toHaveAttribute("src", baseURL + prefix + "/api/assistant/sandbox/frame");
   const body = frame.contentFrame().locator("body");
-  await expect(body).toContainText("Summary");
+  await expect(body).toContainText("Token usage by provider");
   await expect(body.getByRole("table")).toHaveCount(5);
   await expect(body.getByRole("table").first()).toContainText("500");
   await expect(body).toContainText("denied");

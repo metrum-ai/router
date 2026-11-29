@@ -105,3 +105,11 @@ func TestAssistantVisualBounds(t *testing.T) {
 		}
 	}
 }
+
+// Recorded layout shape from gpt-6-luna on preview ec49ce7a.
+func TestAssistantProviderTokensVisual(t *testing.T) {
+	const layout = `<section><h2>Token usage by provider</h2><div data-source="getMetricSeries" data-args='{"metric":"tokens","group_by":"provider"}'></div></section>`
+	if _, err := assistantVisualHTML(layout); err != nil {
+		t.Fatal(err)
+	}
+}

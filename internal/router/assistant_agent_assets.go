@@ -1,0 +1,169 @@
+// Copyright 2026 Metrum AI
+// SPDX-License-Identifier: Apache-2.0
+
+//go:build assistant_embed
+
+package router
+
+import (
+	"archive/tar"
+	"bytes"
+	"compress/gzip"
+	"crypto/sha256"
+	_ "embed"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+)
+
+//go:generate python3 ../../scripts/package_assistant_agent.py
+//go:embed assistantassets/pi-agent.tar.gz
+var assistantAgentArchive []byte
+
+// materializeAssistantAgent publishes a complete immutable runtime tree. Concurrent
+// starters can prepare separate staging directories; only a complete tree becomes visible.
+func materializeAssistantAgent(dataDir string) (string, error) {
+	if dataDir == "" {
+		return "", errors.New("assistant data directory is required")
+	}
+	root, err := filepath.Abs(dataDir)
+	if err != nil {
+		return "", err
+	}
+	if err := os.MkdirAll(root, 0700); err != nil {
+		return "", err
+	}
+	for _, part := range []string{"agent", "runtime"} {
+		root = filepath.Join(root, part)
+		if err := os.Mkdir(root, 0700); err != nil && !errors.Is(err, fs.ErrExist) {
+			return "", err
+		}
+		st, err := os.Lstat(root)
+		if err != nil {
+			return "", err
+		}
+		if !st.IsDir() || st.Mode().Perm()&0077 != 0 {
+			return "", fmt.Errorf("assistant runtime directory must be private: %s", root)
+		}
+	}
+	digest := sha256.Sum256(assistantAgentArchive)
+	target := filepath.Join(root, fmt.Sprintf("%x", digest))
+	entry := filepath.Join(target, "adapter.mjs")
+	if _, err := os.Lstat(target); err == nil {
+		return entryIfVerified(target, entry)
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return "", err
+	}
+	stage, err := os.MkdirTemp(root, ".extract-")
+	if err != nil {
+		return "", err
+	}
+	defer os.RemoveAll(stage)
+	if err := processAssistantArchive(stage, true); err != nil {
+		return "", err
+	}
+	if err := os.Rename(stage, target); err != nil {
+		if _, statErr := os.Lstat(target); statErr == nil {
+			return entryIfVerified(target, entry)
+		}
+		return "", err
+	}
+	return entry, nil
+}
+
+func entryIfVerified(root, entry string) (string, error) {
+	if err := processAssistantArchive(root, false); err != nil {
+		return "", fmt.Errorf("verify assistant runtime: %w", err)
+	}
+	return entry, nil
+}
+
+// On reuse, reject extra files as well as changes to expected files. Node's
+// package resolution can be affected by an extra package.json or node_modules.
+func processAssistantArchive(root string, extract bool) error {
+	existing := map[string]bool{}
+	if !extract {
+		err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			info, err := d.Info()
+			if err != nil {
+				return err
+			}
+			if !info.IsDir() && !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 {
+				return fmt.Errorf("invalid runtime file mode at %s", path)
+			}
+			if path != root {
+				existing[path] = true
+			}
+			return nil
+		})
+		if err != nil {
+			return err
+		}
+	}
+	gz, err := gzip.NewReader(bytes.NewReader(assistantAgentArchive))
+	if err != nil {
+		return err
+	}
+	defer gz.Close()
+	tr := tar.NewReader(gz)
+	for {
+		h, err := tr.Next()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Localize(h.Name)
+		if err != nil || !filepath.IsLocal(rel) || h.Typeflag != tar.TypeReg {
+			return errors.New("invalid embedded assistant runtime entry")
+		}
+		path := filepath.Join(root, rel)
+		if extract {
+			if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+				return err
+			}
+			f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+			if err != nil {
+				return err
+			}
+			_, err = io.CopyN(f, tr, h.Size)
+			if err := errors.Join(err, f.Close()); err != nil {
+				return err
+			}
+			continue
+		}
+		if !existing[path] {
+			return fmt.Errorf("missing runtime file: %s", rel)
+		}
+		for p := path; p != root; p = filepath.Dir(p) {
+			delete(existing, p)
+		}
+		f, err := os.Open(path)
+		if err != nil {
+			return err
+		}
+		actual := sha256.New()
+		size, err := io.Copy(actual, io.LimitReader(f, h.Size+1))
+		if err := errors.Join(err, f.Close()); err != nil {
+			return err
+		}
+		expected := sha256.New()
+		if _, err := io.CopyN(expected, tr, h.Size); err != nil {
+			return err
+		}
+		if size != h.Size || !bytes.Equal(actual.Sum(nil), expected.Sum(nil)) {
+			return fmt.Errorf("runtime file content mismatch: %s", rel)
+		}
+	}
+	if len(existing) != 0 {
+		return errors.New("unexpected file in assistant runtime")
+	}
+	return nil
+}

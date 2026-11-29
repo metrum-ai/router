@@ -22,6 +22,8 @@ server:
       timeout: 50s
 ```
 
+The system-Node preview uses Pi SDK 1.6.0 for model turns and tool execution. Install Node 24 and provide a private writable `DATA_DIR` to the router service. Each run starts with isolated Pi directories and a router-owned working directory. The child receives a short-lived credential for the local model relay. The router authenticates provider requests.
+
 For OpenRouter, set `provider: openrouter`, `api_key_env: OPENROUTER_API_KEY`, and a model ID supported by your OpenRouter account. The default OpenRouter base URL is `https://openrouter.ai/api/v1`. Supply credentials through the router process environment. An unavailable key disables the assistant.
 
 Open `/admin/` to chat. If the deployment sets a custom console prefix, open that root with a trailing slash. When the assistant is disabled or the user lacks the assistant grant, the console opens the reports overview. Each inline report links to its full page.

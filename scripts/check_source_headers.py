@@ -32,7 +32,10 @@ EXCLUDED_PREFIXES = (
     "docs-site/static/vendor/",
     "internal/router/admindist/static/",
 )
-EXCLUDED_FILES = {"internal/router/admindist/index.html"}
+EXCLUDED_FILES = {
+    "internal/router/admindist/index.html",
+    "internal/router/assistantassets/frame.js",  # Vendored JetBrains Websandbox bootstrap.
+}
 
 # Product copyright year for first-party Metrum notices (not third-party NOTICE
 # entries). Update this when the product copyright year changes.
