@@ -1628,6 +1628,7 @@ func loadConfigFile(path string, redactor *secretRedactor) (*Config, error) {
 	if err != nil {
 		return nil, err
 	}
+	cfg.setTLSInstanceBase(cfg.InstanceBaseDir())
 	cfg.secretEnvRefs = envRefs
 	return &cfg, cfg.Validate()
 }

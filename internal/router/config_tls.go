@@ -20,6 +20,7 @@ package router
 import (
 	"crypto/tls"
 	"fmt"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -61,6 +62,8 @@ func validateServerTLS(cfg ServerTLSConfig) error {
 // ValidateListenerTLS and NewListenerTLSManager with ListenerAdmin and
 // "admin.tls".
 type ListenerTLSConfig struct {
+	instanceBase string
+
 	// Mode is off (default) or router. The admin listener also accepts proxy,
 	// which means the certificate is terminated elsewhere and this router holds
 	// none; NewListenerTLSManager then returns no manager.
@@ -302,9 +305,22 @@ func NewListenerTLSManager(cfg ListenerTLSConfig, listener, errorPrefix string) 
 	return manager, nil
 }
 
+// Keep the host-specific base out of canonical documents and exported configurations.
+func (cfg *Config) setTLSInstanceBase(base string) {
+	cfg.Server.TLS.instanceBase = base
+	cfg.Admin.TLS.instanceBase = base
+}
+
 // managerConfig converts the YAML block into the tlsacme configuration.
 func (c ListenerTLSConfig) managerConfig(listener, errorPrefix string) tlsacme.Config {
 	acme := c.ACME
+	cache := strings.TrimSpace(acme.CacheDir)
+	if cache == "" {
+		cache = tlsacme.DefaultCacheDir
+	}
+	if !filepath.IsAbs(cache) {
+		cache = filepath.Join(c.instanceBase, cache)
+	}
 	return tlsacme.Config{
 		Listener:               listener,
 		ErrorPrefix:            errorPrefix,
@@ -317,7 +333,7 @@ func (c ListenerTLSConfig) managerConfig(listener, errorPrefix string) tlsacme.C
 		DirectoryURL:           acme.DirectoryURL,
 		AcceptTOS:              acme.AcceptTOS,
 		AllowInsecureDirectory: acme.AllowInsecureDirectory,
-		CacheDir:               acme.CacheDir,
+		CacheDir:               cache,
 		KeyType:                acme.KeyType,
 		MinVersion:             c.MinVersion,
 		StartupTimeout:         seconds(acme.StartupTimeoutSeconds),

@@ -5,6 +5,10 @@ doc_type: reference
 
 # Upgrade Guide
 
+## Existing ACME caches
+
+The serving and admin ACME listeners now default to the `tls` subdirectory of the instance base (the configuration file’s directory, or its `server.data_dir` override). Relative `cache_dir` values also resolve from the instance base. Before restarting an instance that used the former default, set `server.tls.acme.cache_dir` or `admin.tls.acme.cache_dir` explicitly to `/var/lib/metrum-ai-router/tls` to reuse its account key and certificates. For a previously relative setting, use the absolute path to the existing cache. Run `metrum-ai-routerctl doctor --security --config <file>` to check for the former default directory. The router does not move existing keys or certificates.
+
 ## Upgrading a former Compose installation to v5.1.0
 
 The source tree no longer includes the Compose bundles or their upgrade scripts. Before retiring an existing stack, record the configuration and database locations, drain traffic, and back up the configuration, credentials and usage database. Install the [release binary](/docs/installation/binary) and point it at the existing configuration and persistent storage. Complete the migration checks and verify readiness before switching traffic. Kubernetes deployments continue to supply their own router image.
@@ -29,6 +33,9 @@ The default browser console root moves to `/admin`. An explicit `server.admin_re
 | Security download | `/admin/api/security/export.csv` |
 
 Under the default root, moved page bookmarks return HTTP 308. The previous `/admin/reports/assistant` bookmark redirects to `/admin/`. Browser JSON clients can continue using known `/admin/reports/api/` aliases, which return a `Deprecation` header. Migrate these clients to the area-specific API paths before the next major release. Unknown page and API paths return HTTP 404. Bookmark query parameters carry the selected filters.
+## Issuing honeytokens with v5.1.0
+
+Upgrade the admin server before issuing database-backed honeytokens with the new CLI. Older servers reject the new activation route. A failed or timed-out activation may leave a secured file. Check caller status before retrying with a fresh output path.
 
 ## v5.0.0 - 2026-11-18
 

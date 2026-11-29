@@ -4,6 +4,7 @@
 package smartrouterctl
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -58,6 +59,9 @@ func loadConfigRaw(path string) (*router.Config, error) {
 	return &cfg, nil
 }
 
+// ErrConfigReplaced indicates the rename succeeded before verification failed.
+var ErrConfigReplaced = errors.New("written config failed parse")
+
 // WriteConfigAtomic writes cfg to path after a timestamped sibling backup, then
 // validates YAML types without expanding environment expressions. The migration
 // decoder allows other legacy caller rows to remain until each is migrated.
@@ -90,7 +94,7 @@ func WriteConfigAtomic(path string, cfg *router.Config) (backupPath string, err 
 	tmp := path + ".tmp." + time.Now().UTC().Format("20060102T150405Z")
 	if err := os.WriteFile(tmp, body, 0o600); err != nil {
 		return backupPath, fmt.Errorf(
-			"config directory %s is not writable (%v): run this step with the configuration mounted read-write "+
+			"config directory %s is not writable (%w): run this step with the configuration mounted read-write "+
 				"(for the bundled deployments: ROUTER_CONFIG_MOUNT_MODE=rw)", filepath.Dir(path), err)
 	}
 	if err := os.Rename(tmp, path); err != nil {
@@ -101,7 +105,7 @@ func WriteConfigAtomic(path string, cfg *router.Config) (backupPath string, err 
 	// Full router.LoadConfig validation remains the `config validate` gate once
 	// adjacent env.json and concrete token hashes are present.
 	if _, err := LoadConfigRawForCallerMigration(path); err != nil {
-		return backupPath, fmt.Errorf("written config failed parse: %w", err)
+		return backupPath, fmt.Errorf("%w: %w", ErrConfigReplaced, err)
 	}
 	return backupPath, nil
 }

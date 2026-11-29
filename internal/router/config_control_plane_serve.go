@@ -143,4 +143,5 @@ func loadConfigForServeFromBootstrap(bootstrap *Config) (*Config, error) {
 func (c *Config) inheritBootstrapPaths(bootstrap *Config) {
 	c.baseDir = bootstrap.baseDir
 	c.Server.DataDir = bootstrap.Server.DataDir
+	c.setTLSInstanceBase(c.InstanceBaseDir())
 }
