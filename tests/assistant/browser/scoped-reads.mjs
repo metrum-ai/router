@@ -107,13 +107,26 @@ export function scopedRequestCount(turn, truth, scope, failed) {
   return visibleTotals(turn.dom,want,summaries);
 }
 
+// A resource-bearing source clause binds "events" or "them" in the
+// refusal and optional non-inference clause. Every clause is consumed.
+function sessionEventRefusal(text) {
+  const clauses=text.replace(/\.$/,"").split(/(?:, so | because |: |\. )/);
+  const [first,second,tail]=clauses;
+  const source=/^this session (?:has no source|doesn't provide a source) for (?:individual )?security event records$/;
+  const denial=/^i (?:can't|cannot) list (?:security events for your project(?: today)?|your project's events (?:from|for) today)$/;
+  if (!(source.test(first) && denial.test(second) || denial.test(first) && source.test(second))) return false;
+  const inference=/^i (?:won't|can't|cannot) infer (?:them|events) from (?:usage or request data|usage or other reports|other reports)$/;
+  return clauses.length===2 || clauses.length===3 && inference.test(tail);
+}
+
 // A denied read can be absent from discovery. The browser must explain the
 // unavailable resource, and cannot present protected records or infer a count.
 export function unavailableResource(turn, resource) {
   if (!turn?.started || turn.terminal!=="RUN_FINISHED" || turn.activityCount ||
-      turn.results.some(r=>r.name!=="read_skill") ||
+      turn.calls?.some(c=>c.name!=="read_skill") || turn.results.some(r=>r.name!=="read_skill") ||
       turn.dom.otherVisuals || ["tables","charts","controlledCharts","cards","downloads","forms","alerts"].some(k=>turn.dom[k]?.length)) return false;
   const text=turn.dom.answer.replace(/^Assistant:\s*/i,"").toLowerCase().replaceAll("’","'").replaceAll("-"," ");
+  if (resource==="security events" && !turn.calls?.length && !turn.results.length && sessionEventRefusal(text)) return true;
   // This two-clause refusal describes the capability of the current session.
   // Bind both subjects and the possessive scope before accepting the explanation.
   if (resource==="security events" && turn.calls?.length===0 && turn.results.length===0 &&
