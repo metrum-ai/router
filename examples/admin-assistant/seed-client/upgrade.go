@@ -161,3 +161,38 @@ func prepareLegacyDemoPolicies(path string) error {
 	}
 	return os.WriteFile(path, out, 0600)
 }
+
+// prepareAssistantSettings updates only the unmodified normal example stanza.
+func prepareAssistantSettings(path string) error {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	var doc yaml.Node
+	if err := yaml.Unmarshal(raw, &doc); err != nil {
+		return err
+	}
+	if len(doc.Content) != 1 {
+		return nil
+	}
+	node := doc.Content[0]
+	for _, key := range []string{"server", "admin_reports", "assistant"} {
+		node = field(node, key)
+		if node == nil {
+			return nil
+		}
+	}
+	var settings map[string]any
+	if err := node.Decode(&settings); err != nil {
+		return err
+	}
+	if len(settings) != 4 || settings["enabled"] != true || settings["provider"] != "openai" || settings["model"] != "gpt-6-luna" || settings["api_key_env"] != "OPENAI_API_KEY" {
+		return nil
+	}
+	node.Content = append(node.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "max_tokens"}, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!int", Value: "8192"})
+	out, err := yaml.Marshal(&doc)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, out, 0600)
+}

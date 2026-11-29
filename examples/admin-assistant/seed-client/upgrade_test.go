@@ -6,6 +6,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"gopkg.in/yaml.v3"
@@ -45,5 +46,33 @@ func TestLegacyWriterKeepsOperatorQuotaAndScopedDefaults(t *testing.T) {
 				t.Fatalf("explicit unlimited = %t", got)
 			}
 		})
+	}
+}
+
+func TestPreviewAssistantSettingsUpgrade(t *testing.T) {
+	for _, extra := range []string{"", "max_tokens: 4096", "backend: {mode: external_service}", "requests_per_minute: 90"} {
+		path := filepath.Join(t.TempDir(), "config.yaml")
+		raw := "server:\n  admin_reports:\n    assistant:\n      enabled: true\n      provider: openai\n      model: gpt-6-luna\n      api_key_env: OPENAI_API_KEY\n"
+		if extra != "" {
+			raw += "      " + extra + "\n"
+		}
+		if err := os.WriteFile(path, []byte(raw), 0600); err != nil {
+			t.Fatal(err)
+		}
+		for i := 0; i < 2; i++ {
+			if err := prepareAssistantSettings(path); err != nil {
+				t.Fatal(err)
+			}
+			out, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if extra != "" && string(out) != raw {
+				t.Fatalf("changed override %q", extra)
+			}
+			if extra == "" && strings.Count(string(out), "max_tokens: 8192") != 1 {
+				t.Fatal("missing or duplicate limit")
+			}
+		}
 	}
 }

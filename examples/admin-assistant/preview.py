@@ -203,6 +203,7 @@ def initialize(work, state, binary, mock_port):
         seed_history(directory / "usage.sqlite", scoped_witness=os.getenv("ASSISTANT_EVAL") == "1" and
                      os.getenv("ASSISTANT_EVAL_CHART_SCOPE") == "1")
         (directory / "catalog-v1").touch()
+        (directory / "assistant-settings-v1").touch()
         directory.rename(state)
 
 
@@ -219,9 +220,12 @@ def upgrade_existing(state, binary):
     seed = helper(binary, "seed-client")
     needed = run_step([seed, "needs-quota-upgrade"], state, "active configuration check").strip()
     marker = state / "catalog-v1"
-    catalog = (not marker.exists() and not (state / "config.sqlite").is_symlink()
+    owned = (not (state / "config.sqlite").is_symlink()
                and (state / "bootstrap.yaml").read_bytes() == (EXAMPLE / "bootstrap.yaml").read_bytes())
-    if needed == "false" and not catalog:
+    catalog = owned and not marker.exists()
+    settings_marker = state / "assistant-settings-v1"
+    settings = owned and not settings_marker.exists()
+    if needed == "false" and not catalog and not settings:
         return
     if needed not in ("true", "false"):
         raise SystemExit("unexpected preview configuration check")
@@ -240,11 +244,18 @@ def upgrade_existing(state, binary):
                          "--soft-pct", "85", "--key-soft-pct", "80"]
             run_step([*migration, "--dry-run"], state, "quota migration validation")
             run_step([*migration, "--write"], state, "quota migration")
+        if settings:
+            run_step([seed, "prepare-assistant-settings", staged], state, "assistant settings upgrade")
         if catalog:
             prepare_catalog(state, binary, staged)
         name = "preview-quota-upgrade" if needed == "true" else "preview-catalog-upgrade"
+        if settings and not catalog and needed == "false":
+            name = "preview-assistant-settings-upgrade"
         if staged.read_bytes() == original:
-            finish_catalog_upgrade(state, seed)
+            if catalog:
+                finish_catalog_upgrade(state, seed)
+            if settings:
+                settings_marker.touch()
             return
         # Import and activation are separate supported operations. Reuse an
         # identical draft from an interrupted startup before importing another.
@@ -266,6 +277,8 @@ def upgrade_existing(state, binary):
                  state, "quota configuration activation")
         if catalog:
             finish_catalog_upgrade(state, seed)
+        if settings:
+            settings_marker.touch()
 
 
 def finish_catalog_upgrade(state, seed):

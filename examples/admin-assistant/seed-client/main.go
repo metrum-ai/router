@@ -183,6 +183,8 @@ func main() {
 		err = seed("")
 	case len(os.Args) == 3 && os.Args[1] == "activate-catalog" && (os.Args[2] == "create" || os.Args[2] == "resume"):
 		err = seed(os.Args[2])
+	case len(os.Args) == 3 && os.Args[1] == "prepare-assistant-settings":
+		err = prepareAssistantSettings(os.Args[2])
 	case len(os.Args) == 5 && os.Args[1] == "prepare-catalog":
 		err = prepareCatalog(os.Args[2], os.Args[3], os.Args[4])
 	case len(os.Args) == 2 && os.Args[1] == "needs-quota-upgrade":
