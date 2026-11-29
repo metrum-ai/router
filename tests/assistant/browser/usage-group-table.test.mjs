@@ -71,3 +71,36 @@ test("captions, repeated counts and auxiliary fields agree with the scoped read"
   source.scope={kind:"domain",project:"other"};
   assert.ok(run().length);
 });
+
+test("population captions bind both UTC endpoints and the global all-request source",()=>{
+  const record=JSON.parse(readFileSync(new URL("./fixtures/group-requests.json",import.meta.url)));
+  const turn={...summarize(record.streams[0].events),dom:structuredClone(record.rendered[0])};
+  turn.calls.splice(1); turn.results.splice(1);
+  turn.dom.controlledCharts=[];
+  turn.dom.tables=turn.dom.tables.filter(t=>t.source==="assistant-answer");
+  const source=turn.results[0].value;
+  source.scope={kind:"global"}; source.population="all_requests";
+  source.from="2026-11-28T23:28:56.595865953Z"; source.to="2026-11-29T23:28:56.595865953Z";
+  const host={source:"Usage by model group",headers:["Model group","Requests","Errors","Tokens","Spend (USD)"],
+    rows:source.rows.map(r=>[r.modelGroup,r.requests,r.errors,r.tokens,r.spendUsd].map(String))};
+  turn.dom.tables.push(host);
+  const run=()=>evaluate(spec,{...record,turns:[turn]});
+  const markdown=turn.dom.tables[0];
+  const text=[markdown.headers.map(h=>h.toUpperCase()),...markdown.rows].map(r=>r.join("\t")).join("\n");
+  const range="2026-11-28 23:28:56–2026-11-29 23:28:56 UTC";
+  const caption="Last 24 hours ("+range+"), all requests in the global scope.";
+  for (const line of [caption,caption.replaceAll(":56","").replace(" in the global scope","")]) {
+    turn.dom.answer=text+"\n\n"+line; assert.deepEqual(run(),[]);
+  }
+  for (const line of [caption.replace("28 23:28","28 23:29"),caption.replace("29 23:28:56","29 23:28:55"),
+    caption.replace(" UTC"," PST"),caption.replace("global","tenant"),caption.replace("all requests","all successful requests"),
+    caption+" Excludes failed requests."]) {
+    turn.dom.answer=text+"\n\n"+line; assert.ok(run().length,line);
+  }
+  turn.dom.answer=text+"\n\n"+caption;
+  for (const [field,invalid] of [["population",undefined],["population","requests_with_provider"],["scope",undefined],
+    ["scope",{kind:"domain",project:"demo",environment:"prod"}],["scope",{kind:"global",project:"demo"}]]) {
+    const old=source[field]; source[field]=invalid; assert.ok(run().length); source[field]=old;
+  }
+  host.rows[0][2]="999";assert.ok(run().length);turn.dom.tables.pop();assert.ok(run().length);
+});
