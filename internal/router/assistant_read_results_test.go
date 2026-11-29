@@ -43,7 +43,7 @@ func TestAssistantRememberRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	input["rows"] = []string{"modified"}
-	if string(results["run-tool-1"].data) != `{"rows":["original"]}` || string(out.(map[string]json.RawMessage)["source_tool_call_id"]) != `"run-tool-1"` {
+	if string(results["run-tool-1"].data) != `{"rows":["original"]}` || string(out["source_tool_call_id"]) != `"run-tool-1"` {
 		t.Fatal("cached read must be an immutable snapshot with the emitted tool call id")
 	}
 }

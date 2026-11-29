@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -260,5 +261,71 @@ func TestAssistantCallerQuotaRetryWithDirectoryID(t *testing.T) {
 	policy := result.(assistantKeyResult).EffectiveQuota
 	if policy == nil || policy.Quota.Month.Requests != 80 {
 		t.Fatalf("retry policy: %+v", policy)
+	}
+}
+
+func TestAssistantInventoryCoverage(t *testing.T) {
+	s := assistantKeysTestService(t)
+	_, db := newAdminKeyStoreForTest(t)
+	if err := applyAdminClientSchema(db); err != nil {
+		t.Fatal(err)
+	}
+	s.adminClients = &adminClientStore{db: db, now: time.Now}
+	r := httptest.NewRequest("POST", "/", nil)
+	for _, tc := range []struct {
+		subject string
+		reads   []string
+		want    []map[string]string
+	}{
+		{"basic:pivot", []string{"listCallers"}, []map[string]string{{"listCallers": "read"}}},
+		{"basic:listonly", []string{"listAdminClients"}, []map[string]string{{"listAdminClients": "read"}}},
+		{"basic:operator", []string{"listCallers", "listAdminClients"}, []map[string]string{{"listCallers": "read", "listAdminClients": "unread"}, {"listCallers": "read", "listAdminClients": "read"}}},
+	} {
+		t.Run(tc.subject, func(t *testing.T) {
+			sub := adminAuthSubject{subject: tc.subject, domain: "local/test", source: "basic"}
+			status := map[string]string{}
+			for i, name := range tc.reads {
+				value, err := s.assistantKeyRead(r, sub, name, json.RawMessage("{}"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				fields := map[string]json.RawMessage{}
+				// Even a stale manifest must not reveal a directory outside the current grant.
+				s.addInventoryCoverage(r, sub, map[string]bool{"listCallers": true, "listAdminClients": true}, status, name, value.(assistantKeyResult), fields)
+				var coverage struct {
+					Complete bool                                        `json:"complete_for_granted_sources"`
+					Sources  []struct{ Operation, Status, Scope string } `json:"granted_sources"`
+				}
+				if err := json.Unmarshal(fields["inventory_coverage"], &coverage); err != nil {
+					t.Fatal(err)
+				}
+				want := tc.want[i]
+				if len(coverage.Sources) != len(want) || coverage.Complete != (i == len(tc.reads)-1) {
+					t.Fatalf("unexpected coverage %s", fields["inventory_coverage"])
+				}
+				for _, source := range coverage.Sources {
+					if want[source.Operation] != source.Status || source.Scope == "" {
+						t.Fatalf("unexpected source %+v", source)
+					}
+				}
+			}
+		})
+	}
+	sub := adminAuthSubject{subject: "basic:listonly", domain: "local/test", source: "basic"}
+	for i := 0; i <= assistantKeyMaxRows; i++ {
+		if err := s.adminClients.create(t.Context(), adminClient{ID: fmt.Sprintf("worker-%d", i), Name: "test"}); err != nil {
+			t.Fatal(err)
+		}
+		if i < assistantKeyMaxRows-1 {
+			continue
+		}
+		v, err := s.assistantKeyRead(r, sub, "listAdminClients", json.RawMessage("{}"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		rows := v.(assistantKeyResult)
+		if len(rows.Rows) != assistantKeyMaxRows || rows.truncated != (i == assistantKeyMaxRows) {
+			t.Fatalf("rows=%d truncated=%t after %d clients", len(rows.Rows), rows.truncated, i+1)
+		}
 	}
 }
