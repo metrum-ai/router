@@ -109,7 +109,9 @@ function Chat() {
       onCustomEvent({ event, input }) {
         const turn = [...input.messages].reverse().find(m => m.role === "user")?.id;
         const result = readResult(event.name, event.value);
-        if (turn && result && event.value && typeof event.value === "object") {
+        // A successful usage read can ground prose without producing a visual.
+        if (turn && (result || (event.name === "getUsageBreakdown" && Array.isArray(event.value?.rows))) &&
+            event.value && typeof event.value === "object") {
           const bounds = event.value.period ?? event.value;
           if (typeof bounds?.from === "string" && typeof bounds.to === "string" &&
               bounds.from.length <= 40 && bounds.to.length <= 40 && Date.parse(bounds.from) < Date.parse(bounds.to)) {

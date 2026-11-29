@@ -102,8 +102,9 @@ export function readResult(name: string, value: unknown): ReadResult | undefined
   if (!record(value)) return;
   if (["listRequests", "getRequest", "listAdminReportRequests", "getAdminReportRequest"].includes(name)) {
     const detail = name === "getRequest" || name === "getAdminReportRequest";
+    const rowField = name === "listRequests" ? "requests" : "rows";
     const items = name === "getRequest" ? [value] :
-      Object.keys(value).length === 1 && (name === "listRequests" ? value.requests : value.rows);
+      Object.keys(value).every(key => key === rowField || (name === "listAdminReportRequests" && key === "period")) && value[rowField];
     if (detail && (!Array.isArray(items) || items.length !== 1)) return;
     if (!Array.isArray(items) || items.length > 100) return;
     const rows: ReportRow[] = [];
@@ -119,14 +120,16 @@ export function readResult(name: string, value: unknown): ReadResult | undefined
     return { kind: "metadata", title: detail ? "Request details" : "Requests", rows, columns };
   }
   if (name === "getUsageBreakdown" && value.group_by === "model_group" && value.step === "total") {
-    if (Object.keys(value).some(k => !["group_by","step","from","to","rows"].includes(k)) ||
+    if (Object.keys(value).some(k => !["group_by","step","from","to","rows","population","scope"].includes(k)) ||
         !shortText(value.from) || !shortText(value.to) || !(Date.parse(value.from) < Date.parse(value.to)) ||
         !Array.isArray(value.rows) || value.rows.length > 100) return;
     const columns = [{key:"modelGroup",label:"Model group"},{key:"requests",label:"Requests"},
       {key:"errors",label:"Errors"},{key:"tokens",label:"Tokens"},{key:"spendUsd",label:"Spend (USD)"}];
     const rows: ReportRow[] = [];
     for (const row of value.rows) {
-      if (!record(row) || Object.keys(row).some(k => !columns.some(c => c.key === k)) ||
+      const measures = ["fallbacks","inputTokens","outputTokens"];
+      if (!record(row) || Object.keys(row).some(k => !columns.some(c => c.key === k) && !measures.includes(k)) ||
+          measures.some(k => k in row && !(typeof row[k] === "number" && Number.isSafeInteger(row[k]) && row[k] >= 0)) ||
           !shortText(row.modelGroup) || !row.modelGroup.trim() ||
           ![row.requests,row.errors,row.tokens].every(n => typeof n === "number" && Number.isSafeInteger(n) && n >= 0) ||
           typeof row.spendUsd !== "number" || !Number.isFinite(row.spendUsd) || row.spendUsd < 0) return;

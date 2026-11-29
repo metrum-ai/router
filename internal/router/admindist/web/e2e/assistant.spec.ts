@@ -47,12 +47,14 @@ test("chat attaches scoped router visuals to their own turn and preserves the re
     expect(request.headers()["x-csrf-token"]).toBe("test-csrf");
     const { threadId, runId, messages } = request.postDataJSON();
     const first = run++ === 0;
-    expect(request.postDataJSON().forwardedProps?.previousReportPeriod).toEqual(first ? undefined : period);
+    const usagePeriod = {from:"2026-11-28T00:00:00.123456789Z",to:"2026-11-29T00:00:00.123456789Z"};
+    expect(request.postDataJSON().forwardedProps?.previousReportPeriod).toEqual(first ? undefined : usagePeriod);
     expect(messages.at(-1).content).toBe(first ? "Chart request volume" : "Summarize usage");
     const messageId = runId + "-answer";
     const events = [
       { type: "RUN_STARTED", threadId, runId },
       { type: "CUSTOM", name: first ? "chart_metrics" : "getAdminReportSummary", value: first ? chart : summary },
+      ...(first ? [{ type:"CUSTOM", name:"getUsageBreakdown", value:{...usagePeriod, group_by:"time",step:"total",rows:[{requests:7}]}}] : []),
       { type: "TEXT_MESSAGE_START", messageId, role: "assistant" },
       { type: "TEXT_MESSAGE_CONTENT", messageId, delta: first ? '<img src="https://example.invalid/image">' : "Usage for this period." },
       { type: "TEXT_MESSAGE_END", messageId },
@@ -338,6 +340,7 @@ test("scoped results group caller quotas and render security drill-down and prov
     ["getCallerQuotaPivot", { rows: quotas }],
     ["getSecurityEvents", { events: [event, { timeUtc, status: 200, outcome: "allowed" }] }],
     ["getRequest", detail], ["listRequests", { requests: [detail] }],
+    ["listAdminReportRequests", {period:{from:"2026-11-28T12:00:00Z",to:"2026-11-29T12:00:00Z"},rows:[detail]}],
     ["getSecurityEvents", { events: [{ ...event, requestId: ".." }] }],
     ["getCallerQuotaPivot", { rows: [{ ...quotas[0], token: "unexpected-field" }] }],
     ["getAdminReportSummary", { summary: { requests: 2 }, byGroup: [{ key: "models", requests: 2 }],
@@ -364,6 +367,7 @@ test("scoped results group caller quotas and render security drill-down and prov
   await expect(events.getByRole("cell")).toHaveText([timeUtc, "403", "forbidden", requestId, timeUtc, "200", "allowed", "-"]);
   await expect(events.getByRole("link")).toHaveAttribute("href", new RegExp(prefix + "/requests/" + requestId + "$"));
   await expect(page.getByRole("region", { name: "Request details" }).getByRole("cell")).toHaveText([requestId, timeUtc, "403", "14", "9"]);
+  await expect(page.getByRole("region", {name:"Requests",exact:true})).toHaveCount(2);
   const report = page.getByRole("region", { name: "Report summary" });
   await expect(report.getByRole("table")).toHaveCount(2);
   await expect(report.getByRole("table").filter({ hasText: "Provider" }).getByRole("cell")).toHaveText(["mock-secondary", "2", "-", "$0.0045"]);
@@ -499,7 +503,8 @@ test("usage breakdown renders the scoped model group totals without a chart call
   await page.route("**/api/assistant/agent/default/run",route=>{
     const {threadId,runId}=route.request().postDataJSON();
     const value={from:"2026-01-01T00:00:00Z",to:"2026-01-02T00:00:00Z",step:"total",group_by:"model_group",
-      rows:[{modelGroup:"analysis",requests:15,errors:2,tokens:12345,spendUsd:0.016001},
+      scope:{kind:"domain",project:"demo",environment:"prod"},population:"all_requests",
+      rows:[{modelGroup:"analysis",requests:15,errors:2,fallbacks:1,inputTokens:10000,outputTokens:2345,tokens:12345,spendUsd:0.016001},
             {modelGroup:"summary",requests:12,errors:0,tokens:100,spendUsd:0}]};
     const events=[{type:"RUN_STARTED",threadId,runId},{type:"CUSTOM",name:"getUsageBreakdown",value},
       {type:"RUN_FINISHED",threadId,runId}];
