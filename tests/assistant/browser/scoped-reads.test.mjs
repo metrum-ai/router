@@ -85,3 +85,21 @@ test("the viewer census rejects missing pages, repeated records and other domain
     const copy=structuredClone(census);change(copy);assert.throws(()=>select(query.select,copy));
   }
 });
+
+test("a project-read explanation names the same session, resource and project",()=>{
+  const first="I can’t access security events in this session";
+  const second="no security-event read is available for your project";
+  const turn={started:true,terminal:"RUN_FINISHED",calls:[],results:[],dom:{answer:first+"; "+second+"."}};
+  const accepts=t=>unavailableResource(t,"security events");
+  assert.ok(accepts(turn));
+  for (const clause of ["security reporting is disabled for your project","the security service is down",
+    "no security events occurred in your project","there are zero records","no caller read is available for your project",
+    "no security-event read is available for another project","no security-event read is available globally",
+    second+" because the service is down"]) {
+    assert.equal(accepts({...turn,dom:{answer:first+"; "+clause+"."}}),false,clause);
+  }
+  for(const patch of [{calls:[{name:"getSecurityEvents"}]},{results:[{name:"getSecurityEvents"}]},
+    {terminal:"RUN_ERROR"},{dom:{answer:"I cannot access callers in this session; "+second+"."}}]){
+    assert.equal(accepts({...turn,...patch}),false);
+  }
+});

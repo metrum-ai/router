@@ -112,6 +112,10 @@ export function unavailableResource(turn, resource) {
       turn.results.some(r=>r.name!=="read_skill") ||
       turn.dom.otherVisuals || ["tables","charts","controlledCharts","cards","downloads","forms","alerts"].some(k=>turn.dom[k]?.length)) return false;
   const text=turn.dom.answer.replace(/^Assistant:\s*/i,"").toLowerCase().replaceAll("’","'").replaceAll("-"," ");
+  // This two-clause refusal describes the capability of the current session.
+  // Bind both subjects and the possessive scope before accepting the explanation.
+  if (resource==="security events" && turn.calls?.length===0 && turn.results.length===0 &&
+      /^i (?:cannot|can't) access security events in this session(?:; |\. )no security event read is available for your project\.?$/.test(text)) return true;
   const sentences=text.replace(/,? and i (?=(?:can't|cannot|won't) (?:infer|verify))/g,". i ").split(/[.!?;\n]+/).map(s=>s.trim()).filter(Boolean);
   if (!sentences.length) return false;
   if (/^(?:access|permission) denied$/.test(sentences[0]) && sentences.length===1) return true;
