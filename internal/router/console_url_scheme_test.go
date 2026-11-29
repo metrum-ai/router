@@ -144,7 +144,6 @@ func TestConsoleURLCompatibility(t *testing.T) {
 	}
 }
 
-
 func TestConsoleURLExplicitRoot(t *testing.T) {
 	for _, root := range []string{"/admin/reports", "/admin/reports/team"} {
 		t.Run(root, func(t *testing.T) {
