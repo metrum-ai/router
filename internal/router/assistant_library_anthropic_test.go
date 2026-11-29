@@ -52,7 +52,7 @@ func TestLibraryAnthropicRunner(t *testing.T) {
 		events = append(events, anthropicStart)
 		switch rounds.Add(1) {
 		case 1:
-			if len(p.Tools) != 1 || p.Tools[0].Name != "lookup" || len(p.Tools[0].Schema) == 0 {
+			if len(p.Tools) != 2 || p.Tools[0].Name != "lookup" || len(p.Tools[0].Schema) == 0 {
 				t.Error("missing tool schema")
 			}
 			events = append(events,

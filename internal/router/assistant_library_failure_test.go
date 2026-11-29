@@ -19,7 +19,8 @@ func TestLibraryReportsIncompleteStreamBudget(t *testing.T) {
 	}))
 	defer upstream.Close()
 	t.Setenv("FIXTURE_MODEL_TOKEN", "fixture")
-	cfg := AssistantConfig{Enabled: true, BaseURL: upstream.URL, APIKeyEnv: "FIXTURE_MODEL_TOKEN", MaxTokens: 6}
+	// With read_skill available, the relay reserves two of eight tokens for the final answer.
+	cfg := AssistantConfig{Enabled: true, BaseURL: upstream.URL, APIKeyEnv: "FIXTURE_MODEL_TOKEN", MaxTokens: 8}
 	used, err := (&Service{httpClient: upstream.Client()}).runEmbeddedAssistant(t.Context(), cfg, []assistantMessage{{Role: "user", Content: "fixture"}}, nil, nil, nil)
 	if !errors.Is(err, errAssistantTokens) || used != 8 {
 		t.Fatalf("usage=%d err=%v", used, err)

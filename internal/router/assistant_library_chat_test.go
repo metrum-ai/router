@@ -29,11 +29,21 @@ func TestEmbeddedOpenRouterTools(t *testing.T) {
 				Content string
 			}
 		}
-		if json.NewDecoder(r.Body).Decode(&p) != nil || p.Reasoning.Effort != "medium" || len(p.Tools) != 1 {
+		if json.NewDecoder(r.Body).Decode(&p) != nil || p.Reasoning.Effort != "medium" || len(p.Tools) != 2 {
 			t.Error("missing tool or reasoning configuration")
 		}
 		w.Header().Set("Content-Type", "text/event-stream")
+		if !strings.Contains(p.Messages[0].Content, "reports: Interpret usage, cost and performance data.") || strings.Contains(p.Messages[0].Content, "Distinguish totals from rates") {
+			t.Error("system instruction must contain only the skill index")
+		}
 		if requests == 1 {
+			fmt.Fprint(w, "data: "+`{"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"read_doc","type":"function","function":{"name":"read_skill","arguments":"{\"name\":\"reports\"}"}}]},"finish_reason":"tool_calls"}]}`+"\n\n")
+		} else if requests == 2 {
+			last := p.Messages[len(p.Messages)-1]
+			if last.Role != "tool" || last.ID != "read_doc" || !strings.Contains(last.Content, "Distinguish totals from rates") {
+				t.Error("missing selected router-owned skill")
+			}
+
 			fmt.Fprint(w, "data: "+`{"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call_1","type":"function","function":{"name":"lookup","arguments":"{"}}]}}]}`+"\n\n")
 			fmt.Fprint(w, "data: "+`{"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"}"}}]},"finish_reason":"tool_calls"}]}`+"\n\n")
 		} else {
@@ -56,7 +66,7 @@ func TestEmbeddedOpenRouterTools(t *testing.T) {
 		}
 		return nil, invalidToolArgs
 	}, func(part string) { answer.WriteString(part) })
-	if err != nil || requests != 2 || used != 56 || answer.String() != "Scoped read needs another argument." {
+	if err != nil || requests != 3 || used != 84 || answer.String() != "Scoped read needs another argument." {
 		t.Fatalf("requests=%d usage=%d answer=%q error=%v", requests, used, answer.String(), err)
 	}
 }

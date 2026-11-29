@@ -110,24 +110,3 @@ func (c *AssistantExternalProcessConfig) environment(agent, sessions string) (st
 	}
 	return agent, sessions, env, nil
 }
-
-// assistantExplicitSkillArgs selects individual skill directories in operator
-// order. The appended file makes the instructions available without a read tool.
-func assistantExplicitSkillArgs(dirs []string) ([]string, error) {
-	var args []string
-	for _, dir := range dirs {
-		if !filepath.IsAbs(dir) {
-			return nil, errPiUnavailable
-		}
-		path, err := filepath.EvalSymlinks(filepath.Join(dir, "SKILL.md"))
-		if err != nil {
-			return nil, errPiUnavailable
-		}
-		info, err := os.Stat(path)
-		if err != nil || !info.Mode().IsRegular() {
-			return nil, errPiUnavailable
-		}
-		args = append(args, "--skill", dir, "--append-system-prompt", path)
-	}
-	return args, nil
-}
