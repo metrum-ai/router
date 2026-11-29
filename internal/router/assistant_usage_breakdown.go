@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
+	"time"
 )
 
 // Read only aggregate columns. Per-request content, addresses and credential
@@ -25,11 +27,13 @@ type assistantUsageBucket struct {
 
 func assistantUsageDefinition() map[string]any {
 	return map[string]any{"type": "function", "function": map[string]any{
-		"name": "getUsageBreakdown", "description": "Read authorized request counts, error counts, token totals and spend in USD. Use provider_model for model group and provider totals over time, or caller for total usage by caller key. Use the returned source_tool_call_id with render_chart.",
+		"name": "getUsageBreakdown", "description": "Read scoped aggregate rows for multi-dimensional usage charts. Group by provider, model group, caller key, provider and model group together, or time alone. step=1h or 1d adds a UTC bucket to each dimension. For an hourly provider error heatmap use group_by=provider and step=1h, then render_chart with x=bucket, y=provider, value=errors. Rows include requests, errors (HTTP status >=400), tokens and spendUsd. Provider-only rows cover assigned providers. Use the returned source_tool_call_id.",
 		"parameters": map[string]any{"type": "object", "additionalProperties": false, "properties": map[string]any{
 			"since":    map[string]any{"type": "string", "description": "Relative range, for example 24h or 168h."},
+			"from":     map[string]any{"type": "string", "format": "date-time", "description": "Inclusive RFC3339 start, exclusive with since."},
+			"to":       map[string]any{"type": "string", "format": "date-time", "description": "Exclusive RFC3339 end, defaults to now."},
 			"step":     map[string]any{"type": "string", "enum": []string{"1h", "1d", "total"}},
-			"group_by": map[string]any{"type": "string", "enum": []string{"provider_model", "caller"}},
+			"group_by": map[string]any{"type": "string", "enum": []string{"provider", "model_group", "caller", "provider_model", "time"}},
 		}}}}
 }
 
@@ -41,18 +45,25 @@ func (s *Service) assistantUsageBreakdown(r *http.Request, sub adminAuthSubject,
 	if json.Unmarshal(args, &values) != nil || values == nil {
 		return nil, invalidToolArgs
 	}
-	for k := range values {
-		if k != "since" && k != "step" && k != "group_by" {
+	req := r.Clone(r.Context())
+	q := url.Values{}
+	for key, value := range values {
+		switch key {
+		case "since", "from", "to":
+			if strings.TrimSpace(value) == "" {
+				return nil, invalidToolArgs
+			}
+			q.Set(key, value)
+		case "group_by", "step":
+			if value == "" {
+				return nil, invalidToolArgs
+			}
+		default:
 			return nil, invalidToolArgs
 		}
 	}
-	req := r.Clone(r.Context())
-	q := url.Values{}
-	if since, ok := values["since"]; ok {
-		if since == "" {
-			return nil, invalidToolArgs
-		}
-		q.Set("since", since)
+	if q.Has("since") && q.Has("from") {
+		return nil, invalidToolArgs
 	}
 	req.URL.RawQuery = q.Encode()
 	_, _, deniedGlobal := s.reportsAuthorize(req, sub, authzObjectAdminReports, authzActionRead, true)
@@ -66,32 +77,49 @@ func (s *Service) assistantUsageBreakdown(r *http.Request, sub adminAuthSubject,
 	}
 
 	// Both identifiers and group expressions below come only from these enums.
-	group, projection := "", ""
-	switch values["group_by"] {
-	case "", "provider_model":
-		group = "target_provider, resolved_group"
-		projection = "target_provider AS provider, resolved_group AS model_group"
-	case "caller":
-		group = "caller_id"
-		projection = "caller_id AS caller_key"
-	default:
-		return nil, invalidToolArgs
+	groupBy := defaultString(values["group_by"], "provider_model")
+	step := defaultString(values["step"], "total")
+	var groups, columns []string
+	dimension := func(column, alias string) {
+		groups = append(groups, column)
+		columns = append(columns, column+" AS "+alias)
 	}
-	switch values["step"] {
+	switch step {
 	case "1h":
-		group = "substr(ts, 1, 13), " + group
-		projection = "substr(ts, 1, 13) AS bucket, " + projection
+		dimension("substr(ts, 1, 13)", "bucket")
 	case "1d":
-		group = "substr(ts, 1, 10), " + group
-		projection = "substr(ts, 1, 10) AS bucket, " + projection
-	case "", "total":
+		dimension("substr(ts, 1, 10)", "bucket")
+	case "total":
 	default:
 		return nil, invalidToolArgs
 	}
-	const metrics = ", COUNT(*) AS requests, SUM(CASE WHEN status >= 400 THEN 1 ELSE 0 END) AS errors, COALESCE(SUM(total_tokens),0) AS tokens, COALESCE(SUM(total_cost_usd),0) AS spend_usd"
+	switch groupBy {
+	case "provider_model":
+		dimension("target_provider", "provider")
+		dimension("resolved_group", "model_group")
+	case "provider":
+		dimension("target_provider", "provider")
+	case "model_group":
+		dimension("resolved_group", "model_group")
+	case "caller":
+		dimension("caller_id", "caller_key")
+	case "time":
+		// No categorical dimension. With step=total this is one period total.
+	default:
+		return nil, invalidToolArgs
+	}
+	const metrics = "COUNT(*) AS requests, COALESCE(SUM(CASE WHEN status >= 400 THEN 1 ELSE 0 END),0) AS errors, COALESCE(SUM(total_tokens),0) AS tokens, COALESCE(SUM(total_cost_usd),0) AS spend_usd"
 	rows := make([]assistantUsageBucket, 0)
 	limit := min(filters.Limit, assistantKeyMaxRows)
-	query := s.usage.usageRowsQuery(filters.UsageReportOptions).WithContext(r.Context()).Select(projection + metrics).Group(group).Order(group).Limit(limit + 1)
+	query := s.usage.usageRowsQuery(filters.UsageReportOptions).WithContext(r.Context())
+	if groupBy == "provider" {
+		query = query.Where("target_provider <> ?", "")
+	}
+	group := strings.Join(groups, ", ")
+	if group != "" {
+		query = query.Group(group).Order(group)
+	}
+	query = query.Select(strings.Join(append(columns, metrics), ", ")).Limit(limit + 1)
 	if err := query.Scan(&rows).Error; err != nil {
 		return nil, unavailableTool
 	}
@@ -106,5 +134,5 @@ func (s *Service) assistantUsageBreakdown(r *http.Request, sub adminAuthSubject,
 			rows[i].Bucket += "T00:00:00Z"
 		}
 	}
-	return map[string]any{"rows": rows}, nil
+	return map[string]any{"rows": rows, "from": filters.From.UTC().Format(time.RFC3339Nano), "to": filters.To.UTC().Format(time.RFC3339Nano), "step": step, "group_by": groupBy}, nil
 }
