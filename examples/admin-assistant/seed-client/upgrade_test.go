@@ -1,0 +1,49 @@
+// Copyright 2026 Metrum AI
+// SPDX-License-Identifier: Apache-2.0
+
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+
+	"gopkg.in/yaml.v3"
+)
+
+func TestLegacyWriterKeepsOperatorQuotaAndScopedDefaults(t *testing.T) {
+	for _, test := range []struct {
+		name, scope, fields string
+		exempt              bool
+	}{
+		{"old zero representation", "", "quota: {day: {requests: 0}, month: {tokens: 0}}", true},
+		{"operator override", "", "quota: {day: {requests: 57}}", false},
+		{"operator lifetime", "", "key: {lifetime_tokens: 932}", false},
+		{"project policy", "projects: [{id: demo, quota_defaults: {day: {requests: 96}}}]", "", false},
+		{"environment policy", "projects: [{id: demo, environments: [{id: prod, quota_defaults: {month: {tokens: 800}}}]}]", "", false},
+		{"global policy", "server: {quota_defaults: {day: {tokens: 16}}}", "", false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "export.yaml")
+			raw := test.scope + "\ncallers:\n  - id: writer\n    project: demo\n    environment: prod\n    owner_user: demo-user\n    token_id: rtr_demo_writer\n    " + test.fields + "\n"
+			if err := os.WriteFile(path, []byte(raw), 0600); err != nil {
+				t.Fatal(err)
+			}
+			if err := prepareLegacyDemoPolicies(path); err != nil {
+				t.Fatal(err)
+			}
+			out, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var doc yaml.Node
+			if err = yaml.Unmarshal(out, &doc); err != nil {
+				t.Fatal(err)
+			}
+			writer := field(doc.Content[0], "callers").Content[0]
+			if got := scalar(field(writer, "quota"), "unlimited") == "true"; got != test.exempt {
+				t.Fatalf("explicit unlimited = %t", got)
+			}
+		})
+	}
+}

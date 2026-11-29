@@ -124,7 +124,22 @@ func seed() error {
 }
 
 func main() {
-	if err := seed(); err != nil {
+	var err error
+	switch {
+	case len(os.Args) == 1:
+		err = seed()
+	case len(os.Args) == 2 && os.Args[1] == "needs-quota-upgrade":
+		var needed bool
+		needed, err = needsQuotaUpgrade()
+		if err == nil {
+			fmt.Println(needed)
+		}
+	case len(os.Args) == 3 && os.Args[1] == "prepare-legacy-demo-policies":
+		err = prepareLegacyDemoPolicies(os.Args[2])
+	default:
+		err = fmt.Errorf("unknown fixture operation")
+	}
+	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
