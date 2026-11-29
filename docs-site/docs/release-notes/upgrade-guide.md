@@ -32,7 +32,7 @@ The source tree no longer includes the Compose bundles or their upgrade scripts.
 
 ## Assistant runtime
 
-Existing assistant configurations select the bundled Node 24.22.3 on glibc Linux x64. Set bootstrap `server.data_dir` to a service-owned private writable directory on a filesystem that permits execution. The default base is the bootstrap file’s directory. To retain an existing cache previously selected by the `DATA_DIR` environment variable, set `server.data_dir` to that directory explicitly. The binary extracts the bundled runtime and Pi application there on first use. Other targets require compatible system Node 24. To keep using an operator-installed Node on Linux x64, set `server.admin_reports.assistant.runtime: system`. The router keeps the configured model provider credential in its own process. The disabled assistant requires no Node installation.
+Remove the legacy `server.admin_reports.assistant.runtime` setting during upgrade. The default embedded backend runs in the router process. To use an operator-managed Pi installation, configure `server.admin_reports.assistant.backend.mode: external_process` and set `backend.external_process.executable` to the absolute path of Pi CLI 1.6.0. Configure provider credentials for that process in its Pi agent directory or through the explicit environment allowlist.
 
 Authenticated discovery at `{root}/api/assistant/info` returns HTTP 202 with `runtime.state=starting` and a `Retry-After` header during the per-process Pi capability check. The console waits automatically. API clients can poll until HTTP 200 with `runtime.state=ready` or HTTP 503 with `runtime.state=failed`. A failed probe includes a safe diagnostic class; correct the reported runtime problem and restart.
 

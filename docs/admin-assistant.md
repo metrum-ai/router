@@ -24,7 +24,7 @@ server:
       timeout: 50s
 ```
 
-The assistant runs the pinned Pi CLI 1.6.0 in RPC mode for model turns and tool execution. Untagged source builds use system Node and a prepared development agent directory as described in [assistant packaging](../agent/PACKAGING.md). Linux x64 release packages include Node 24.22.3. The assistant uses the bootstrap configuration file’s directory by default. Set `server.data_dir` to a service-owned writable directory on an executable filesystem to select a different base. Relative values resolve beside the bootstrap file. Each turn creates a private directory under `<instance-base>/agent` for its socket, session, home and work files. The default `server.admin_reports.assistant.runtime: auto` uses embedded Node on Linux x64 and looks for system Node elsewhere. Set `system` to select Node 24 on the service PATH explicitly, or `embedded` to require the packaged runtime. An integrity failure stops the turn. Each run starts with isolated Pi directories and a router-owned working directory. The child receives a short-lived credential for the local model relay. The router authenticates provider requests.
+The default embedded backend runs in the router process. It uses the configured model provider and credential. To run Pi over RPC, configure the external process backend described below. Router releases ship without Node or Pi.
 
 For OpenRouter, set `provider: openrouter`, `api_key_env: OPENROUTER_API_KEY`, and a model ID supported by your OpenRouter account. The default OpenRouter base URL is `https://openrouter.ai/api/v1`. Supply credentials through the router process environment. An unavailable key disables the assistant.
 
@@ -36,17 +36,17 @@ Each run permits up to 12 model rounds and 24 tool calls. Operators can lower ei
 
 Request and token counters apply per router process. The minute counter uses UTC minute boundaries. The token counter resets at UTC midnight and on process restart. A turn that exceeds an admission limit receives HTTP 429.
 
-OpenAI defaults to `api: openai-responses`. Pi uses the configured thinking level and the relay sets the same upstream reasoning effort. Supported levels are `low`, `medium` (default), and `high`. Reasoning tokens count toward the output limit and are included once in provider usage. Each request uses inline conversation and function results with `store: false`. Hosted tools, item references, and previous-response or conversation IDs are rejected. OpenRouter defaults to `api: openai-completions`. For a compatible endpoint, configure a dedicated credential environment variable. The built-in OpenAI and OpenRouter credential names are bound to their respective HTTPS origins. On failure, the console shows a reason such as provider rejection, timeout or rate limit. Look for `assistant_run_failed` in the router log. Its fields include the failure class, upstream HTTP status when available, and recognized provider error codes or parameter names. Prompt text, model output and provider error messages are excluded.
+OpenAI defaults to `api: openai-responses`. The embedded backend uses the configured upstream reasoning effort. Supported levels are `low`, `medium` (default), and `high`. Reasoning tokens count toward the output limit and are included once in provider usage. Each request uses inline conversation and function results with `store: false`. Hosted tools, item references, and previous-response or conversation IDs are rejected. OpenRouter defaults to `api: openai-completions`. For a compatible endpoint, configure a dedicated credential environment variable. The built-in OpenAI and OpenRouter credential names are bound to their respective HTTPS origins. On failure, the console shows a reason such as provider rejection, timeout or rate limit. Look for `assistant_run_failed` in the router log. Its fields include the failure class, upstream HTTP status when available, and recognized provider error codes or parameter names. Prompt text, model output and provider error messages are excluded.
 
 The assistant can also create a custom report layout. The router validates the entire layout before the browser opens its sandbox. The frame accepts a small set of layout elements and predefined labels. Its data comes from session-authorized reads for metric series, summaries, requests, request details and security events. Each read checks the operation permission and domain, uses CSRF protection and records an audit event. The opaque frame blocks network connections and form submissions. Full report links open in the console outside the frame.
 
 ### Verify a live Responses turn
 
-With Node 24 and the locked dependencies installed under `agent/`, run the following opt-in gate from the repository root. It bills the OpenAI API key for a synthetic tool call and continuation. The test reports the request count, tool call count and aggregate token usage.
+For the embedded backend, run the following opt-in gate from the repository root. It bills the OpenAI API key for a synthetic tool call and continuation. The test reports the request count, tool call count and aggregate token usage.
 
 ```sh
-ROUTER_ASSISTANT_DEV_DIR="$PWD/agent" ROUTER_TEST_LIVE_PI_RESPONSES=1 \
-  go test ./internal/router -run '^TestAssistantResponsesLivePi$' -count=1 -v
+ROUTER_TEST_LIVE_EMBEDDED_RESPONSES=1 \
+  go test ./internal/router -run '^TestAssistantResponsesLiveEmbedded$' -count=1 -v
 ```
 
 ### External Pi process

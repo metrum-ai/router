@@ -9,7 +9,7 @@ On a POSIX host with Python 3, set `ROUTER_BIN` to the release router executable
 
 On first start the supervisor migrates a fresh config database, imports and activates the canonical configuration, initializes the usage store and policy drafts, and seeds the machine-client directory through the admin operations. It publishes the completed fixture under `DATA_DIR/database`. Restarts reuse the active configuration, caller credentials, mock port and SQLite files. Reserve the recorded loopback mock port for subsequent runs. Use a fresh data directory for a fresh fixture.
 
-The Linux x64 release router includes Node for the embedded Pi app. Other targets require compatible system Node 24 on PATH. Set `OPENAI_API_KEY` to enable assistant chat with `gpt-6-luna`. The synthetic data-plane traffic uses local mocks.
+The default assistant runs in the router process. Set `OPENAI_API_KEY` to enable assistant chat with `gpt-6-luna`. The synthetic data-plane traffic uses local mocks.
 
 ## Fixture contract
 

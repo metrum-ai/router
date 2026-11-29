@@ -115,10 +115,8 @@ func (a AssistantConfig) validate() error {
 	default:
 		return errors.New("assistant.reasoning_effort must be low, medium or high")
 	}
-	switch a.Runtime {
-	case "", "auto", "embedded", "system":
-	default:
-		return errors.New("server.admin_reports.assistant.runtime must be auto, embedded, or system")
+	if a.Runtime != "" {
+		return errors.New("assistant.runtime was removed; configure assistant.backend instead")
 	}
 	timeout, err := time.ParseDuration(a.Timeout)
 	u, e := url.Parse(a.BaseURL)
@@ -449,7 +447,7 @@ func (s *Service) serveAssistantRun(w http.ResponseWriter, r *http.Request, sub 
 		}
 		event("TEXT_MESSAGE_CONTENT", map[string]any{"messageId": textID, "delta": delta})
 	}
-	used, err := s.runAssistantPi(ctx, a, messages, tools, func(name string, args json.RawMessage) (any, error) {
+	used, err := s.runAssistantTurn(ctx, a, messages, tools, func(name string, args json.RawMessage) (any, error) {
 		if name != "getAdminReportSummary" && name != "chart_metrics" && name != "generateSandboxedUi" && !assistantKeyOperation(name) && name != "getCallerQuotaPivot" && !assistantIncidentOperation(name) {
 			return nil, errors.New("unavailable tool")
 		}

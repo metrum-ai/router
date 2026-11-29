@@ -4,7 +4,6 @@
 package router
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -12,24 +11,23 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 )
 
 func TestAssistantRPCHealthWithoutProvider(t *testing.T) {
-	requireAssistantIntegration(t)
+	t.Setenv("PATH", t.TempDir())
 	dir := t.TempDir()
 	cfg := AssistantConfig{Enabled: true, APIKeyEnv: "UNCONFIGURED_ASSISTANT_PROBE_KEY"}
 	cfg.defaults()
 	h := startAssistantRPCHealth(dir, cfg)
 	defer h.cancel()
 	got, err := h.wait(t.Context())
-	if err != nil || got.State != "ready" || !got.Ready || got.Version != "1.6.0" || got.Class != "" {
+	if err != nil || got.State != "ready" || !got.Ready || got.Mode != "embedded" || got.Version != "" || got.Class != "" {
 		t.Fatalf("readiness %+v, %v", got, err)
 	}
 }
 
 func TestAssistantRPCHealthReportsFallback(t *testing.T) {
-	requireAssistantIntegration(t)
+
 	bin := t.TempDir()
 	t.Setenv("PATH", bin)
 	t.Setenv("PROBE_FIXTURE_KEY", "fixture")
@@ -39,13 +37,13 @@ func TestAssistantRPCHealthReportsFallback(t *testing.T) {
 		{"flags", "1.6.0", "agent-missing-flag"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			script := "#!/bin/sh\nif [ \"$2\" = --version ]; then echo " + tc.version + "; else echo --mode; fi\n"
-			if err := os.WriteFile(filepath.Join(bin, "node"), []byte(script), 0700); err != nil {
+			script := "#!/bin/sh\nif [ \"$1\" = --version ]; then echo " + tc.version + "; else echo --mode; fi\n"
+			if err := os.WriteFile(filepath.Join(bin, "pi"), []byte(script), 0700); err != nil {
 				t.Fatal(err)
 			}
 			cfg := testConfig(t, "http://127.0.0.1:1", "fixture", t.TempDir())
 			cfg.Server.UsageDB = freshSQLiteUsageDBConfigForTest(filepath.Join(t.TempDir(), "usage.sqlite"))
-			cfg.Server.AdminReports = AdminReportsConfig{Enabled: true, Assistant: AssistantConfig{Enabled: true, Runtime: "system", APIKeyEnv: "PROBE_FIXTURE_KEY"}}
+			cfg.Server.AdminReports = AdminReportsConfig{Enabled: true, Assistant: AssistantConfig{Enabled: true, Backend: AssistantBackendConfig{Mode: "external_process", ExternalProcess: &AssistantExternalProcessConfig{Executable: filepath.Join(bin, "pi")}}}}
 			cfg.Server.AdminAuth.Basic = AdminBasicAuthConfig{Enabled: true, AllowInsecureHTTP: true, Users: []AdminBasicAuthUser{{Username: "operator", Subject: "basic:operator", Domain: "local/test", PasswordHashEnv: "PROBE_FIXTURE_HASH"}}}
 			cfg.Server.AdminAuth.Authorization = AdminAuthorizationConfig{Enabled: true, Policy: []string{"p, basic:operator, local/test, admin:assistant, use", "p, basic:operator, local/test, admin:reports, read"}}
 			s, err := New(cfg)
@@ -96,35 +94,5 @@ func TestAssistantRPCHealthReportsFallback(t *testing.T) {
 			}
 			check("/admin/api/reports/version", true, 200)
 		})
-	}
-}
-
-func TestAssistantRPCHealthRejectsToolMismatch(t *testing.T) {
-	requireAssistantIntegration(t)
-	dir := t.TempDir()
-	node, err := assistantNodeExecutable(dir, "auto")
-	if err != nil {
-		t.Fatal(err)
-	}
-	cli, _, err := materializeAssistantRPC(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	extension := filepath.Join(dir, "mismatch.mjs")
-	const source = `import {request} from "node:http";
-export default pi => pi.on("session_start", async () => {
- await new Promise((resolve,reject) => {
-  const req=request({socketPath:process.env.ROUTER_TOOL_SOCKET,method:"POST",path:"/ready",headers:{authorization:"Bearer "+process.env.ROUTER_TOOL_TOKEN}},res=>{res.resume();res.on("end",resolve)});
-  req.on("error",reject); req.end(JSON.stringify({tools:["unexpected"]}));
- });
-});`
-	if err := os.WriteFile(extension, []byte(source), 0600); err != nil {
-		t.Fatal(err)
-	}
-	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
-	defer cancel()
-	err = executeAssistantRPC(ctx, node, cli, extension, dir, assistantPiRun{Model: "fixture", BaseURL: "http://127.0.0.1:1/v1", Token: "probe-only", MaxTokens: 64}, nil, nil)
-	if err != errRPCTools {
-		t.Fatalf("mismatched tools: %v", err)
 	}
 }

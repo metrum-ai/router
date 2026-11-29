@@ -122,14 +122,14 @@ exec "$TEST_NODE" "$TEST_CLI" "$@"
 				t.Fatal("direct provider required a Go provider credential")
 			}
 			s := Service{instanceBaseDir: root}
-			if err := probeEmbeddedAssistantRPC(t.Context(), root, cfg); err != nil {
+			if err := probeAssistantRPC(t.Context(), root, cfg); err != nil {
 				t.Fatalf("health: %v", err)
 			}
 			if observed != 0 {
 				t.Fatal("probe used provider")
 			}
 			var reply strings.Builder
-			used, err := s.runAssistantPi(context.Background(), cfg, []assistantMessage{{"user", "Hello"}}, tools, func(name string, args json.RawMessage) (any, error) {
+			used, err := s.runAssistantTurn(context.Background(), cfg, []assistantMessage{{"user", "Hello"}}, tools, func(name string, args json.RawMessage) (any, error) {
 				called++
 				if name != "getAdminReportSummary" {
 					t.Error("unexpected tool call")
@@ -189,7 +189,7 @@ func TestAssistantExternalLiveResponses(t *testing.T) {
 	calls := 0
 	var reply strings.Builder
 	tools := []map[string]any{{"type": "function", "function": map[string]any{"name": "getFixtureCount", "description": "Read the synthetic fixture count.", "parameters": map[string]any{"type": "object", "properties": map[string]any{}}}}}
-	used, err := s.runAssistantPi(t.Context(), cfg, []assistantMessage{{"user", "Call getFixtureCount once and answer with its result."}}, tools, func(name string, args json.RawMessage) (any, error) {
+	used, err := s.runAssistantTurn(t.Context(), cfg, []assistantMessage{{"user", "Call getFixtureCount once and answer with its result."}}, tools, func(name string, args json.RawMessage) (any, error) {
 		calls++
 		return map[string]int{"count": 7319}, nil
 	}, func(delta string) { reply.WriteString(delta) })

@@ -11,7 +11,7 @@ import (
 )
 
 var (
-	errRPCVersion = assistantFailure{class: "agent-incompatible-version", reason: "The embedded console requires Pi CLI version 1.6.0."}
+	errRPCVersion = assistantFailure{class: "agent-incompatible-version", reason: "The console requires Pi CLI version 1.6.0."}
 	errRPCTools   = assistantFailure{class: "agent-tool-mismatch", reason: "The active Pi tools differ from the router tool allowlist."}
 )
 
@@ -34,15 +34,18 @@ type assistantRPCHealth struct {
 
 func startAssistantRPCHealth(dir string, cfg AssistantConfig) *assistantRPCHealth {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	mode := "embedded-rpc"
-	if cfg.Backend.Mode == "external_process" {
-		mode = "external-rpc"
+	if cfg.Backend.Mode == "" || cfg.Backend.Mode == "embedded" {
+		h := &assistantRPCHealth{mode: "embedded", cancel: cancel, done: make(chan struct{}), result: assistantRPCDiagnostic{Mode: "embedded", State: "ready", Ready: true}}
+		cancel()
+		close(h.done)
+		return h
 	}
+	mode := "external-rpc"
 	h := &assistantRPCHealth{mode: mode, cancel: cancel, done: make(chan struct{})}
 	go func() {
 		defer close(h.done)
 		defer cancel()
-		err := probeEmbeddedAssistantRPC(ctx, dir, cfg)
+		err := probeAssistantRPC(ctx, dir, cfg)
 		if ctx.Err() != nil {
 			err = ctx.Err()
 		}
@@ -64,7 +67,7 @@ func startAssistantRPCHealth(dir string, cfg AssistantConfig) *assistantRPCHealt
 
 func (h *assistantRPCHealth) wait(ctx context.Context) (assistantRPCDiagnostic, error) {
 	if h == nil {
-		return assistantRPCDiagnostic{Mode: "embedded-rpc", State: "failed", Class: errPiUnavailable.class, Detail: errPiUnavailable.reason}, nil
+		return assistantRPCDiagnostic{Mode: "external-rpc", State: "failed", Class: errPiUnavailable.class, Detail: errPiUnavailable.reason}, nil
 	}
 	select {
 	case <-h.done:
@@ -74,23 +77,21 @@ func (h *assistantRPCHealth) wait(ctx context.Context) (assistantRPCDiagnostic, 
 	}
 }
 
-func probeEmbeddedAssistantRPC(ctx context.Context, dir string, cfg AssistantConfig) error {
-	node, cli, extension, err := assistantRPCExecutable(dir, cfg)
-	if err != nil {
-		return err
+func probeAssistantRPC(ctx context.Context, dir string, cfg AssistantConfig) error {
+	if cfg.Backend.Mode != "external_process" || cfg.Backend.ExternalProcess == nil {
+		return errPiUnavailable
 	}
+
 	// Exercise the production launcher and scoped tool handshake without starting
 	// a provider relay, resolving a provider key, or sending a prompt.
 	cfg.defaults()
-	run := assistantPiRun{API: cfg.API, ReasoningEffort: cfg.ReasoningEffort, Model: cfg.Model, BaseURL: "http://127.0.0.1:1/v1", Token: "probe-only",
+	run := assistantPiRun{API: cfg.API, ReasoningEffort: cfg.ReasoningEffort, Model: cfg.Model,
 		MaxTokens: cfg.MaxTokens, Tools: append(append(assistantReadToolDefinitions(), assistantVisualDefinition()), assistantKeyDefinitions()...)}
-	if cfg.Backend.Mode == "external_process" {
-		run.external = cfg.Backend.ExternalProcess
-		run.provider = cfg.Provider
-	}
+	run.external = cfg.Backend.ExternalProcess
+	run.provider = cfg.Provider
 	run.Tools = append(run.Tools, assistantQuotaPivotDefinition())
 	run.Tools = append(run.Tools, assistantIncidentDefinitions()...)
-	return executeAssistantRPC(ctx, node, cli, extension, dir, run, nil, nil)
+	return executeAssistantRPC(ctx, dir, run, nil, nil)
 }
 
 // discovery returns immediately while the single process-wide probe is pending.
