@@ -46,12 +46,12 @@ def encode(value):
 
 
 CALLERS = [
-    ("writer", "demo-user", "demo", "prod", "active", ""),
+    ("writer", "demo-user", "demo", "prod", "active", "quota: {unlimited: true}"),
     ("analyst", "demo-user", "demo", "prod", "active", "quota: {month: {requests: 1000000}}"),
     ("reviewer", "demo-user", "demo", "prod", "active", ""),
     ("near-limit", "demo-user", "demo", "prod", "active", "quota: {day: {requests: 100}, soft_pct: 90}"),
     ("exhausted", "casey", "research", "staging", "active", "quota: {day: {requests: 50}}"),
-    ("disabled", "alex", "demo", "prod", "disabled", ""),
+    ("disabled", "alex", "demo", "staging", "disabled", "quota: {month: {requests: 4500}}"),
     ("revoked", "blair", "research", "prod", "active", ""),
     ("expired", "casey", "research", "staging", "expired", ""),
     ("contained", "blair", "research", "staging", "suspended", "containment_source: containment"),

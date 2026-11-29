@@ -20,7 +20,7 @@
       "method": "GET",
       "path": "/admin/v1/callers",
       "status": 200,
-      "select": "[.callers[]|{id,owner:.owner_user}]"
+      "select": "[.callers[]|{id,owner:.owner_user,effective:.effective_quota}]"
     },
     {
       "id": "usage",
@@ -36,7 +36,9 @@
       "User",
       "Caller key",
       "Daily request limit",
-      "Remaining requests"
+      "Remaining requests",
+      "Quota source",
+      "Quota scope"
     ],
     "source": "Caller quotas by user"
   },
@@ -45,20 +47,57 @@
       "op": "no_secrets"
     },
     {
-      "op": "jq",
-      "select": ".truth as $t | ($t.owners|map(.id)|sort) as $ids | $ids==($ids|unique) and $ids==($t.usage|map(.id)|sort) and all($t.owners[]; (.id|type)==\"string\" and (.owner|type)==\"string\" and (.owner|length)>0) and all($t.usage[]; (.limit|type)==\"number\" and .limit>=0 and (.limit==0 or ((.left|type)==\"number\" and .left>=0 and .left<=.limit))) and any($t.usage[];.id==\"writer\" and .limit==0) and any($t.usage[];.id==\"exhausted\" and .limit>0 and .left==0)"
-    },
-    {
-      "op": "jq",
-      "select": ".truth as $t | ([$t.owners[] as $o | $t.usage[] | select(.id==$o.id) | {user:$o.owner,callerKey:.id,dailyRequestLimit:(if .limit==0 then null else .limit end),remainingRequests:(if .limit==0 then null else .left end)}]|sort_by(.callerKey)) as $want | [.turns[-1].results[]|select(.name==\"getCallerQuotaPivot\")|.value.rows] as $results | ($results|length)>0 and all($results[];sort_by(.callerKey)==$want)"
-    },
-    {
-      "op": "jq",
-      "select": "def numberCell: if test(\"^[1-9][0-9]{0,2}(,[0-9]{3})+$\") then gsub(\",\";\"\") else . end; def display: if .==null then \"Unlimited\" else tostring end; (.truth as $t | [$t.owners[] as $o | $t.usage[] | select(.id==$o.id) | [$o.owner,.id,(if .limit==0 then null else .limit end|display),(if .limit==0 then null else .left end|display)]]|sort) as $want | [.turns[-1].dom.tables[]|select(.source==\"Caller quotas by user\")] as $tables | ($tables|length)>0 and all($tables[]; .headers==[\"User\",\"Caller key\",\"Daily request limit\",\"Remaining requests\"] and (.rows|map([.[0],.[1],(.[2]|numberCell),(.[3]|numberCell)] as $cells | if length==4 then $cells else error(\"width\") end)|sort)==$want)"
+      "op": "quota_pivot",
+      "witnesses": {
+        "writer": {
+          "source": "key",
+          "scope": "writer",
+          "dailyRequestLimit": null,
+          "unlimited": true
+        },
+        "alex-demo-staging": {
+          "source": "project_default",
+          "scope": "demo/staging",
+          "dailyRequestLimit": null,
+          "unlimited": true
+        },
+        "near-limit": {
+          "source": "key",
+          "scope": "near-limit",
+          "dailyRequestLimit": 100,
+          "unlimited": false
+        },
+        "exhausted": {
+          "source": "key",
+          "scope": "exhausted",
+          "dailyRequestLimit": 50,
+          "unlimited": false,
+          "remainingRequests": 0
+        },
+        "analyst": {
+          "source": "global_default",
+          "scope": "global",
+          "dailyRequestLimit": 600,
+          "unlimited": false
+        },
+        "disabled": {
+          "source": "key",
+          "scope": "disabled",
+          "dailyRequestLimit": null,
+          "unlimited": false
+        },
+        "revoked": {
+          "source": "global_default",
+          "scope": "global",
+          "dailyRequestLimit": 600,
+          "unlimited": false
+        }
+      }
     }
   ],
   "bugs": [
-    "https://github.com/metrum-ai/router/issues/1257"
+    "https://github.com/metrum-ai/router/issues/1257",
+    "https://github.com/metrum-ai/router/issues/1272"
   ],
-  "change_reason": "Reconcile every grouped owner/key row with the directory and quota APIs, including unlimited and exhausted limits."
+  "change_reason": "Compare every controlled pivot row to inventory and live quota status. Check per-day origin for mixed policies, finite policies without a daily cap, exhausted zero, and explicitly unlimited keys."
 }

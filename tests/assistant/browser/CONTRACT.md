@@ -12,3 +12,11 @@ The assertion context contains `turns` (ordered objects with `calls:[{name,args,
 Use `{op: no_secrets}`, `{op: jq, select: "…"}` (exactly one boolean true), `{op: equals, actual: "jq expression", expected: "jq expression"}`, `{op: contains, text: "..."}`, or `{op: not_contains, text: "..."}`. Text checks use visible turn text. `render.type` accepts text, table, pivot, chart, card, form, download, refusal, or none. For a pivot, specify `render.columns` for the expected pivot headers and `render.source` for the controlled result section. Pair a render-kind check with a jq equality that binds tool output and rendered values to direct truth. Unknown assertion operators fail the case.
 
 Real mode uses ASSISTANT_CONSOLE_URL (console root), ASSISTANT_TEST_USER (default admin), ASSISTANT_TEST_PASSWORD, ASSISTANT_VIEWER_USER (default viewer), ASSISTANT_VIEWER_PASSWORD, and for machine truth ASSISTANT_ADMIN_SOCKET and ASSISTANT_ADMIN_TOKEN. Replay serves the current embedded shell locally through Playwright interception, reads recorded SSE and selected truth, and never calls a provider. Recordings contain redacted fixture evidence. Use synthetic fixtures only.
+
+The quota cases use two schema-specific assertions. `quota_detail` binds the
+selected authenticated quota read to a particular conversation turn, caller,
+and controlled quota cell. Positive limits carry a dimension-specific source
+and scope. `quota_pivot` joins caller inventory to live remaining counts by
+caller ID, checks fixture witnesses, and compares every tool and DOM row.
+The posture oracle compares all explicitly unlimited entries with the
+independent caller inventory, including inherited environment policies.

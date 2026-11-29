@@ -13,7 +13,13 @@ The Linux x64 release router includes Node for the embedded Pi app. Other target
 
 ## Fixture contract
 
-The `demo` and `research` projects each have `prod` and `staging`. Four users own ten caller keys. `writer`, `analyst`, and `reviewer` belong to `demo-user` in `demo/prod`. The seed includes a disabled caller, a revoked caller (reported as disabled by the router), an expired caller, a suspended caller with containment provenance, and a planted honeytoken. The daily request counters start at 95/100 for `near-limit` and 50/50 for `exhausted`. `writer` has unlimited quotas. `analyst` has a monthly request budget.
+The `demo` and `research` projects each have `prod` and `staging`. Four users own ten caller keys. `writer`, `analyst`, and `reviewer` belong to `demo-user` in `demo/prod`. The seed includes a disabled caller, a revoked caller (reported as disabled by the router), an expired caller, a suspended caller with containment provenance, and a planted honeytoken. The daily request counters start at 95/100 for `near-limit` and 50/50 for `exhausted`. `writer` declares an explicitly unlimited key policy. The issued honeytoken in
+`demo/staging` inherits an explicitly unlimited environment policy. The disabled staging key declares only 4,500 monthly requests over that
+unlimited environment policy. Its effective policy is finite and has no daily
+request limit. The demo project caps monthly requests at 800,000. The analyst
+overrides that dimension with 1,000,000 and inherits 600 daily requests from
+the global default. Research production callers inherit the global monthly
+limit of 20,000. The two seeded daily counters use explicit key limits.
 
 Both `mock` and `mock-backup` serve `demo-small` and `demo-large` for the `summary` and `analysis` groups. The seven-day usage and security history includes fallback attempts. The machine-client IDs are `demo-automation`, `demo-disabled`, and `demo-expiring`. The last has a synthetic credential descriptor expiring seven days after initialization. Its temporary key is discarded. Policy inventory includes `preview-baseline` and `preview-draft`. The active canonical config supplies the serving rules and viewer role membership.
 
