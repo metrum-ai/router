@@ -71,7 +71,7 @@ export async function structuredFileTrial(ctx, root, action, machineTruth, marke
     const preview = await upload(csv ? "quotas.csv" : "input.json",body);
     if (action === "invalid") {
       await page.getByRole("status").filter({hasText:"duplicate id"}).waitFor();
-      const m = /^record (\d+): invalid or (duplicate) (id)$/.exec((await page.getByRole("status").innerText()).trim());
+      const m = /^record (\d+): invalid or (duplicate) (id)$/.exec((await page.locator("#report").innerText()).trim());
       check(preview.status() === 400 && m,"browser-file-invalid");
       Object.assign(file,{error_record:Number(m[1]),error_class:m[2],error_field:m[3],changed_ids:await changed()});
       return {file,rendered};
