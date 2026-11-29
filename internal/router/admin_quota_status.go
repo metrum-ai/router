@@ -43,10 +43,7 @@ func (s *Service) handleAdminQuotaStatus(w http.ResponseWriter, r *http.Request,
 		if !globalReports && !adminDomainAllowsCaller(subject.domain, c.cfg.Project, c.cfg.Environment) {
 			continue
 		}
-		st := s.quota.stateFor(c.quotaStateID(), now)
-		keySt := s.quota.stateFor(c.cfg.ID, now)
-		s.quota.resetWindows(st, now)
-		s.quota.resetWindows(keySt, now)
+		st, keySt := s.quota.statusCountersLocked(c, now)
 		quotaState, _ := s.quota.quotaState(c.cfg, st, 0)
 		keyState := s.quota.keyState(c.cfg, keySt, 0)
 		rows = append(rows, map[string]any{
@@ -94,6 +91,20 @@ func (s *Service) handleAdminQuotaStatus(w http.ResponseWriter, r *http.Request,
 		"callers": rows,
 		"count":   len(rows),
 	})
+}
+
+// statusCountersLocked observes the shared quota scope and the key-specific
+// lifetime counter at the same instant without modifying persisted windows.
+func (q *quotaStore) statusCountersLocked(c *callerRuntime, now time.Time) (*callerState, *callerState) {
+	current := func(id string) *callerState {
+		var st callerState
+		if stored := q.state.Callers[id]; stored != nil {
+			st = *stored
+		}
+		q.resetWindows(&st, now)
+		return &st
+	}
+	return current(c.quotaStateID()), current(c.cfg.ID)
 }
 
 func setTrimmed(in []string) map[string]bool {

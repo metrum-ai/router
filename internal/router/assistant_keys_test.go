@@ -16,6 +16,10 @@ func assistantKeysTestService(t *testing.T) *Service {
 	t.Helper()
 	auth, err := newAuthorizer(AdminAuthorizationConfig{Enabled: true, Policy: []string{
 		"p, basic:operator, local/test, admin:assistant, use",
+		"p, basic:pivot, local/test, admin:assistant, use",
+		"p, basic:pivot, local/test, admin:reports, read",
+		"p, basic:pivot, local/test, admin:quotas, read",
+		"p, basic:pivot, local/test, admin:callers, list",
 		"p, basic:security, *, admin:assistant, use",
 		"p, basic:security, *, admin:callers, list",
 		"p, basic:security, local/test, admin:security_reports, read",
@@ -41,7 +45,14 @@ func assistantKeysTestService(t *testing.T) *Service {
 	s.cfg = &Config{}
 	s.cfg.Server.ConfigSource.RuntimeScope = "staging"
 	s.configControlPlane = callerAdminTestDB(t)
-	if err := s.configControlPlane.Exec("UPDATE router_config_documents SET canonical_yaml=? WHERE config_set_id='set-1'", "callers:\n  - id: visible\n    token_issued_at: '2026-07-21T12:00:00Z'\n").Error; err != nil {
+	doc := strings.NewReplacer("id: alice", "id: visible", "project: search", "project: local", "environment: dev", "environment: test").Replace(configAdminTestYAML) + `
+    token_issued_at: '2026-07-21T12:00:00Z'
+    quota:
+      day: {requests: 42, tokens: 100}
+      month: {requests: 80, tokens: 999}
+    key: {lifetime_tokens: 5000}
+`
+	if err := s.configControlPlane.Exec("UPDATE router_config_documents SET canonical_yaml=? WHERE config_set_id='set-1'", doc).Error; err != nil {
 		t.Fatal(err)
 	}
 	for _, row := range [][]any{{"visible", "local", "private-decoy-location"}, {"hidden", "other", ""}} {

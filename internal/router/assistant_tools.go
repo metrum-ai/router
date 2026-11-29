@@ -22,7 +22,7 @@ func assistantReadToolDefinitions() []map[string]any {
 			props[key] = map[string]any{"type": "string", "description": desc, "minLength": 1}
 		}
 		params := map[string]any{"type": "object", "properties": props, "additionalProperties": false}
-		desc := "Read the scoped admin usage report."
+		desc := "Read scoped usage totals and tables for a period. Returns summary requests, outputTokens, errors and fallbacks, byGroup request counts, and byProvider USD costs. Use this for totals and grouped tables. Pass since=24h for the last day or since=168h for the last week."
 		if name == "chart_metrics" {
 			desc = "For token usage by provider, use chart_metrics with metric=tokens and group_by=provider. The report returns input, output and total tokens by provider/model. For other metrics group_by=time. Step 1h uses raw usage and 1d uses finalized whole UTC days."
 			for key, values := range map[string][]string{"metric": assistantMetrics, "group_by": {"time", "provider"}, "step": {"1h", "1d"}} {

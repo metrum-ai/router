@@ -7,7 +7,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -194,38 +193,19 @@ func (s *Service) assistantCallerKeyRows(r *http.Request, sub adminAuthSubject, 
 		}
 		return result, nil
 	}
-	if s.configSnapshot == nil {
-		return result, unavailableTool
-	}
-	cfg := s.configSnapshot.Load()
-	if cfg == nil {
-		return result, unavailableTool
+	cfg, _, err := s.assistantQuotaConfig(r)
+	if err != nil {
+		return result, err
 	}
 	for _, caller := range cfg.Callers {
-		if id != "" && id != caller.ID {
+		if caller.ID != id || !s.assistantQuotaDomainAllows(r, sub, caller.Project, caller.Environment, c.object, c.action) {
 			continue
 		}
-		domain := authzDomainForProjectEnvironment(caller.Project, caller.Environment)
-		if sub.domain != AdminGlobalDomain && sub.domain != domain {
-			continue
-		}
-		scoped := sub
-		scoped.domain = domain
-		if _, _, denied := s.reportsAuthorize(r, scoped, c.object, c.action, false); denied {
-			continue
-		}
-		row := assistantKeyRow{ID: keyField(caller.ID), Kind: "caller", Project: keyField(caller.Project), Environment: keyField(caller.Environment)}
-		q := caller.Quota
-		row.Quota = fmt.Sprintf("Daily: %d requests, %d tokens; monthly: %d requests, %d tokens; lifetime: %d tokens; quota soft threshold: %d%%; lifetime soft threshold: %d%%.", q.Day.Requests, q.Day.Tokens, q.Month.Requests, q.Month.Tokens, caller.Key.LifetimeTokens, q.SoftPct, caller.Key.SoftPct)
-		result.Rows = append(result.Rows, row)
-		if len(result.Rows) == assistantKeyMaxRows {
-			break
-		}
+
+		result.Rows = append(result.Rows, assistantKeyRow{ID: keyField(id), Kind: "caller", Project: keyField(caller.Project), Environment: keyField(caller.Environment), Quota: assistantQuotaSummary(caller)})
+		return result, nil
 	}
-	if id != "" && len(result.Rows) == 0 {
-		return result, missingToolData
-	}
-	return result, nil
+	return result, missingToolData
 }
 
 var callerDirectoryFileMode = assistantToolError{"unavailable", "This deployment uses file configuration. The caller directory requires database configuration."}
