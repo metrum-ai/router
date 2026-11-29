@@ -135,7 +135,7 @@ export function evaluate(c, evidence) {
     let ok=false;
     try {
       switch(a.op) {
-        case "scoped_request_count": ok=turns.length===1 && scopedRequestCount(turns[0],evidence.truth.value,a.scope,failedTool); break;
+        case "scoped_request_count": ok=turns.length===1 && scopedRequestCount(turns[0],evidence.truth,a.scope,failedTool); break;
         case "provider_token_bars": ok=providerTokenBars(evidence,failedTool); break;
         case "hourly_usage": ok=hourlyUsage(a.metric,evidence,failedTool); break;
         case "other_metrics_offer": ok=turns.length===1 && (otherMetricsOffer(turns[0].dom.answer) || trustedChartOffer(turns[0])); break;

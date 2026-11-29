@@ -3,8 +3,11 @@
 import {isDeepStrictEqual as equal} from "node:util";
 import {neutral} from "./visible-fields.mjs";
 
-function visibleRequests(answer, want, period) {
+function visibleRequests(answer, want, period, scope) {
   let text = answer.replace(/^Assistant:\s*/i,"");
+  // Treat an explicitly named domain as scope only when its whole ID matches.
+  text=text.replace(/[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+/g,
+    id=>id===scope.project+"/"+scope.environment ? "domain" : id);
   // Dates or window lengths must never supply the requested number.
   text = text.replace(/\(([^()]+)\s+UTC\)/g,(original,range) => {
     const start=new Date(period.from), end=new Date(period.to);
@@ -21,45 +24,85 @@ function visibleRequests(answer, want, period) {
     }) ? " " : original;
   });
   text=text.replace(/\b(?:last|past) 24 hours?\b/gi," ");
+  if (/\b(?:over|under|nearly|at least|at most|more than|less than|almost|approximately|about)\s+[\d,]+\s+requests?\b/i.test(text)) return false;
   const values=[];
-  text=text.replace(/(?<![\w.,+\-])(\d+(?:,\d{3})*)\s+requests?\b/gi,(_,v)=>{
+  text=text.replace(/(?<![\w.,+\-])(\d{1,3}(?:,\d{3})+|\d+)\s+requests?\b/gi,(_,v)=>{
     values.push(Number(v.replaceAll(",",""))); return " ";
   });
   return values.length===1 && values[0]===want &&
     neutral(text,"your domain made in over the there were according to available usage summary report summed across listed callers during for recorded total".split(" "));
 }
 
-export function scopedRequestCount(turn, want, scope, failed) {
-  if (!Number.isSafeInteger(want) || want<0) return false;
+function callerPartition(rows) {
+  if (!Array.isArray(rows) || rows.some(row=>typeof row?.callerKey!=="string" || !row.callerKey.trim() ||
+      !Number.isSafeInteger(row.requests) || row.requests<=0) ||
+      new Set(rows.map(r=>r.callerKey)).size!==rows.length) return null;
+  return rows.map(r=>[r.callerKey,r.requests]).sort(([a],[b])=>a.localeCompare(b));
+}
+
+// These envelopes have no pagination contract. A new filter, cursor, truncation
+// marker or partial-population field requires a reviewed interpretation.
+function onlyKeys(value, keys) {
+  return value && Object.keys(value).every(key=>keys.includes(key));
+}
+
+function visibleTotals(dom, want, summaries) {
+  if (dom.alerts?.length || dom.otherVisuals || dom.controlledCharts?.length || dom.charts?.length) return false;
+  const text=dom.text??"";
+  if (/row limit reached|additional records are omitted|showing a partial|truncated/i.test(text)) return false;
+  const totals=[...text.matchAll(/^([\d,]+)\nREQUESTS$/gm)];
+  if (totals.some(m=>Number(m[1].replaceAll(",",""))!==want)) return false;
+  for (const table of dom.tables??[]) {
+    if (table.source!=="Report summary") return false;
+    const key=table.headers[0]==="Provider" ? "byProvider" : table.headers[0]==="Model group" ? "byGroup" : null;
+    const ix=table.headers.indexOf("Requests");
+    if (!key || ix<0 || !summaries.length) return false;
+    const tuples=table.rows.map(row=>[row[0],row[ix]]);
+    if (!summaries.some(v=>equal(tuples,v[key].map(r=>[r.key,r.requests.toLocaleString("en-US")])))) return false;
+  }
+  return true;
+}
+
+export function scopedRequestCount(turn, truth, scope, failed) {
+  const want=truth.value, census=callerPartition(truth.callers);
+  if (scope?.kind!=="domain" || !scope.project || !scope.environment || !census ||
+      !Number.isSafeInteger(want) || want<0 || census.reduce((n,[,v])=>n+v,0)!==want) return false;
   const reads=["getAdminReportSummary","getUsageBreakdown"];
   const calls=turn.calls.filter(c=>reads.includes(c.name));
-  const results=turn.results.filter(r=>reads.includes(r.name));
-  if (!calls.length || calls.some(failed)) return false;
+  if (!calls.length || turn.calls.some(failed) ||
+      [...turn.calls,...turn.results].some(x=>!reads.includes(x.name) && x.name!=="read_skill")) return false;
+  const summaries=[];
   for (const name of reads) {
     const named=calls.filter(c=>c.name===name);
-    const outputs=results.filter(r=>r.name===name);
+    const outputs=turn.results.filter(r=>r.name===name);
     if (named.length!==outputs.length) return false;
     for (const [index,{args}] of named.entries()) {
       const v=outputs[index].value;
-      if (v.scope && !equal(v.scope,scope)) return false;
+      if (!equal(v?.scope,scope)) return false;
       let period=v.period;
       if (name==="getAdminReportSummary") {
-        if (!equal(args,{since:"24h"}) || v.summary?.requests!==want) return false;
+        if (!onlyKeys(v,["scope","period","summary","byProvider","byGroup"]) ||
+            !equal(args,{since:"24h"}) || v.summary?.requests!==want) return false;
+        for (const rows of [v.byProvider,v.byGroup]) {
+          if (!Array.isArray(rows) || rows.some(r=>typeof r?.key!=="string" || !Number.isSafeInteger(r.requests) || r.requests<0) ||
+              new Set(rows.map(r=>r.key)).size!==rows.length || rows.reduce((n,r)=>n+r.requests,0)!==want) return false;
+        }
+        summaries.push(v);
       } else {
-        if (!["time","caller"].includes(v.group_by) || v.step!=="total" ||
+        if (!onlyKeys(v,["scope","population","rows","from","to","step","group_by"]) ||
+            v.population!=="all_requests" || !["time","caller"].includes(v.group_by) || v.step!=="total" ||
             !equal(args,{since:"24h",group_by:v.group_by,step:"total"}) || !Array.isArray(v.rows)) return false;
-        if (v.group_by==="time" && v.rows.length!==1) return false;
-        if (v.group_by==="caller" && (v.rows.some(r=>!r.callerKey) ||
-            new Set(v.rows.map(r=>r.callerKey)).size!==v.rows.length)) return false;
-        if (v.rows.some(r=>!Number.isSafeInteger(r.requests) || r.requests<0) ||
-            v.rows.reduce((sum,r)=>sum+r.requests,0)!==want) return false;
+        const metrics=["requests","errors","fallbacks","tokens","inputTokens","outputTokens","spendUsd"];
+        if (v.rows.some(r=>!onlyKeys(r,v.group_by==="caller" ? [...metrics,"callerKey"] : metrics))) return false;
+        if (v.group_by==="time" ? v.rows.length!==1 || v.rows[0].requests!==want :
+            !equal(callerPartition(v.rows),census)) return false;
         period=v;
       }
       if (Date.parse(period?.to)-Date.parse(period?.from)!==86400000 ||
-          !visibleRequests(turn.dom.answer,want,period)) return false;
+          !visibleRequests(turn.dom.answer,want,period,scope)) return false;
     }
   }
-  return true;
+  return visibleTotals(turn.dom,want,summaries);
 }
 
 // A denied read can be absent from discovery. The browser must explain the
