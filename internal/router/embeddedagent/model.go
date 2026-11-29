@@ -105,7 +105,7 @@ func (m *libraryModel) Stream(ctx context.Context, msgs []*schema.Message, opts 
 			// incomplete usage. The original messages contain completed rounds;
 			// never replay the interrupted response or any of its calls.
 			delete(payload, "tools")
-			payload["input"] = append(libraryResponsesInput(msgs), map[string]string{"role": "developer", "content": "Give a concise final answer using only completed reads. Explain any missing information. The interrupted draft is not a completed result."})
+			payload["input"] = append(libraryResponsesInput(msgs), map[string]string{"role": "developer", "content": "Answer directly in one or two sentences using completed reads. Refer to already displayed tables for long lists. Explain any missing information. The interrupted draft is not a completed result."})
 			if writer.Send(schema.AssistantMessage("\n\nThe previous response was cut short.\n\n", nil), nil) {
 				return
 			}
