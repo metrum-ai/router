@@ -6,6 +6,7 @@ import { consoleURL } from "@/lib/consoleRoutes";
 import { AssistantStatusError, withAssistantCSRF } from "@/sandbox/read";
 
 export type WriteProposal = {
+  state?: "outcome_unknown" | "pending" | "applying" | "confirmed" | "expired" | "stale" | "canceled";
   id: string;
   operation: string;
   method: string;
@@ -29,7 +30,9 @@ export function readProposal(input: unknown): WriteProposal | undefined {
   if (p.body != null && (typeof p.body !== "object" || Array.isArray(p.body))) return;
   const body = p.body == null ? "" : JSON.stringify(p.body, null, 2);
   if (body.length > 65536) return;
-  return { id: p.proposal_id, operation: p.operation_id, method: p.method, path: p.path,
+  const state = p.state;
+  if (state !== undefined && state !== "outcome_unknown" && state !== "pending" && state !== "applying" && state !== "confirmed" && state !== "expired" && state !== "stale" && state !== "canceled") return;
+  return { state, id: p.proposal_id, operation: p.operation_id, method: p.method, path: p.path,
     body, etag: p.etag, destructive: p.destructive, phrase };
 }
 
@@ -46,29 +49,30 @@ function failure(status: number) {
 }
 
 export function ConfirmationCard({ proposal }: { proposal: WriteProposal }) {
-  const [phase, setPhase] = useState<"review" | "applying" | "applied" | "canceled" | "rejected">("review");
+  const restored = proposal.state;
+  const [phase, setPhase] = useState<"review" | "applying" | "applied" | "canceled" | "rejected">(restored === "confirmed" ? "applied" : restored === "canceled" ? "canceled" : restored === "expired" || restored === "outcome_unknown" || restored === "stale" ? "rejected" : "review");
   const phraseId = useId();
   const [typed, setTyped] = useState("");
-  const [error, setError] = useState("");
+  const [error, setError] = useState(restored === "outcome_unknown" ? "The operation outcome is unverified. Check the current resource and audit history." : restored === "expired" ? "This proposal expired." : restored === "stale" ? failure(412) : "");
   const active = useRef<AbortController | null>(null);
   useEffect(() => () => active.current?.abort(), []);
   const matches = !proposal.destructive || typed === proposal.phrase;
 
-  async function apply() {
-    if (active.current || phase !== "review" || !matches) return;
+  async function decide(cancel = false) {
+    if (active.current || phase !== "review" || (!cancel && !matches)) return;
     const controller = new AbortController();
     active.current = controller;
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(30000)]);
     setPhase("applying");
     setError("");
     try {
-      const response = await withAssistantCSRF(token => fetch(consoleURL("api/assistant/apply"), {
-        method: "POST", credentials: "same-origin", mode: "same-origin", redirect: "error", cache: "no-store", signal,
+      const response = await withAssistantCSRF(token => fetch(consoleURL(cancel ? "api/assistant/approvals?proposal_id=" + encodeURIComponent(proposal.id) : "api/assistant/apply"), {
+        method: cancel ? "DELETE" : "POST", credentials: "same-origin", mode: "same-origin", redirect: "error", cache: "no-store", signal,
         headers: { "Content-Type": "application/json", "X-CSRF-Token": token },
-        body: JSON.stringify({ proposal_id: proposal.id, confirmation: typed }),
+        body: cancel ? undefined : JSON.stringify({ proposal_id: proposal.id, confirmation: typed }),
       }), signal);
       if (!response.ok) throw new AssistantStatusError(response.status);
-      setPhase("applied");
+      setPhase(cancel ? "canceled" : "applied");
       setTyped("");
     } catch (cause) {
       if (controller.signal.aborted) return;
@@ -96,8 +100,8 @@ export function ConfirmationCard({ proposal }: { proposal: WriteProposal }) {
           disabled={phase === "applying"} autoComplete="off" spellCheck={false} className="mt-2 block w-full rounded border border-white/25 bg-black p-2" />
       </label>}
       <div className="flex gap-2">
-        <button type="button" onClick={() => void apply()} disabled={!matches || phase === "applying"} className="rounded bg-white px-3 py-2 text-black disabled:opacity-50">{phase === "applying" ? "Applying…" : "Confirm change"}</button>
-        <button type="button" disabled={phase === "applying"} onClick={() => { setTyped(""); setError(""); setPhase("canceled"); }} className="rounded border border-white/25 px-3 py-2">Cancel</button>
+        <button type="button" onClick={() => void decide()} disabled={!matches || phase === "applying"} className="rounded bg-white px-3 py-2 text-black disabled:opacity-50">{phase === "applying" ? "Applying…" : "Confirm change"}</button>
+        <button type="button" disabled={phase === "applying"} onClick={() => void decide(true)} className="rounded border border-white/25 px-3 py-2">Cancel</button>
       </div>
     </> : phase !== "rejected" && <p role="status">{phase === "applied" ? "Change applied." : "Proposal canceled."}</p>}
   </section>;

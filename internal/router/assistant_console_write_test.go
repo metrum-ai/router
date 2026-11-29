@@ -7,8 +7,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -33,10 +35,17 @@ func TestConsoleWriteMountedApply(t *testing.T) {
       enabled: true
       allow_insecure_http: true
       trusted_proxy_cidrs: ["127.0.0.1/32"]
-      users: [{username: admin, subject: "basic:admin", domain: search/dev, password_hash_env: WRITE_TEST_HASH}]
+      users:
+        - {username: admin, subject: "basic:admin", domain: search/dev, password_hash_env: WRITE_TEST_HASH}
+        - {username: other, subject: "basic:other", domain: search/dev, password_hash_env: WRITE_TEST_HASH}
+        - {username: elsewhere, subject: "basic:elsewhere", domain: search/prod, password_hash_env: WRITE_TEST_HASH}
     authorization:
       enabled: true
       policy:
+        - "p, basic:other, search/dev, admin:assistant, use"
+        - "p, basic:other, search/dev, admin:quotas, read|write"
+        - "p, basic:elsewhere, search/prod, admin:assistant, use"
+        - "p, basic:elsewhere, search/prod, admin:quotas, read|write"
         - "p, basic:admin, search/dev, admin:assistant, use"
         - "p, basic:admin, search/dev, admin:quotas, read|write"
         - "p, basic:admin, search/dev, admin:callers, update|revoke"
@@ -112,6 +121,91 @@ func TestConsoleWriteMountedApply(t *testing.T) {
 	}
 	p := propose()
 	stale := propose()
+	// A new process shares only the database. Each device signs in afresh and
+	// obtains its own CSRF and Basic session cookies.
+	replica, err := New(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer replica.Close()
+	replicaServer := httptest.NewServer(replica.Handler())
+	defer replicaServer.Close()
+	send := func(in *http.Request) *httptest.ResponseRecorder {
+		t.Helper()
+		endpoint, err := url.Parse(replicaServer.URL + in.URL.RequestURI())
+		if err != nil {
+			t.Fatal(err)
+		}
+		in.URL = endpoint
+		in.Host = endpoint.Host
+		in.RequestURI = ""
+		in.Header.Set("Origin", replicaServer.URL)
+		res, err := replicaServer.Client().Do(in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		out := httptest.NewRecorder()
+		out.HeaderMap = res.Header.Clone()
+		out.WriteHeader(res.StatusCode)
+		if _, err := io.Copy(out, res.Body); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	device := func(user, method, path, body string) *httptest.ResponseRecorder {
+		t.Helper()
+		login := req("GET", "/admin/api/assistant/csrf", "")
+		login.SetBasicAuth(user, "fixture")
+		csrf := send(login)
+		if csrf.Code != 200 {
+			t.Fatalf("new login %s: %d", user, csrf.Code)
+		}
+		request := req(method, path, body)
+		request.SetBasicAuth(user, "fixture")
+		for _, c := range csrf.Result().Cookies() {
+			request.AddCookie(c)
+			if c.Name == adminReportsCSRFCookie {
+				request.Header.Set("X-CSRF-Token", c.Value)
+			}
+		}
+		return send(request)
+	}
+	const approvals = "/admin/api/assistant/approvals"
+	exact := string(p.Body)
+	list := device("admin", "GET", approvals, "")
+	var restored struct{ Proposals []consoleWriteProposal }
+	if list.Code != 200 || json.Unmarshal(list.Body.Bytes(), &restored) != nil {
+		t.Fatalf("restore status %d", list.Code)
+	}
+	found := false
+	for _, item := range restored.Proposals {
+		if item.ID == p.ID {
+			found = item.Path == p.Path && item.Method == p.Method && item.Operation == p.Operation && item.ETag == p.ETag && string(item.Body) == exact && item.State == "pending"
+		}
+	}
+	if !found {
+		t.Fatal("second device failed to restore exact operation")
+	}
+	otherDomain := sub
+	otherDomain.domain = "search/prod"
+	foreignList := httptest.NewRecorder()
+	replica.handleConsoleApprovals(foreignList, req("GET", approvals, ""), otherDomain)
+	if foreignList.Code != 200 || strings.Contains(foreignList.Body.String(), p.ID) {
+		t.Fatal("same subject crossed domain")
+	}
+	confirmBody, _ := json.Marshal(map[string]string{"proposal_id": p.ID, "confirmation": ""})
+	for _, user := range []string{"other", "elsewhere"} {
+		if w := device(user, "GET", approvals, ""); w.Code != 200 || strings.Contains(w.Body.String(), p.ID) {
+			t.Fatalf("foreign list %s: %d", user, w.Code)
+		}
+		if w := device(user, "POST", "/admin/api/assistant/apply", string(confirmBody)); w.Code != 404 {
+			t.Fatalf("foreign apply %s: %d", user, w.Code)
+		}
+	}
+	if w := device("admin", "POST", "/admin/api/assistant/apply", strings.TrimSuffix(string(confirmBody), "}")+`,"body":{"quota":{"unlimited":true}}}`); w.Code != 400 {
+		t.Fatalf("apply accepted supplied body: %d", w.Code)
+	}
 	// Mutating the returned review copy must not change the stored request body.
 	copy(p.Body, strings.Repeat("x", len(p.Body)))
 	for _, edit := range []func(*http.Request){
@@ -125,8 +219,12 @@ func TestConsoleWriteMountedApply(t *testing.T) {
 			t.Fatalf("accepted invalid request %d", code)
 		}
 	}
-	if code := apply(p, "", nil); code != 200 {
-		t.Fatalf("apply %d", code)
+	if code := device("admin", "POST", "/admin/api/assistant/apply", string(confirmBody)).Code; code != 200 {
+		t.Fatalf("second device apply %d", code)
+	}
+	// Simulate a crash after the canonical commit and before updating the proposal.
+	if err := s.usage.db.Model(&consoleApproval{}).Where("id = ?", p.ID).Updates(map[string]any{"state": "applying", "status": 0}).Error; err != nil {
+		t.Fatal(err)
 	}
 	if code := apply(p, "", nil); code != 200 {
 		t.Fatalf("replay %d", code)
@@ -184,14 +282,51 @@ func TestConsoleWriteMountedApply(t *testing.T) {
 	if code := apply(revoke, revoke.Phrase, nil); code != 200 {
 		t.Fatalf("confirmed revoke %d", code)
 	}
+	canceled := propose()
+	if code := device("admin", "DELETE", approvals+"?proposal_id="+canceled.ID, "").Code; code != 204 {
+		t.Fatalf("cancel %d", code)
+	}
+	if code := apply(canceled, "", nil); code != 404 {
+		t.Fatalf("canceled proposal returned %d", code)
+	}
+	expired := propose()
+	if err := s.usage.db.Model(&consoleApproval{}).Where("id = ?", expired.ID).Update("expires", time.Now().Add(-time.Second).UnixMilli()).Error; err != nil {
+		t.Fatal(err)
+	}
+	if code := apply(expired, "", nil); code != 404 {
+		t.Fatalf("expired apply %d", code)
+	}
+	history := device("admin", "GET", approvals, "")
+	if json.Unmarshal(history.Body.Bytes(), &restored) != nil {
+		t.Fatal("invalid history")
+	}
+	states := map[string]string{}
+	for _, item := range restored.Proposals {
+		states[item.ID] = item.State
+	}
+	if states[canceled.ID] != "canceled" || states[expired.ID] != "expired" || states[p.ID] != "confirmed" || states[stale.ID] != "stale" {
+		t.Fatal("incorrect authoritative states", states)
+	}
 	denied := propose()
 	a, err := newAuthorizer(AdminAuthorizationConfig{Enabled: true, Policy: []string{"p, basic:admin, search/dev, admin:assistant, use"}}, nil, nil, AdminAuthConfig{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	s.authorizerSnapshot.Store(a)
+	replica.authorizerSnapshot.Store(a)
+	if w := device("admin", "GET", approvals, ""); w.Code != 200 || strings.Contains(w.Body.String(), denied.ID) {
+		t.Fatal("revoked operation visible on reload")
+	}
 	if code := apply(denied, "", nil); code != 403 {
 		t.Fatalf("revoked grant returned %d", code)
+	}
+	blocked, err := newAuthorizer(AdminAuthorizationConfig{Enabled: true, Policy: []string{"p, basic:admin, search/dev, admin:quotas, read|write"}}, nil, nil, AdminAuthConfig{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	replica.authorizerSnapshot.Store(blocked)
+	if w := send(req("GET", approvals, "")); w.Code != 403 || strings.Contains(w.Body.String(), denied.ID) {
+		t.Fatal("revoked assistant grant could restore approvals")
 	}
 	current := *s.configSnapshot.Load()
 	current.Server.AdminReports.Assistant.AllowConsoleWrites = false
@@ -235,8 +370,8 @@ func TestConsoleWritePrivateAuthentication(t *testing.T) {
 	}
 	r2.AddCookie(s.adminSession.cookie(other.cookieValue, other.expiresAt))
 	binding2, ok := s.consoleBinding(r2, sub)
-	if !ok || binding == binding2 {
-		t.Fatal("OIDC sessions share binding")
+	if !ok || binding != binding2 {
+		t.Fatal("same OIDC owner must be stable across devices")
 	}
 }
 

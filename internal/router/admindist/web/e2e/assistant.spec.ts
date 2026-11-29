@@ -505,3 +505,27 @@ test("malformed destructive proposal never offers confirmation", async ({page}) 
   await expect(page.getByRole("button",{name:"Send",exact:true})).toBeVisible();
   await expect(page.getByRole("region",{name:"Proposed change"})).toHaveCount(0);
 });
+
+test("reload restores the server's exact approval and confirmed state", async ({page}) => {
+  let confirmed = false;
+  await page.route("**/api/assistant/approvals", route => route.fulfill({
+    json: { proposals: [{...destructiveProposal, state: confirmed ? "confirmed" : "pending"}] },
+  }));
+  await page.route("**/api/assistant/csrf", route => route.fulfill({json:{csrf_token:"fixture"}}));
+  await page.route("**/api/assistant/apply", route => {
+    expect(route.request().postDataJSON()).toEqual({proposal_id:destructiveProposal.proposal_id, confirmation:destructiveProposal.confirmation_text});
+    confirmed = true;
+    return route.fulfill({status:204});
+  });
+  await page.goto(prefix + "/");
+  const card = page.getByRole("region", {name:"Proposed change"});
+  await expect(card).toContainText(destructiveProposal.etag);
+  await page.reload();
+  await expect(card.getByRole("button", {name:"Confirm change"})).toBeDisabled();
+  await card.getByLabel("Destructive confirmation").fill(destructiveProposal.confirmation_text);
+  await card.getByRole("button", {name:"Confirm change"}).click();
+  await expect(card.getByRole("status")).toHaveText("Change applied.");
+  await page.reload();
+  await expect(card.getByRole("status")).toHaveText("Change applied.");
+  await expect(card.getByRole("button", {name:"Confirm change"})).toHaveCount(0);
+});

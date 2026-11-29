@@ -87,6 +87,21 @@ function Chat() {
   }
   const [busy, setBusy] = useState(false);
   const [proposals, setProposals] = useState<{ turn: string; proposal: WriteProposal }[]>([]);
+  const [restored, setRestored] = useState<WriteProposal[]>([]);
+  useEffect(() => {
+    const controller = new AbortController();
+    async function restore() {
+      const response = await fetch(consoleURL("api/assistant/approvals"), { credentials: "same-origin", mode: "same-origin", redirect: "error", cache: "no-store", signal: controller.signal });
+      if (response.status === 404) return;
+      if (!response.ok) throw new AssistantHTTPError(response.status);
+      const data = await response.json();
+      if (Array.isArray(data.proposals) && !controller.signal.aborted) {
+        setRestored(data.proposals.map(readProposal).filter((p: WriteProposal | undefined): p is WriteProposal => !!p));
+      }
+    }
+    void restore().catch(() => { if (!controller.signal.aborted) setError("Could not load your saved proposals."); });
+    return () => controller.abort();
+  }, []);
   const [results, setResults] = useState<{ turn: string; result: ReadResult }[]>([]);
   const { copilotkit } = useCopilotKit();
   const Renderer = copilotkit.renderActivityMessages.find(r => r.activityType === visualType)?.render;
@@ -168,7 +183,8 @@ function Chat() {
   return <main aria-label="Admin assistant" className="mx-auto flex min-h-0 w-full max-w-5xl flex-1 flex-col px-4 sm:px-8">
     <div role="log" ref={transcript} onScroll={e => { const el = e.currentTarget; follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 64; }}
       className="min-h-0 flex-1 overflow-y-auto py-6">
-      {turns.length === 0 && <div className="flex h-full flex-col justify-center">
+      {restored.filter(p => !proposals.some(live => live.proposal.id === p.id)).map(p => <ConfirmationCard key={p.id} proposal={p} />)}
+      {turns.length === 0 && restored.length === 0 && <div className="flex h-full flex-col justify-center">
         <h1 className="font-display text-3xl text-white sm:text-5xl">What would you like to know?</h1>
         <div className="mt-6 flex flex-wrap gap-2">{suggestions.map(s => <button key={s} type="button" onClick={() => void send(s)} className="rounded-full border border-white/25 px-4 py-2 text-sm hover:bg-white/10">{s}</button>)}</div>
       </div>}

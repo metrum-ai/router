@@ -160,7 +160,7 @@ type assistantRunStateKey struct{}
 
 func assistantAPIPath(path string) bool {
 	switch path {
-	case "/api/assistant/apply", "/api/assistant/info", "/api/assistant/csrf", "/api/assistant/run", "/api/assistant/agent/default/run", "/api/assistant/sandbox/read", "/api/assistant/sandbox/frame":
+	case "/api/assistant/approvals", "/api/assistant/apply", "/api/assistant/info", "/api/assistant/csrf", "/api/assistant/run", "/api/assistant/agent/default/run", "/api/assistant/sandbox/read", "/api/assistant/sandbox/frame":
 		return true
 	}
 	return false
@@ -264,6 +264,8 @@ func (s *Service) handleAssistant(w http.ResponseWriter, r *http.Request, prefix
 		return
 	}
 	switch path {
+	case "/api/assistant/approvals":
+		s.handleConsoleApprovals(w, r, sub)
 	case "/api/assistant/apply":
 		s.handleConsoleWriteApply(w, r, sub)
 	case "/api/assistant/sandbox/frame":
@@ -290,9 +292,7 @@ func (s *Service) handleAssistant(w http.ResponseWriter, r *http.Request, prefix
 			return
 		}
 		if path == "/api/assistant/csrf" {
-			if sub.source == "basic" && a.AllowConsoleWrites {
-				s.setConsoleBindingCookie(w, r, prefix, sub)
-			}
+
 			s.handleAdminSecurityCSRFToken(w, r, prefix)
 			return
 		}
