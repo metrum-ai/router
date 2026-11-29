@@ -126,6 +126,10 @@ func TestV47AuthorizationFixtureMatrix(t *testing.T) {
 			}
 		}
 		count++
+		// Both assistant demo documents postdate the frozen v4.7 corpus.
+		// Still compare every authorization decision against the legacy oracle.
+		fixturePath := filepath.ToSlash(path)
+		inFrozenCorpus := fixturePath != "../../examples/admin-assistant/config.yaml" && fixturePath != "../../examples/admin-assistant/bootstrap.yaml"
 		auth := cfg.Server.AdminAuth
 		runtimes := map[string]*callerRuntime{}
 		for _, caller := range cfg.Callers {
@@ -193,11 +197,10 @@ func TestV47AuthorizationFixtureMatrix(t *testing.T) {
 						}
 					}
 				}
-				// Exercise new demo identities above. The frozen v4.7 matrix predates the assistant example.
-				if filepath.ToSlash(path) == "../../examples/admin-assistant/config.yaml" {
+				if !inFrozenCorpus {
 					continue
 				}
-				rows = append(rows, row{filepath.ToSlash(path), subject.source + ":" + subject.credentialID + ":" + subject.subject, domain, "cross-domain-policy", bits.String()})
+				rows = append(rows, row{fixturePath, subject.source + ":" + subject.credentialID + ":" + subject.subject, domain, "cross-domain-policy", bits.String()})
 			}
 			for _, mode := range []string{"permission", "object", "public", "global", "basic-only"} {
 				var bits strings.Builder
@@ -235,11 +238,10 @@ func TestV47AuthorizationFixtureMatrix(t *testing.T) {
 						bits.WriteByte('0')
 					}
 				}
-				// Exercise new demo identities above. The frozen v4.7 matrix predates the assistant example.
-				if filepath.ToSlash(path) == "../../examples/admin-assistant/config.yaml" {
+				if !inFrozenCorpus {
 					continue
 				}
-				rows = append(rows, row{filepath.ToSlash(path), subject.source + ":" + subject.credentialID + ":" + subject.subject, subject.domain, mode, bits.String()})
+				rows = append(rows, row{fixturePath, subject.source + ":" + subject.credentialID + ":" + subject.subject, subject.domain, mode, bits.String()})
 			}
 		}
 		return nil
