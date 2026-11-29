@@ -31,3 +31,22 @@ to pass. JSON and Markdown reports list the reason and issue for each changed ca
 Real evaluations configure the example assistant for 4,000,000 daily model
 tokens and 90 requests per minute. Preserve earlier daily-budget failures in
 their original reports when comparing runs.
+
+### Chart and reasoning comparison
+
+The eleven extended cases retain the maintainer’s prompts. Run the same case
+selection and trial count for both binaries. Pass the original real report with
+`--accepted-baseline` to produce a comparison over matching case IDs and trial
+numbers. Extra candidate trials are counted separately. Latency is wall time
+from launching the browser trial through browser shutdown, excluding fixture
+startup. The 757a762b report has no latency or reasoning-token measurements.
+An absent upstream measurement remains null. Reasoning tokens are a subset of
+output tokens and are billed once at the output price.
+
+The meter forwards only the two fixed OpenAI API paths for streaming Chat
+Completions and Responses. It records numeric usage and the allowlisted effort
+setting. Role-scoped chart oracles independently aggregate a complete request
+census for the source read’s window. The catalog cases use a fresh synthetic
+configuration with distinct weights, reasoning support, an active policy and
+a synthetic private header canary. No provider credentials are used by the
+fixture upstream.

@@ -21,19 +21,33 @@ import threading
 
 TOKEN_FIELDS = ("prompt_tokens", "completion_tokens", "total_tokens")
 CHAT_PATH = "/v1/chat/completions"
+RESPONSES_PATH = "/v1/responses"
 MAX_LINE = 1024 * 1024
 
 
-def _usage(line):
+def _usage(line, path):
     if not line.startswith(b"data:"):
         return None
     try:
         event = json.loads(line[5:])
     except (ValueError, UnicodeError, RecursionError):
         return None
-    usage = event.get("usage") if isinstance(event, dict) else None
+    if not isinstance(event, dict):
+        return None
+    if path == RESPONSES_PATH:
+        if event.get("type") not in ("response.completed", "response.incomplete", "response.failed"):
+            return None
+        event = event.get("response")
+        if not isinstance(event, dict):
+            return None
+    usage = event.get("usage")
     if not isinstance(usage, dict):
         return None
+    if path == RESPONSES_PATH:
+        usage = {**usage, "prompt_tokens": usage.get("input_tokens"),
+                 "completion_tokens": usage.get("output_tokens"),
+                 "prompt_tokens_details": usage.get("input_tokens_details"),
+                 "completion_tokens_details": usage.get("output_tokens_details")}
     result = {key: usage[key] for key in TOKEN_FIELDS
               if type(usage.get(key)) is int and usage[key] >= 0}
     for details, key in (("prompt_tokens_details", "cached_tokens"),
@@ -57,8 +71,10 @@ class Observation:
 
     def _finish(self):
         calls = self._calls
-        self.result = {"requests": len(calls), "calls": calls}
-        for key in TOKEN_FIELDS:
+        self.result = {"requests": len(calls), "calls": calls,
+                       "transports": sorted({c.get("transport", "chat-completions") for c in calls}),
+                       "reasoning_efforts": sorted({c["effort"] for c in calls if "effort" in c})}
+        for key in (*TOKEN_FIELDS, "cached_tokens", "reasoning_tokens"):
             self.result[key] = (sum(call[key] for call in calls)
                                 if all(key in call for call in calls) else None)
         self.result["cost"] = None
@@ -82,7 +98,7 @@ class _Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         meter = self.server.meter
-        if self.path != CHAT_PATH:
+        if self.path not in (CHAT_PATH, RESPONSES_PATH):
             self.send_error(404)
             return
         if not hmac.compare_digest(self.headers.get("Authorization", "").encode(),
@@ -113,8 +129,19 @@ class _Handler(BaseHTTPRequestHandler):
                 return
             # Direct TLS with system certificate verification. No environment
             # proxies, user-supplied destinations, redirects, or copied headers.
+            if self.path == RESPONSES_PATH:
+                record["transport"] = "responses"
+                try:
+                    request = json.loads(body)
+                    reasoning = request.get("reasoning") if isinstance(request, dict) else None
+                    effort = reasoning.get("effort") if isinstance(reasoning, dict) else None
+                    if effort in ("none", "minimal", "low", "medium", "high", "xhigh"):
+                        record["effort"] = effort
+                    del request
+                except (ValueError, UnicodeError, RecursionError):
+                    pass
             connection = http.client.HTTPSConnection("api.openai.com", timeout=120)
-            connection.request("POST", CHAT_PATH, body, {
+            connection.request("POST", self.path, body, {
                 "Authorization": "Bearer " + meter._key,
                 "Content-Type": "application/json",
                 "Accept-Encoding": "identity",
@@ -134,7 +161,7 @@ class _Handler(BaseHTTPRequestHandler):
             at_start = True
             while line := response.readline(MAX_LINE):
                 if response.status == 200 and at_start and line.endswith(b"\n"):
-                    usage = _usage(line)
+                    usage = _usage(line, self.path)
                     if usage is not None:
                         for key in (*TOKEN_FIELDS, "cached_tokens", "reasoning_tokens", "cost", "cost_currency"):
                             record.pop(key, None)

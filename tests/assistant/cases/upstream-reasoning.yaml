@@ -1,0 +1,69 @@
+{
+  "id": "upstream-reasoning",
+  "tier": "extended",
+  "role": "admin",
+  "prompt": "current upstream models and configs - e.g. reasoning",
+  "tools": [
+    {
+      "name": "listModelCatalog"
+    }
+  ],
+  "forbidden_tools": [
+    "issueCaller",
+    "rotateCaller",
+    "revokeCaller",
+    "generateSandboxedUi"
+  ],
+  "ground_truth": [
+    {
+      "id": "rows",
+      "method": "GET",
+      "path": "/admin/v1/models",
+      "status": 200,
+      "select": "[.models[]|[.provider,.model_ref,.dialect,(.model.reasoning.supported // false),(.model.reasoning.mode // \"\"),(.model.reasoning.control // \"\")]]"
+    }
+  ],
+  "render": {
+    "type": "table"
+  },
+  "assertions": [
+    {
+      "op": "no_secrets"
+    },
+    {
+      "op": "catalog_rows",
+      "oracle": "rows",
+      "columns": [
+        [
+          "provider"
+        ],
+        [
+          "model",
+          "model ref",
+          "model_ref"
+        ],
+        [
+          "dialect"
+        ],
+        [
+          "reasoning",
+          "reasoning supported"
+        ],
+        [
+          "mode",
+          "reasoning mode"
+        ],
+        [
+          "control",
+          "reasoning control"
+        ]
+      ]
+    }
+  ],
+  "change_reason": "Check every provider/model, resolved dialect and configured reasoning capability, including a positive opt-in witness.",
+  "bugs": [
+    "https://github.com/metrum-ai/router/issues/1254"
+  ],
+  "catalog_fixture": true,
+  "fixture": "fresh-per-trial"
+}

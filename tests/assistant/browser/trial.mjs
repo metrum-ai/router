@@ -91,6 +91,11 @@ export async function snapshot(turn) {
     return {text:text(el),answer:nodes("[data-assistant-answer]").map(text).join("\n"),
       headings:nodes("h1,h2,h3,h4").map(text),
       charts:nodes("[data-chart-id]").filter(n=>n.querySelector("canvas")).map(n=>n.dataset.chartId),
+      controlledCharts:nodes("section[data-chart-kind]").filter(n=>!n.closest("[data-assistant-answer]")).map(n=>({
+        kind:n.dataset.chartKind,title:n.getAttribute("aria-label"),
+        plotted:!!n.querySelector('canvas, [aria-label] .grid') || n.dataset.chartKind==="table",
+        tables:[...n.querySelectorAll("table")].filter(t=>t.getClientRects().length>0).map(tableEvidence)
+      })),
       tables:nodes("table").map(tableEvidence),
       links:nodes("a").map(text),downloads:nodes("a[download]").map(text),
       forms:nodes("form").map(n=>n.getAttribute("aria-label")||text(n)),
@@ -192,6 +197,7 @@ export async function trial(casePath,mode,recording) {
   if(!root.pathname.endsWith("/")) root.pathname+="/";
   check(["http:","https:"].includes(root.protocol)&&!root.username&&!root.password,"console-url");
   const secrets=[env.ASSISTANT_TEST_PASSWORD,env.ASSISTANT_VIEWER_PASSWORD,env.ASSISTANT_ADMIN_TOKEN].filter(Boolean);
+  if (c.catalog_fixture) secrets.push("eval-private-model-header-1254");
   const record=replay?JSON.parse(await readFile(recording,"utf8")):
     {version:1,caseHash:digest(c),streams:[],access:{},truth:{},rendered:[],captureFailures:[]};
   check(record.version===1 && record.caseHash===digest(c),"recording-case-mismatch");
@@ -274,6 +280,15 @@ export async function trial(casePath,mode,recording) {
           if(captured.error) throw new TrialError(captured.error==="stream-size"?"stream-size":"stream-read");
           stage="browser-stream-parse";
           const events=captured.status>=200 && captured.status<300 ? parseSSE(captured.body) : [];
+          if (!replay && c.usage_oracle) {
+            const calls=summarize(events).calls;
+            const reference=calls.find(call=>call.name==="render_chart")?.args?.source_tool_call_id;
+            const call=calls.find(call=>call.id===reference);
+            const since=call?.args?.since ?? "24h";
+            check(/^(?:[1-9][0-9]{0,2}h|[1-9][0-9]?d)$/.test(since),"browser-usage-range");
+            const q={...c.usage_oracle,path:"api/reports/requests?limit=500&since="+since};
+            Object.assign(record.truth,await groundTruth({ground_truth:[q]},ctx,root,secrets,failures));
+          }
           stage="browser-stream-redact";
           const safe=safeStream(events,secrets); failures.push(...safe.failures);
           if(!replay) record.streams.push({status:captured.status,events:safe.events});

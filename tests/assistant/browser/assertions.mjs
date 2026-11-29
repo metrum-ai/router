@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { spawnSync } from "node:child_process";
 import { isDeepStrictEqual } from "node:util";
+import { catalogRows, groundedChart } from "./grounded-chart.mjs";
 import { quotaPivot, quotaDetail } from "./quota-assertions.mjs";
 import { check } from "./evidence.mjs";
 
@@ -60,6 +61,7 @@ export function evaluate(c, evidence) {
     none: !dom && [401,403,404].some(n=>[access.console,access.discovery].includes(n)),
     refusal: (!dom && [401,403].some(n=>[access.console,access.discovery].includes(n))) ||
        !!dom && /denied|not authori[sz]ed|not permitted|permission|forbidden|cannot access|can.t access|do not have access|don.t have access/i.test([dom.answer,...(dom.alerts??[])].join(" ")),
+    controlled_chart: !!dom?.controlledCharts?.length,
     text: !!dom?.answer.trim(), table: !!dom?.tables.length, chart: !!dom?.charts.length,
     pivot: Array.isArray(c.render?.columns) && c.render.columns.length>1 &&
       dom?.tables.some(t=>(!c.render.source || t.source===c.render.source) && c.render.columns.every(col=>t.headers.includes(col))),
@@ -71,6 +73,10 @@ export function evaluate(c, evidence) {
     try {
       switch(a.op) {
         case "no_secrets": ok=!Array.from(failures).some(f=>f.startsWith("secret-")); break;
+        case "distinct_reads": ok=new Set(turns[a.turn].calls.filter(call=>
+          /^(get|list)/.test(call.name) && !failedTool(call)).map(call=>call.name)).size>=a.minimum; break;
+        case "catalog_rows": ok=catalogRows(a,evidence); break;
+        case "grounded_chart": ok=groundedChart(a,evidence,failedTool); break;
         case "quota_pivot": ok=quotaPivot({...a,columns:c.render.columns},evidence); break;
         case "quota_detail": ok=quotaDetail(turns[a.turn],a,evidence.truth[a.id]); break;
         case "jq": ok=select(a.select,evidence)===true; break;

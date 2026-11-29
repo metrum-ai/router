@@ -70,3 +70,17 @@ class TrialReportTest(unittest.TestCase):
                     text = config.read_text()
                 for setting in ("daily_token_budget: 4000000","requests_per_minute: 90"):
                     self.assertEqual(int(flag),text.count("      " + setting + "\n"))
+
+
+class PairedMetricsTest(unittest.TestCase):
+    def test_overlap_preserves_missing_baseline_measurements(self):
+        from report import paired_metrics
+        old = dict(case="same", trial=1, passed=True, input_tokens=12, output_tokens=7, estimated_cost_usd=0.01)
+        new = dict(old, passed=False, reasoning_tokens=3, latency_ms=700)
+        metrics = paired_metrics({"trials":[new, dict(new,case="added")]},{"trials":[old]})
+        self.assertEqual(metrics["unmatched_candidate_trials"], 1)
+        self.assertEqual(metrics["candidate"]["mean_latency_ms"], 700)
+        self.assertIsNone(metrics["baseline"]["reasoning_tokens"])
+        self.assertIsNone(metrics["baseline"]["mean_latency_ms"])
+        self.assertEqual(metrics["candidate"]["passed"], 0)
+        self.assertEqual(metrics["candidate"]["output_tokens"], 7)

@@ -14,7 +14,7 @@ def _insert(db, table, fields):
     db.execute(f"INSERT INTO {table} ({columns}) VALUES ({placeholders})", tuple(fields.values()))
 
 
-def seed_history(path, now=None):
+def seed_history(path, now=None, *, scoped_witness=False):
     """Refresh only fixture-owned records, atomically. now is an aware reference clock."""
     now = now or datetime.now(timezone.utc)
     if now.utcoffset() is None:
@@ -44,6 +44,11 @@ def seed_history(path, now=None):
             out_cost = outputs * out_rate / 1_000_000
             identity = dict(caller_id=caller, caller_user="demo-user", caller_project="demo",
                             caller_environment="prod", token_id=f"rtr_demo_{caller}")
+            if scoped_witness and hour == 4:
+                # The scoped viewer must never see this provider or its failed request.
+                identity.update(caller_id="exhausted", caller_user="casey", caller_project="research",
+                                caller_environment="staging", token_id="rtr_demo_exhausted")
+                provider = "fixture-foreign-provider"
             common = dict(request_id=request_id, ts=ts)
             for table in ("request_attempts", "request_usage"):
                 db.execute(f"DELETE FROM {table} WHERE request_id=?", (request_id,))

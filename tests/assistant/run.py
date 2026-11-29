@@ -182,15 +182,23 @@ def main():
                     trial_env = shared_env
                     if meter and case.get("fixture") == "fresh-per-trial":
                         directory = trial.enter_context(tempfile.TemporaryDirectory(dir=private))
-                        trial_env = trial.enter_context(fixture(binary, Path(directory), meter, env))
+                        fixture_env = dict(env, ASSISTANT_EVAL_CATALOG="1") if case.get("catalog_fixture") else env
+                        if case.get("scoped_fixture"):
+                            fixture_env = dict(fixture_env, ASSISTANT_EVAL_CHART_SCOPE="1")
+                        trial_env = trial.enter_context(fixture(binary, Path(directory), meter, fixture_env))
                     observation = trial.enter_context(meter.trial()) if meter else None
+                    started = time.monotonic()
                     result = browser_trial(path, args.mode, destination, trial_env)
+                    latency_ms = round((time.monotonic() - started) * 1000)
                 if observation:
                     usage = observation.result
                     if not usage["requests"] and case["render"]["type"] not in ("none", "refusal"):
                         result["failures"].append("no-model-request")
                         result["passed"] = False
                     result.update(input_tokens=usage["prompt_tokens"], output_tokens=usage["completion_tokens"],
+                                  reasoning_tokens=usage["reasoning_tokens"], cached_tokens=usage["cached_tokens"],
+                                  model_requests=usage["requests"], latency_ms=latency_ms,
+                                  transports=usage["transports"], reasoning_efforts=usage["reasoning_efforts"],
                                   estimated_cost_usd=estimated_cost(usage["calls"], rates))
                 result.update(case=case["id"],trial=n)
                 trials.append(result)

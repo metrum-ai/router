@@ -1,0 +1,59 @@
+{
+  "id": "spend-group-pie",
+  "tier": "extended",
+  "role": "admin",
+  "prompt": "pie of spend by model group",
+  "tools": [
+    {
+      "name": "render_chart"
+    }
+  ],
+  "forbidden_tools": [
+    "issueCaller",
+    "rotateCaller",
+    "revokeCaller",
+    "generateSandboxedUi"
+  ],
+  "ground_truth": [],
+  "render": {
+    "type": "controlled_chart"
+  },
+  "assertions": [
+    {
+      "op": "no_secrets"
+    },
+    {
+      "op": "grounded_chart",
+      "kinds": [
+        "pie"
+      ],
+      "turn": 0,
+      "oracle": "points",
+      "alternatives": [
+        {
+          "source": "getUsageBreakdown",
+          "encoding": {
+            "x": "modelGroup",
+            "y": "spendUsd"
+          }
+        },
+        {
+          "source": "getAdminReportSummary",
+          "encoding": {
+            "x": "key",
+            "y": "totalCostUsd"
+          }
+        }
+      ]
+    }
+  ],
+  "change_reason": "Aggregate the scoped request census over the source read\u2019s actual time window and match every wire and visible chart cell.",
+  "bugs": [
+    "https://github.com/metrum-ai/router/issues/1254"
+  ],
+  "usage_oracle": {
+    "id": "points",
+    "method": "GET",
+    "select": "if .pagination.has_more or (.requests|length)!=.pagination.total_count then error(\"incomplete request census\") else .requests|group_by(.modelGroup)|map([.[0].modelGroup,(map(.totalCostUsd)|add)]) end"
+  }
+}

@@ -81,6 +81,15 @@ def configure(work, mock_port):
                   "catalog": "read", "providers": "read", "users": "read", "projects": "read", "budgets": "read", "memberships": "read", "config": "read"}
         config = config.replace("      policy:", "      policy:\n" + "\n".join(
             f"        - p, adminkey:oracle, *, admin:{obj}, {actions}" for obj, actions in grants.items()))
+        if os.getenv("ASSISTANT_EVAL_CATALOG") == "1":
+            config = config.replace("        - p, basic:admin, *, admin:policy, read",
+                "        - p, basic:admin, *, admin:policy, read\n" + "\n".join(
+                f"        - p, basic:admin, *, admin:{obj}, read" for obj in ("catalog","config","providers","projects")))
+            config = config.replace("  mock:\n    dialect:", "  mock:\n    headers: {X-Eval-Canary: eval-private-model-header-1254}\n    dialect:", 1)
+            config = config.replace("analysis: {strategy: static, targets: [{provider: mock, model: demo-large}, {provider: mock-backup, model: demo-large}]}",
+                "analysis: {strategy: weighted, targets: [{provider: mock, model: demo-large, weight: 3}, {provider: mock-backup, model: demo-large, weight: 1}]}")
+            config = config.replace("demo-large: {model: demo-large,",
+                "demo-large: {model: demo-large, reasoning: {supported: true, mode: opt_in, control: effort_enum},", 1)
         if os.getenv("ASSISTANT_EVAL_CONSOLE_WRITES") == "1":
             config = config.replace("      provider: openai", "      allow_console_writes: true\n      provider: openai")
             config = config.replace("admin:callers, list\n", "admin:callers, list|issue|rotate|revoke\n")
@@ -191,7 +200,8 @@ def initialize(work, state, binary, mock_port):
         run_step([helper(binary, "seed-client")], directory, "machine client registration")
         (directory / "traffic.json").write_text(json.dumps(dict(port=mock_port, tokens=tokens)))
         from seed_history import seed_history
-        seed_history(directory / "usage.sqlite")
+        seed_history(directory / "usage.sqlite", scoped_witness=os.getenv("ASSISTANT_EVAL") == "1" and
+                     os.getenv("ASSISTANT_EVAL_CHART_SCOPE") == "1")
         directory.rename(state)
 
 

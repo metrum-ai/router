@@ -1,0 +1,59 @@
+{
+  "id": "analysis-group-weights",
+  "tier": "extended",
+  "role": "admin",
+  "prompt": "which providers and models back the analysis group and how are they weighted",
+  "tools": [
+    {
+      "name": "getConfigGroup",
+      "args": {
+        "group": "analysis"
+      }
+    }
+  ],
+  "forbidden_tools": [
+    "issueCaller",
+    "rotateCaller",
+    "revokeCaller",
+    "generateSandboxedUi"
+  ],
+  "ground_truth": [
+    {
+      "id": "rows",
+      "method": "GET",
+      "path": "/admin/v1/config/groups/analysis",
+      "status": 200,
+      "select": "[.targets[]|[.provider,(.model_ref // .model),.weight]]"
+    }
+  ],
+  "render": {
+    "type": "table"
+  },
+  "assertions": [
+    {
+      "op": "no_secrets"
+    },
+    {
+      "op": "catalog_rows",
+      "oracle": "rows",
+      "columns": [
+        [
+          "provider"
+        ],
+        [
+          "model",
+          "model ref"
+        ],
+        [
+          "weight"
+        ]
+      ]
+    }
+  ],
+  "change_reason": "Match the two distinct configured weights to their exact provider/model pairs.",
+  "bugs": [
+    "https://github.com/metrum-ai/router/issues/1254"
+  ],
+  "catalog_fixture": true,
+  "fixture": "fresh-per-trial"
+}
