@@ -136,6 +136,7 @@ var configApplyModeInventory = map[string]string{
 	"callers.*.honeytoken.label":                                       "hot_reload",
 	"callers.*.honeytoken.planted_at":                                  "hot_reload",
 	"callers.*.id":                                                     "hot_reload",
+	"callers.*.labels.*":                                               "hot_reload",
 	"callers.*.key.lifetime_tokens":                                    "hot_reload",
 	"callers.*.key.on_exhaust":                                         "hot_reload",
 	"callers.*.key.soft_pct":                                           "hot_reload",
