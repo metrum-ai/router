@@ -119,6 +119,11 @@ func TestAssistantRegistryProviderAndGroupReads(t *testing.T) {
 	if _, err := s.assistantRegistryRead(r, sub, "listProjects", json.RawMessage("{}")); err != forbiddenTool {
 		t.Fatal(err)
 	}
+	_, missingGroup := s.assistantRegistryRead(r, sub, "getConfigGroup", json.RawMessage(`{"group":"missing-upstream-id"}`))
+	issue := classifyAssistantToolError(missingGroup)
+	if issue.Class != "not-found" || !strings.Contains(issue.Message, "name column") || strings.Contains(issue.Message, "missing-upstream-id") {
+		t.Fatalf("group identifier guidance: %+v", issue)
+	}
 	if _, err := s.assistantRegistryRead(r, sub, "putProvider", json.RawMessage("{}")); err != missingToolData {
 		t.Fatal(err)
 	}

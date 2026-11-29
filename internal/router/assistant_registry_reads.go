@@ -46,10 +46,16 @@ func assistantRegistryReadOperation(name string) bool {
 	return ok
 }
 
+const assistantGroupIDHint = "Use the routing group’s name column as group. Each row’s model_ref identifies an upstream target in that group."
+
 func (p assistantReadProjection) definition(op Operation) map[string]any {
 	props := map[string]any{}
 	for _, id := range slices.Concat(p.IDs, p.OptionalIDs) {
-		props[id] = map[string]any{"type": "string", "pattern": visualRequestID.String(), "description": "Exact " + id + " identifier from the corresponding inventory."}
+		description := "Exact " + id + " identifier from the corresponding inventory."
+		if id == "group" {
+			description = assistantGroupIDHint
+		}
+		props[id] = map[string]any{"type": "string", "pattern": visualRequestID.String(), "description": description}
 	}
 	if p.Window {
 		props["since"] = map[string]any{"type": "string", "pattern": visualSince.String(), "description": "Lookback duration ending now, for example 24h. Use from/to for an absolute window."}
@@ -63,7 +69,12 @@ func (p assistantReadProjection) definition(op Operation) map[string]any {
 		params["required"] = p.IDs
 	}
 	description := op.Summary + ". Returns bounded rows of " + strings.Join(slices.Sorted(maps.Keys(p.Columns)), ", ") + "."
-	if op.ID == "listPolicySets" {
+	switch op.ID {
+	case "listConfigGroups":
+		description += " Use this inventory to discover group names. For a named group’s routing configuration, read getConfigGroup with its name."
+	case "getConfigGroup":
+		description += " Read the named group’s configured strategy and ordered targets, including provider, model_ref, and weight."
+	case "listPolicySets":
 		description += " Supply project to list distinct applicable rules from the active set, including wildcard and project environment domains."
 	}
 	return map[string]any{"type": "function", "function": map[string]any{"name": op.ID, "description": description, "parameters": params}}
@@ -350,6 +361,9 @@ func (s *Service) assistantRegistryRead(r *http.Request, sub adminAuthSubject, n
 			return nil, unavailableTool
 		}
 		handler(out, req)
+	}
+	if out.Status() == http.StatusNotFound && ids["group"] != "" {
+		return nil, assistantToolError{"not-found", "The requested data was not found. " + assistantGroupIDHint}
 	}
 	if out.Status() != 200 {
 		return nil, assistantToolHTTPError(out.Status())
