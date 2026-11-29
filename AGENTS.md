@@ -29,3 +29,7 @@ User code never runs inside the router process. Custom routing logic must run as
 In v5.0.0, machine admin clients use `/admin/v1` on the admin listener. Legacy machine `/admin/*`
 routes are removed from the serving port. The browser reports UI and `/admin/auth/*` session routes
 remain on the serving port.
+
+## Browser console routing
+
+The console root comes from `server.admin_reports.path_prefix` (default `/admin`). Render chat at the root for authorized assistant users and the overview for reports-only users. Register explicit report pages under that root. Keep browser JSON and downloads under `{root}/api/{area}/` and immutable assets under `{root}/static/`. Check console login, domain authorization and audit on both canonical and compatible routes. Preserve `/admin/auth/*` for browser login and `/admin/v1/*` for the separate machine listener. Test unknown paths and removed machine endpoints for HTTP 404 before changing the allow-list.

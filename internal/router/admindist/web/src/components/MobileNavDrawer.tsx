@@ -9,13 +9,12 @@ import type { TabSpec } from "@/lib/reports";
 type MobileNavDrawerProps = {
   open: boolean;
   tabs: TabSpec[];
-  assistantAllowed?: boolean;
   activeTab: string;
   onOpenChange: (open: boolean) => void;
   onTabChange: (tabId: string) => void;
 };
 
-export function MobileNavDrawer({ open, tabs, assistantAllowed, activeTab, onOpenChange, onTabChange }: MobileNavDrawerProps) {
+export function MobileNavDrawer({ open, tabs, activeTab, onOpenChange, onTabChange }: MobileNavDrawerProps) {
   if (!open) return null;
 
   return (
@@ -38,7 +37,6 @@ export function MobileNavDrawer({ open, tabs, assistantAllowed, activeTab, onOpe
         </div>
         <Sidebar
           tabs={tabs}
-          assistantAllowed={assistantAllowed}
           activeTab={activeTab}
           showDescriptions={true}
           className="min-h-0 flex-1 overflow-y-auto"

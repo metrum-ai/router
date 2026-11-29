@@ -91,7 +91,7 @@ func TestAssistantRejectedRunsLogAndAudit(t *testing.T) {
 	dir := t.TempDir()
 	cfg := testConfig(t, "http://127.0.0.1:1", "fixture", dir)
 	cfg.Server.UsageDB = freshSQLiteUsageDBConfigForTest(filepath.Join(dir, "usage.sqlite"))
-	cfg.Server.AdminReports = AdminReportsConfig{Enabled: true, PathPrefix: "/admin/reports", Security: AdminSecurityReportsConfig{Enabled: true}, Assistant: AssistantConfig{Enabled: true, APIKeyEnv: "ASSISTANT_TEST_DIAG_KEY"}}
+	cfg.Server.AdminReports = AdminReportsConfig{Enabled: true, Security: AdminSecurityReportsConfig{Enabled: true}, Assistant: AssistantConfig{Enabled: true, APIKeyEnv: "ASSISTANT_TEST_DIAG_KEY"}}
 	t.Setenv("ASSISTANT_TEST_DIAG_KEY", "fixture")
 	t.Setenv("ASSISTANT_TEST_DIAG_HASH", mustBcryptHash(t, "test-password"))
 	cfg.Server.AdminAuth.Basic = AdminBasicAuthConfig{Enabled: true, AllowInsecureHTTP: true}
@@ -117,14 +117,14 @@ func TestAssistantRejectedRunsLogAndAudit(t *testing.T) {
 		{"GET", "info", "reader", 403, ""},
 		{"POST", "run", "", 401, "login-required"},
 		{"POST", "agent/default/run", "reader", 403, "permission-denied"},
-		{"DELETE", "run", "operator", 404, "method-not-allowed"},
+		{"DELETE", "run", "operator", 405, "method-not-allowed"},
 		{"POST", "run", "operator", 403, "csrf-invalid"},
 		{"POST", "run", "operator", 404, "assistant-unavailable"},
 	} {
 		if tc.class == "assistant-unavailable" {
 			t.Setenv("ASSISTANT_TEST_DIAG_KEY", "")
 		}
-		req := httptest.NewRequest(tc.method, "/admin/reports/api/assistant/"+tc.path+"?secret=private-query", strings.NewReader("private-prompt"))
+		req := httptest.NewRequest(tc.method, "/admin/api/assistant/"+tc.path+"?secret=private-query", strings.NewReader("private-prompt"))
 		if tc.user != "" {
 			req.SetBasicAuth(tc.user, "test-password")
 		}

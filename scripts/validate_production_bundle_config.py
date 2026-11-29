@@ -85,8 +85,8 @@ def main() -> int:
     admin_reports = server.get("admin_reports") or {}
     if not bool(admin_reports.get("enabled")):
         errors.append("production admin_reports.enabled must be true")
-    if str(admin_reports.get("path_prefix") or "/admin/reports").rstrip("/") != "/admin/reports":
-        errors.append("production admin_reports.path_prefix must be /admin/reports")
+    if str(admin_reports.get("path_prefix") or "/admin").rstrip("/") not in {"/admin", "/admin/reports"}:
+        errors.append("production admin_reports.path_prefix must be /admin or /admin/reports")
     callers = data.get("callers") or []
     if not callers:
         errors.append("callers list is empty")

@@ -27,7 +27,6 @@ server:
         - p, basic:admin, *, admin:security_reports, read|export
   admin_reports:
     enabled: true
-    path_prefix: /admin/reports
     assistant:
       enabled: true
       model: gpt-6-luna

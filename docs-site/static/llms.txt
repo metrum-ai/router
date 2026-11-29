@@ -23,6 +23,12 @@ Releases ship router binaries. Kubernetes operators supply and validate their ow
 - [TypeScript Routing Migration](./docs/configuration/routing-typescript)
 
 
+## Browser console (v5.1.0)
+- The serving-port console root is `server.admin_reports.path_prefix`, default `/admin`. Explicit roots keep their value.
+- Default pages include `/admin/`, `/admin/reports`, `/admin/reports/usage`, `/admin/reports/cfo`, `/admin/security`, and `/admin/requests/{request_id}`. The root opens chat for authorized users when the assistant is enabled, or the reports overview otherwise. The old `/admin/reports/assistant` bookmark redirects to the root.
+- Browser JSON and downloads use `/admin/api/{area}/`. Static assets use `/admin/static/`. Old default-root page bookmarks redirect permanently, and known `/admin/reports/api/` aliases carry a Deprecation header.
+- [Console upgrade instructions](./docs/release-notes/upgrade-guide)
+
 ## Admin API migration (v5.0.0)
 - Legacy machine `/admin/*` routes are removed from the serving port. Use `/admin/v1` on the admin listener.
 - `admin.enabled` defaults to `true`; the listener binds loopback at `127.0.0.1:8081` and requires authentication. Set it to `false` for one listener.

@@ -132,6 +132,18 @@ type assistantRunState struct {
 }
 type assistantRunStateKey struct{}
 
+func assistantAPIPath(path string) bool {
+	switch path {
+	case "/api/assistant/info", "/api/assistant/csrf", "/api/assistant/run", "/api/assistant/agent/default/run":
+		return true
+	}
+	return false
+}
+
+func assistantRunPath(path string) bool {
+	return path == "/api/assistant/run" || path == "/api/assistant/agent/default/run"
+}
+
 func assistantState(r *http.Request) *assistantRunState {
 	state, _ := r.Context().Value(assistantRunStateKey{}).(*assistantRunState)
 	return state
@@ -142,7 +154,7 @@ func assistantState(r *http.Request) *assistantRunState {
 func (s *Service) observeAssistantRun(next http.Handler) http.Handler {
 	root := cleanAdminReportsPrefix(s.cfg.Server.AdminReports.PathPrefix)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != root+"/api/assistant/run" && r.URL.Path != root+"/api/assistant/agent/default/run" {
+		if !assistantRunPath(strings.TrimPrefix(r.URL.Path, root)) && !(root == "/admin" && assistantRunPath(strings.TrimPrefix(r.URL.Path, "/admin/reports"))) {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -223,15 +235,10 @@ func (s *Service) handleAssistant(w http.ResponseWriter, r *http.Request, prefix
 		return
 	}
 	switch path {
-	case "/assistant", "/api/assistant/info", "/api/assistant/csrf":
+	case "/api/assistant/info", "/api/assistant/csrf":
 		if r.Method != "GET" {
 			w.Header().Set("Allow", "GET")
 			w.WriteHeader(405)
-			return
-		}
-		if path == "/assistant" {
-			s.setAdminReportHeaders(w, false)
-			s.serveAdminReportAsset(w, r, "index.html")
 			return
 		}
 		if path == "/api/assistant/csrf" {
@@ -245,7 +252,7 @@ func (s *Service) handleAssistant(w http.ResponseWriter, r *http.Request, prefix
 			w.WriteHeader(405)
 			return
 		}
-		if !s.validAdminReportsCSRF(w, r, prefix+path) {
+		if !s.validAdminReportsCSRF(w, r, r.URL.Path) {
 			noteAssistantFailure(r, assistantFailure{class: "csrf-invalid", reason: "The console security token was rejected."})
 			return
 		}
@@ -330,7 +337,7 @@ func (s *Service) serveAssistantRun(w http.ResponseWriter, r *http.Request, sub 
 		event("TOOL_CALL_ARGS", map[string]any{"toolCallId": id, "delta": string(args)})
 		event("TOOL_CALL_END", map[string]any{"toolCallId": id})
 		event("TOOL_CALL_RESULT", map[string]any{"messageId": id + "-result", "toolCallId": id, "content": http.StatusText(status), "role": "tool"})
-		if err == nil && name == "chart_metrics" {
+		if err == nil {
 			event("CUSTOM", map[string]any{"name": name, "value": result})
 		}
 		return result, err

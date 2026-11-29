@@ -22,7 +22,7 @@ server:
 
 For OpenRouter, set `provider: openrouter`, `api_key_env: OPENROUTER_API_KEY`, and a model ID supported by your OpenRouter account. The default OpenRouter base URL is `https://openrouter.ai/api/v1`. Supply credentials through the router process environment. An unavailable key disables the assistant.
 
-Open `/admin/reports/assistant` or select **Assistant** in the reports navigation. For a custom reports prefix, append `/assistant` to that prefix. The bookmark uses the same console login and assistant grant.
+Open `/admin/` to chat. If the deployment sets a custom console prefix, open that root with a trailing slash. When the assistant is disabled or the user lacks the assistant grant, the console opens the reports overview. Each inline report links to its full page.
 
 Ask “Chart requests by hour for the last 24 hours.” The router validates the tool parameters and obtains the series from the same scoped usage report as the console. Only server-generated series are passed to the chart renderer. Conversation history stays in the browser for the current view. The configured model receives conversation text and authorized tool results.
 

@@ -51,6 +51,12 @@ def main() -> int:
     passed = run_check(valid_config())
     assert passed.returncode == 0, passed.stderr
 
+    default_root = valid_config()
+    del default_root["server"]["admin_reports"]["path_prefix"]
+    assert run_check(default_root).returncode == 0
+    default_root["server"]["admin_reports"]["path_prefix"] = "/admin"
+    assert run_check(default_root).returncode == 0
+
     missing = valid_config()
     del missing["server"]["admin_reports"]
     failed = run_check(missing)
@@ -67,7 +73,7 @@ def main() -> int:
     wrong_path["server"]["admin_reports"]["path_prefix"] = "/admin/reports/internal"
     failed = run_check(wrong_path)
     assert failed.returncode == 1
-    assert "path_prefix must be /admin/reports" in failed.stderr
+    assert "path_prefix must be /admin or /admin/reports" in failed.stderr
 
     # 2026-09-08 production incident: a kind/Docker reverse-proxy range left the
     # cluster ingress untrusted, so correct passwords were challenged with 401.

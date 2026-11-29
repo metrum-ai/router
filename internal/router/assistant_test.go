@@ -96,9 +96,9 @@ func TestAssistantConsoleTurn(t *testing.T) {
 	}
 	const root = "/admin/reports/ops"
 	const api = root + "/api/assistant/"
-	call("", "GET", root+"/assistant", "", 401)
-	call("viewer", "GET", root+"/assistant", "", 403)
-	if html := call("admin", "GET", root+"/assistant", "", 200); !strings.Contains(html, "id=\"root\"") {
+	call("", "GET", root+"/", "", 401)
+	call("viewer", "GET", root+"/", "", 200)
+	if html := call("admin", "GET", root+"/", "", 200); !strings.Contains(html, "id=\"root\"") {
 		t.Fatal("bookmark did not return console")
 	}
 	call("admin", "GET", "/admin/assistant", "", 404)

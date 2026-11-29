@@ -1,9 +1,11 @@
 // Copyright 2026 Metrum AI
 // SPDX-License-Identifier: Apache-2.0
 
+import { consoleURL, currentPage, pageURL } from "@/lib/consoleRoutes";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { GlobalFilters } from "@/components/GlobalFilters";
 import { MobileNavDrawer } from "@/components/MobileNavDrawer";
+import { RequestDetail } from "@/components/RequestDetail";
 import { ReportPanel } from "@/components/ReportPanel";
 import { Sidebar } from "@/components/Sidebar";
 import { tabFilterFields } from "@/lib/filters";
@@ -17,30 +19,16 @@ function filtersFromUrl(): ReportFilters {
   for (const [name, , defaultValue] of filterFields) {
     filters[name] = params.get(name) || defaultValue;
   }
+  if (params.has("from")) {
+    filters.from = params.get("from") || "";
+    if (!params.has("since")) filters.since = "";
+  }
+  if (params.has("to")) filters.to = params.get("to") || "";
   return filters;
 }
 
-function activeTabFromUrl() {
-  const tab = new URLSearchParams(window.location.search).get("tab");
-  if (/^\/.+\/assistant$/.test(window.location.pathname)) return "assistant";
-  return tabSpecs.some((spec) => spec.id === tab) ? tab || "groups" : "groups";
-}
-
-function tabUrl(tabId: string, filters: ReportFilters) {
-  const url = new URL(window.location.href);
-  const prefix = url.pathname.replace(/\/assistant$/, "").replace(/\/$/, "");
-  if (tabId === "assistant") {
-    url.pathname = prefix + "/assistant";
-    url.search = "";
-  } else {
-    url.pathname = prefix + "/";
-    url.searchParams.set("tab", tabId);
-    for (const [key, value] of Object.entries(filters)) {
-      if (value.trim()) url.searchParams.set(key, value.trim());
-      else url.searchParams.delete(key);
-    }
-  }
-  return url;
+function readPage() {
+  return currentPage(id => tabSpecs.some(tab => tab.id === id));
 }
 
 function resetPagination(filters: ReportFilters): ReportFilters {
@@ -64,20 +52,27 @@ type SecurityPostureSummary = {
 };
 
 export default function App() {
-  const [assistantAllowed, setAssistantAllowed] = useState(false);
+  const [page, setPage] = useState(readPage);
+  const home = page.tab === "home";
+  const activeTab = home ? "overview" : page.tab;
+  const { requestId } = page;
+  const [identity, setIdentity] = useState<string | null>();
   useEffect(() => {
+    if (!home) { setIdentity(undefined); return; }
     const controller = new AbortController();
-    void fetch("api/assistant/info", { credentials: "same-origin", redirect: "error", signal: controller.signal })
-      .then(async response => response.ok && (await response.json()).agents?.default != null)
-      .catch(() => false)
-      .then(allowed => {
-        if (controller.signal.aborted) return;
-        setAssistantAllowed(allowed);
-        if (!allowed) setActiveTab(current => current === "assistant" ? "groups" : current);
-      });
+    const options = { credentials: "same-origin", redirect: "error", cache: "no-store", signal: controller.signal } as const;
+    async function discover() {
+      const info = await fetch(consoleURL("api/assistant/info"), options);
+      if (!info.ok || !(await info.json()).agents?.default) return null;
+      const response = await fetch(new URL("/admin/auth/me", document.baseURI), options);
+      if (!response.ok) return null;
+      const me = await response.json();
+      if (me.ok !== true || !["basic", "oidc_session"].includes(me.source) || typeof me.subject !== "string" || !me.subject.trim()) return null;
+      return me.subject;
+    }
+    void discover().catch(() => null).then(subject => { if (!controller.signal.aborted) setIdentity(subject); });
     return () => controller.abort();
-  }, []);
-  const [activeTab, setActiveTab] = useState(activeTabFromUrl);
+  }, [home]);
   const [filters, setFilters] = useState<ReportFilters>(filtersFromUrl);
   const [draftFilters, setDraftFilters] = useState<ReportFilters>(filtersFromUrl);
   const [report, setReport] = useState<{ tab: string; report: ReportResponse }>();
@@ -120,32 +115,37 @@ export default function App() {
 
   useEffect(() => {
     if (activeTab !== "security-events") return;
-    void fetch("api/security/posture/latest", { credentials: "same-origin" })
+    void fetch(consoleURL("api/security/posture/latest"), { credentials: "same-origin" })
       .then(async (response) => response.ok ? response.json() as Promise<SecurityPostureSummary> : undefined)
       .then(setSecurityPosture)
       .catch(() => setSecurityPosture(undefined));
   }, [activeTab]);
 
   useEffect(() => {
-    history.replaceState(null, "", tabUrl(activeTab, filters));
-    if (activeTab !== "assistant") void load(tab, filters);
+    if (requestId || (home && identity !== null)) return;
+    const url = pageURL(page.tab);
+    for (const [key, value] of Object.entries(filters)) {
+      if (value.trim()) url.searchParams.set(key, value.trim());
+      else url.searchParams.delete(key);
+    }
+    history.replaceState(null, "", url);
+    void load(tab, filters);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeTab, filters]);
+  }, [page.tab, requestId, filters, home, identity]);
 
   useEffect(() => {
-    function restoreTab() {
+    const restore = () => {
       ++loadSequence.current;
-      const restored = filtersFromUrl();
-      setActiveTab(activeTabFromUrl());
-      setFilters(restored);
-      setDraftFilters(restored);
-      setPageHistory({ previousCursors: [], pageIndex: restored.cursor ? null : 0 });
-      setMobileNavOpen(false);
+      const next = filtersFromUrl();
+      setPage(readPage());
+      setFilters(next);
+      setDraftFilters(next);
       setReport(undefined);
       setError("");
-    }
-    window.addEventListener("popstate", restoreTab);
-    return () => window.removeEventListener("popstate", restoreTab);
+      setPageHistory({ previousCursors: [], pageIndex: next.cursor ? null : 0 });
+    };
+    window.addEventListener("popstate", restore);
+    return () => window.removeEventListener("popstate", restore);
   }, []);
 
   function applyFilters(event: React.FormEvent<HTMLFormElement>) {
@@ -175,12 +175,11 @@ export default function App() {
   }
 
   function changeTab(tabId: string) {
-    if (tabId === activeTab) return;
-    history.pushState(null, "", tabUrl(tabId, resetPagination(filters)));
     ++loadSequence.current;
     setReport(undefined);
     setError("");
-    setActiveTab(tabId);
+    if (activeTab !== tabId || requestId) history.pushState(null, "", pageURL(tabId));
+    setPage({ tab: tabId });
     setFilters((current) => resetPagination(current));
     setDraftFilters((current) => resetPagination(current));
     setPageHistory({ previousCursors: [], pageIndex: 0 });
@@ -218,12 +217,27 @@ export default function App() {
   const commitLabel = version?.commit && version.commit !== "unknown" ? version.commit.slice(0, 12) : "";
   const buildLabel = version?.build_date && version.build_date !== "unknown" ? version.build_date : "";
 
+  const footer = commitLabel && <footer className="font-mono text-xs text-white/66">Commit {commitLabel}</footer>;
+  if (home && identity !== null) {
+    return <div className="flex h-dvh flex-col overflow-hidden bg-black text-white">
+      <header className="flex min-h-14 shrink-0 items-center gap-4 border-b border-white/15 px-4 sm:px-8">
+        <img className="w-24 sm:w-32" src={consoleURL("static/metrum_logo_white_new.png")} alt="Metrum AI" />
+        <span className="font-display text-lg">Router</span>
+        <a href={pageURL("groups", "").href} className="ml-auto text-sm underline underline-offset-4">Reports</a>
+        {identity && <span aria-label="Signed-in user" className="max-w-[36vw] truncate text-sm text-white/70">{identity}</span>}
+      </header>
+      {identity ? <Suspense fallback={<p role="status" className="p-4">Loading conversation…</p>}><Assistant /></Suspense> :
+        <p role="status" className="flex-1 p-4">Loading console…</p>}
+      {footer && <div className="shrink-0 px-4 pb-2 sm:px-8">{footer}</div>}
+    </div>;
+  }
+
   return (
     <div className="mx-auto w-full max-w-[1700px] space-y-5 px-4 py-5 lg:px-6">
       <header className="rounded-lg border border-white/10 bg-black p-4 shadow-2xl">
         <div className="grid gap-4">
           <div className="flex min-w-0 items-center gap-4" data-admin-header-brand>
-            <img className="w-44 max-w-[42vw]" src="static/metrum_logo_white_new.png" alt="Metrum AI" />
+            <a href={consoleURL("")} aria-label="Console home"><img className="w-44 max-w-[42vw]" src={consoleURL("static/metrum_logo_white_new.png")} alt="Metrum AI" /></a>
             <div className="min-w-0">
               <p className="font-mono text-xs uppercase text-white/58">Metrum AI Router</p>
               <h1 className="font-display text-3xl text-white">Admin Reports</h1>
@@ -239,7 +253,7 @@ export default function App() {
             </div>
           </div>
           <div className="border-t border-white/10 pt-4" data-admin-header-filters>
-            {activeTab === "assistant" ? (
+            {requestId ? (
               <button type="button" className="lg:hidden" aria-label="Open report navigation" onClick={() => setMobileNavOpen(true)}>Sections</button>
             ) : <GlobalFilters
               activeTab={activeTab}
@@ -254,7 +268,7 @@ export default function App() {
         </div>
       </header>
       <div className="grid min-w-0 gap-5 lg:grid-cols-[17rem_minmax(0,1fr)]">
-        <Sidebar tabs={tabSpecs} assistantAllowed={assistantAllowed} activeTab={activeTab} onTabChange={changeTab} className="sticky top-5 hidden max-h-[calc(100vh-2.5rem)] overflow-y-auto lg:block" />
+        <Sidebar tabs={tabSpecs} activeTab={activeTab} onTabChange={changeTab} className="sticky top-5 hidden max-h-[calc(100vh-2.5rem)] overflow-y-auto lg:block" />
         <div className="min-w-0">
           {activeTab === "security-events" && securityPosture && (
             <section aria-label="Latest security posture self-test" className="mb-5 rounded-lg border border-white/10 bg-black/70 p-4">
@@ -272,9 +286,7 @@ export default function App() {
               </ul>
             </section>
           )}
-          {activeTab === "assistant" ? (
-            assistantAllowed && <Suspense fallback={<p role="status">Loading assistant…</p>}><Assistant /></Suspense>
-          ) : <ReportPanel
+          {requestId ? <RequestDetail key={requestId} id={requestId} /> : <ReportPanel
             tab={tab}
             report={reportForTab(activeTab, report)}
             filters={filters}
@@ -288,8 +300,8 @@ export default function App() {
           />}
         </div>
       </div>
-      {commitLabel && <footer className="font-mono text-xs text-white/66">Commit {commitLabel}</footer>}
-      <MobileNavDrawer open={mobileNavOpen} tabs={tabSpecs} assistantAllowed={assistantAllowed} activeTab={activeTab} onOpenChange={setMobileNavOpen} onTabChange={changeTab} />
+      {footer}
+      <MobileNavDrawer open={mobileNavOpen} tabs={tabSpecs} activeTab={activeTab} onOpenChange={setMobileNavOpen} onTabChange={changeTab} />
     </div>
   );
 }

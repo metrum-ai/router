@@ -1971,7 +1971,7 @@ func (c *Config) setDefaults() {
 		c.Server.AdminAuth.Sessions.SecureCookies = &secure
 	}
 	if c.Server.AdminReports.PathPrefix == "" {
-		c.Server.AdminReports.PathPrefix = "/admin/reports"
+		c.Server.AdminReports.PathPrefix = "/admin"
 	}
 	c.Server.AdminReports.Assistant.defaults()
 	if c.Server.AdminReports.DefaultSince == "" {
@@ -3611,7 +3611,7 @@ func validateAdminReports(cfg AdminReportsConfig, auth AdminAuthConfig, usage Us
 		return err
 	}
 	if strings.TrimSpace(cfg.PathPrefix) == "" {
-		cfg.PathPrefix = "/admin/reports"
+		cfg.PathPrefix = "/admin"
 	}
 	if strings.TrimSpace(cfg.DefaultSince) == "" {
 		cfg.DefaultSince = "24h"
@@ -3626,8 +3626,8 @@ func validateAdminReports(cfg AdminReportsConfig, auth AdminAuthConfig, usage Us
 		return fmt.Errorf("server admin_reports path_prefix is required")
 	}
 	prefix := cleanAdminReportsPrefix(cfg.PathPrefix)
-	if prefix == "" || (prefix != "/admin/reports" && !strings.HasPrefix(prefix, "/admin/reports/")) {
-		return fmt.Errorf("server admin_reports path_prefix must be /admin/reports or a child path")
+	if prefix == "" || (prefix != "/admin" && prefix != "/admin/reports" && !strings.HasPrefix(prefix, "/admin/reports/")) {
+		return fmt.Errorf("server admin_reports path_prefix must be /admin, /admin/reports or a child of /admin/reports")
 	}
 	defaultSince, err := parseReportDuration(cfg.DefaultSince)
 	if err != nil || defaultSince <= 0 {
@@ -3759,7 +3759,7 @@ func defaultAdminReportBaselines() []AdminReportBaselineConfig {
 func cleanAdminReportsPrefix(prefix string) string {
 	prefix = strings.TrimSpace(prefix)
 	if prefix == "" {
-		return "/admin/reports"
+		return "/admin"
 	}
 	if strings.ContainsAny(prefix, "\\%?#:") || strings.IndexFunc(prefix, func(r rune) bool { return r < 0x20 || r == 0x7f }) >= 0 {
 		return ""
@@ -3772,7 +3772,7 @@ func cleanAdminReportsPrefix(prefix string) string {
 	}
 	prefix = path.Clean(prefix)
 	if prefix == "." {
-		return "/admin/reports"
+		return "/admin"
 	}
 	return prefix
 }

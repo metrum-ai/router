@@ -1,12 +1,12 @@
 // Copyright 2026 Metrum AI
 // SPDX-License-Identifier: Apache-2.0
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { HttpAgent, randomUUID } from "@ag-ui/client";
 import { CopilotKitCoreReact, useAgent } from "@copilotkit/react-core/v2/headless";
 import { CopilotKitContext, EMPTY_SET } from "@copilotkit/react-core/v2/context";
-import { ReportCharts } from "./ReportCharts";
-import type { ReportChart } from "@/lib/reports";
+import { AssistantResult, readResult, type ReadResult } from "./AssistantResult";
+import { consoleURL } from "@/lib/consoleRoutes";
 
 const genericFailure = "Assistant request failed. Try again.";
 const runErrors = new Map<string, string>([
@@ -50,39 +50,36 @@ class AssistantHTTPError extends Error {
 
 async function runRequest(_url: RequestInfo | URL, init?: RequestInit) {
   const options = { credentials: "same-origin", redirect: "error", mode: "same-origin", signal: init?.signal } as const;
-  const csrf = await fetch("api/assistant/csrf", { ...options, cache: "no-store" });
+  const csrf = await fetch(consoleURL("api/assistant/csrf"), { ...options, cache: "no-store" });
   if (!csrf.ok) throw new AssistantHTTPError(csrf.status);
   const csrf_token = await csrf.json().then(body => body?.csrf_token).catch(() => undefined);
   if (typeof csrf_token !== "string" || !csrf_token) throw new Error("Missing CSRF token");
   const headers = new Headers(init?.headers);
   headers.set("X-CSRF-Token", csrf_token);
-  const response = await fetch("api/assistant/agent/default/run", { ...init, ...options, method: "POST", headers });
+  const response = await fetch(consoleURL("api/assistant/agent/default/run"), { ...init, ...options, method: "POST", headers });
   if (!response.ok) throw new AssistantHTTPError(response.status);
   return response;
 }
 
-export function isReportChart(value: unknown): value is ReportChart {
-  const record = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
-  const axis = (v: unknown) => record(v) && typeof v.label === "string" && typeof v.type === "string" && (v.unit === undefined || typeof v.unit === "string");
-  return record(value) && typeof value.chart_id === "string" && typeof value.title === "string" &&
-    axis(value.x_axis) && axis(value.y_axis) && Array.isArray(value.series) && value.series.length <= 64 &&
-    value.series.every(s => record(s) && typeof s.name === "string" && typeof s.unit === "string" && typeof s.color_key === "string" &&
-      Array.isArray(s.points) && s.points.length <= 4096 && s.points.every(p => record(p) && typeof p.x === "string" && Number.isFinite(p.y)));
-}
+const suggestions = ["Summarize usage over the last 24 hours", "Chart request volume", "Show token usage by provider"];
 
 function Chat() {
   const { agent } = useAgent({ agentId: "default" });
   const [prompt, setPrompt] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [charts, setCharts] = useState<ReportChart[]>([]);
+  const [results, setResults] = useState<{ turn: string; result: ReadResult }[]>([]);
+  const transcript = useRef<HTMLDivElement>(null);
+  const follow = useRef(true);
+  useEffect(() => {
+    if (follow.current && transcript.current) transcript.current.scrollTop = transcript.current.scrollHeight;
+  }, [agent.messages, results, busy]);
   useEffect(() => {
     const subscription = agent.subscribe({
-      onCustomEvent({ event }) {
-        if (event.name === "chart_metrics" && isReportChart(event.value)) {
-          const chart = event.value;
-          setCharts(current => [...current.slice(-7), chart]);
-        }
+      onCustomEvent({ event, input }) {
+        const turn = [...input.messages].reverse().find(m => m.role === "user")?.id;
+        const result = readResult(event.name, event.value);
+        if (turn && result) setResults(current => [...current.slice(-15), { turn, result }]);
       },
       onRunErrorEvent({ event }) {
         const reason = runErrors.get(event.code ?? "");
@@ -91,16 +88,16 @@ function Chat() {
     });
     return () => { subscription.unsubscribe(); agent.abortRun(); };
   }, [agent]);
-  async function send(event: React.FormEvent) {
-    event.preventDefault();
-    if (busy || !prompt.trim()) return;
+  async function send(text: string) {
+    if (busy || !text.trim()) return;
+    follow.current = true;
     setError("");
     setBusy(true);
     try {
       // The stateless runtime accepts conversational text and a 64 KiB request.
       // Keep recent complete messages within both its byte and message limits.
       const encoder = new TextEncoder();
-      let bytes = encoder.encode(JSON.stringify(prompt)).length + 2048;
+      let bytes = encoder.encode(JSON.stringify(text)).length + 2048;
       const history = [];
       for (const message of agent.messages.slice(-63).reverse()) {
         if ((message.role !== "assistant" && message.role !== "user") || typeof message.content !== "string") continue;
@@ -110,33 +107,47 @@ function Chat() {
         history.unshift(item);
       }
       agent.setMessages(history);
-      agent.addMessage({ id: randomUUID(), role: "user", content: prompt.trim() });
+      agent.addMessage({ id: randomUUID(), role: "user", content: text.trim() });
       setPrompt("");
       await agent.runAgent();
     } catch (cause) {
       setError(current => current || (cause instanceof AssistantHTTPError ? cause.message : genericFailure));
     } finally { setBusy(false); }
   }
-  return <section aria-label="Admin assistant" className="space-y-4 rounded-lg border border-white/15 p-4">
-    <h2 className="font-display text-xl">Assistant</h2>
-    <div role="log" className="max-h-96 space-y-3 overflow-auto">
-      {agent.messages.map(m => (m.role === "assistant" || m.role === "user") && typeof m.content === "string" &&
-        <p key={m.id} className="whitespace-pre-wrap break-words"><strong>{m.role === "user" ? "You" : "Assistant"}</strong> {m.content}</p>)}
+  const turns: { id: string; question: string; answers: string[] }[] = [];
+  for (const message of agent.messages) {
+    if (typeof message.content !== "string") continue;
+    if (message.role === "user") turns.push({ id: message.id, question: message.content, answers: [] });
+    if (message.role === "assistant") turns.at(-1)?.answers.push(message.content);
+  }
+  return <main aria-label="Admin assistant" className="mx-auto flex min-h-0 w-full max-w-5xl flex-1 flex-col px-4 sm:px-8">
+    <div role="log" ref={transcript} onScroll={e => { const el = e.currentTarget; follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 64; }}
+      className="min-h-0 flex-1 overflow-y-auto py-6">
+      {turns.length === 0 && <div className="flex h-full flex-col justify-center">
+        <h1 className="font-display text-3xl text-white sm:text-5xl">What would you like to know?</h1>
+        <div className="mt-6 flex flex-wrap gap-2">{suggestions.map(s => <button key={s} type="button" onClick={() => void send(s)} className="rounded-full border border-white/25 px-4 py-2 text-sm hover:bg-white/10">{s}</button>)}</div>
+      </div>}
+      {turns.map(turn => <article key={turn.id} aria-label="Conversation turn" className="mb-8 space-y-3">
+        <p className="ml-auto w-fit max-w-[90%] whitespace-pre-wrap wrap-anywhere rounded-2xl bg-white/10 px-4 py-3"><span className="sr-only">You: </span>{turn.question}</p>
+        {turn.answers.map((answer, i) => <p key={i} className="whitespace-pre-wrap wrap-anywhere"><span className="sr-only">Assistant: </span>{answer}</p>)}
+        {results.filter(item => item.turn === turn.id).map((item, i) => <AssistantResult key={i} result={item.result} />)}
+      </article>)}
+      {busy && <p role="status" className="text-sm text-white/65">Working…</p>}
     </div>
-    {charts.length > 0 && <ReportCharts charts={charts} />}
-    {error && <p role="alert">{error}</p>}
-    <form onSubmit={send} className="flex flex-wrap gap-2">
-      <input aria-label="Message to assistant" className="min-w-0 flex-1 rounded border border-white/25 bg-black p-2" maxLength={8000} value={prompt} onChange={e => setPrompt(e.target.value)} placeholder="Ask about router activity" />
-      <button type="submit" className="rounded border border-white/25 px-4" disabled={busy || !prompt.trim()}>Send</button>
-      {busy && <button type="button" onClick={() => agent.abortRun()}>Stop</button>}
+    {error && <p role="alert" className="pb-2 text-sm">{error}</p>}
+    <form onSubmit={e => { e.preventDefault(); void send(prompt); }} className="mb-3 flex items-end gap-2 rounded-2xl border border-white/25 bg-black p-3">
+      <textarea aria-label="Message to assistant" rows={2} className="min-w-0 flex-1 resize-none bg-transparent p-1" maxLength={8000} value={prompt} onChange={e => setPrompt(e.target.value)}
+        onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(prompt); } }} placeholder="Ask about router activity" />
+      {busy ? <button type="button" className="rounded-xl border px-4 py-2" onClick={() => agent.abortRun()}>Stop</button> :
+        <button type="submit" className="rounded-xl bg-white px-4 py-2 text-black disabled:opacity-50" disabled={!prompt.trim()}>Send</button>}
     </form>
-  </section>;
+  </main>;
 }
 
 export default function Assistant() {
   const [context] = useState(() => ({
     copilotkit: new CopilotKitCoreReact({ agents__unsafe_dev_only: {
-      default: new HttpAgent({ url: "api/assistant/agent/default/run", fetch: runRequest }),
+      default: new HttpAgent({ url: consoleURL("api/assistant/agent/default/run"), fetch: runRequest }),
     } }),
     executingToolCallIds: EMPTY_SET,
     showIntelligenceIndicator: false,

@@ -9,6 +9,21 @@ doc_type: reference
 
 The source tree no longer includes the Compose bundles or their upgrade scripts. Before retiring an existing stack, record the configuration and database locations, drain traffic, and back up the configuration, credentials and usage database. Install the [release binary](/docs/installation/binary) and point it at the existing configuration and persistent storage. Complete the migration checks and verify readiness before switching traffic. Kubernetes deployments continue to supply their own router image.
 
+## v5.1.0 console bookmarks and proxy paths
+
+The default browser console root moves to `/admin`. An explicit `server.admin_reports.path_prefix` remains the console root, including `/admin/reports` from an existing configuration. Remove that setting to adopt the new default. Update reverse-proxy rules to forward the console pages, `{root}/static/`, `{root}/api/`, and the existing `/admin/auth/` login endpoints to the serving port. Keep the machine API on its admin listener.
+
+| Browser destination | Default URL |
+| --- | --- |
+| Chat home (reports overview when chat is disabled or the user lacks access) | `/admin/` |
+| Reports, usage, CFO | `/admin/reports`, `/admin/reports/usage`, `/admin/reports/cfo` |
+| Security | `/admin/security` |
+| Request detail | `/admin/requests/{request_id}` |
+| Report data | `/admin/api/reports/summary` |
+| Security download | `/admin/api/security/export.csv` |
+
+Under the default root, moved page bookmarks return HTTP 308. The previous `/admin/reports/assistant` bookmark redirects to `/admin/`. Browser JSON clients can continue using known `/admin/reports/api/` aliases, which return a `Deprecation` header. Migrate these clients to the area-specific API paths before the next major release. Unknown page and API paths return HTTP 404. Bookmark query parameters carry the selected filters.
+
 ## v5.0.0 - 2026-11-18
 
 This guide covers the v5.0.0 GA release dated 2026-11-18. Read the
