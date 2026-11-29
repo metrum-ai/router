@@ -446,7 +446,12 @@ func (s *Service) serveAssistantRun(w http.ResponseWriter, r *http.Request, sub 
 		event("TOOL_CALL_END", map[string]any{"toolCallId": id})
 		event("TOOL_CALL_RESULT", map[string]any{"messageId": id + "-result", "toolCallId": id, "content": resultContent, "role": "tool"})
 		if err == nil && name != "generateSandboxedUi" {
-			event("CUSTOM", map[string]any{"name": name, "value": result})
+			browserResult := result
+			if detail, ok := result.(assistantKeyResult); ok && detail.EffectiveQuota != nil {
+				// The controlled table consumes the formatted rows; Pi also receives the field origins.
+				browserResult = assistantKeyResult{Rows: detail.Rows}
+			}
+			event("CUSTOM", map[string]any{"name": name, "value": browserResult})
 		}
 		return result, err
 	}, onText)

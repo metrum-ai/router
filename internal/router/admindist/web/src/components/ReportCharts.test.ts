@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { describe, expect, it } from "vitest";
-import { overviewChartSectionIds } from "@/components/ReportCharts";
+import { overviewChartSectionIds, chartTooltipRows, normalizeChart } from "@/components/ReportCharts";
 
 describe("overview chart sections", () => {
   it("groups expanded overview charts into scan-friendly sections", () => {
@@ -25,4 +25,17 @@ describe("overview chart sections", () => {
 
     expect(sections).toEqual(["other"]);
   });
+});
+
+it("matches sparse throughput series by timestamp and preserves measured zero", () => {
+  const chart = normalizeChart({
+    kind: "line",
+    series: [
+      {name: "upstream", points: [{x: "second", x_unix_ms: 2000, y: 8}]},
+      {name: "downstream", points: [{x: "first", x_unix_ms: 1000, y: 0}]},
+    ],
+  });
+  expect(chart.timestamps).toEqual([1000, 2000]);
+  expect(chartTooltipRows(chart, 0)).toEqual(["upstream: No measurement", "downstream: 0"]);
+  expect(chartTooltipRows(chart, 1)).toEqual(["upstream: 8", "downstream: No measurement"]);
 });

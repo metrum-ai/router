@@ -20,7 +20,7 @@ type assistantKeyContract struct {
 
 var assistantKeyContracts = []assistantKeyContract{
 	{"listCallers", authzObjectAdminCallers, authzActionList, "", "List caller API key metadata and allowed model groups in your domain.", false},
-	{"getCallerQuota", authzObjectAdminQuotas, authzActionRead, "id", "Read the configured daily, monthly and lifetime quota limits for one caller ID.", false},
+	{"getCallerQuota", authzObjectAdminQuotas, authzActionRead, "id", "Read one caller’s effective daily, monthly and lifetime policy by caller ID (id). For example, effective_quota.quota.month.requests is the monthly cap and effective_quota.origins[\"month.requests\"] gives its source and scope. Look up each requested dimension separately.", false},
 	{"listAdminClients", adminClientsObject, "list", "", "List registered admin machine clients and their credential metadata.", true},
 	{"getAdminClient", adminClientsObject, "get", "client", "Read one admin machine client and its credential metadata by client ID.", true},
 	{"getAdminClientAccessReview", adminClientsObject, "review", "", "Review admin machine credentials and their effective permissions.", true},
@@ -66,7 +66,8 @@ type assistantKeyRow struct {
 	Quota       string `json:"quota,omitempty"`
 }
 type assistantKeyResult struct {
-	Rows []assistantKeyRow `json:"rows"`
+	Rows           []assistantKeyRow    `json:"rows"`
+	EffectiveQuota *ResolvedCallerQuota `json:"effective_quota,omitempty"`
 }
 
 const assistantKeyMaxRows = 100
@@ -206,6 +207,7 @@ func (s *Service) assistantCallerKeyRows(r *http.Request, sub adminAuthSubject, 
 		if err != nil {
 			return result, quotaStatusUnavailable
 		}
+		result.EffectiveQuota = &effective
 		result.Rows = append(result.Rows, assistantKeyRow{ID: keyField(id), Kind: "caller", Project: keyField(caller.Project), Environment: keyField(caller.Environment), Quota: assistantQuotaSummary(effective)})
 		return result, nil
 	}

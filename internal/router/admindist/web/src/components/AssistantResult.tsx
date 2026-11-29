@@ -71,7 +71,7 @@ const metadataColumns = [
 
 ];
 const callerSecurityColumns = [...metadataColumns, { key: "honeytoken", label: "Honeytoken" }];
-const quotaColumns = [...metadataColumns, { key: "quota", label: "Configured quota" }];
+const quotaColumns = [...metadataColumns, { key: "quota", label: "Effective quota" }];
 const metadataKeys = new Set(metadataColumns.map(column => column.key));
 
 const metrics = ["requests", "errors", "totalTokens", "totalCostUsd", "avgLatencyMs", "fallbacks"];

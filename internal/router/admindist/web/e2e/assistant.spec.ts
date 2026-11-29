@@ -265,7 +265,7 @@ test("key metadata tools render fixed, separate tables and reject malformed resu
     expect(messages.at(-1).content).toBe("list of api keys");
     const custom = (name:string,value:unknown) => ({type:"CUSTOM",name,value});
     const events = [{type:"RUN_STARTED",threadId,runId},
-      custom("listCallers",{rows:[{...caller,honeytoken:false}]}), custom("listCallers",{rows:[caller]}), custom("getCallerQuota",{rows:[{...caller,id:"quota-id",quota:"Daily requests: 100"}, {...caller,id:"no-quota"}]}),
+      custom("listCallers",{rows:[{...caller,honeytoken:false}]}), custom("listCallers",{rows:[caller]}), custom("getCallerQuota",{rows:[{...caller,id:"quota-id",quota:"Daily: 42 requests (global_default, global); monthly: 80 requests (key, visible)"}, {...caller,id:"no-quota"}]}),
       custom("listAdminClients",{rows:[client]}), custom("getAdminClient",{rows:[{...client,id:"client-detail"}]}),
       custom("getAdminClientAccessReview",{rows:[]}),
       custom("listCallers",{rows:[caller,{...caller,token:"unexpected-field"}]}),
@@ -293,8 +293,8 @@ test("key metadata tools render fixed, separate tables and reject malformed resu
   await expect(callers.nth(1).getByRole("columnheader",{name:"Honeytoken"})).toHaveCount(0);
   await expect(admins.first().getByRole("columnheader",{name:"Honeytoken"})).toHaveCount(0);
   const quotaTable = callers.nth(2).getByRole("table");
-  await expect(log.getByRole("columnheader",{name:"Configured quota",exact:true})).toHaveCount(1);
-  await expect(quotaTable.getByRole("row").filter({hasText:"quota-id"}).getByRole("cell").last()).toHaveText("Daily requests: 100");
+  await expect(log.getByRole("columnheader",{name:"Effective quota",exact:true})).toHaveCount(1);
+  await expect(quotaTable.getByRole("row").filter({hasText:"quota-id"}).getByRole("cell").last()).toHaveText("Daily: 42 requests (global_default, global); monthly: 80 requests (key, visible)");
   await expect(quotaTable.getByRole("row").filter({hasText:"no-quota"}).getByRole("cell").last()).toHaveText("-");
   await expect(admins.nth(1)).toContainText("client-detail");
   await expect(admins.last().getByText("No rows for the selected filters.",{exact:true})).toBeVisible();
