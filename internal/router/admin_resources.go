@@ -933,6 +933,11 @@ type adminConfigWriteResult struct {
 }
 
 func writeAdminConfigRevision(db *gorm.DB, runtimeScope, actor string, expected int64, audit AdminAuditMeta, name string, now time.Time, mutate func(*Config) error) (adminConfigWriteResult, error) {
+	return writeAdminConfigRevisionWithEncoder(db, runtimeScope, actor, expected, audit, name, now, mutate,
+		func(_ []byte, cfg *Config) ([]byte, error) { return yaml.Marshal(cfg) })
+}
+
+func writeAdminConfigRevisionWithEncoder(db *gorm.DB, runtimeScope, actor string, expected int64, audit AdminAuditMeta, name string, now time.Time, mutate func(*Config) error, encode func([]byte, *Config) ([]byte, error)) (adminConfigWriteResult, error) {
 	if db == nil || mutate == nil {
 		return adminConfigWriteResult{}, configAdminError(http.StatusConflict, "config_source_mode_file", "configuration writes require database mode")
 	}
@@ -966,7 +971,7 @@ func writeAdminConfigRevision(db *gorm.DB, runtimeScope, actor string, expected 
 			if err := cfg.validate(false); err != nil {
 				return configAdminError(http.StatusUnprocessableEntity, "config-invalid", "the proposed resource is invalid")
 			}
-			patched, err := yaml.Marshal(&cfg)
+			patched, err := encode(raw, &cfg)
 			if err != nil {
 				return fmt.Errorf("encode updated configuration: %w", err)
 			}

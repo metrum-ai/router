@@ -73,6 +73,10 @@ func newAdminAuditHarness(t *testing.T) *adminAuditHarness {
 }
 
 func (h *adminAuditHarness) mount(t *testing.T) {
+	h.mountWithAuthorization(t, h.authorize.Authorize, func(Principal) string { return AdminGlobalDomain })
+}
+
+func (h *adminAuditHarness) mountWithAuthorization(t *testing.T, authorize func(context.Context, Principal, string, string, string) error, domainFor func(Principal) string) {
 	t.Helper()
 	registry, err := AdminV1DefaultRegistry()
 	if err != nil {
@@ -84,9 +88,6 @@ func (h *adminAuditHarness) mount(t *testing.T) {
 			return Principal{}, "", false
 		}
 		return principal, "default", true
-	}
-	authorize := func(ctx context.Context, principal Principal, domain, object, action string) error {
-		return h.authorize.Authorize(ctx, principal, domain, object, action)
 	}
 	configDeps := AdminV1ConfigAdminDeps(ConfigAdminDeps{
 		DB: h.db, RuntimeScope: "prod", Driver: "sqlite", InstanceID: "replica-test",
@@ -107,13 +108,11 @@ func (h *adminAuditHarness) mount(t *testing.T) {
 		extra,
 	)
 	err = RegisterAdminV1(h.mux, AdminV1Deps{
-		Registry:     registry,
-		Authenticate: headerPrincipalAuthenticator{},
-		Authorize: func(ctx context.Context, principal Principal, domain, object, action string) error {
-			return h.authorize.Authorize(ctx, principal, domain, object, action)
-		},
+		Registry:      registry,
+		Authenticate:  headerPrincipalAuthenticator{},
+		Authorize:     authorize,
 		Handlers:      handlers,
-		ResolveDomain: func(Principal) string { return AdminGlobalDomain },
+		ResolveDomain: domainFor,
 		ResolveCallerDomain: func(r *http.Request) (string, error) {
 			return AdminV1CallerResourceDomain(h.db, "prod", r)
 		},
@@ -1110,6 +1109,9 @@ func adminAuditFixture(t *testing.T, harness *adminAuditHarness, op Operation) (
 	case "rollbackConfigSet":
 		setID := harness.preparedSetID
 		body = map[string]any{"set_id": setID, "reason": "audit"}
+	case "updateCaller":
+		target = strings.ReplaceAll(op.Path, "{id}", "alice")
+		body = map[string]any{"rate": map[string]int{"rpm": 15}}
 	case "updateCallerQuota":
 		target = strings.ReplaceAll(op.Path, "{id}", "alice")
 		body = map[string]any{"quota": map[string]any{"day": map[string]any{"requests": 10}}}
