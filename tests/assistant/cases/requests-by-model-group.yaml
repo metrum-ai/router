@@ -34,10 +34,11 @@
     },
     {
       "op": "jq",
-      "select": "def number: tostring | select(test(\"^-?([0-9]+|[0-9]{1,3}(,[0-9]{3})+)([.][0-9]+)?([eE][+-]?[0-9]+)?$\")) | gsub(\",\";\"\") | tonumber; .truth.groups as $w | ($w|length)>=2 and (([.turns[-1].results[]|select(.name==\"getAdminReportSummary\")|.value]|last).byGroup|map([.key,.requests])|sort)==$w and any(.turns[-1].dom.tables[]|select(.source==\"Report summary\"); (.headers|map(ascii_downcase)) as $h | ($h|index(\"model group\")) as $key | ($h|index(\"requests\")) as $value | $key!=null and $value!=null and ([.rows[]|[.[$key],(.[$value]|number // null)]]|sort)==$w)"
+      "select": "def number: tostring | select(test(\"^-?([0-9]+|[0-9]{1,3}(,[0-9]{3})+)([.][0-9]+)?([eE][+-]?[0-9]+)?$\")) | gsub(\",\";\"\") | tonumber; .truth.groups as $w | ($w|length)>=2 and (([.turns[-1].results[]|select(.name==\"getAdminReportSummary\")|.value]|last).byGroup|map([.key,.requests])|sort)==$w and any(.turns[-1].dom.tables[]|select(.source==\"Report summary\"); (.headers|map(ascii_downcase)) as $h | ($h|index(\"model group\")) as $key | ($h|index(\"requests\")) as $value | $key!=null and $value!=null and ([.rows[]|[.[$key],(.[$value]|number // null)]]|sort)==$w)",
+      "alternative": "usage_group_table"
     }
   ],
-  "change_reason": "Compare each model group and exact request count by labeled column so token counts cannot satisfy the assertion.",
+  "change_reason": "Accept a complete 24-hour model-group usage read and its source-linked controlled table when every group and request count agrees with the independent summary oracle and visible cells.",
   "bugs": [
     "https://github.com/metrum-ai/router/issues/1265"
   ]

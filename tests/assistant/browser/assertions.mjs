@@ -5,6 +5,7 @@ import { spawnSync } from "node:child_process";
 import { isDeepStrictEqual } from "node:util";
 import { detailProse } from "./visible-fields.mjs";
 import { coreEquivalent } from "./core-equivalents.mjs";
+import { usageGroupTable } from "./usage-group-table.mjs";
 import { catalogRows, groundedChart } from "./grounded-chart.mjs";
 import { remainingQuotaChart, quotaUnavailableBehavior } from "./remaining-quota-chart.mjs";
 import { quotaPivot, quotaDetail } from "./quota-assertions.mjs";
@@ -82,6 +83,11 @@ export function admitsIncomplete(text) {
 }
 
 export function evaluate(c, evidence) {
+  const usageGroups=c.assertions?.some(a=>a.alternative==="usage_group_table") &&
+    !evidence.turns.some(t=>t.calls.some(call=>call.name==="getAdminReportSummary"));
+  if (usageGroups) {
+    c = {...c, tools:[{name:"getUsageBreakdown",args:{since:"24h",group_by:"model_group"}},{name:"render_chart"}]};
+  }
   if (c.hourly_usage_alternative && evidence.turns.some(t=>t.dom.controlledCharts?.length)) {
     c = {...c, tools:[{name:"getUsageBreakdown"}, {name:"render_chart"}],
       render:{type:"controlled_chart"}, assertions:[
@@ -135,7 +141,7 @@ export function evaluate(c, evidence) {
         case "request_detail": ok=requestDetail(turns.at(-1),c.tools[0],evidence.truth.request); break;
         case "quota_pivot": ok=quotaPivot({...a,columns:c.render.columns},evidence); break;
         case "quota_detail": ok=quotaDetail(turns[a.turn],a,evidence.truth[a.id]); break;
-        case "jq": ok=select(a.select,evidence)===true; break;
+        case "jq": ok=usageGroups && a.alternative==="usage_group_table" ? usageGroupTable(evidence,failedTool) : select(a.select,evidence)===true; break;
         case "equals": {
           const actual=select(a.actual,evidence), want=select(a.expected,evidence);
           ok=actual!==null && want!==null && isDeepStrictEqual(actual,want); break;
