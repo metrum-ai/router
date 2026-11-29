@@ -59,6 +59,7 @@ var defaultImageURLLookup egressLookupIPFunc = func(ctx context.Context, host st
 
 type Service struct {
 	instanceBaseDir    string
+	consoleWrites      consoleWriteRuntime
 	assistantDrain     assistantDrain
 	assistantLimits    assistantLimits
 	assistantRPCHealth *assistantRPCHealth
@@ -629,6 +630,12 @@ func newServiceWithUsageStore(cfg *Config, openUsageStore func(UsageDBConfig) (*
 		if mountErr != nil {
 			s.Close()
 			return nil, fmt.Errorf("mount admin v1: %w", mountErr)
+		}
+	}
+	if cfg.Server.AdminReports.Assistant.AllowConsoleWrites && cfg.Server.AdminReports.Assistant.Enabled {
+		if err := s.mountConsoleWrites(); err != nil {
+			s.Close()
+			return nil, err
 		}
 	}
 	// Admin audit retention runs once per database that holds admin audit tables, and stops

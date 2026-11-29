@@ -84,6 +84,9 @@ func probeEmbeddedAssistantRPC(ctx context.Context, dir string, cfg AssistantCon
 		MaxTokens: cfg.MaxTokens, Tools: append(append(assistantReadToolDefinitions(), assistantVisualDefinition()), assistantKeyDefinitions()...)}
 	run.Tools = append(run.Tools, assistantQuotaPivotDefinition())
 	run.Tools = append(run.Tools, assistantIncidentDefinitions()...)
+	if cfg.AllowConsoleWrites {
+		run.Tools = append(run.Tools, assistantProposalDefinition(proposeCallerEdit), assistantProposalDefinition(proposeCallerQuota), assistantProposalDefinition(proposeCallerRevocation))
+	}
 	return executeAssistantRPC(ctx, node, cli, extension, dir, run, nil, nil)
 }
 

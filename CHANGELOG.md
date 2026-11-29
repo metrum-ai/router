@@ -12,6 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- With console writes enabled, authenticated operators can review and confirm assistant proposals for caller edits, quota changes and revocation through the admin v1 API.
+
 - The admin console assistant runs Pi in a separate Node child with Node 24.22.3 bundled on Linux x64 and configurable system Node fallback. It can chart authorized report data and render validated custom layouts using read-only session-scoped functions. Operators with the corresponding grants can inspect caller and admin credential metadata and read configured caller quotas in chat.
 
 ### Fixed

@@ -42,6 +42,8 @@ Authenticated discovery at `{root}/api/assistant/info` returns HTTP 202 with `ru
 
 To enable API key inventory in chat, grant `admin:assistant/use` and the operations needed by the operator. Caller inventory uses `admin:callers/list` in the selected domain. Quota details require `admin:quotas/read`. Admin client inventory requires the global `admin:clients/list` grant, detail requires `get`, and effective permission review requires `review`. Existing grants continue to apply.
 
+Set `server.admin_reports.assistant.allow_console_writes: true` on a database-backed deployment to enable proposals for caller edits, quota changes and revocations. The default is `false`. An operator needs the corresponding `admin:callers/update`, `admin:quotas/write` or `admin:callers/revoke` grant for the target domain. Quota changes also use a quota read to preserve the other limits. The confirmation card shows the operation, resource, revision and proposed values. Revocation requires typing the displayed phrase. If the revision changes, request a new proposal and review the updated values.
+
 ## v5.1.0 console bookmarks and proxy paths
 
 The default browser console root moves to `/admin`. An explicit `server.admin_reports.path_prefix` remains the console root, including `/admin/reports` from an existing configuration. Remove that setting to adopt the new default. Update reverse-proxy rules to forward the console pages, `{root}/static/`, `{root}/api/`, and the existing `/admin/auth/` login endpoints to the serving port. Keep the machine API on its admin listener.

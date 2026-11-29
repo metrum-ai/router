@@ -5,6 +5,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { HttpAgent, randomUUID } from "@ag-ui/client";
 import { CopilotKitCoreReact, useAgent, useCopilotKit } from "@copilotkit/react-core/v2/headless";
 import { CopilotKitContext, EMPTY_SET } from "@copilotkit/react-core/v2/context";
+import { ConfirmationCard, readProposal, type WriteProposal } from "./ConfirmationCard";
 import { AssistantMarkdown } from "./AssistantMarkdown";
 import { AssistantResult, readResult, type ReadResult } from "./AssistantResult";
 import { consoleURL } from "@/lib/consoleRoutes";
@@ -85,6 +86,7 @@ function Chat() {
     if (id) setIncomplete(previous => ({ ...previous, [id]: text }));
   }
   const [busy, setBusy] = useState(false);
+  const [proposals, setProposals] = useState<{ turn: string; proposal: WriteProposal }[]>([]);
   const [results, setResults] = useState<{ turn: string; result: ReadResult }[]>([]);
   const { copilotkit } = useCopilotKit();
   const Renderer = copilotkit.renderActivityMessages.find(r => r.activityType === visualType)?.render;
@@ -93,7 +95,7 @@ function Chat() {
   const follow = useRef(true);
   useEffect(() => {
     if (follow.current && transcript.current) transcript.current.scrollTop = transcript.current.scrollHeight;
-  }, [agent.messages, results, visuals, busy]);
+  }, [agent.messages, results, visuals, proposals, busy]);
   useEffect(() => {
     const subscription = agent.subscribe({
       onMessagesChanged({ messages }) {
@@ -107,6 +109,12 @@ function Chat() {
       },
       onCustomEvent({ event, input }) {
         const turn = [...input.messages].reverse().find(m => m.role === "user")?.id;
+        if (turn && event.name === "proposal") {
+          const proposal = readProposal(event.value);
+          if (proposal) setProposals(current => current.some(item => item.proposal.id === proposal.id)
+            ? current : [...current.slice(-15), { turn, proposal }]);
+          return;
+        }
         const result = readResult(event.name, event.value);
         if (turn && result) setResults(current => [...current.slice(-15), { turn, result }]);
       },
@@ -175,6 +183,7 @@ function Chat() {
         {Renderer && visuals.filter(v => v.turn === turn.id).map(v => <Suspense key={v.message.id} fallback={<p>Loading visual…</p>}>
           <Renderer activityType={visualType} content={v.message.content} message={v.message} agent={agent} />
         </Suspense>)}
+        {proposals.filter(item => item.turn === turn.id).map(({ proposal }) => <ConfirmationCard key={proposal.id} proposal={proposal} />)}
         {results.filter(item => item.turn === turn.id).map((item, i) => <AssistantResult key={i} result={item.result} />)}
       </article>)}
       {busy && <p role="status" className="text-sm text-white/65">Working…</p>}

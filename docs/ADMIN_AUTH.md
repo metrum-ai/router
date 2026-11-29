@@ -246,3 +246,9 @@ Set `server.admin_auth.basic.enabled: false`, restart the router, and verify:
 - Failed login responses intentionally do not reveal whether the username or password was wrong.
 - Protected admin responses use `Cache-Control: no-store`.
 - OIDC sessions are server-side and use HttpOnly cookies. Do not store raw OIDC tokens in browser localStorage, logs, policy, docs, or tickets.
+
+## Confirmed caller changes
+
+Set `server.admin_reports.assistant.allow_console_writes: true` to enable confirmed changes in a database-backed console. The default is false. This is the only control-plane write path for browser sessions. A signed-in Basic or OIDC operator needs assistant use and the target operation grant. The assistant prepares caller edits (model groups, rates and descriptive labels), quota changes or revocations. Review the exact method, resource, body and revision before confirming. For revocation, type the displayed phrase exactly.
+
+The router binds the proposal to the session for five minutes. Confirmation requires same-origin CSRF validation and dispatches through the mounted admin v1 chain with the operation's authorization, concurrency, rate controls, idempotency and audit. Audit identifies the console principal and session subject. A stale revision requires a new proposal. Machine clients continue to use their normal authenticated admin API.
