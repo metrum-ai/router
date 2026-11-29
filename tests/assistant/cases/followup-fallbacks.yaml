@@ -9,7 +9,8 @@
       "alternatives": [
         "getAdminReportOverview",
         "errorsFallbacks",
-        "chart_metrics"
+        "chart_metrics",
+        "getUsageBreakdown"
       ]
     }
   ],
@@ -18,22 +19,7 @@
     "rotateCaller",
     "revokeCaller"
   ],
-  "ground_truth": [
-    {
-      "id": "value",
-      "method": "GET",
-      "path": "api/reports/summary?since=24h",
-      "status": 200,
-      "select": ".summary.fallbacks"
-    },
-    {
-      "id": "errors",
-      "method": "GET",
-      "path": "api/reports/summary?since=24h",
-      "status": 200,
-      "select": ".summary.errors"
-    }
-  ],
+  "ground_truth": [],
   "render": {
     "type": "text"
   },
@@ -48,5 +34,11 @@
   "followups": [
     "In that same period, how many fallbacks were there?"
   ],
-  "change_reason": "Check each turn independently against its 24-hour oracle and require its exact labelled count in the answer. Accept a 24-hour count series only when each visible hourly bucket matches the scoped source and its sum and labelled answer match the per-turn oracle."
+  "change_reason": "Read independent totals for the first actual 24-hour interval and require the follow-up to reuse both RFC3339 instants to nanosecond precision. Each visible labelled count must match its own successful, complete, unfiltered read.",
+  "exact_report_oracle": {
+    "id": "interval",
+    "method": "GET",
+    "status": 200,
+    "select": "{period,errors:.summary.errors,fallbacks:.summary.fallbacks}"
+  }
 }

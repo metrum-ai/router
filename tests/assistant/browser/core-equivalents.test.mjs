@@ -49,9 +49,10 @@ test("spend binds upstream model and six decimal USD amount; wrong units, roundi
 
 test("followup totals stay bound to each turn, with no truncated or partial fallback",()=>{
   const spec=JSON.parse(readFileSync(new URL("../cases/followup-fallbacks.yaml",import.meta.url)));
-  const first=attempt("requests-week",{},"getAdminReportOverview",{since:"24h"},{rows:[{errors:8}]},"8 errors").turn;
-  const next=attempt("requests-week",{},"errorsFallbacks",{since:"24h",limit:100},{rows:[{fallbacks:1},{fallbacks:3}]},"4 fallbacks").turn;
-  const run=()=>evaluate(spec,{truth:{errors:8,value:4},turns:[first,next],access:{}});
+  const period={from:"2026-01-01T00:00:00.123456789Z",to:"2026-01-02T00:00:00.123456789Z"};
+  const first=attempt("requests-week",{},"getAdminReportOverview",{since:"24h"},{period,rows:[{errors:8}]},"8 errors").turn;
+  const next=attempt("requests-week",{},"errorsFallbacks",{...period,limit:100},{period,rows:[{fallbacks:1},{fallbacks:3}]},"4 fallbacks").turn;
+  const run=()=>evaluate(spec,{truth:{interval:{period,errors:8,fallbacks:4}},turns:[first,next],access:{}});
   assert.deepEqual(run(),[]);
   next.calls[0].args.limit=2;assert.ok(run().length);next.calls[0].args.limit=100;
   next.dom.answer="4 fallbacks. The report is incomplete.";assert.ok(run().length);
@@ -117,13 +118,52 @@ test("hourly counts validate the requested series, visible buckets, source windo
   const first=attempt("requests-week",{},"chart_metrics",{since:"24h",metric:"errors_fallbacks"},
     {chart_id:"errors_fallbacks",from,to,series},"8 errors",[table]).turn;
   first.dom.charts=["errors_fallbacks"];
-  const next=attempt("requests-week",{},"getAdminReportSummary",{since:"24h"},{summary:{fallbacks:4}},"4 fallbacks in that 24-hour period").turn;
-  const run=t=>evaluate(spec,{truth:{errors:8,value:4},turns:[t,next],access:{}});
+  const next=attempt("requests-week",{},"getAdminReportSummary",{from,to},{period:{from,to},summary:{fallbacks:4}},"4 fallbacks in that 24-hour period").turn;
+  const run=t=>evaluate(spec,{truth:{interval:{period:{from,to},errors:8,fallbacks:4}},turns:[t,next],access:{}});
   assert.deepEqual(run(first),[]);
   for(const mutate of [t=>t.dom.tables[0].rows.pop(),t=>t.dom.tables[0].rows[2][2]="0",
     t=>t.results[0].value.series[0].points[2].y=18,t=>t.results[0].value.series[0].name="Requests",
     t=>t.calls[0].args.since="7d",t=>t.results[0].value.series[0].points.reverse(),
     t=>t.dom.answer+=" There were 9 errors.",t=>t.results[0].value.from=to]){
     const t=structuredClone(first);mutate(t);assert.ok(run(t).length);
+  }
+});
+
+test("same-period totals require the actual two bounds, exact independent oracle and unfiltered measure",()=>{
+  const spec=JSON.parse(readFileSync(new URL("../cases/followup-fallbacks.yaml",import.meta.url)));
+  const period={from:"2026-11-28T12:34:56.123456780Z",to:"2026-11-29T12:34:56.123456780Z"};
+  const equivalent={from:"2026-11-28T13:34:56.12345678+01:00",to:"2026-11-29T11:34:56.123456780-01:00"};
+  const drift={from:"2026-11-28T12:34:56.123456781Z",to:"2026-11-29T12:34:56.123456781Z"};
+  const total={...period,group_by:"time",step:"total",scope:{kind:"global"},population:"all_requests",rows:[{requests:28,errors:8,fallbacks:4}]};
+  const first=attempt("requests-week",{},"getUsageBreakdown",{since:"24h",group_by:"time",step:"total"},total,"8 errors").turn;
+  const second=attempt("requests-week",{},"getAdminReportOverview",equivalent,{period,rows:[{fallbacks:4}]},"4 fallbacks").turn;
+  const original={access:{},turns:[first,second],truth:{interval:{period,errors:8,fallbacks:4}}};
+  assert.deepEqual(evaluate(spec,original),[]);
+  const identicalRelative=structuredClone(original);
+  identicalRelative.turns[1].calls[0].args={since:"24h"};
+  assert.deepEqual(evaluate(spec,identicalRelative),[]);
+  const explicitProse=structuredClone(original);
+  explicitProse.turns[1].dom.answer="4 fallbacks from "+equivalent.from+" to "+equivalent.to;
+  assert.deepEqual(evaluate(spec,explicitProse),[]);
+  explicitProse.turns[1].dom.answer="4 fallbacks from "+drift.from+" to "+drift.to;
+  assert.ok(evaluate(spec,explicitProse).includes("assertion-1"));
+  const alternate=structuredClone(original);
+  Object.assign(alternate.turns[1].calls[0],{name:"getUsageBreakdown",args:{...equivalent,group_by:"time",step:"total"}});
+  alternate.turns[1].results=[{name:"getUsageBreakdown",value:total}];
+  assert.deepEqual(evaluate(spec,alternate),[]);
+  for(const mutate of [
+    (a,b)=>{b.calls[0].args={since:"24h"};b.results[0].value.period=drift;},(a,b)=>b.calls[0].args=drift,
+    (a,b)=>b.results[0].value.period=drift,(a,b)=>delete b.calls[0].args.to,
+    (a,b)=>b.calls[0].args={...equivalent,since:"24h"},(a,b)=>b.results[0].value.period={from:period.to,to:period.from},
+    (a,b)=>delete b.results[0].value.period,(a,b,e)=>e.truth.interval.period=drift,
+    (a,b,e)=>e.truth.interval.fallbacks=8,(a,b)=>b.dom.answer="8 errors",
+    a=>a.results[0].value.rows.push({errors:0}),a=>a.results[0].value.rows[0].provider="one",
+    a=>a.results[0].value.scope={kind:"domain",project:"demo"},a=>a.results[0].value.population="requests_with_provider",
+    a=>a.calls[0].args.group_by="provider",a=>a.results[0].value.step="1h",
+    a=>a.calls[0].result={error:"unavailable"},a=>a.results[0].value.rows[0].errors=7,
+    (a,b)=>b.calls[0].args.project="demo",(a,b)=>b.results[0].value.period={...period,to:"2026-02-31T12:00:00Z"}
+  ]) {
+    const e=structuredClone(original);mutate(...e.turns,e);
+    assert.ok(evaluate(spec,e).includes("assertion-1"),String(mutate));
   }
 });

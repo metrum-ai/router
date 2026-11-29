@@ -6,6 +6,7 @@ import { dirname, basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { request } from "node:http";
 import { check, digest, parseSSE, redact, safeStream, summarize, TrialError } from "./evidence.mjs";
+import { resultWindow } from "./report-window.mjs";
 import { evaluate, select } from "./assertions.mjs";
 
 const dist=fileURLToPath(new URL("../../../internal/router/admindist/",import.meta.url));
@@ -298,6 +299,13 @@ export async function trial(casePath,mode,recording) {
           if(captured.error) throw new TrialError(captured.error==="stream-size"?"stream-size":"stream-read");
           stage="browser-stream-parse";
           const events=captured.status>=200 && captured.status<300 ? parseSSE(captured.body) : [];
+          if (!replay && i===0 && c.exact_report_oracle) {
+            const period=resultWindow(summarize(events).results);
+            if (period) {
+              const query={...c.exact_report_oracle,path:"api/reports/summary?"+new URLSearchParams(period)};
+              Object.assign(record.truth,await groundTruth({ground_truth:[query]},ctx,root,secrets,failures));
+            }
+          }
           if (!replay && c.usage_oracle) {
             const calls=summarize(events).calls;
             const reference=calls.find(call=>call.name==="render_chart")?.args?.source_tool_call_id;

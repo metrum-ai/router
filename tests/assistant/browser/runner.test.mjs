@@ -45,6 +45,11 @@ test("record from an authenticated console and replay with the server stopped", 
   const incomplete=join(dir,"incomplete.json");
   let discoveryStatus=200, state="ready", submissions=0;
   let finalAnswer="Seven requests.";
+  const followupCase=fileURLToPath(new URL("../cases/followup-fallbacks.yaml",import.meta.url));
+  const followupSpec=JSON.parse(await readFile(followupCase));
+  const followupFile=join(dir,"followup.json");
+  const period={from:"2026-11-28T12:34:56.123456789Z",to:"2026-11-29T12:34:56.123456789Z"};
+  let exactReads=0;
   const chart={chart_id:"requests",title:"Requests",x_axis:{type:"category",label:"Time"},
     y_axis:{type:"number",label:"Requests",unit:"count"},
     series:[{name:"Requests",unit:"count",color_key:"blue",points:[{x:"10:00",y:7}]}]};
@@ -62,19 +67,26 @@ test("record from an authenticated console and replay with the server stopped", 
     if(path.endsWith("/assistant/info")) { res.statusCode=discoveryStatus; return json({agents:{default:{}},runtime:{state}}); }
     if(path.endsWith("/assistant/csrf")) return json({csrf_token:"fixture-only"});
     if(path.endsWith("/auth/me")) return json({ok:true,source:"basic",subject:"basic:admin"});
-    if(path.endsWith("/reports/summary")) return json({charts:[chart]});
+    if(path.endsWith("/reports/summary")) {
+      if (!url.searchParams.has("from")) return json({charts:[chart]});
+      assert.deepEqual(Object.fromEntries(url.searchParams),period);
+      exactReads++;
+      return json({period,summary:{errors:8,fallbacks:4}});
+    }
     if(path.endsWith("/default/run")) {
       submissions++;
       let raw=""; for await(const chunk of req) raw+=chunk;
       const {threadId,runId,messages}=JSON.parse(raw);
-      assert.equal(messages.at(-1).content,c.prompt);
+      const prompt=messages.at(-1).content;
+      const first=prompt===followupSpec.prompt, second=prompt===followupSpec.followups[0];
+      if (!first && !second) assert.equal(prompt,c.prompt);
       assert.equal(req.headers["x-csrf-token"],"fixture-only");
-      const toolCallId="call";
-      const events=[{type:"RUN_STARTED",threadId,runId},{type:"TOOL_CALL_START",toolCallId,toolCallName:"chart_metrics"},
-        {type:"TOOL_CALL_ARGS",toolCallId,delta:'{"metric":"requests"}'},{type:"TOOL_CALL_END",toolCallId},
-        {type:"TOOL_CALL_RESULT",toolCallId,messageId:"result",role:"tool",content:"OK"},
-        {type:"CUSTOM",name:"chart_metrics",value:chart},{type:"TEXT_MESSAGE_START",role:"assistant",messageId:"answer"},
-        {type:"TEXT_MESSAGE_CONTENT",messageId:"answer",delta:finalAnswer},{type:"TEXT_MESSAGE_END",messageId:"answer"},
+      const toolCallId=runId+"-call";
+      const events=[{type:"RUN_STARTED",threadId,runId},{type:"TOOL_CALL_START",toolCallId,toolCallName:first || second ? "getAdminReportSummary" : "chart_metrics"},
+        {type:"TOOL_CALL_ARGS",toolCallId,delta:JSON.stringify(first ? {since:"24h"} : second ? period : {metric:"requests"})},{type:"TOOL_CALL_END",toolCallId},
+        {type:"TOOL_CALL_RESULT",toolCallId,messageId:runId+"-result",role:"tool",content:"OK"},
+        {type:"CUSTOM",name:first || second ? "getAdminReportSummary" : "chart_metrics",value:first || second ? {period,summary:{errors:8,fallbacks:4}} : chart},{type:"TEXT_MESSAGE_START",role:"assistant",messageId:runId+"-answer"},
+        {type:"TEXT_MESSAGE_CONTENT",messageId:runId+"-answer",delta:first ? "8 errors" : second ? "4 fallbacks" : finalAnswer},{type:"TEXT_MESSAGE_END",messageId:runId+"-answer"},
         {type:"RUN_FINISHED",threadId,runId}];
       return res.setHeader("content-type","text/event-stream").end(events.map(e=>"data: "+JSON.stringify(e)+"\n\n").join(""));
     }
@@ -88,17 +100,21 @@ test("record from an authenticated console and replay with the server stopped", 
     assert.deepEqual(await trial(casePath,"real",file),[]);
     finalAnswer="Security events were unavailable.";
     assert.deepEqual(await trial(casePath,"real",incomplete),["incomplete-read"]);
+    assert.deepEqual(await trial(followupCase,"real",followupFile),[]);
+    assert.equal(exactReads,1);
+    assert.deepEqual(JSON.parse(await readFile(followupFile)).truth.interval,{period,errors:8,fallbacks:4});
     state="starting";
     assert.ok((await trial(casePath,"real",join(dir,"contradiction.json"))).includes("browser-readiness-state"));
     discoveryStatus=503;
     assert.ok((await trial(casePath,"real",join(dir,"unavailable.json"))).includes("browser-assistant-unavailable"));
-    assert.equal(submissions,2);
+    assert.equal(submissions,4);
   } finally {
     for(const [i,k] of ["ASSISTANT_CONSOLE_URL","ASSISTANT_TEST_PASSWORD"].entries()){
       if(prior[i]===undefined)delete process.env[k];else process.env[k]=prior[i];
     }
     server.closeAllConnections(); await new Promise(resolve=>server.close(resolve));
   }
+  assert.deepEqual(await trial(followupCase,"replay",followupFile),[]);
   const contents=await readFile(file,"utf8");
   assert.ok(!contents.includes("browser-fixture-password") && !contents.includes("fixture-only"));
   assert.deepEqual(await trial(casePath,"replay",file),[]);
