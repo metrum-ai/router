@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestAssistantConsoleTurn(t *testing.T) {
@@ -27,12 +28,21 @@ func TestAssistantConsoleTurn(t *testing.T) {
 				Content string
 			}
 		}
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Model != "gpt-6-luna" || len(req.Tools) != 0 {
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Model != "gpt-6-luna" {
 			t.Error("invalid model request")
 			w.WriteHeader(400)
 			return
 		}
-		turn := map[string]string{"role": "assistant", "content": "Hello."}
+		turn := map[string]any{"role": "assistant", "content": "Hello."}
+		if len(req.Messages) == 2 {
+			if len(req.Tools) != 4 {
+				t.Error("missing read discovery")
+			}
+			turn = map[string]any{"role": "assistant", "tool_calls": []any{map[string]any{"id": "call-1", "type": "function", "function": map[string]string{"name": "requestedModels", "arguments": "{}"}}}}
+		} else if len(req.Messages) != 4 || len(req.Tools) != 0 || req.Messages[3].Role != "tool" || !strings.Contains(req.Messages[3].Content, "visible-model") || strings.Contains(req.Messages[3].Content, "private-model") {
+			t.Error("incorrect scoped follow-up")
+		}
+
 		writeJSON(w, 200, map[string]any{"choices": []any{map[string]any{"message": turn}}, "usage": map[string]int{"completion_tokens": 5, "total_tokens": 50}})
 	}))
 	defer provider.Close()
@@ -45,12 +55,33 @@ func TestAssistantConsoleTurn(t *testing.T) {
 	for _, user := range []string{"admin", "viewer"} {
 		cfg.Server.AdminAuth.Basic.Users = append(cfg.Server.AdminAuth.Basic.Users, AdminBasicAuthUser{Username: user, Subject: "basic:" + user, Domain: "local/test", PasswordHashEnv: "ASSISTANT_TEST_HASH"})
 	}
-	cfg.Server.AdminAuth.Authorization = AdminAuthorizationConfig{Enabled: true, Policy: []string{"p, basic:admin, local/test, admin:assistant, use", "p, basic:admin, local/test, admin:reports, read", "p, basic:viewer, local/test, admin:reports, read"}}
+	cfg.Server.AdminAuth.Authorization = AdminAuthorizationConfig{Enabled: true, Policy: []string{"p, basic:admin, local/test, admin:assistant, use", "p, basic:admin, local/test, admin:reports, read", "p, basic:viewer, local/test, admin:reports, read", "p, basic:chatonly, local/test, admin:assistant, use"}}
 	svc, err := New(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer svc.Close()
+	for _, entry := range []struct{ model, env string }{{"visible-model", "test"}, {"private-model", "other"}} {
+		if err := svc.usage.db.Create(recordFromRow(usageRow{TS: time.Now().UTC(), RequestID: entry.model, CallerProject: "local", CallerEnvironment: entry.env, RequestedModel: entry.model, ResolvedGroup: "group"})).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	req := httptest.NewRequest("POST", "/console", nil)
+	reader := assistantReportReader{svc, req, adminAuthSubject{source: "basic", subject: "basic:admin", domain: "local/test"}}
+	for _, tc := range []struct{ name, args string }{{"requestedModels", `{"project":"other"}`}, {"deleteProject", "{}"}, {"getCallerQuota", "{}"}} {
+		if _, err := reader.read(tc.name, tc.args); err == nil {
+			t.Fatal("accepted unintended operation or scope")
+		}
+	}
+	for _, subject := range []adminAuthSubject{{source: "basic", subject: "basic:chatonly", domain: "local/test"}, {source: "basic", subject: "basic:viewer", domain: "local/test"}, {source: "basic", subject: "basic:admin", domain: "local/other"}, {source: "machine", subject: "basic:admin", domain: "local/test"}} {
+		reader.subject = subject
+		if len(reader.definitions()) != 0 {
+			t.Fatal("unauthorized discovery")
+		}
+		if _, err := reader.read("requestedModels", "{}"); err == nil {
+			t.Fatal("unauthorized direct read")
+		}
+	}
 	server := httptest.NewServer(svc.Handler())
 	defer server.Close()
 	client := server.Client()

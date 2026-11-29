@@ -55,3 +55,19 @@ func TestAssistantEmbeddedTextProviderContract(t *testing.T) {
 		})
 	}
 }
+
+func TestAssistantStopsAfterOneRead(t *testing.T) {
+	calls, reads := 0, 0
+	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		_, _ = w.Write([]byte(`{"choices":[{"message":{"role":"assistant","tool_calls":[{"id":"c","type":"function","function":{"name":"requestedModels","arguments":"{}"}}]}}],"usage":{"completion_tokens":1,"total_tokens":6}}`))
+	}))
+	defer provider.Close()
+	cfg := AssistantConfig{Enabled: true, APIKeyEnv: "ASSISTANT_ONE_READ_KEY", BaseURL: provider.URL, MaxTokens: 8}
+	t.Setenv(cfg.APIKeyEnv, "fixture")
+	s := Service{httpClient: provider.Client()}
+	_, used, err := s.runAssistantModelWithReads(t.Context(), cfg, []assistantMessage{{Role: "user", Content: "report"}}, []any{"fixture"}, func(string, string) (string, error) { reads++; return "{}", nil })
+	if err == nil || calls != 2 || reads != 1 || used != 12 {
+		t.Fatalf("calls=%d reads=%d tokens=%d err=%v", calls, reads, used, err)
+	}
+}
