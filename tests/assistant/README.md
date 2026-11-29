@@ -1,3 +1,6 @@
+<!-- Copyright 2026 Metrum AI -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
 # Console assistant evaluation
 
 Run from the checkout root with the locked admin web dependencies, Playwright Chromium, jq, Python, Node, npm and Go installed. The real evaluation uses the OpenAI API key and incurs provider charges.
@@ -15,4 +18,4 @@ The real run builds the router, prepares the fixture tools and starts an isolate
 
 The output directory must be new. Inspect report.json for individual failures and token counts, and report.md for case outcomes. Replay uses saved, redacted fixture events and independent oracle values to render the current UI and run the same assertions without a model call. Reported spend is an estimate based on token counts and the checked-in evaluation price snapshot. Keep the first baseline and each later candidate report in separate directories.
 
-A core case requires three passes. An extended case requires two. A completed stream that admits a failed read, returns a structured error from a required tool, omits data or renders the wrong representation fails its assertions. A case designed to test denial checks the expected role-specific outcome. Save redacted reports in the artifact library under router/v5.1.0/cert-evidence-assistant. Include the commit and report location with each preview promotion.
+A core case requires three passes. An extended case requires two. A completed stream that admits a failed read, returns a structured error from a required tool, omits data or renders the wrong representation fails its assertions. A case designed to test denial checks the expected role-specific outcome. Keep the redacted report with the commit used for the evaluation.
