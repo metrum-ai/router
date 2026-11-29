@@ -7,7 +7,8 @@
     {
       "name": "getAdminReportSummary",
       "alternatives": [
-        "getAdminReportOverview"
+        "getAdminReportOverview",
+        "getUsageBreakdown"
       ]
     }
   ],
@@ -36,5 +37,5 @@
       "op": "weekly_requests"
     }
   ],
-  "change_reason": "Require a successful seven-day summary or overview and the exact visible request count."
+  "change_reason": "Require a complete raw 168-hour total, exact visible request count and agreement of any UTC date annotation with the actual source bounds."
 }

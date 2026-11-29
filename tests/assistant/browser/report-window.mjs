@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Keep fractional seconds outside Date, whose precision stops at milliseconds.
-function instant(text) {
+export function instant(text) {
   if (typeof text !== "string") return null;
   const match = /^(\d{4}-\d\d-\d\d)T([01]\d|2[0-3]):([0-5]\d):([0-5]\d)(?:\.(\d{1,9}))?(Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/.exec(text);
   if (!match) return null;
