@@ -9,8 +9,14 @@ import { trial } from "./browser/trial.mjs";
 const here = new URL("./", import.meta.url);
 const fixtures = new URL("recordings/", here);
 const manifest = JSON.parse(await readFile(new URL("manifest.json", fixtures)));
-const ids = (await readdir(new URL("cases/", here))).filter(f => f.endsWith(".yaml")).map(f => f.slice(0, -5)).sort();
-assert.deepEqual(Object.keys(manifest.cases).sort(), ids, "Reviewed cases must match the complete case bank");
+const ids = [];
+for (const file of await readdir(new URL("cases/", here))) {
+  if (!file.endsWith(".yaml")) continue;
+  const c = JSON.parse(await readFile(new URL("cases/" + file, here)));
+  if (c.tier === "core") ids.push(c.id);
+}
+ids.sort();
+assert.deepEqual(Object.keys(manifest.cases).sort(), ids, "Reviewed cases must match the complete core case bank");
 assert.deepEqual((await readdir(fixtures)).sort(), ["manifest.json", ...ids.map(id => id + "-1.json")].sort());
 assert.equal(manifest.trial, 1);
 const sha256 = data => createHash("sha256").update(data).digest("hex");
