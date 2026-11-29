@@ -123,7 +123,7 @@ func chatTextFromEvents(t *testing.T, events []Event) (string, []string) {
 	return text.String(), assembled
 }
 
-// upstreamTextFromFixture is the text a recorded Anthropic stream carries,
+// upstreamTextFromFixture is the text the Anthropic fixture carries,
 // independent of the translator under test.
 func upstreamTextFromFixture(t *testing.T, raw []byte) string {
 	t.Helper()
@@ -149,7 +149,7 @@ func upstreamTextFromFixture(t *testing.T, raw []byte) string {
 	return text.String()
 }
 
-// TestAnthropicToolResultStreamSplitInvariance627 replays the recorded-shaped
+// TestAnthropicToolResultStreamSplitInvariance627 replays the fixture
 // Anthropic streams behind issue #627 at every single split point, plus
 // byte-at-a-time and seeded random reads. The downstream Chat stream must be
 // byte-identical to the whole-buffer replay and its text must equal the upstream

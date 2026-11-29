@@ -15,7 +15,7 @@ import (
 	"testing"
 )
 
-// issue627Fixture reads a recorded-shaped Anthropic upstream SSE stream.
+// issue627Fixture reads an Anthropic upstream SSE fixture.
 func issue627Fixture(t *testing.T, name string) []byte {
 	t.Helper()
 	raw, err := os.ReadFile("../../testdata/sse/anthropic-tool-result/" + name)
@@ -25,7 +25,7 @@ func issue627Fixture(t *testing.T, name string) []byte {
 	return raw
 }
 
-// issue627UpstreamText returns the text the recorded upstream stream carries,
+// issue627UpstreamText returns the text the fixture stream carries,
 // reconstructed from its text_delta events. It is the ground truth a Chat caller
 // must receive: the bridge must not invent, drop or duplicate any of it.
 func issue627UpstreamText(t *testing.T, raw []byte) string {
@@ -132,7 +132,7 @@ func issue627ChatRequest(t *testing.T, toolResult string) string {
 
 // TestPiChatToolResultContinuation627 is the multi-turn Chat-to-Messages
 // regression #627 asks for: a Chat caller sends a tool result, the Anthropic
-// target answers from a recorded-shaped SSE stream, and the downstream Chat SSE
+// target answers from an SSE fixture, and the downstream Chat SSE
 // must carry exactly the upstream text, with the tool result intact upstream.
 func TestPiChatToolResultContinuation627(t *testing.T) {
 	fixture := issue627Fixture(t, "quote-marker.sse")

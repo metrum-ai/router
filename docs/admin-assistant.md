@@ -40,7 +40,17 @@ OpenAI defaults to `api: openai-responses`. The embedded backend uses the config
 
 The assistant can also create a custom report layout. The router validates the entire layout before the browser opens its sandbox. The frame accepts a small set of layout elements and predefined labels. Its data comes from session-authorized reads for metric series, summaries, requests, request details and security events. Each read checks the operation permission and domain, uses CSRF protection and records an audit event. The opaque frame blocks network connections and form submissions. Full report links open in the console outside the frame.
 
-For Anthropic Messages, set `provider: anthropic`, select an explicit model, and supply `ANTHROPIC_API_KEY`. The router keeps signed thinking blocks inside the provider conversation while sending answer text and controlled tool results to the browser.
+### Anthropic Messages and Bedrock conformance
+
+The embedded Go assistant selects the Messages adapter with `provider: anthropic`, an explicit model and `ANTHROPIC_API_KEY`. Its offline conformance test uses a local HTTP server and synthetic SSE frames. Across two model requests it checks the native tool schema, incremental tool arguments, preservation of a large integer, and correlation of the tool result. It checks that thinking blocks, their signature fragments and redacted thinking stay in the provider conversation while the answer callback receives only the final text. The fixture supplies the signature bytes. Separate tests exercise incomplete streams and rejection of the built-in credential on a foreign origin. [Anthropic runner tests](../internal/router/assistant_library_anthropic_test.go)
+
+Run the embedded Anthropic checks without provider credentials:
+
+```sh
+go test ./internal/router -run '^TestLibraryAnthropic' -count=1
+```
+
+The Bedrock evidence covers the router **serving API**. The October 23 matrix identifies five exact model IDs tested in `us-east-1` for text chat, streaming and tool-result continuation. Its Anthropic Messages dialect probes used the Mistral target. Live conformance of an embedded assistant turn against Anthropic or Bedrock remains unverified here. [Bedrock validation evidence](evidence/bedrock/2026-10-23/README.md)
 
 ### Verify a live Responses turn
 

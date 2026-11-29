@@ -141,7 +141,7 @@
     "TestBedrockMapping": 0,
     "TestBedrockMaxTokensBounds": 0,
     "TestBedrockOptionalToolDescription": 0,
-    "TestBedrockRecordedStream": 0,
+    "TestBedrockSyntheticTransport": 0,
     "TestBedrockResponsesToolContinuation": 0,
     "TestBedrockThrottleFailover": 4.29,
     "TestBedrockUsage": 0,

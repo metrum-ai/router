@@ -64,6 +64,8 @@ SDK errors become ordinary upstream HTTP outcomes: ThrottlingException → 429 (
 
 Credential-free tests: `go test ./internal/router -run 'TestBedrock|TestResponsesToChat' -count=1`. SDK transport fixtures exercise SigV4, unary mapping, binary AWS eventstream decoding, tool fragments, metadata usage and throttle failover without AWS calls.
 
+The offline transport test constructs AWS binary event-stream frames from repository-authored JSON and returns a synthetic unary response. The Claude thinking tests use fixture blocks to check ordering, signatures and tool-result continuation through the router bridge. These tests exercise the codec locally. Live evidence has a separate collection date, region, model ID and request mode. [Transport tests](../internal/router/bedrock_test.go) · [Live matrix](evidence/bedrock/2026-10-23/matrix.json)
+
 Opt-in direct live smoke: `ROUTER_BEDROCK_LIVE=1 go test ./internal/router -run '^TestBedrockLive$' -count=1` (never set by `make test`).
 
 For the localhost matrix, build `go build -o tmp/bedrock-router ./cmd/metrum-ai-router`, bootstrap authenticated local config with `python3 scripts/local_dev_bootstrap.py --out-dir tmp/bedrock-dev`, merge the example provider/groups, allow those groups for the generated caller, set listen to `127.0.0.1:18430` and streaming translator to `incremental`, then start `./tmp/bedrock-router -config tmp/bedrock-dev/config.yaml`.
