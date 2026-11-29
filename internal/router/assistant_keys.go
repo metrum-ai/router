@@ -63,7 +63,7 @@ type assistantKeyRow struct {
 	LastUsed    string `json:"lastUsed"`
 	Permissions string `json:"permissions"`
 	Groups      string `json:"groups"`
-	Honeytoken  bool   `json:"honeytoken"`
+	Honeytoken  *bool  `json:"honeytoken,omitempty"`
 	Quota       string `json:"quota,omitempty"`
 }
 type assistantKeyResult struct {
@@ -151,6 +151,49 @@ func keyField(v string) string {
 }
 func (s *Service) assistantCallerKeyRows(r *http.Request, sub adminAuthSubject, c assistantKeyContract, id string) (assistantKeyResult, error) {
 	result := assistantKeyResult{Rows: []assistantKeyRow{}}
+	if c.name == "listCallers" {
+		if s.configControlPlane == nil {
+			return result, callerDirectoryFileMode
+		}
+		if s.cfg == nil {
+			return result, callerDirectoryUnavailable
+		}
+		handler := newCallerAdminHandler(CallerAdminDeps{DB: s.configControlPlane.WithContext(r.Context()), RuntimeScope: s.cfg.Server.ConfigSource.RuntimeScope})
+		callers, failure := handler.listCallers(func(domain string) bool {
+			if sub.domain != AdminGlobalDomain && domain != sub.domain {
+				return false
+			}
+			scoped := sub
+			scoped.domain = domain
+			_, _, denied := s.reportsAuthorize(r, scoped, c.object, c.action, false)
+			return !denied
+		}, true)
+		if failure != nil {
+			return result, callerDirectoryUnavailable
+		}
+		for _, caller := range callers.Callers {
+			row := assistantKeyRow{ID: keyField(caller.ID), Kind: "caller", Project: keyField(caller.Project), Environment: keyField(caller.Environment), Owner: keyField(caller.OwnerUser), Created: keyField(caller.TokenIssuedAt), Status: keyField(caller.Status), Groups: keyField(strings.Join(caller.Allow, ", "))}
+			scoped := sub
+			scoped.domain = authzDomainForProjectEnvironment(caller.Project, caller.Environment)
+			if _, _, denied := s.reportsAuthorize(r, scoped, authzObjectSecurityReports, authzActionRead, false); !denied {
+				flag := caller.HoneytokenLabel != ""
+				row.Honeytoken = &flag
+			}
+			var permissions []string
+			if caller.MetricsAdmin {
+				permissions = append(permissions, "metrics_admin")
+			}
+			if caller.ContentAdmin {
+				permissions = append(permissions, "content_admin")
+			}
+			row.Permissions = strings.Join(permissions, ", ")
+			result.Rows = append(result.Rows, row)
+			if len(result.Rows) == assistantKeyMaxRows {
+				break
+			}
+		}
+		return result, nil
+	}
 	if s.configSnapshot == nil {
 		return result, unavailableTool
 	}
@@ -172,24 +215,8 @@ func (s *Service) assistantCallerKeyRows(r *http.Request, sub adminAuthSubject, 
 			continue
 		}
 		row := assistantKeyRow{ID: keyField(caller.ID), Kind: "caller", Project: keyField(caller.Project), Environment: keyField(caller.Environment)}
-		if c.name == "getCallerQuota" {
-			q := caller.Quota
-			row.Quota = fmt.Sprintf("Daily: %d requests, %d tokens; monthly: %d requests, %d tokens; lifetime: %d tokens; quota soft threshold: %d%%; lifetime soft threshold: %d%%.", q.Day.Requests, q.Day.Tokens, q.Month.Requests, q.Month.Tokens, caller.Key.LifetimeTokens, q.SoftPct, caller.Key.SoftPct)
-		} else {
-			row.Owner = keyField(callerUser(caller))
-			row.Status = normalizeStatusDefault(caller.Status)
-			row.Created = keyField(caller.TokenIssuedAt)
-			row.Groups = keyField(strings.Join(caller.Allow, ", "))
-			row.Honeytoken = caller.Honeytoken != nil
-			var permissions []string
-			if caller.MetricsAdmin {
-				permissions = append(permissions, "metrics_admin")
-			}
-			if caller.ContentAdmin {
-				permissions = append(permissions, "content_admin")
-			}
-			row.Permissions = strings.Join(permissions, ", ")
-		}
+		q := caller.Quota
+		row.Quota = fmt.Sprintf("Daily: %d requests, %d tokens; monthly: %d requests, %d tokens; lifetime: %d tokens; quota soft threshold: %d%%; lifetime soft threshold: %d%%.", q.Day.Requests, q.Day.Tokens, q.Month.Requests, q.Month.Tokens, caller.Key.LifetimeTokens, q.SoftPct, caller.Key.SoftPct)
 		result.Rows = append(result.Rows, row)
 		if len(result.Rows) == assistantKeyMaxRows {
 			break
@@ -201,10 +228,18 @@ func (s *Service) assistantCallerKeyRows(r *http.Request, sub adminAuthSubject, 
 	return result, nil
 }
 
+var callerDirectoryFileMode = assistantToolError{"unavailable", "This deployment uses file configuration. The caller directory requires database configuration."}
+var clientDirectoryFileMode = assistantToolError{"unavailable", "This deployment uses file configuration. The admin client directory requires database configuration."}
+var callerDirectoryUnavailable = assistantToolError{"unavailable", "The configured database could not supply a validated caller directory."}
+var clientDirectoryUnavailable = assistantToolError{"unavailable", "The admin client directory store could not be opened or read. Check the database migrations."}
+
 func (s *Service) assistantClientKeyRows(r *http.Request, name, id string) (assistantKeyResult, error) {
 	result := assistantKeyResult{Rows: []assistantKeyRow{}}
+	if s.configControlPlane == nil {
+		return result, clientDirectoryFileMode
+	}
 	if s.adminClients == nil || s.adminClients.db == nil {
-		return result, unavailableTool
+		return result, clientDirectoryUnavailable
 	}
 	var clients []adminClient
 	var err error
@@ -219,9 +254,13 @@ func (s *Service) assistantClientKeyRows(r *http.Request, name, id string) (assi
 		return result, missingToolData
 	}
 	if err != nil {
-		return result, unavailableTool
+		return result, clientDirectoryUnavailable
 	}
-	now := time.Now()
+	if name == "getAdminClientAccessReview" {
+		if err := applyAdminClientAccessReview(clients, time.Now().UTC(), s.adminClientGrantResolver()); err != nil {
+			return result, assistantToolError{"unavailable", "The admin client access review is unavailable."}
+		}
+	}
 	for _, client := range clients {
 		result.Rows = append(result.Rows, assistantKeyRow{ID: keyField(client.ID), Kind: "client", Status: client.Status, Created: keyTime(client.CreatedAt)})
 		if len(result.Rows) == assistantKeyMaxRows {
@@ -232,17 +271,9 @@ func (s *Service) assistantClientKeyRows(r *http.Request, name, id string) (assi
 			if cred.LastUsedAt != nil {
 				row.LastUsed = keyTime(*cred.LastUsedAt)
 			}
-			if name == "getAdminClientAccessReview" && client.Status == "active" && cred.Status == "active" && cred.ExpiresAt.After(now) {
-				generation := s.machineGeneration.Load()
-				if generation == nil || generation.authorizer == nil || generation.authorizer.enforcer == nil {
-					return assistantKeyResult{}, unavailableTool
-				}
-				grants, err := adminImplicitPermissionsAcrossDomains(generation.authorizer.enforcer, cred.Subject)
-				if err != nil {
-					return assistantKeyResult{}, unavailableTool
-				}
+			if name == "getAdminClientAccessReview" {
 				var perms []string
-				for _, grant := range grants {
+				for _, grant := range cred.EffectiveGrants {
 					if len(grant) == 4 {
 						perms = append(perms, strings.Join(grant[1:4], " "))
 					}

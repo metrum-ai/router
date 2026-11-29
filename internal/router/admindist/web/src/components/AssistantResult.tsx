@@ -50,8 +50,9 @@ const metadataColumns = [
   { key: "status", label: "Status" }, { key: "created", label: "Created" },
   { key: "expiry", label: "Expiry" }, { key: "lastUsed", label: "Last used" },
   { key: "permissions", label: "Permissions" }, { key: "groups", label: "Groups" },
-  { key: "honeytoken", label: "Honeytoken" },
+
 ];
+const callerSecurityColumns = [...metadataColumns, { key: "honeytoken", label: "Honeytoken" }];
 const quotaColumns = [...metadataColumns, { key: "quota", label: "Configured quota" }];
 const metadataKeys = new Set(metadataColumns.map(column => column.key));
 
@@ -85,11 +86,16 @@ export function readResult(name: string, value: unknown): ReadResult | undefined
     for (const row of value.rows) {
       if (!record(row) || !shortText(row.id) || !row.id.trim()) return;
       for (const [key, cell] of Object.entries(row)) {
-        if (!(metadataKeys.has(key) || (name === "getCallerQuota" && key === "quota")) || (key === "honeytoken" ? typeof cell !== "boolean" : !shortText(cell))) return;
+        if (key === "honeytoken" && name === "listCallers") {
+          if (typeof cell !== "boolean") return;
+        } else if (!(metadataKeys.has(key) || (name === "getCallerQuota" && key === "quota")) || !shortText(cell)) return;
       }
       rows.push(row);
     }
-    return { kind: "metadata", title, rows, columns: name === "getCallerQuota" ? quotaColumns : metadataColumns };
+    let columns = metadataColumns;
+    if (name === "getCallerQuota") columns = quotaColumns;
+    if (name === "listCallers" && rows.some(row => typeof row.honeytoken === "boolean")) columns = callerSecurityColumns;
+    return { kind: "metadata", title, rows, columns };
   }
   if (name === "chart_metrics") {
     const chart = readChart(value);

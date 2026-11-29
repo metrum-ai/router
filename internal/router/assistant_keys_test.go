@@ -16,6 +16,9 @@ func assistantKeysTestService(t *testing.T) *Service {
 	t.Helper()
 	auth, err := newAuthorizer(AdminAuthorizationConfig{Enabled: true, Policy: []string{
 		"p, basic:operator, local/test, admin:assistant, use",
+		"p, basic:security, *, admin:assistant, use",
+		"p, basic:security, *, admin:callers, list",
+		"p, basic:security, local/test, admin:security_reports, read",
 		"p, basic:operator, local/test, admin:callers, list",
 		"p, basic:operator, local/test, admin:quotas, read",
 		"p, basic:operator, *, admin:clients, list|get|review",
@@ -35,6 +38,22 @@ func assistantKeysTestService(t *testing.T) *Service {
 		{ID: "hidden", Project: "other", Environment: "test"},
 		{ID: "visible", OwnerUser: "alice", Project: "local", Environment: "test", MetricsAdmin: true, Allow: []string{"summary", "chat"}, TokenHash: "private-verifier", TokenID: "private-token-id", RevokedTokenHash: "private-revoked", Honeytoken: &HoneytokenConfig{Label: "private-decoy-location"}, Quota: QuotaConfig{Day: BudgetConfig{Requests: 42, Tokens: 100}, Month: BudgetConfig{Requests: 80, Tokens: 999}}, Key: KeyConfig{LifetimeTokens: 5000}},
 	}})
+	s.cfg = &Config{}
+	s.cfg.Server.ConfigSource.RuntimeScope = "staging"
+	s.configControlPlane = callerAdminTestDB(t)
+	if err := s.configControlPlane.Exec("UPDATE router_config_documents SET canonical_yaml=? WHERE config_set_id='set-1'", "callers:\n  - id: visible\n    token_issued_at: '2026-07-21T12:00:00Z'\n").Error; err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range [][]any{{"visible", "local", "private-decoy-location"}, {"hidden", "other", ""}} {
+		if err := s.configControlPlane.Exec(`INSERT INTO router_config_callers (config_set_id, caller_id, owner_user, project, environment, status, token_sha256, token_id, honeytoken_label) VALUES ('set-1', ?, 'alice', ?, 'test', 'disabled', '', '', ?)`, row...).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, group := range []string{"premium", "default"} {
+		if err := s.configControlPlane.Exec(`INSERT INTO router_config_caller_allowed_groups (config_set_id,caller_id,group_name) VALUES ('set-1','visible',?)`, group).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
 	return s
 }
 
@@ -57,7 +76,7 @@ func TestAssistantKeysScopeAndProjection(t *testing.T) {
 		}
 		value, err := s.assistantKeyRead(r, sub, c.name, json.RawMessage(args))
 		if c.global {
-			if value != nil || !errors.Is(err, unavailableTool) {
+			if value != nil || !errors.Is(err, clientDirectoryUnavailable) {
 				t.Fatalf("%s nil store: %v", c.name, err)
 			}
 			continue
@@ -66,11 +85,11 @@ func TestAssistantKeysScopeAndProjection(t *testing.T) {
 			t.Fatal(err)
 		}
 		rows := value.(assistantKeyResult).Rows
-		if len(rows) != 1 || rows[0].ID != "visible" || (c.name == "listCallers" && (!rows[0].Honeytoken || rows[0].Owner != "alice" || rows[0].Groups != "summary, chat")) {
+		if len(rows) != 1 || rows[0].ID != "visible" || (c.name == "listCallers" && (rows[0].Honeytoken != nil || rows[0].Owner != "alice" || rows[0].Created != "2026-07-21T12:00:00Z" || rows[0].Groups != "default, premium")) {
 			t.Fatal("incorrect caller projection")
 		}
 		data, _ := json.Marshal(value)
-		if strings.Contains(string(data), "private-") || strings.Contains(string(data), "hidden") {
+		if strings.Contains(string(data), "honeytoken") || strings.Contains(string(data), "private-") || strings.Contains(string(data), "hidden") {
 			t.Fatal("caller projection leaked out-of-scope data")
 		}
 		if c.name == "getCallerQuota" {
@@ -141,5 +160,40 @@ func TestAssistantKeysClientProjection(t *testing.T) {
 		if c.action != "list" && !errors.Is(err, forbiddenTool) {
 			t.Fatal("global list grant permitted detail or access review")
 		}
+	}
+}
+
+func TestAssistantKeysPerDomainSecurityGrant(t *testing.T) {
+	s := assistantKeysTestService(t)
+	r := httptest.NewRequest("POST", "/", nil)
+	sub := adminAuthSubject{source: "basic", subject: "basic:security", domain: AdminGlobalDomain}
+	for _, want := range []bool{true, false} {
+		value, err := s.assistantKeyRead(r, sub, "listCallers", json.RawMessage(`{}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		rows := value.(assistantKeyResult).Rows
+		if len(rows) != 2 || rows[0].ID != "hidden" || rows[0].Honeytoken != nil || rows[1].Honeytoken == nil || *rows[1].Honeytoken != want || rows[1].Status != "disabled" {
+			t.Fatalf("unexpected rows: %+v", rows)
+		}
+		if want {
+			if err := s.configControlPlane.Exec("UPDATE router_config_callers SET honeytoken_label='' WHERE caller_id='visible'").Error; err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	s.configControlPlane = nil
+	if _, err := s.assistantKeyRead(r, sub, "listCallers", json.RawMessage(`{}`)); !errors.Is(err, callerDirectoryFileMode) {
+		t.Fatal(err)
+	}
+}
+
+func TestAssistantKeysClientDirectoryFileMode(t *testing.T) {
+	s := assistantKeysTestService(t)
+	s.configControlPlane = nil
+	sub := adminAuthSubject{source: "basic", subject: "basic:operator", domain: "local/test"}
+	_, err := s.assistantKeyRead(httptest.NewRequest("POST", "/", nil), sub, "listAdminClients", json.RawMessage(`{}`))
+	if !errors.Is(err, clientDirectoryFileMode) {
+		t.Fatal(err)
 	}
 }

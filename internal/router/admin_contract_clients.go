@@ -56,9 +56,16 @@ func adminImplicitPermissionsAcrossDomains(enforcer interface {
 }
 
 func writeAdminClientAccessReview(w http.ResponseWriter, r *http.Request, clients []adminClient, now time.Time, resolveGrants func(string) ([][]string, error)) {
-	if resolveGrants == nil {
+	if err := applyAdminClientAccessReview(clients, now, resolveGrants); err != nil {
 		adminKeyProblem(w, r, http.StatusServiceUnavailable, "admin-client-review-unavailable")
 		return
+	}
+	writeAdminJSON(w, http.StatusOK, map[string]any{"clients": clients, "generatedAt": now})
+}
+
+func applyAdminClientAccessReview(clients []adminClient, now time.Time, resolveGrants func(string) ([][]string, error)) error {
+	if resolveGrants == nil {
+		return errors.New("grant resolver unavailable")
 	}
 	grantCache := make(map[string][][]string)
 	for i := range clients {
@@ -75,15 +82,14 @@ func writeAdminClientAccessReview(w http.ResponseWriter, r *http.Request, client
 				var err error
 				grants, err = resolveGrants(cred.Subject)
 				if err != nil {
-					adminKeyProblem(w, r, http.StatusServiceUnavailable, "admin-client-review-unavailable")
-					return
+					return err
 				}
 				grantCache[cred.Subject] = grants
 			}
 			cred.EffectiveGrants = grants
 		}
 	}
-	writeAdminJSON(w, http.StatusOK, map[string]any{"clients": clients, "generatedAt": now})
+	return nil
 }
 
 const adminClientsObject = "admin:clients"
@@ -353,13 +359,15 @@ func (s *Service) handleAdminClientReview(w http.ResponseWriter, r *http.Request
 		adminClientStoreError(w, r, err)
 		return
 	}
+	writeAdminClientAccessReview(w, r, clients, time.Now().UTC(), s.adminClientGrantResolver())
+}
+
+func (s *Service) adminClientGrantResolver() func(string) ([][]string, error) {
 	generation := s.machineGeneration.Load()
 	if generation == nil || generation.authorizer == nil || generation.authorizer.enforcer == nil {
-		adminKeyProblem(w, r, http.StatusServiceUnavailable, "admin-client-review-unavailable")
-		return
+		return nil
 	}
-	now := time.Now().UTC()
-	writeAdminClientAccessReview(w, r, clients, now, func(subject string) ([][]string, error) {
+	return func(subject string) ([][]string, error) {
 		return adminImplicitPermissionsAcrossDomains(generation.authorizer.enforcer, subject)
-	})
+	}
 }

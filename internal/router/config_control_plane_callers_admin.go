@@ -406,6 +406,7 @@ type callerAdminCallerView struct {
 	Environment         string     `json:"environment"`
 	Status              string     `json:"status"`
 	TokenID             string     `json:"token_id"`
+	TokenIssuedAt       string     `json:"token_issued_at,omitempty"`
 	TokenHash           string     `json:"token_hash,omitempty"`
 	Allow               []string   `json:"allow"`
 	MetricsAdmin        bool       `json:"metrics_admin"`
@@ -426,22 +427,58 @@ func (h *callerAdminHandler) handleList(w http.ResponseWriter, r *http.Request) 
 	if !h.authorize(w, r, authzActionList) {
 		return
 	}
+	var allowDomain func(string) bool
+	adminPlane := adminPlaneAuthorized(r)
+	if adminPlane {
+		allowDomain = func(domain string) bool {
+			return h.allowInDomain(r, domain, authzObjectAdminCallers, authzActionList)
+		}
+	}
+	resp, failure := h.listCallers(allowDomain, adminPlane)
+	if failure != nil {
+		writeCallerAdminError(w, failure.status, failure.code)
+		return
+	}
+	writeJSON(w, http.StatusOK, resp)
+}
+
+type callerListError struct {
+	status int
+	code   string
+}
+
+func (h *callerAdminHandler) listCallers(allowDomain func(string) bool, omitVerifier bool) (callerAdminListResponse, *callerListError) {
 	set, err := h.activeConfigSet()
 	if err != nil {
-		writeCallerAdminError(w, http.StatusServiceUnavailable, "callers-config-set-unavailable")
-		return
+		return callerAdminListResponse{}, &callerListError{http.StatusServiceUnavailable, "callers-config-set-unavailable"}
 	}
 	var rows []callerRow
 	if err := h.deps.DB.Where("config_set_id = ?", set.ID).Order("caller_id ASC").Find(&rows).Error; err != nil {
-		writeCallerAdminError(w, http.StatusInternalServerError, "callers-query-failed")
-		return
+		return callerAdminListResponse{}, &callerListError{http.StatusInternalServerError, "callers-query-failed"}
+	}
+	// Issuance timestamps live in the canonical document for this config set.
+	var doc configControlPlaneDocumentRow
+	if err := h.deps.DB.Select("canonical_yaml").Where("config_set_id = ?", set.ID).Limit(1).Find(&doc).Error; err != nil {
+		return callerAdminListResponse{}, &callerListError{http.StatusInternalServerError, "callers-query-failed"}
+	}
+	var issuance struct {
+		Callers []struct {
+			ID       string `yaml:"id"`
+			IssuedAt string `yaml:"token_issued_at"`
+		} `yaml:"callers"`
+	}
+	if err := yaml.Unmarshal([]byte(doc.CanonicalYAML), &issuance); err != nil {
+		return callerAdminListResponse{}, &callerListError{http.StatusInternalServerError, "callers-query-failed"}
+	}
+	issuedAt := make(map[string]string, len(issuance.Callers))
+	for _, caller := range issuance.Callers {
+		issuedAt[caller.ID] = caller.IssuedAt
 	}
 	lastSeen := map[string]string{}
 	if h.deps.HoneytokenLastSeen != nil {
 		lastSeen, err = h.deps.HoneytokenLastSeen()
 		if err != nil {
-			writeCallerAdminError(w, http.StatusInternalServerError, "callers-query-failed")
-			return
+			return callerAdminListResponse{}, &callerListError{http.StatusInternalServerError, "callers-query-failed"}
 		}
 	}
 	resp := callerAdminListResponse{
@@ -449,27 +486,25 @@ func (h *callerAdminHandler) handleList(w http.ResponseWriter, r *http.Request) 
 		ConfigSetID:  set.ID,
 		Callers:      []callerAdminCallerView{},
 	}
-	adminPlane := adminPlaneAuthorized(r)
+
 	for _, row := range rows {
 		var allowed []callerAllowedGroupRow
 		if err := h.deps.DB.Where("config_set_id = ? AND caller_id = ?", set.ID, row.CallerID).Order("group_name ASC").Find(&allowed).Error; err != nil {
-			writeCallerAdminError(w, http.StatusInternalServerError, "callers-query-failed")
-			return
+			return callerAdminListResponse{}, &callerListError{http.StatusInternalServerError, "callers-query-failed"}
 		}
 		allow := make([]string, 0, len(allowed))
 		for _, a := range allowed {
 			allow = append(allow, a.GroupName)
 		}
-		if adminPlane && !h.allowInDomain(r, authzDomainForProjectEnvironment(row.Project, row.Environment), authzObjectAdminCallers, authzActionList) {
+		if allowDomain != nil && !allowDomain(authzDomainForProjectEnvironment(row.Project, row.Environment)) {
 			// A row is listed only in its own stored domain.
 			continue
 		}
 		tokenHash := strings.TrimSpace(row.TokenVerifier)
 		if !isCallerTokenHashValue(tokenHash) && !(row.Status == accountStatusDisabled && tokenHash == "") {
-			writeCallerAdminError(w, http.StatusServiceUnavailable, "callers-legacy-verifier-present")
-			return
+			return callerAdminListResponse{}, &callerListError{http.StatusServiceUnavailable, "callers-legacy-verifier-present"}
 		}
-		if adminPlane {
+		if omitVerifier {
 			// Verification material never leaves the router on the versioned surface.
 			tokenHash = ""
 		}
@@ -480,6 +515,7 @@ func (h *callerAdminHandler) handleList(w http.ResponseWriter, r *http.Request) 
 			Environment:         row.Environment,
 			Status:              row.Status,
 			TokenID:             row.TokenID,
+			TokenIssuedAt:       issuedAt[row.CallerID],
 			TokenHash:           tokenHash,
 			Allow:               allow,
 			MetricsAdmin:        row.MetricsAdmin,
@@ -490,7 +526,7 @@ func (h *callerAdminHandler) handleList(w http.ResponseWriter, r *http.Request) 
 			HoneytokenLastSeen:  lastSeen[row.CallerID],
 		})
 	}
-	writeJSON(w, http.StatusOK, resp)
+	return resp, nil
 }
 
 type callerAdminIssueRequest struct {
