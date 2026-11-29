@@ -90,7 +90,20 @@ export async function snapshot(turn) {
         th.textContent.trim().replace(/\s*[▲▼]$/, '').trim());
       return {source, headers, rows};
     }
-    return {text:text(el),answer:nodes("[data-assistant-answer]").map(text).join("\n"),
+    const nativeOffers = [];
+    for (const section of nodes('section[aria-label="Chart result"]')) {
+      if (section.closest("[data-assistant-answer]")) continue;
+      const charts = section.querySelectorAll("[data-chart-id]");
+      if (charts.length !== 1 || charts[0].dataset.chartId !== "requests" ||
+          !charts[0].querySelector("canvas")?.checkVisibility({opacityProperty:true,visibilityProperty:true})) continue;
+      const paragraphs = section.querySelectorAll(":scope > p");
+      if (paragraphs.length !== 1) continue;
+      const [footer] = paragraphs;
+      if (footer.closest('[aria-hidden="true"],[inert]') || footer.children.length ||
+          !footer.checkVisibility({opacityProperty:true,visibilityProperty:true})) continue;
+      nativeOffers.push(text(footer));
+    }
+    return {nativeOffers,text:text(el),answer:nodes("[data-assistant-answer]").map(text).join("\n"),
       otherVisuals:nodes("iframe,canvas").filter(n=>!n.closest("section[data-chart-kind]") || n.matches("iframe")).length,
       headings:nodes("h1,h2,h3,h4").map(text),
       charts:nodes("[data-chart-id]").filter(n=>n.querySelector("canvas")).map(n=>n.dataset.chartId),

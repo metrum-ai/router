@@ -36,3 +36,27 @@ test("multiple expanding data tables retain exact visible chart evidence", async
   await chart.locator("table").evaluate(el=>el.hidden=true);
   assert.equal(await capture(), false);
 });
+
+import {trustedChartOffer} from "./smoke-response.mjs";
+test("read one visible offer beside the matching native canvas and bind it to event presets",async t=>{
+  const browser=await fromWeb("playwright").chromium.launch();
+  t.after(()=>browser.close());
+  const page=await browser.newPage();
+  const chart='<div data-chart-id="requests"><canvas></canvas></div>';
+  const offer='<p>You can also chart Latency or Spend.</p>';
+  const section=(inside)=>'<section aria-label="Chart result">'+inside+'</section>';
+  const accepts=async(html,presets=["Latency","Spend"])=>{
+    await page.setContent("<main>"+html+"</main>");
+    const dom=await snapshot(page.locator("main"));
+    return trustedChartOffer({dom,results:[{name:"chart_metrics",value:{chart_id:"requests",alternative_presets:presets}}]});
+  };
+  assert.ok(await accepts(section(chart+offer)));
+  for (const html of [section(chart),section(chart+offer.replace("<p>","<p hidden>")),
+    section(chart+offer.replace("<p>","<p style='visibility:hidden'>")),section(chart+offer.replace("<p>","<p style='opacity:0'>")),
+    section(chart+"<aside>"+offer+"</aside>"),section(chart)+"<footer>"+offer+"</footer>",
+    section(chart)+section(offer),section(chart.replace("requests","errors")+offer),
+    section(chart+offer+offer),'<div data-assistant-answer>'+section(chart+offer)+'</div>',
+    section(chart.replace("<canvas>","<canvas hidden>")+offer)]) assert.equal(await accepts(html),false);
+  assert.equal(await accepts(section(chart+offer),["Latency","Errors"]),false);
+  assert.equal(await accepts(section(chart+offer),[]),false);
+});

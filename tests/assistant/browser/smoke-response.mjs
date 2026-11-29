@@ -61,3 +61,14 @@ export function otherMetricsOffer(answer) {
     return offer && metric && !unavailable;
   });
 }
+
+export function trustedChartOffer(turn) {
+  const offers = turn.dom.nativeOffers;
+  const charts = turn.results.filter(result=>result.name === "chart_metrics");
+  if (offers?.length !== 1 || charts.length !== 1 || charts[0].value.chart_id !== "requests") return false;
+  const presets = charts[0].value.alternative_presets;
+  if (!Array.isArray(presets) || !presets.length || presets.length > 2 ||
+      new Set(presets).size !== presets.length ||
+      !presets.every(p=>typeof p === "string" && p.trim() && !/[\r\n]/.test(p))) return false;
+  return offers[0] === "You can also chart "+presets.join(" or ")+".";
+}
