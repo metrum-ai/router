@@ -46,6 +46,7 @@ func TestEmbeddedOpenRouterTools(t *testing.T) {
 		fmt.Fprint(w, "data: "+`{"choices":[],"usage":{"total_tokens":28,"completion_tokens":6}}`+"\n\ndata: [DONE]\n\n")
 	}))
 	defer upstream.Close()
+	t.Logf("configured upstream %s", upstream.URL)
 	cfg := AssistantConfig{Enabled: true, Provider: "openrouter", APIKeyEnv: "ROUTER_TEST_PROVIDER_TOKEN", BaseURL: upstream.URL + "/v1", Model: "fixture"}
 	var answer strings.Builder
 	svc := &Service{httpClient: upstream.Client()}

@@ -1,7 +1,7 @@
 // Copyright 2026 Metrum AI
 // SPDX-License-Identifier: Apache-2.0
 
-package router
+package embeddedagent
 
 import (
 	"bufio"
@@ -21,8 +21,8 @@ import (
 // libraryModel translates Eino messages at the existing scoped model boundary.
 // Only the router relay holds the upstream credential and meters provider usage.
 type libraryModel struct {
-	relay  *assistantRelay
-	cfg    AssistantConfig
+	relay  Relay
+	cfg    Config
 	budget *libraryRunBudget
 	tools  []*schema.ToolInfo
 }
@@ -57,9 +57,7 @@ func (m *libraryModel) Stream(ctx context.Context, msgs []*schema.Message, opts 
 	}
 
 	bound := model.GetCommonOptions(&model.Options{Tools: m.tools}, opts...).Tools
-	m.relay.mu.Lock()
-	final := m.relay.rounds >= m.cfg.MaxRounds || m.relay.remaining <= min(512, (m.cfg.MaxTokens+3)/4) || m.budget.calls >= m.budget.maxCalls
-	m.relay.mu.Unlock()
+	final := m.relay.Final() || m.budget.calls >= m.budget.maxCalls
 	if final {
 		bound = nil
 	}
@@ -74,14 +72,14 @@ func (m *libraryModel) Stream(ctx context.Context, msgs []*schema.Message, opts 
 		path, decode = "/chat/completions", readLibraryChat
 		payload = map[string]any{"model": m.cfg.Model, "stream": true, "messages": libraryChatMessages(msgs)}
 	default:
-		return nil, errAssistantConfig
+		return nil, ErrConfig
 	}
 	if len(bound) > 0 {
 		tools := make([]map[string]any, 0, len(bound))
 		for _, t := range bound {
 			p, err := t.ToJSONSchema()
 			if err != nil {
-				return nil, errAssistantConfig
+				return nil, ErrConfig
 			}
 			fn := map[string]any{"name": t.Name, "description": t.Desc, "parameters": p, "strict": false}
 			if m.cfg.API == "openai-completions" {
@@ -95,7 +93,7 @@ func (m *libraryModel) Stream(ctx context.Context, msgs []*schema.Message, opts 
 	}
 	raw, err := json.Marshal(payload)
 	if err != nil || len(raw) > assistantModelBytes {
-		return nil, errAssistantSize
+		return nil, ErrSize
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, m.relay.URL+path, bytes.NewReader(raw))
 	if err != nil {
@@ -103,14 +101,17 @@ func (m *libraryModel) Stream(ctx context.Context, msgs []*schema.Message, opts 
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+m.relay.Token)
-	client := http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	if m.relay.Transport == nil {
+		return nil, ErrConfig
+	}
+	client := http.Client{Transport: m.relay.Transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	res, err := client.Do(req)
 	if err != nil {
-		return nil, errAssistantNetwork
+		return nil, ErrNetwork
 	}
 	if res.StatusCode != 200 {
 		res.Body.Close()
-		return nil, errAssistantModel
+		return nil, ErrModel
 	}
 	reader, writer := schema.Pipe[*schema.Message](4)
 	go func() {
@@ -128,6 +129,17 @@ func (m *libraryModel) Stream(ctx context.Context, msgs []*schema.Message, opts 
 func readLibraryResponses(body io.Reader, out *schema.StreamWriter[*schema.Message]) error {
 	scan := bufio.NewScanner(body)
 	scan.Buffer(make([]byte, 4096), assistantModelBytes)
+	// Publish native items together. Eino concatenates string metadata across
+	// chunks, which would join adjacent reasoning objects into invalid JSON.
+	var items []json.RawMessage
+	var pendingText strings.Builder
+	flushText := func() {
+		if pendingText.Len() > 0 {
+			item, _ := json.Marshal(map[string]string{"role": "assistant", "content": pendingText.String()})
+			items = append(items, item)
+			pendingText.Reset()
+		}
+	}
 	for scan.Scan() {
 		data, ok := strings.CutPrefix(scan.Text(), "data: ")
 		if !ok {
@@ -138,11 +150,12 @@ func readLibraryResponses(body io.Reader, out *schema.StreamWriter[*schema.Messa
 			Item        json.RawMessage
 		}
 		if json.Unmarshal([]byte(data), &ev) != nil {
-			return errAssistantModel
+			return ErrModel
 		}
 		var chunk *schema.Message
 		switch ev.Type {
 		case "response.output_text.delta":
+			pendingText.WriteString(ev.Delta)
 			chunk = schema.AssistantMessage(ev.Delta, nil)
 		case "response.output_item.done":
 			var item struct {
@@ -150,27 +163,37 @@ func readLibraryResponses(body io.Reader, out *schema.StreamWriter[*schema.Messa
 				ID                    string `json:"call_id"`
 			}
 			if json.Unmarshal(ev.Item, &item) != nil {
-				return errAssistantModel
+				return ErrModel
 			}
 			switch item.Type {
+			case "message":
+				pendingText.Reset()
+				items = append(items, ev.Item)
 			case "reasoning":
-				chunk = &schema.Message{Role: schema.Assistant, Extra: map[string]any{"router_reasoning": string(ev.Item)}}
+				flushText()
+				items = append(items, ev.Item)
 			case "function_call":
+				flushText()
+				items = append(items, ev.Item)
 				if item.ID == "" || item.Name == "" {
-					return errAssistantModel
+					return ErrModel
 				}
 				chunk = schema.AssistantMessage("", []schema.ToolCall{{ID: item.ID, Type: "function", Function: schema.FunctionCall{Name: item.Name, Arguments: item.Arguments}}})
 			}
 		case "response.completed":
+			flushText()
+			if len(items) > 0 && out.Send(&schema.Message{Role: schema.Assistant, Extra: map[string]any{"router_response_items": items}}, nil) {
+				return context.Canceled
+			}
 			return nil
 		case "response.incomplete":
-			return errAssistantTokens
+			return ErrTokens
 		}
 		if chunk != nil && out.Send(chunk, nil) {
 			return context.Canceled
 		}
 	}
-	return errAssistantModel
+	return ErrModel
 }
 
 func emitLibraryStream(output *adk.MessageVariant, text func(string)) error {
@@ -192,8 +215,11 @@ func emitLibraryStream(output *adk.MessageVariant, text func(string)) error {
 func libraryResponsesInput(msgs []*schema.Message) []any {
 	input := make([]any, 0, len(msgs))
 	for _, msg := range msgs {
-		if raw, ok := msg.Extra["router_reasoning"].(string); ok {
-			input = append(input, json.RawMessage(raw))
+		if items, ok := msg.Extra["router_response_items"].([]json.RawMessage); ok && msg.Role == schema.Assistant {
+			for _, item := range items {
+				input = append(input, item)
+			}
+			continue
 		}
 		if msg.Role == schema.Tool {
 			input = append(input, map[string]any{"type": "function_call_output", "call_id": msg.ToolCallID, "output": msg.Content})
