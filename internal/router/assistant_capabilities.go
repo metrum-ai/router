@@ -81,6 +81,16 @@ func (s *Service) assistantReadCatalog(r *http.Request, sub adminAuthSubject) ([
 	tools := []map[string]any{}
 	if _, _, denied := s.reportsAuthorize(r, sub, authzObjectAdminReports, "read", false); !denied {
 		tools = append(assistantReadToolDefinitions(), assistantUsageDefinition())
+		// Match the report handlers' global grant check. A grouping column is
+		// independent of the domain filter already applied to the usage rows.
+		_, _, deniedGlobal := s.reportsAuthorize(r, sub, authzObjectAdminReports, "read", true)
+		project, environment := splitAuthzDomain(sub.domain)
+		if deniedGlobal && (project != "" || environment != "") {
+			for _, tool := range tools {
+				fn := tool["function"].(map[string]any)
+				fn["description"] = fn["description"].(string) + " The router filters source rows to this session's report domain before computing totals or grouping. Rows without a domain column are still domain-scoped."
+			}
+		}
 	}
 	if s.assistantQuotaPivotGrants(r, sub) {
 		tools = append(tools, assistantQuotaPivotDefinition())

@@ -84,3 +84,29 @@ func TestAssistantReadCapabilityAndStaleGrant(t *testing.T) {
 		t.Fatal("stale registry read accepted", err)
 	}
 }
+
+func TestAssistantUsageScopeMatchesEffectiveReportGrant(t *testing.T) {
+	s := newAdminReportPaginationTestService(t, true)
+	defer s.Close()
+	r := httptest.NewRequest("POST", "/", nil)
+	sub := adminAuthSubject{subject: "basic:viewer", domain: "local/test", source: "basic"}
+	for _, domain := range []string{"local/test", "*"} {
+		setSandboxTestGrants(t, s, []string{"p, basic:viewer, local/test, admin:assistant, use",
+			"p, basic:viewer, " + domain + ", admin:reports, read"})
+		tools, _, _ := s.assistantReadCatalog(r, sub)
+		seen := 0
+		for _, tool := range tools {
+			fn := tool["function"].(map[string]any)
+			switch fn["name"] {
+			case "getUsageBreakdown", "chart_metrics", "getAdminReportSummary":
+				seen++
+				if strings.Contains(fn["description"].(string), "still domain-scoped") != (domain == "local/test") {
+					t.Fatalf("wrong scope description for %v with grant %s", fn["name"], domain)
+				}
+			}
+		}
+		if seen != 3 {
+			t.Fatalf("got %d report tools with grant %s", seen, domain)
+		}
+	}
+}
