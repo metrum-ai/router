@@ -38,10 +38,6 @@ type assistantNodePin struct {
 	LicenseSHA string `json:"license_sha256"`
 }
 
-func assistantRuntimeOwned(info os.FileInfo) bool {
-	return info.Sys().(*syscall.Stat_t).Uid == uint32(os.Geteuid())
-}
-
 func embeddedNodeExecutable(dataDir string) (string, error) {
 	var pin assistantNodePin
 	if err := json.Unmarshal(assistantNodeLock, &pin); err != nil {

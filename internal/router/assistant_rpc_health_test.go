@@ -17,10 +17,10 @@ import (
 
 func TestAssistantRPCHealthWithoutProvider(t *testing.T) {
 	requireAssistantIntegration(t)
-	t.Setenv("DATA_DIR", t.TempDir())
+	dir := t.TempDir()
 	cfg := AssistantConfig{Enabled: true, APIKeyEnv: "UNCONFIGURED_ASSISTANT_PROBE_KEY"}
 	cfg.defaults()
-	h := startAssistantRPCHealth(cfg)
+	h := startAssistantRPCHealth(dir, cfg)
 	defer h.cancel()
 	got, err := h.wait(t.Context())
 	if err != nil || !got.Ready || got.Version != "1.6.0" || got.Class != "" {
@@ -30,8 +30,6 @@ func TestAssistantRPCHealthWithoutProvider(t *testing.T) {
 
 func TestAssistantRPCHealthReportsFallback(t *testing.T) {
 	requireAssistantIntegration(t)
-	dir := t.TempDir()
-	t.Setenv("DATA_DIR", dir)
 	bin := t.TempDir()
 	t.Setenv("PATH", bin)
 	t.Setenv("PROBE_FIXTURE_KEY", "fixture")

@@ -15155,6 +15155,7 @@ func testConfig(t testing.TB, upstreamURL, providerKey, dir string) *Config {
 	}
 	usageDBDisabled := false
 	return &Config{
+		baseDir: dir,
 		Server: ServerConfig{Identifiers: IdentifierConfig{Mode: "passthrough"},
 			Listen:            ":0",
 			DefaultModelGroup: "default",

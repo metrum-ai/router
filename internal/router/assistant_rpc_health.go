@@ -7,8 +7,6 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
-	"os"
-	"path/filepath"
 	"time"
 )
 
@@ -32,13 +30,13 @@ type assistantRPCHealth struct {
 	result assistantRPCDiagnostic
 }
 
-func startAssistantRPCHealth(cfg AssistantConfig) *assistantRPCHealth {
+func startAssistantRPCHealth(dir string, cfg AssistantConfig) *assistantRPCHealth {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	h := &assistantRPCHealth{cancel: cancel, done: make(chan struct{})}
 	go func() {
 		defer close(h.done)
 		defer cancel()
-		err := probeEmbeddedAssistantRPC(ctx, cfg)
+		err := probeEmbeddedAssistantRPC(ctx, dir, cfg)
 		if ctx.Err() != nil {
 			err = ctx.Err()
 		}
@@ -68,15 +66,7 @@ func (h *assistantRPCHealth) wait(ctx context.Context) (assistantRPCDiagnostic, 
 	}
 }
 
-func probeEmbeddedAssistantRPC(ctx context.Context, cfg AssistantConfig) error {
-	dir := os.Getenv("DATA_DIR")
-	if dir == "" {
-		return errPiUnavailable
-	}
-	dir, err := filepath.Abs(dir)
-	if err != nil {
-		return errPiUnavailable
-	}
+func probeEmbeddedAssistantRPC(ctx context.Context, dir string, cfg AssistantConfig) error {
 	node, err := assistantNodeExecutable(dir, cfg.Runtime)
 	if err != nil {
 		return errPiUnavailable
