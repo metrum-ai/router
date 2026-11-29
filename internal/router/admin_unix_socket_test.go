@@ -54,7 +54,7 @@ func TestAdminUnixSocketRecoversStalePathAndRejectsActiveOwner(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("Unix sockets are unavailable on Windows")
 	}
-	dir := t.TempDir()
+	dir := privateSocketTestDir(t)
 	stalePath := filepath.Join(dir, "stale.sock")
 	stale, err := net.Listen("unix", stalePath)
 	if err != nil {
@@ -108,7 +108,7 @@ func TestAdminUnixSocketRejectsWritableNonStickyParent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := pl.Start(); err == nil || !strings.Contains(err.Error(), "writable by other users") {
+	if err := pl.Start(); err == nil || !strings.Contains(err.Error(), "0700") {
 		t.Fatalf("unsafe parent error=%v", err)
 	}
 }
@@ -117,7 +117,7 @@ func TestAdminUnixSocketRefusesExistingRegularFile(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("Unix sockets are unavailable on Windows")
 	}
-	path := filepath.Join(t.TempDir(), "occupied.sock")
+	path := filepath.Join(privateSocketTestDir(t), "occupied.sock")
 	if err := os.WriteFile(path, []byte("keep"), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -133,4 +133,13 @@ func TestAdminUnixSocketRefusesExistingRegularFile(t *testing.T) {
 	if err != nil || string(b) != "keep" {
 		t.Fatalf("existing path changed: data=%q err=%v", b, err)
 	}
+}
+
+func privateSocketTestDir(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.Chmod(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	return dir
 }

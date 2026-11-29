@@ -21,7 +21,7 @@ Both `mock` and `mock-backup` serve `demo-small` and `demo-large` for the `summa
 
 Set `ASSISTANT_EVAL=1` with a fresh `DATA_DIR`. The harness can authenticate as `admin`, `viewer`, or `none` using the password matching `ROUTER_ADMIN_PASSWORD_HASH`. The viewer has scoped assistant and report access in `demo/prod`. The none role can access reports and receives HTTP 403 for the assistant. Set `ASSISTANT_EVAL_MODEL_URL` to the loopback HTTP meter URL and `OPENAI_API_KEY` to the meter credential. Set `ASSISTANT_EVAL_CONSOLE_WRITES=1` before initialization for write-enabled admin cases. Eval mode suppresses ongoing synthetic traffic after seeding.
 
-The independent read-only oracle serves `/admin/v1` on the Unix socket `DATA_DIR/oracle.sock`. Its per-fixture bearer is in the private file `DATA_DIR/database/oracle.key`. Pass the socket and bearer to the local harness through `ASSISTANT_ADMIN_SOCKET` and `ASSISTANT_ADMIN_TOKEN`. Use a data directory short enough for the host's Unix socket path limit.
+The independent read-only oracle serves `/admin/v1` on the Unix socket `DATA_DIR/oracle.sock`. Its per-fixture bearer is in the private file `DATA_DIR/database/oracle.key`. Pass the socket and bearer to the local harness through `ASSISTANT_ADMIN_SOCKET` and `ASSISTANT_ADMIN_TOKEN`. For oracle mode, create DATA_DIR as the preview user with mode `0700` (for example, with `mktemp -d`). Use a data directory short enough for the host's Unix socket path limit.
 
 For the real-model browser check, install the console Playwright dependencies, set `ASSISTANT_CONSOLE_URL` and `ASSISTANT_TEST_PASSWORD`, and run `node internal/router/admindist/web/live/assistant.mjs` from the checkout root.
 
