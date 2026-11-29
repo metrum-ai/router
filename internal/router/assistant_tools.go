@@ -47,6 +47,7 @@ var assistantMetricCatalog = func() string {
 // Only the summary and its breakdown tables belong in a summary tool result.
 // Chart series and individual requests have separate scoped read tools.
 type assistantReportSummary struct {
+	Scope      map[string]string     `json:"scope"`
 	Period     adminReportPeriod     `json:"period"`
 	Summary    adminReportSummary    `json:"summary"`
 	ByGroup    []adminReportTableRow `json:"byGroup"`
@@ -146,6 +147,20 @@ func (s *Service) assistantReadTool(r *http.Request, subject adminAuthSubject, n
 		var result assistantReportSummary
 		if err := json.Unmarshal(w.Body.Bytes(), &result); err != nil {
 			return nil, err
+		}
+		result.Scope = map[string]string{"kind": "global"}
+		if deniedGlobal {
+			project, environment := splitAuthzDomain(subject.domain)
+			if project == "" && environment == "" {
+				return nil, forbiddenTool
+			}
+			result.Scope = map[string]string{"kind": "domain"}
+			if project != "" {
+				result.Scope["project"] = project
+			}
+			if environment != "" {
+				result.Scope["environment"] = environment
+			}
 		}
 		return result, nil
 	}

@@ -81,6 +81,12 @@ func (s *Service) assistantReadCatalog(r *http.Request, sub adminAuthSubject) ([
 	tools := []map[string]any{}
 	if _, _, denied := s.reportsAuthorize(r, sub, authzObjectAdminReports, "read", false); !denied {
 		tools = append(assistantReadToolDefinitions(), assistantUsageDefinition())
+		if _, _, domainOnly := s.reportsAuthorize(r, sub, authzObjectAdminReports, authzActionRead, true); domainOnly {
+			for _, def := range tools {
+				fn := def["function"].(map[string]any)
+				fn["description"] = fn["description"].(string) + " This session's usage reports are filtered to its authorized domain before totals and breakdowns are computed. Grouping changes how the scoped records are displayed."
+			}
+		}
 	}
 	if s.assistantQuotaPivotGrants(r, sub) {
 		tools = append(tools, assistantQuotaPivotDefinition())

@@ -29,9 +29,20 @@ func TestAssistantReadCapabilityAndStaleGrant(t *testing.T) {
 		return offered, string(raw), assistantDisabledReadNote(context.WithValue(r.Context(), assistantDisabledReadsKey{}, disabled))
 	}
 	setSandboxTestGrants(t, s, grants)
+	result, err := s.assistantReadTool(r, sub, "getAdminReportSummary", json.RawMessage(`{"since":"24h"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	scope := result.(assistantReportSummary).Scope
+	if scope["kind"] != "domain" || scope["project"] != "local" || scope["environment"] != "test" {
+		t.Fatalf("summary scope: %v", scope)
+	}
 	for _, enabled := range []bool{false, true} {
 		s.cfg.Server.AdminReports.Security.Enabled = enabled
 		offered, descriptions, note := manifest()
+		if !strings.Contains(descriptions, "filtered to its authorized domain before") {
+			t.Fatal("missing domain scope in read discovery")
+		}
 		if !offered["generateSandboxedUi"] || !strings.Contains(descriptions, "getReportSummary") {
 			t.Fatal("ordinary layout sources missing")
 		}
@@ -43,6 +54,15 @@ func TestAssistantReadCapabilityAndStaleGrant(t *testing.T) {
 		if note != "" {
 			t.Fatal("configuration details leaked to viewer")
 		}
+	}
+	setSandboxTestGrants(t, s, append(grants, "p, basic:viewer, *, admin:reports, read"))
+	_, globalDefs, _ := manifest()
+	if strings.Contains(globalDefs, "filtered to its authorized domain before") {
+		t.Fatal("domain-only claim on global grant")
+	}
+	result, err = s.assistantReadTool(r, sub, "getAdminReportSummary", json.RawMessage(`{"since":"24h"}`))
+	if err != nil || result.(assistantReportSummary).Scope["kind"] != "global" {
+		t.Fatal("global summary scope", err)
 	}
 	setSandboxTestGrants(t, s, append(grants, securityGrant))
 	offered, _, note := manifest()
