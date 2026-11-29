@@ -6,11 +6,8 @@ package router
 import (
 	"bytes"
 	"encoding/json"
-	"regexp"
 	"strings"
 )
-
-var chartFieldName = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9_]{0,63}$`)
 
 type chartRow map[string]any
 type chartFields map[string]string // category, numeric unit, or dynamic (chart_metrics).
@@ -67,27 +64,18 @@ func chartSource(name string, source any, table string) (chartDataset, error) {
 		if assistantOperationPolicies[name].Class != assistantRead {
 			return d, invalidToolArgs
 		}
-		// The registry projection supplies this schema alongside already-redacted rows.
-		// Never infer chartable columns from arbitrary keys in a row or tool arguments.
-		columns, ok := doc["schema"].([]any)
-		if !ok || len(columns) == 0 || len(columns) > 64 {
+		// Both chart axes and the projected rows come from the same reviewed manifest.
+		// A model or browser cannot add a column by attaching a schema to its input.
+		projection, ok := assistantReadProjections[name]
+		if !ok || len(projection.Columns) == 0 {
 			return d, invalidToolArgs
 		}
-		for _, c := range columns {
-			column, _ := c.(map[string]any)
-			key, _ := column["key"].(string)
-			if !chartFieldName.MatchString(key) || d.fields[key] != "" || key == "count" {
-				return d, invalidToolArgs
-			}
-			switch column["type"] {
-			case "string", "boolean", "category":
+		for key, kind := range projection.Columns {
+			switch kind {
+			case "string", "boolean":
 				d.fields[key] = "category"
 			case "number", "integer":
-				unit, _ := column["unit"].(string)
-				if unit == "" {
-					unit = key
-				}
-				d.fields[key] = unit
+				d.fields[key] = key
 			default:
 				return d, invalidToolArgs
 			}

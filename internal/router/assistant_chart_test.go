@@ -108,17 +108,17 @@ func TestAssistantChartRejectsInvalidEncoding(t *testing.T) {
 	}
 }
 func TestAssistantChartRegistryProjection(t *testing.T) {
-	const src = `{"schema":[{"key":"status","type":"string"},{"key":"amount","type":"integer","unit":"requests"}],"rows":[{"status":"active","amount":2,"hidden":"unprojected"}]}`
-	patch := map[string]any{"x": "status", "y": "amount"}
-	got := mustChart(t, "listProjects", src, patch)
-	if !reflect.DeepEqual(got.Rows[0], chartRow{"status": "active", "amount": json.Number("2")}) {
+	const src = `{"schema":[{"key":"hidden","type":"string"}],"rows":[{"provider":"local","inputPricePerMillionUsd":2,"hidden":"unprojected"}]}`
+	patch := map[string]any{"x": "provider", "y": "inputPricePerMillionUsd"}
+	got := mustChart(t, "listModelCatalog", src, patch)
+	if !reflect.DeepEqual(got.Rows[0], chartRow{"provider": "local", "inputPricePerMillionUsd": json.Number("2")}) {
 		t.Fatal(got.Rows)
 	}
 	patch["x"] = "hidden"
-	if _, err := renderAssistantChart("listProjects", json.RawMessage(src), chartArgs(t, patch)); err == nil {
+	if _, err := renderAssistantChart("listModelCatalog", json.RawMessage(src), chartArgs(t, patch)); err == nil {
 		t.Fatal("accepted undeclared field")
 	}
-	patch["x"] = "status"
+	patch["x"] = "provider"
 	if _, err := renderAssistantChart("issueCaller", json.RawMessage(src), chartArgs(t, patch)); err == nil {
 		t.Fatal("accepted write source")
 	}
