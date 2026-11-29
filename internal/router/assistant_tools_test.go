@@ -55,7 +55,24 @@ func TestAssistantReadTools(t *testing.T) {
 	if tokenChart.ChartID != "provider_tokens" || len(tokenChart.Series) != 3 || len(tokenChart.Series[2].Points) != 1 || tokenChart.Series[2].Points[0].Y != 7 {
 		t.Fatalf("unexpected scoped provider series: %+v", tokenChart.Series)
 	}
-	for _, args := range []string{`null`, `{}`, `{"metric":"invalid"}`, `{"metric":"requests","group_by":"provider"}`, `{"metric":"requests","step":"1m"}`, `{"metric":"requests","since":"9999h"}`, `{"metric":"requests","domain":"*"}`, `{"metric":"requests","to":null}`} {
+	for _, tc := range []struct {
+		args       string
+		wantPoints int
+	}{
+		{`{}`, 1},
+		{`{"since":"3h"}`, 1},
+		{`{"since":"5m"}`, 0},
+	} {
+		got, err := svc.assistantReadTool(req, subject, "chart_metrics", json.RawMessage(tc.args))
+		if err != nil {
+			t.Fatal(err)
+		}
+		chart := got.(adminReportChart)
+		if chart.ChartID != "requests" || chart.XAxis.Unit != "UTC hour" || len(chart.Series[0].Points) != tc.wantPoints {
+			t.Fatalf("default chart for %s: %+v", tc.args, chart)
+		}
+	}
+	for _, args := range []string{`null`, `{"metric":""}`, `{"metric":null}`, `{"metric":"invalid"}`, `{"metric":"requests","group_by":"provider"}`, `{"metric":"requests","step":"1m"}`, `{"metric":"requests","since":"9999h"}`, `{"metric":"requests","domain":"*"}`, `{"metric":"requests","to":null}`} {
 		if _, err := svc.assistantReadTool(req, subject, "chart_metrics", json.RawMessage(args)); err == nil {
 			t.Errorf("accepted %s", args)
 		}
@@ -116,6 +133,9 @@ func TestAssistantMetricPresetCatalog(t *testing.T) {
 		}
 		props := fn["parameters"].(map[string]any)["properties"].(map[string]any)
 		metric := props["metric"].(map[string]any)
+		if metric["default"] != "requests" || fn["parameters"].(map[string]any)["required"] != nil {
+			t.Fatal("metric must be optional with requests as its default")
+		}
 		catalog := metric["description"].(string)
 		for _, entry := range []string{
 			"requests [time]: Requests (count), Successes (count), Errors (count)",
