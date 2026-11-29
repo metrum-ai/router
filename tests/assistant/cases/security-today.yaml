@@ -2,6 +2,7 @@
   "id": "security-today",
   "tier": "core",
   "role": "admin",
+  "change_reason": "Start each trial on a fresh fixture and query its seeded client before pagination so login audit traffic cannot hide the expected events; every expected tuple must still appear in the tool result and visible table.",
   "fixture": "fresh-per-trial",
   "prompt": "Show security events today",
   "tools": [
