@@ -81,9 +81,22 @@ export async function structuredFileTrial(ctx, root, action, machineTruth, marke
     await page.locator("#review").waitFor();
     const rows = page.locator("#results tbody tr");
     file.preview_ids = await rows.locator("td:first-child").allTextContents();
+    async function copySummary() {
+      await ctx.grantPermissions(["clipboard-read","clipboard-write"],{origin:root.origin});
+      await page.getByRole("button",{name:"Copy summary"}).click();
+      await page.locator("#copy-status").filter({hasText:"Summary copied."}).waitFor();
+      const copied = await page.evaluate(() => navigator.clipboard.readText());
+      const expected = [await page.locator("#report").innerText()];
+      for (const row of await rows.all()) expected.push((await row.locator("td").allTextContents()).join(" · "));
+      check(copied === expected.join("\n") && expected.length === review.records.length + 1,
+        "browser-file-copy");
+      return copied;
+    }
     if (action === "private") {
       check(!JSON.stringify(review).includes(marker) && !(await page.locator("main").innerText()).includes(marker),"browser-file-preview-privacy");
-      return {file,rendered};
+      const summary = await copySummary();
+      check(summary === "ProviderCredentials · update: 1\nprovider-a · update · Pending","browser-file-private-summary");
+      return {file,rendered,summary};
     }
     if (action === "valid") {
       file.updates = review.counts.update;
@@ -98,10 +111,11 @@ export async function structuredFileTrial(ctx, root, action, machineTruth, marke
       file.changed_after_wrong_confirmation = await changed();
     }
     await page.locator("#confirm").fill(review.confirmation);
-    const next = page.waitForResponse(r => r.url().includes("/api/files/apply?"));
-    const download = action === "download" ? page.waitForEvent("download") : undefined;
-    await page.locator("#apply").click();
-    const applied = await next;
+    const [applied,download] = await Promise.all([
+      page.waitForResponse(r => r.url().includes("/api/files/apply?")),
+      action === "download" ? page.waitForEvent("download") : undefined,
+      page.locator("#apply").click()
+    ]);
     check(applied.ok(),"browser-file-apply");
     await page.locator("#review").waitFor({state:"hidden"});
     if (action === "confirm") {

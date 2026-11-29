@@ -6,6 +6,8 @@ const file = element("file"), confirm = element("confirm"), report = element("re
 let review;
 const results = element("results");
 function clearResults() {
+  element("copy").hidden = true;
+  element("copy-status").textContent = "";
   results.hidden = true;
   results.tBodies[0].replaceChildren();
 }
@@ -71,6 +73,7 @@ async function submit(apply) {
       }
     }
     results.hidden = false;
+    element("copy").hidden = false;
     reset();
     if (!apply) {
       review = {...result, digest:response.headers.get("X-File-Digest"), etag:response.headers.get("ETag")};
@@ -79,6 +82,7 @@ async function submit(apply) {
       confirm.focus();
     } else file.value = "";
   } catch (error) {
+    clearResults();
     report.textContent = error.message;
     if (!apply) reset();
   } finally {
@@ -87,6 +91,16 @@ async function submit(apply) {
     element("apply").disabled = !review || confirm.value !== review.confirmation;
   }
 }
+element("copy").onclick = async () => {
+  const rows = Array.from(results.tBodies[0].rows, row =>
+    Array.from(row.cells, cell => cell.textContent).join(" · "));
+  try {
+    await navigator.clipboard.writeText([report.textContent, ...rows].join("\n"));
+    element("copy-status").textContent = "Summary copied.";
+  } catch {
+    element("copy-status").textContent = "Select and copy the summary above.";
+  }
+};
 element("preview").onclick = () => submit(false);
 element("apply").onclick = () => submit(true);
 

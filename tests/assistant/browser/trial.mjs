@@ -285,7 +285,11 @@ export async function trial(casePath,mode,recording) {
       const outcome = await structuredFileTrial(ctx,root,fileAction,machineTruth,env.ASSISTANT_FILE_MARKER);
       record.truth.file = outcome.file;
       record.fileRender = outcome.rendered;
+      if (outcome.summary) record.fileSummary = outcome.summary;
       if (fileAction === "private") secrets.push(env.ASSISTANT_FILE_MARKER);
+    }
+    if (fileAction === "private" && record.fileSummary) {
+      prompts[0] += "\n\nReviewed file summary:\n" + record.fileSummary;
     }
     let formApplyAttempts = 0;
     if (c.form_action) {

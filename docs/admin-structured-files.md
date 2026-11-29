@@ -6,7 +6,7 @@
 ## Preview and apply in the console
 
 1. Open **Structured files** in the admin console. Select the file kind and choose **Download example** or **Download JSON Schema**.
-2. Edit the example locally. Choose the file under **Upload** and select **Preview**. Check the record IDs, actions and counts. Correct any reported row errors and preview the complete file again.
+2. Edit the example locally. Choose the file under **Upload** and select **Preview**. Check the record IDs, actions and counts. Correct any reported row errors and preview the complete file again. To discuss a preview in chat, choose **Copy summary** and paste it into the assistant. The copied text contains the visible kind, counts, IDs, actions and statuses.
 3. Type the displayed phrase exactly, then select **Apply**. The console needs writes enabled and the corresponding operation grant for each record. Review the individual statuses, including any denials.
 4. For successful credential issuance or rotation, save the one-time attachment from the confirming browser. A second request cannot retrieve the credential.
 
