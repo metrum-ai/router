@@ -114,12 +114,33 @@ func TestMountedAssistantInputLifecycle(t *testing.T) {
 		t.Fatalf("expired submit %d", w.Code)
 	}
 	id = open()
-	revoked, err := newAuthorizer(AdminAuthorizationConfig{Enabled: true, Policy: []string{"p, basic:admin, search/dev, admin:assistant, use"}}, nil, nil, AdminAuthConfig{})
+	// Revoke the grant in the authoritative configuration. An in-memory
+	// authorizer replacement can be superseded by the quota revision poller.
+	active, _, err := loadConfigAdminRuntime(s.configControlPlane, "prod")
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.authorizerSnapshot.Store(revoked)
-	replica.authorizerSnapshot.Store(revoked)
+	raw, err := ExportCanonicalYAML(s.configControlPlane, active.ActiveSetID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const grant = "p, basic:admin, search/dev, admin:quotas, read|write"
+	if strings.Count(string(raw), grant) != 1 {
+		t.Fatal("expected exactly one fixture quota grant")
+	}
+	updated := strings.Replace(string(raw), grant, "p, basic:admin, search/dev, admin:quotas, read", 1)
+	setID, err := ImportCanonicalYAML(s.configControlPlane, "prod", "revoke-quota-write", []byte(updated), "fixture")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ActivateConfigSet(s.configControlPlane, "prod", setID, "fixture"); err != nil {
+		t.Fatal(err)
+	}
+	for _, host := range []*Service{s, replica} {
+		if err := host.reloadActiveConfigFromDB(); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if _, err := s.assistantInputOutcome(r, sub, id); err == nil {
 		t.Fatal("poll accepted a revoked grant pinned at run start")
 	}
