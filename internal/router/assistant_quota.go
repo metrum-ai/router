@@ -81,7 +81,7 @@ type assistantQuotaPivotResult struct {
 }
 
 func assistantQuotaPivotDefinition() map[string]any {
-	return map[string]any{"type": "function", "function": map[string]any{"name": "getCallerQuotaPivot", "description": "For a grouped inventory spanning multiple users and keys, build the users × caller keys pivot with configured daily request limits and live remaining requests, grouped by user. Source and scope describe the displayed daily limit. Only unlimited=true means Unlimited (explicit).", "parameters": map[string]any{"type": "object", "properties": map[string]any{}, "additionalProperties": false}}}
+	return map[string]any{"type": "function", "function": map[string]any{"name": "getCallerQuotaPivot", "description": "Group effective daily request limits and live remaining requests by user and caller key. Source and scope describe the displayed daily limit or explicit unlimited policy. For monthly, token or lifetime limits and their field origins, call getCallerQuota with callerKey as id.", "parameters": map[string]any{"type": "object", "properties": map[string]any{}, "additionalProperties": false}}}
 }
 
 // The pivot joins three independently authorized reads in the selected domain.

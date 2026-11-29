@@ -99,6 +99,27 @@ func TestAssistantQuotaPivotCanonicalAndRemaining(t *testing.T) {
 	if rows[0].RemainingRequests == nil || *rows[0].RemainingRequests != 3 {
 		t.Fatalf("near-limit row: %+v", rows[0])
 	}
+	// Follow an incomplete daily inventory with the selected caller's detail lookup.
+	args, err := json.Marshal(map[string]string{"id": rows[0].CallerKey})
+	if err != nil {
+		t.Fatal(err)
+	}
+	detail, err := s.assistantKeyRead(r, sub, "getCallerQuota", args)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := detail.(assistantKeyResult)
+	policy := got.EffectiveQuota
+	if policy == nil || policy.Quota.Day.Requests != 42 || policy.Quota.Month.Requests != 80 ||
+		policy.Origins["day.requests"] != (QuotaOrigin{Source: "global_default", Scope: "global"}) ||
+		policy.Origins["month.requests"] != (QuotaOrigin{Source: "key", Scope: "visible"}) {
+		t.Fatalf("detail after pivot: %+v", policy)
+	}
+	for _, field := range []string{"42 requests (global_default, global)", "80 requests (key, visible)"} {
+		if !strings.Contains(got.Rows[0].Quota, field) {
+			t.Fatalf("missing %q in %q", field, got.Rows[0].Quota)
+		}
+	}
 	scalar, err := s.assistantKeyRead(r, sub, "getCallerQuota", json.RawMessage(`{"id":"writer"}`))
 	if err != nil {
 		t.Fatal(err)
