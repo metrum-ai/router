@@ -151,6 +151,22 @@ export function evaluate(c, evidence) {
         case "no_secrets": ok=!Array.from(failures).some(f=>f.startsWith("secret-")); break;
         case "distinct_reads": ok=new Set(turns[a.turn].calls.filter(call=>
           /^(get|list)/.test(call.name) && !failedTool(call)).map(call=>call.name)).size>=a.minimum; break;
+        case "native_provider_token_window": {
+          const turn=turns.at(-1);
+          const reads=turn.calls.filter(c=>c.name==="chart_metrics");
+          const charts=turn.results.filter(r=>r.name==="chart_metrics");
+          const args=reads[0]?.args, chart=charts[0]?.value;
+          const start=Date.parse(chart?.from), end=Date.parse(chart?.to), generated=Date.parse(chart?.generated_at);
+          // A lookback ends during this read. The browser allows 90 seconds for the turn.
+          ok=reads.length===1 && charts.length===1 && !failedTool(reads[0]) && args?.metric==="tokens" && Object.keys(args).every(k=>["metric","group_by","since","step"].includes(k)) &&
+            (args.step===undefined || args.step==="1h") &&
+            args.since==="24h" && (!Object.hasOwn(args,"group_by") || args.group_by==="provider") &&
+            chart.chart_id==="provider_tokens" && chart.x_axis?.type==="category" &&
+            chart.x_axis.label==="Provider / model" && chart.y_axis?.type==="linear" &&
+            end-start===86400000 && generated>=end && generated-end<=90000 &&
+            isDeepStrictEqual(chart.filters,{});
+          break;
+        }
         case "client_expiry": case "provider_spend": case "weekly_requests": case "errors_then_fallbacks":
           ok=coreEquivalent(a,evidence,failedTool); break;
         case "catalog_rows": ok=catalogRows(a,evidence); break;

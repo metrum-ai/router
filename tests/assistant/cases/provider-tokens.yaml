@@ -7,8 +7,7 @@
     {
       "name": "chart_metrics",
       "args": {
-        "metric": "tokens",
-        "group_by": "provider"
+        "metric": "tokens"
       }
     }
   ],
@@ -43,9 +42,13 @@
       "op": "jq",
       "select": "def number: tostring | select(test(\"^-?([0-9]+|[0-9]{1,3}(,[0-9]{3})+)([.][0-9]+)?([eE][+-]?[0-9]+)?$\")) | gsub(\",\";\"\") | tonumber; .truth.chart as $w | ($w.series|[.[]|.name as $s|.points[]|[$s,.x,.y]]|sort_by(.[0],.[1],.[2])) as $points | ($points|length)>0 and (.turns[-1].dom.charts|index($w.chart_id))!=null and any(.turns[-1].dom.tables[]|select(.source==\"Chart result\"); (.headers|map(ascii_downcase))==[\"series\",\"bucket\",\"value\"] and ([.rows[]|[.[0],.[1],(.[2]|number // null)]]|sort_by(.[0],.[1],.[2])) as $rows | $rows==$points)",
       "path": "native_provider_tokens"
+    },
+    {
+      "op": "native_provider_token_window",
+      "path": "native_provider_tokens"
     }
   ],
-  "change_reason": "Verify whole-window provider bars against exact sums of native Total Tokens points, including the source read, rendered values and visible labels. Hourly points require independent hourly evidence.",
+  "change_reason": "Verify whole-window provider bars against exact sums of native Total Tokens points, including the source read, rendered values and visible labels. Hourly points require independent hourly evidence. Accept the native preset’s default grouping only when the requested 24-hour window, category axis, units, every source point and the plotted provider/model evidence match.",
   "bugs": [
     "https://github.com/metrum-ai/router/issues/1260"
   ],
