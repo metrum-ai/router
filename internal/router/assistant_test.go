@@ -39,10 +39,20 @@ func TestAssistantConsoleTurn(t *testing.T) {
 				t.Error("missing read discovery")
 			}
 			turn = map[string]any{"role": "assistant", "tool_calls": []any{map[string]any{"id": "call-1", "type": "function", "function": map[string]string{"name": "requestedModels", "arguments": "{}"}}}}
-		} else if len(req.Messages) != 4 || len(req.Tools) != 0 || req.Messages[3].Role != "tool" || !strings.Contains(req.Messages[3].Content, "visible-model") || strings.Contains(req.Messages[3].Content, "private-model") {
+		} else if len(req.Messages) != 4 || len(req.Tools) != 1 || req.Messages[3].Role != "tool" || !strings.Contains(req.Messages[3].Content, "visible-model") || strings.Contains(req.Messages[3].Content, "private-model") {
 			t.Error("incorrect scoped follow-up")
 		}
 
+		if len(req.Messages) == 4 {
+			var result struct {
+				ID string `json:"toolCallId"`
+			}
+			if json.Unmarshal([]byte(req.Messages[3].Content), &result) != nil || result.ID == "" {
+				t.Error("missing scoped source ref")
+			}
+			args, _ := json.Marshal(map[string]string{"source_tool_call_id": result.ID, "kind": "bar", "title": "Requests", "x": "key", "y": "requests"})
+			turn = map[string]any{"role": "assistant", "tool_calls": []any{map[string]any{"id": "chart", "type": "function", "function": map[string]string{"name": "render_chart", "arguments": string(args)}}}}
+		}
 		writeJSON(w, 200, map[string]any{"choices": []any{map[string]any{"message": turn}}, "usage": map[string]int{"completion_tokens": 5, "total_tokens": 50}})
 	}))
 	defer provider.Close()
@@ -122,7 +132,7 @@ func TestAssistantConsoleTurn(t *testing.T) {
 		t.Fatal(err)
 	}
 	stream := call("admin", "POST", api+"agent/default/run", csrf.Token, 200)
-	for _, marker := range []string{"RUN_STARTED", "TEXT_MESSAGE_CONTENT", "Hello.", "RUN_FINISHED"} {
+	for _, marker := range []string{"RUN_STARTED", "TEXT_MESSAGE_CONTENT", "render_chart", "visible-model", "Chart prepared.", "RUN_FINISHED"} {
 		if !strings.Contains(stream, marker) {
 			t.Fatalf("missing %s in %s", marker, stream)
 		}

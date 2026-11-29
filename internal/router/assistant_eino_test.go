@@ -66,8 +66,30 @@ func TestAssistantStopsAfterOneRead(t *testing.T) {
 	cfg := AssistantConfig{Enabled: true, APIKeyEnv: "ASSISTANT_ONE_READ_KEY", BaseURL: provider.URL, MaxTokens: 8}
 	t.Setenv(cfg.APIKeyEnv, "fixture")
 	s := Service{httpClient: provider.Client()}
-	_, used, err := s.runAssistantModelWithReads(t.Context(), cfg, []assistantMessage{{Role: "user", Content: "report"}}, []any{"fixture"}, func(string, string) (string, error) { reads++; return "{}", nil })
+	_, used, err := s.runAssistantModelWithReads(t.Context(), cfg, []assistantMessage{{Role: "user", Content: "report"}}, []any{"fixture"}, func(string, string) (string, error) { reads++; return "{}", nil }, nil)
 	if err == nil || calls != 2 || reads != 1 || used != 12 {
 		t.Fatalf("calls=%d reads=%d tokens=%d err=%v", calls, reads, used, err)
+	}
+}
+
+func TestAssistantChartRejectsOtherTurnReference(t *testing.T) {
+	calls := 0
+	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		name, args := "requestedModels", "{}"
+		if calls == 2 {
+			name = "render_chart"
+			args = `{"source_tool_call_id":"another-turn","kind":"bar","title":"Requests","x":"key","y":"requests"}`
+		}
+		response := map[string]any{"choices": []any{map[string]any{"message": map[string]any{"role": "assistant", "tool_calls": []any{map[string]any{"id": "call", "type": "function", "function": map[string]string{"name": name, "arguments": args}}}}}}, "usage": map[string]int{"completion_tokens": 1, "total_tokens": 2}}
+		writeJSON(w, 200, response)
+	}))
+	defer provider.Close()
+	cfg := AssistantConfig{Enabled: true, APIKeyEnv: "ASSISTANT_CHART_TEST_KEY", BaseURL: provider.URL, MaxTokens: 8}
+	t.Setenv(cfg.APIKeyEnv, "fixture")
+	s := Service{httpClient: provider.Client()}
+	_, _, err := s.runAssistantModelWithReads(t.Context(), cfg, []assistantMessage{{Role: "user", Content: "report"}}, []any{"fixture"}, func(string, string) (string, error) { return `{"rows":[]}`, nil }, func(string, any) error { t.Fatal("published unlinked chart"); return nil })
+	if err == nil || calls != 2 {
+		t.Fatal("expected invalid reference", err, calls)
 	}
 }
