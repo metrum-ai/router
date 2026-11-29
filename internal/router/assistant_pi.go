@@ -15,6 +15,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -261,7 +262,11 @@ func executeAssistantRPC(ctx context.Context, node, cli, extension, dataDir stri
 	if socketDir != dir {
 		socket = "/proc/self/cwd/../rpc.sock"
 	}
-	args := []string{cli, "--mode", "rpc", "--offline", "--no-approve", "--no-builtin-tools", "--no-mcp", "--no-extensions", "--no-skills", "--skill", filepath.Join(filepath.Dir(extension), "skills", "api-key-inventory", "SKILL.md"), "--no-context-files", "--no-themes", "--no-prompt-templates", "--extension", extension, "--provider", "router-relay", "--model", run.Model, "--session-dir", sessions, "--session", session, "--system-prompt", assistantRPCPrompt}
+	systemPrompt := assistantRPCPrompt
+	if !slices.Contains(callback.names, "getSecurityEvents") {
+		systemPrompt += " This session lacks permission to read security events. If asked for security events, respond directly: You do not have permission to view security events. Do not call charts, reports, or other tools to infer events."
+	}
+	args := []string{cli, "--mode", "rpc", "--offline", "--no-approve", "--no-builtin-tools", "--no-mcp", "--no-extensions", "--no-skills", "--skill", filepath.Join(filepath.Dir(extension), "skills", "api-key-inventory", "SKILL.md"), "--no-context-files", "--no-themes", "--no-prompt-templates", "--extension", extension, "--provider", "router-relay", "--model", run.Model, "--session-dir", sessions, "--session", session, "--system-prompt", systemPrompt}
 	if hasAgentDirFlag {
 		args = append(args, "--agent-dir", agent)
 	}
