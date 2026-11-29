@@ -80,10 +80,16 @@ Learned Routing Policy tests (Python, uv): `make lrp-test`. Do not commit
 ### Local CI
 
 Run `scripts/ci-local.sh` from the checkout under review. It tests the committed
-HEAD in a clean worktree. Set `CI_BASE_SHA` to the PR base for the DCO check
+HEAD in a clean worktree. You can also invoke the script by path from a sibling
+checkout. Commit changes to the runner and its PostgreSQL helper first. The
+summary records both the tested commit and runner commit. Set `CI_BASE_SHA` to the PR base for the DCO check
 (default `origin/main`). The summary and individual job logs are under
 `audit/ci-local/`. For stacked changes run the full suite on the integrated
 head and `scripts/ci-local.sh --fast` on each member. Include the exact head
 and summary in the PR body. The PostgreSQL job uses a private local server
-when installed (`PG_BINDIR` can select its bin directory). The summary
+when installed (`PG_BINDIR` can select its bin directory). Run
+`scripts/ci-local-postgres.sh` separately for the database cases. Each case
+gets its own database on a private socket, including the tagged policy tests
+and the migration tests that require named disposable databases. Missing or
+skipped expected cases fail the job. The summary
 identifies jobs that still require hosted CI.

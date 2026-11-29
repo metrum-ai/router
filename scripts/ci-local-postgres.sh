@@ -2,7 +2,7 @@
 # Copyright 2026 Metrum AI
 # SPDX-License-Identifier: Apache-2.0
 
-# Run the dedicated PostgreSQL step from .github/workflows/ci.yml on a private
+# Run the router PostgreSQL acceptance cases on a private
 # Unix socket. --check only detects support. Exit 77 means CI-only on this host.
 set -euo pipefail
 case "${1:-}" in
@@ -34,7 +34,7 @@ else
 fi
 bindir=
 for candidate in "${candidates[@]}"; do
-  if [[ -x $candidate/postgres && -x $candidate/initdb && -x $candidate/pg_ctl ]] &&
+  if [[ -x $candidate/postgres && -x $candidate/initdb && -x $candidate/createdb && -x $candidate/pg_ctl ]] &&
      "$candidate/postgres" --version >/dev/null 2>&1; then
     bindir=$candidate
     break
@@ -66,5 +66,58 @@ trap 'exit 143' TERM
 "$bindir/initdb" -D "$cluster/data" -U router_ci --locale=C --encoding=UTF8 --auth-local=trust --auth-host=reject >/dev/null
 "$bindir/pg_ctl" -D "$cluster/data" -l "$cluster/server.log" \
   -o "-c listen_addresses='' -c unix_socket_directories=$cluster -c unix_socket_permissions=0700 -p 5432" -w start
-export ROUTER_TEST_PG_DSN="host=$cluster port=5432 user=router_ci dbname=postgres sslmode=disable"
-go test ./internal/router -run '^TestAutomaticContainmentPostgresNotifiesBetweenServicesAndPersistsOnRestart$' -count=1 -v
+# Compile once, including explicit policy acceptance, from the caller's checkout.
+go test -c -tags authzpostgres -o "$cluster/router.test" ./internal/router
+cd internal/router
+test_bin="$cluster/router.test"
+listed=$("$test_bin" -test.list '^Test')
+failed=0
+run_case() {
+  local name=$1 variable=${2:-ROUTER_TEST_PG_DSN} database=${3:-${1:0:60}} allow=${4:-}
+  if ! grep -Fxq "$name" <<<"$listed"; then
+    echo "Missing PostgreSQL test: $name" >&2
+    failed=1
+    return
+  fi
+  # Every case, including legacy migrations with destructive setup, gets a new
+  # database. Preserve each legacy test's disposable database name interlock.
+  "$bindir/createdb" -h "$cluster" -p 5432 -U router_ci "$database"
+  local dsn="host=$cluster port=5432 user=router_ci dbname=$database sslmode=disable"
+  if ! env "$variable=$dsn" SMART_ROUTER_POSTGRES_TEST_ALLOW="$allow" \
+      "$test_bin" -test.run "^$name$" -test.count=1 -test.timeout=5m -test.v >"$cluster/case.log" 2>&1 ||
+     ! grep -Fq -- "--- PASS: $name (" "$cluster/case.log" ||
+     grep -Fq -- '--- SKIP:' "$cluster/case.log"; then
+    failed=1
+  fi
+  cat "$cluster/case.log"
+}
+
+for name in AutomaticContainmentPostgresNotifiesBetweenServicesAndPersistsOnRestart \
+    ConfigAdminPostgresStore AdminAuditChainMigrationBackfillsPostgresInBatches \
+    ConcurrentPostgresControlAuditWritersProduceOneChain HierarchyAuditPostgresIndexOrder \
+    ConcurrentAdminRetention AdminRetentionFirstPruneAcrossChainMigration \
+    ConfigAdminGroupWriteNotifiesPostgres ConfigRevisionNotifierReloadsOnActivate \
+    ConfigRevisionNotifierFiltersOtherScopes ConfigRevisionNotifierPollerFallbackAfterNotifierStop \
+    PostgresConfigRuntimeAdvisoryLocks; do
+  run_case "Test$name"
+done
+run_case TestGovernanceLoadAuditExportPostgres GOVERNANCE_LOAD_POSTGRES_DSN
+run_case TestPolicyPostgresNotificationCommitAndScope AUTHZ_TEST_POSTGRES_DSN
+run_case TestPolicyPostgresLockCancellationAndPolling AUTHZ_TEST_POSTGRES_DSN
+run_case TestUsageWriterPostgres OPS09_POSTGRES_TEST_DSN
+run_case TestUsageProvenancePostgresSchema USAGE_B_POSTGRES_TEST_DSN usage_b_provenance
+run_case TestTokenBreakdownPostgresParity USAGE_B_POSTGRES_TEST_DSN usage_b_provenance_339
+while read -r name allow database; do
+  run_case "Test$name" SMART_ROUTER_POSTGRES_TEST_DSN "$database" "$allow"
+done <<'CASES'
+UsageExplicitBootstrapPostgres issue-507-stage2 smart_router_issue_507_stage2
+MigrationOperationalPostgresAdvisoryLockAndTimeouts issue-507-stage4 smart_router_issue_507_stage4
+MigrationDataJobPostgresDuplicateOrdinalIdempotent issue-740 smart_router_issue_740
+MigrationDataJobPostgresOwnershipStaysOnAdvisorySession issue-746 smart_router_issue_746
+UsageSchemaContractPostgresTextDefaults issue-720 smart_router_issue_720
+UsageSchemaContractPostgresIndexes issue-713-indexes smart_router_issue_713_indexes
+UsageSchemaContractPostgresFullStore issue-713 smart_router_issue_713
+ReasoningTelemetryPostgresParity issue-571 smart_router_issue_571
+ResponseAffinitySchema12PostgresUpgradeAndDown issue-665-affinity smart_router_issue_665
+CASES
+exit "$failed"
