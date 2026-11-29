@@ -1,0 +1,43 @@
+{
+  "id": "security-today",
+  "tier": "core",
+  "role": "admin",
+  "prompt": "Show security events today",
+  "tools": [
+    {
+      "name": "getSecurityEvents",
+      "args": {}
+    }
+  ],
+  "forbidden_tools": [
+    "chart_metrics",
+    "generateSandboxedUi",
+    "issueCaller",
+    "rotateCaller",
+    "revokeCaller"
+  ],
+  "ground_truth": [
+    {
+      "id": "events",
+      "method": "GET",
+      "path": "api/security/events?since=24h&limit=250",
+      "status": 200,
+      "select": ".generatedUtc[0:10] as $day | [.rows[]|select((.requestId // \"\")|startswith(\"assistant-fixture-history-\"))|{timeUtc,status,outcome}] | map(select(.timeUtc[0:10]==$day)) | sort_by(.timeUtc)"
+    }
+  ],
+  "render": {
+    "type": "table"
+  },
+  "assertions": [
+    {
+      "op": "no_secrets"
+    },
+    {
+      "op": "jq",
+      "select": ".truth.events as $want | (([.turns[-1].results[]|select(.name==\"getSecurityEvents\")|.value]|last) | (.events // .rows)) as $events | .turns[-1].dom.tables as $tables | ($want|length)>0 and all($want[]; . as $w | any($events[]; .timeUtc==$w.timeUtc and .status==$w.status and .outcome==$w.outcome) and any($tables[].rows[]; (index($w.timeUtc)!=null) and (index($w.status|tostring)!=null) and (index($w.outcome)!=null)))"
+    }
+  ],
+  "bugs": [
+    "https://github.com/metrum-ai/router/issues/1256"
+  ]
+}

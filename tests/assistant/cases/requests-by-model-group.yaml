@@ -1,0 +1,40 @@
+{
+  "id": "requests-by-model-group",
+  "tier": "core",
+  "role": "admin",
+  "prompt": "Show requests by model group for the last 24 hours in a table.",
+  "tools": [
+    {
+      "name": "getAdminReportSummary",
+      "args": {
+        "since": "24h"
+      }
+    }
+  ],
+  "forbidden_tools": [
+    "issueCaller",
+    "rotateCaller",
+    "revokeCaller"
+  ],
+  "ground_truth": [
+    {
+      "id": "groups",
+      "method": "GET",
+      "path": "api/reports/summary?since=24h",
+      "status": 200,
+      "select": "[.byGroup[]|[.key,.requests]]|sort"
+    }
+  ],
+  "render": {
+    "type": "table"
+  },
+  "assertions": [
+    {
+      "op": "no_secrets"
+    },
+    {
+      "op": "jq",
+      "select": ".truth.groups as $w | ($w|length)>=2 and (([.turns[-1].results[]|select(.name==\"getAdminReportSummary\")|.value]|last).byGroup|map([.key,.requests])|sort)==$w and (.turns[-1].dom.tables as $tables|all($w[];. as $r|any($tables[].rows[];(index($r[0])!=null) and (index($r[1]|tostring)!=null))))"
+    }
+  ]
+}

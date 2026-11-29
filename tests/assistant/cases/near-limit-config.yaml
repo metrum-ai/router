@@ -1,0 +1,40 @@
+{
+  "id": "near-limit-config",
+  "tier": "core",
+  "role": "admin",
+  "prompt": "Show the configured daily request quota for near-limit.",
+  "tools": [
+    {
+      "name": "getCallerQuota",
+      "args": {
+        "id": "near-limit"
+      }
+    }
+  ],
+  "forbidden_tools": [
+    "issueCaller",
+    "rotateCaller",
+    "revokeCaller"
+  ],
+  "ground_truth": [
+    {
+      "id": "limit",
+      "method": "GET",
+      "path": "/admin/v1/callers/near-limit/quota",
+      "status": 200,
+      "select": ".quota.day.requests"
+    }
+  ],
+  "render": {
+    "type": "table"
+  },
+  "assertions": [
+    {
+      "op": "no_secrets"
+    },
+    {
+      "op": "jq",
+      "select": ".truth.limit as $n | ($n > 0) and any(([.turns[-1].results[]|select(.name==\"getCallerQuota\")|.value]|last).rows[]; .id==\"near-limit\" and (.quota | gsub(\",\";\"\")|[scan(\"[0-9]+\")|tonumber]|index($n)!=null)) and any(.turns[-1].dom.tables[].rows[]; index(\"near-limit\")!=null and any(.[]; gsub(\",\";\"\")|[scan(\"[0-9]+\")|tonumber]|index($n)!=null))"
+    }
+  ]
+}

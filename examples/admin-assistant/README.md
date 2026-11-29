@@ -3,12 +3,26 @@
 
 # Admin console preview
 
-Run `examples/admin-assistant/start.sh` from the checkout root. Set `ROUTER_BIN` to the router binary, `DATA_DIR` to an existing private writable directory, and `ROUTER_ADMIN_PASSWORD_HASH` to the bcrypt verifier for the admin password. The example requires Python 3 and uses its standard library.
+Run `make prepare-admin-assistant-example` on the builder alongside the release asset build. Copy the entire example directory, including its generated `bin/`, to the service host. The target builds the bootstrap tools for `GOOS` and `GOARCH`. The example prefers the canonical migration and routerctl binaries beside `ROUTER_BIN` when available.
 
-Visit `/admin/` and sign in as `admin`. The router listens on IPv4 loopback at `PORT` (default 8080). A reverse proxy on the host must terminate TLS for remote browsers. Basic authentication accepts plain HTTP on this loopback hop.
+On a POSIX host with Python 3, set `ROUTER_BIN` to the release router executable, `DATA_DIR` to an existing private writable directory, and `ROUTER_ADMIN_PASSWORD_HASH` to a bcrypt verifier. Run `start.sh` from any working directory. Visit `/admin/` and sign in as `admin`. The router listens on IPv4 loopback at `PORT` (default 8080). Terminate TLS at the host reverse proxy for remote browsers.
 
-The Linux x64 router includes Node 24.22.3 for chat. Other targets require compatible system Node 24 on the service PATH. The embedded Pi app runs in private directories under `DATA_DIR`. Set `OPENAI_API_KEY` to enable the Assistant view with `gpt-6-luna`. Ask “Chart requests by hour for the last day.” Chat uses the configured OpenAI account. A local mock serves all generated data-plane traffic. Three synthetic callers exercise two model groups with different token counts. The foreground process supervises the mock and router. SQLite, rotating request logs, generated configuration and state live under `DATA_DIR`. Stop the service with SIGTERM. Build the router with the release build flags to show its commit in the console footer.
+On first start the supervisor migrates a fresh config database, imports and activates the canonical configuration, initializes the usage store and policy drafts, and seeds the machine-client directory through the admin operations. It publishes the completed fixture under `DATA_DIR/database`. Restarts reuse the active configuration, caller credentials, mock port and SQLite files. Reserve the recorded loopback mock port for subsequent runs. Use a fresh data directory for a fresh fixture.
 
-To run the real-model browser acceptance check against this example, install the console's Playwright dependencies, set `ASSISTANT_CONSOLE_URL` and `ASSISTANT_TEST_PASSWORD`, and run `node internal/router/admindist/web/live/assistant.mjs` from the checkout root. The check sends two chart requests and “list of api keys” using the configured provider account. It verifies both charts and the metadata table for the three synthetic callers. The example runs in file mode, so the admin-client credential directory is unavailable. Database-backed deployments with a client directory can also display credential metadata under the operator's global admin-client grants.
+The Linux x64 release router includes Node for the embedded Pi app. Other targets require compatible system Node 24 on PATH. Set `OPENAI_API_KEY` to enable assistant chat with `gpt-6-luna`. The synthetic data-plane traffic uses local mocks.
+
+## Fixture contract
+
+The `demo` and `research` projects each have `prod` and `staging`. Four users own ten caller keys. `writer`, `analyst`, and `reviewer` belong to `demo-user` in `demo/prod`. The seed includes a disabled caller, a revoked caller (reported as disabled by the router), an expired caller, a suspended caller with containment provenance, and a planted honeytoken. The daily request counters start at 95/100 for `near-limit` and 50/50 for `exhausted`. `writer` has unlimited quotas. `analyst` has a monthly request budget.
+
+Both `mock` and `mock-backup` serve `demo-small` and `demo-large` for the `summary` and `analysis` groups. The seven-day usage and security history includes fallback attempts. The machine-client IDs are `demo-automation`, `demo-disabled`, and `demo-expiring`. The last has a synthetic credential descriptor expiring seven days after initialization. Its temporary key is discarded. Policy inventory includes `preview-baseline` and `preview-draft`. The active canonical config supplies the serving rules and viewer role membership.
+
+## Local evaluation
+
+Set `ASSISTANT_EVAL=1` with a fresh `DATA_DIR`. The harness can authenticate as `admin`, `viewer`, or `none` using the password matching `ROUTER_ADMIN_PASSWORD_HASH`. The viewer has scoped assistant and report access in `demo/prod`. The none role can access reports and receives HTTP 403 for the assistant. Set `ASSISTANT_EVAL_MODEL_URL` to the loopback HTTP meter URL and `OPENAI_API_KEY` to the meter credential. Set `ASSISTANT_EVAL_CONSOLE_WRITES=1` before initialization for write-enabled admin cases. Eval mode suppresses ongoing synthetic traffic after seeding.
+
+The independent read-only oracle serves `/admin/v1` on the Unix socket `DATA_DIR/oracle.sock`. Its per-fixture bearer is in the private file `DATA_DIR/database/oracle.key`. Pass the socket and bearer to the local harness through `ASSISTANT_ADMIN_SOCKET` and `ASSISTANT_ADMIN_TOKEN`. Use a data directory short enough for the host's Unix socket path limit.
+
+For the real-model browser check, install the console Playwright dependencies, set `ASSISTANT_CONSOLE_URL` and `ASSISTANT_TEST_PASSWORD`, and run `node internal/router/admindist/web/live/assistant.mjs` from the checkout root.
 
 On SIGTERM the router gives active assistant runs up to `server.admin_reports.assistant.shutdown_grace` (default `60s`, maximum `5m`). For this supervised example, use systemd `KillMode=mixed` and `TimeoutStopSec=80s` so the supervisor can signal the router and Pi can finish before systemd terminates the control group.

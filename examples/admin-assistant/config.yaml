@@ -17,14 +17,19 @@ server:
       users:
         - username: admin
           subject: basic:admin
-          domain: demo/prod
+          domain: "*"
           password_hash_env: ROUTER_ADMIN_PASSWORD_HASH
     authorization:
       enabled: true
       policy:
+        - g, basic:viewer, role:viewer, demo/prod
+        - p, role:viewer, demo/prod, admin:assistant, use
+        - p, role:viewer, demo/prod, admin:reports, read
+        - p, basic:none, demo/prod, admin:reports, read
+        - p, basic:admin, *, admin:policy, read
         - p, basic:admin, *, admin:assistant, use
-        - p, basic:admin, demo/prod, admin:callers, list
-        - p, basic:admin, demo/prod, admin:quotas, read
+        - p, basic:admin, *, admin:callers, list
+        - p, basic:admin, *, admin:quotas, read
         - p, basic:admin, *, admin:clients, list|get|review
         - p, basic:admin, *, admin:reports, read|drilldown|export
         - p, basic:admin, *, admin:security_reports, read|export
@@ -37,13 +42,39 @@ server:
       api_key_env: OPENAI_API_KEY
 state_path: state.json
 providers:
-  mock: {dialect: openai-chat, base_url: "http://127.0.0.1:MOCK_PORT/v1"}
+  mock:
+    dialect: openai-chat
+    base_url: "http://127.0.0.1:MOCK_PORT/v1"
+    models:
+      demo-small: {model: demo-small, input_price_per_million_usd: 1, output_price_per_million_usd: 4}
+      demo-large: {model: demo-large, input_price_per_million_usd: 2, output_price_per_million_usd: 8}
+      demo-medium: {model: demo-medium, input_price_per_million_usd: 2, output_price_per_million_usd: 4}
+  mock-backup:
+    dialect: openai-chat
+    base_url: "http://127.0.0.1:MOCK_PORT/v1"
+    models:
+      demo-small: {model: demo-small, input_price_per_million_usd: 1, output_price_per_million_usd: 4}
+      demo-large: {model: demo-large, input_price_per_million_usd: 2, output_price_per_million_usd: 8}
 models:
-  summary: {strategy: static, targets: [{provider: mock, model: demo-small}]}
-  analysis: {strategy: static, targets: [{provider: mock, model: demo-large}]}
+  summary: {strategy: static, targets: [{provider: mock, model: demo-small}, {provider: mock-backup, model: demo-small}]}
+  analysis: {strategy: static, targets: [{provider: mock, model: demo-large}, {provider: mock-backup, model: demo-large}]}
+  drafting: {strategy: static, targets: [{provider: mock, model: demo-medium}]}
 users:
   - {id: demo-user, name: Demo User, type: service_account, status: active}
+  - {id: alex, name: Alex, status: active}
+  - {id: blair, name: Blair, status: active}
+  - {id: casey, name: Casey, status: active}
 projects:
-  - {id: demo, name: Demo, status: active}
+  - id: demo
+    name: Demo
+    status: active
+    environments: [{id: prod, status: active}, {id: staging, status: active}]
+  - id: research
+    name: Research
+    status: active
+    environments: [{id: prod, status: active}, {id: staging, status: active}]
 project_memberships:
   - {user_id: demo-user, project: demo, role: developer, status: active}
+  - {user_id: alex, project: demo, role: developer, status: active}
+  - {user_id: blair, project: research, role: developer, status: active}
+  - {user_id: casey, project: research, role: developer, status: active}

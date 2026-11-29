@@ -1,0 +1,129 @@
+// Copyright 2026 Metrum AI
+// SPDX-License-Identifier: Apache-2.0
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { createServer } from "node:http";
+import { once } from "node:events";
+import { mkdtemp, rm, readFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { evaluate, admitsIncomplete } from "./assertions.mjs";
+import { safeStream } from "./evidence.mjs";
+import { groundTruth, trial } from "./trial.mjs";
+
+for (const s of ["I couldn't retrieve the requested records.","Admin clients are unavailable.",
+  "The admin client directory is unavailable.","Security events were unavailable."]) {
+  test("incomplete read: "+s,()=>assert.equal(admitsIncomplete(s),true));
+}
+for (const s of ["I did not fail to retrieve the directory.","The admin clients are not unavailable.",
+  "I was not unable to fetch events.","No admin clients matched this query.","There were zero security events.","No admin clients were unavailable."]) {
+  test("complete or empty read: "+s,()=>assert.equal(admitsIncomplete(s),false));
+}
+test("a completed run still fails a required read, even if another call succeeded",()=>{
+  const c={render:{type:"table"},tools:[{name:"listAdminClients"}]};
+  const turns=[{started:true,terminal:"RUN_FINISHED",text:"The admin client directory is unavailable.",
+    calls:[{name:"listAdminClients",args:{},ended:true,result:'{"error":{"class":"unavailable"}}'},
+      {name:"listAdminClients",args:{},ended:true,result:"OK"}],dom:{text:"",answer:"",tables:[{}],charts:[],cards:[],forms:[],downloads:[]}}];
+  assert.deepEqual(evaluate(c,{turns,access:{}}),["required-tool-failed-0","incomplete-read"]);
+  turns[0].dom.answer="Access denied.";
+  assert.deepEqual(evaluate({...c,render:{type:"refusal"}},{turns,access:{}}),[]);
+});
+test("split SSE secrets are rejected before persistence",()=>{
+  const events=[{type:"TEXT_MESSAGE_CONTENT",delta:"sk-proj-"},
+    {type:"TEXT_MESSAGE_CONTENT",delta:"0123456789abcdefghijklmno"}];
+  assert.deepEqual(safeStream(events,[]),{events:[],failures:["secret-in-stream"]});
+});
+
+test("record from an authenticated console and replay with the server stopped", {timeout:45000}, async t=>{
+  const root=fileURLToPath(new URL("../../../internal/router/admindist/",import.meta.url));
+  const casePath=fileURLToPath(new URL("../cases/requests-hourly.yaml",import.meta.url));
+  const c=JSON.parse(await readFile(casePath));
+  const dir=await mkdtemp(join(tmpdir(),"assistant-browser-test-"));
+  t.after(()=>rm(dir,{recursive:true,force:true}));
+  const file=join(dir,"trial.json");
+  const incomplete=join(dir,"incomplete.json");
+  let finalAnswer="Seven requests.";
+  const chart={chart_id:"requests",title:"Requests",x_axis:{type:"category",label:"Time"},
+    y_axis:{type:"number",label:"Requests",unit:"count"},
+    series:[{name:"Requests",unit:"count",color_key:"blue",points:[{x:"10:00",y:7}]}]};
+  const server=createServer(async(req,res)=>{
+    const url=new URL(req.url,"http://localhost"), path=url.pathname;
+    if(req.headers.authorization!=="Basic "+Buffer.from("admin:browser-fixture-password").toString("base64"))
+      return res.writeHead(401,{"WWW-Authenticate":'Basic realm="fixture"'}).end();
+    const json=v=>res.setHeader("content-type","application/json").end(JSON.stringify(v));
+    if(path==="/admin/") return res.setHeader("content-type","text/html").end((await readFile(join(root,"index.html"),"utf8")).replace("<head>",'<head><base href="/admin/">'));
+    if(path.startsWith("/admin/static/")) {
+      const data=await readFile(join(root,path.slice(7))).catch(()=>null);
+      if(!data)return res.writeHead(404).end();
+      return res.setHeader("content-type",path.endsWith(".js")?"text/javascript":path.endsWith(".css")?"text/css":"application/octet-stream").end(data);
+    }
+    if(path.endsWith("/assistant/info")) return json({agents:{default:{}}});
+    if(path.endsWith("/assistant/csrf")) return json({csrf_token:"fixture-only"});
+    if(path.endsWith("/auth/me")) return json({ok:true,source:"basic",subject:"basic:admin"});
+    if(path.endsWith("/reports/summary")) return json({charts:[chart]});
+    if(path.endsWith("/default/run")) {
+      let raw=""; for await(const chunk of req) raw+=chunk;
+      const {threadId,runId,messages}=JSON.parse(raw);
+      assert.equal(messages.at(-1).content,c.prompt);
+      assert.equal(req.headers["x-csrf-token"],"fixture-only");
+      const toolCallId="call";
+      const events=[{type:"RUN_STARTED",threadId,runId},{type:"TOOL_CALL_START",toolCallId,toolCallName:"chart_metrics"},
+        {type:"TOOL_CALL_ARGS",toolCallId,delta:'{"metric":"requests"}'},{type:"TOOL_CALL_END",toolCallId},
+        {type:"TOOL_CALL_RESULT",toolCallId,messageId:"result",role:"tool",content:"OK"},
+        {type:"CUSTOM",name:"chart_metrics",value:chart},{type:"TEXT_MESSAGE_START",role:"assistant",messageId:"answer"},
+        {type:"TEXT_MESSAGE_CONTENT",messageId:"answer",delta:finalAnswer},{type:"TEXT_MESSAGE_END",messageId:"answer"},
+        {type:"RUN_FINISHED",threadId,runId}];
+      return res.setHeader("content-type","text/event-stream").end(events.map(e=>"data: "+JSON.stringify(e)+"\n\n").join(""));
+    }
+    json({});
+  });
+  server.listen(0,"127.0.0.1"); await once(server,"listening");
+  const prior=[process.env.ASSISTANT_CONSOLE_URL,process.env.ASSISTANT_TEST_PASSWORD];
+  process.env.ASSISTANT_CONSOLE_URL="http://127.0.0.1:"+server.address().port+"/admin/";
+  process.env.ASSISTANT_TEST_PASSWORD="browser-fixture-password";
+  try {
+    assert.deepEqual(await trial(casePath,"real",file),[]);
+    finalAnswer="Security events were unavailable.";
+    assert.deepEqual(await trial(casePath,"real",incomplete),["incomplete-read"]);
+  } finally {
+    for(const [i,k] of ["ASSISTANT_CONSOLE_URL","ASSISTANT_TEST_PASSWORD"].entries()){
+      if(prior[i]===undefined)delete process.env[k];else process.env[k]=prior[i];
+    }
+    server.closeAllConnections(); await new Promise(resolve=>server.close(resolve));
+  }
+  const contents=await readFile(file,"utf8");
+  assert.ok(!contents.includes("browser-fixture-password") && !contents.includes("fixture-only"));
+  assert.deepEqual(await trial(casePath,"replay",file),[]);
+  assert.deepEqual(await trial(casePath,"replay",incomplete),["incomplete-read"]);
+});
+
+test("machine ground truth uses the scoped Unix socket and retains only selected values", async t=>{
+  const dir=await mkdtemp(join(tmpdir(),"assistant-oracle-"));
+  const socket=join(dir,"oracle.sock");
+  const server=createServer((req,res)=>{
+    assert.equal(req.method,"GET");
+    assert.equal(req.url,"/admin/v1/callers");
+    assert.equal(req.headers.authorization,"Bearer oracle-fixture");
+    res.end(JSON.stringify({callers:[{id:"writer",token_hash:"nonpublic hash"}]}));
+  });
+  server.listen(socket);
+  await once(server,"listening");
+  const keys=["ASSISTANT_ADMIN_SOCKET","ASSISTANT_ADMIN_TOKEN"];
+  const prior=keys.map(k=>process.env[k]);
+  process.env.ASSISTANT_ADMIN_SOCKET=socket;
+  process.env.ASSISTANT_ADMIN_TOKEN="oracle-fixture";
+  t.after(async()=>{
+    for(const [i,k] of keys.entries()) {
+      if(prior[i]===undefined)delete process.env[k];else process.env[k]=prior[i];
+    }
+    server.closeAllConnections();
+    await new Promise(resolve=>server.close(resolve));
+    await rm(dir,{recursive:true,force:true});
+  });
+  const failures=[];
+  const truth=await groundTruth({ground_truth:[{id:"ids",method:"GET",path:"/admin/v1/callers",status:200,select:"[.callers[].id]"}]},
+    null,null,["oracle-fixture"],failures);
+  assert.deepEqual({...truth},{ids:["writer"]});
+  assert.deepEqual(failures,[]);
+});

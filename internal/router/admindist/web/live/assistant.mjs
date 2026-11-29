@@ -38,7 +38,10 @@ try {
     assert.ok(ids.includes(seeded), "Caller table missing a seeded caller");
   }
   assert.equal(await page.getByRole("alert").count(), 0);
-  console.log("Passed caller API key metadata table for the seeded callers");
+  const clientTable = page.getByRole("region", { name: "Admin clients and credentials", exact: true }).first().getByRole("table");
+  const clientIds = await clientTable.locator("tbody tr td:first-child").allTextContents();
+  assert.ok(clientIds.includes("demo-automation"), "Admin client table missing the seeded machine client");
+  console.log("Passed caller and admin client metadata tables");
 } finally {
   await browser.close();
 }

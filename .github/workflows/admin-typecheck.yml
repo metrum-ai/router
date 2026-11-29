@@ -8,6 +8,10 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - "internal/router/admindist/web/**"
+      - "internal/router/assistant*.go"
+      - "agent/**"
+      - "examples/admin-assistant/**"
+      - "tests/assistant/**"
       - ".github/workflows/admin-typecheck.yml"
   workflow_dispatch:
 
@@ -34,3 +38,9 @@ jobs:
         run: |
           npm ci --prefix internal/router/admindist/web --no-audit --no-fund
           npx --prefix internal/router/admindist/web tsc --noEmit -p internal/router/admindist/web
+      - name: Replay recorded assistant evaluations
+        run: |
+          npx --prefix internal/router/admindist/web playwright install chromium
+          node --test tests/assistant/browser/runner.test.mjs
+          python3 -m unittest discover -s tests/assistant
+          make assistant-eval ASSISTANT_EVAL_ARGS="--mode replay --output $RUNNER_TEMP/assistant-eval"
