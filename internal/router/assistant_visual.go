@@ -27,7 +27,7 @@ var errVisualLayout = errors.New("invalid assistant visual layout")
 func assistantVisualDefinition() map[string]any {
 	return map[string]any{"type": "function", "function": map[string]any{
 		"name":        "generateSandboxedUi",
-		"description": `For an explicitly requested custom report layout, build a read-only layout with section and div containers. For an ordinary chart request use chart_metrics. Put an empty div with data-source and optional data-args (a JSON object) wherever authorized data should appear. Use getMetricSeries (metric, optional group_by and step), getReportSummary, listRequests, getRequest (request_id), or getSecurityEvents. Time filters are since or from/to; list reads also accept limit (1–100). Use h2, h3, p or span for short labels such as Requests or Security events. Provide no measurements or code. Example: <section><h2>Requests</h2><div data-source="getMetricSeries" data-args='{"metric":"requests"}'></div></section>`,
+		"description": `For an explicitly requested custom report layout, build a read-only layout with section and div containers. For an ordinary chart request use chart_metrics. Put an empty div with data-source and optional data-args (a JSON object) wherever authorized data should appear. Use getMetricSeries (metric, optional group_by and step), getReportSummary, listRequests, getRequest (request_id), or getSecurityEvents. For inventory use listCallers, getCallerQuota (id), getCallerQuotaPivot, listAdminClients, getAdminClient (client), getAdminClientAccessReview or listPolicySets. For scoped usage use usageByCaller or usageByKey. Other authorized registry reads such as getProvider, listConfigGroups and getConfigGroup use their tool name and declared parameters. Time filters are since or from/to; list reads also accept limit (1–100). Use h2, h3, p or span for short labels such as Requests or Security events. Provide no measurements or code. Example: <section><h2>Requests</h2><div data-source="getMetricSeries" data-args='{"metric":"requests"}'></div></section>`,
 		"parameters":  map[string]any{"type": "object", "additionalProperties": false, "required": []string{"html"}, "properties": map[string]any{"html": map[string]any{"type": "string", "minLength": 1, "maxLength": visualHTMLLimit}}},
 	}}
 }
@@ -67,6 +67,33 @@ var visualTimestamp = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[
 func visualSourceArgs(source, raw string) (string, error) {
 	if len(raw) > 512 {
 		return "", errVisualLayout
+	}
+	if _, _, ok := sandboxPermission(source); !ok {
+		return "", errVisualLayout
+	}
+	if projection, ok := assistantReadProjections[source]; ok {
+		if _, _, err := projection.arguments(json.RawMessage(raw)); err != nil {
+			return "", errVisualLayout
+		}
+		fields, err := visualObject([]byte(raw))
+		if err != nil {
+			return "", err
+		}
+		canonical, err := json.Marshal(fields)
+		return string(canonical), err
+	}
+	if assistantKeyOperation(source) || source == "getCallerQuotaPivot" {
+		contract, _ := assistantKeyContractFor(source)
+		id, err := contract.parseArgs(json.RawMessage(raw))
+		if err != nil || (id != "" && (!visualRequestID.MatchString(id) || id == "." || id == "..")) {
+			return "", errVisualLayout
+		}
+		fields, err := visualObject([]byte(raw))
+		if err != nil {
+			return "", err
+		}
+		canonical, err := json.Marshal(fields)
+		return string(canonical), err
 	}
 	switch source {
 	case "getMetricSeries", "getReportSummary", "listRequests", "getRequest", "getSecurityEvents":
@@ -145,7 +172,7 @@ func visualSourceArgs(source, raw string) (string, error) {
 // report labels, including when the input spells a character as an entity.
 func visualLabel(text string) bool {
 	switch strings.ToLower(strings.TrimSpace(text)) {
-	case "", "overview", "summary", "usage", "usage overview", "report summary", "metrics", "requests", "recent requests", "request details", "security", "security events", "cost", "latency", "throughput", "cache", "tokens", "token usage by provider", "errors", "savings":
+	case "", "overview", "summary", "usage", "usage overview", "report summary", "metrics", "requests", "recent requests", "request details", "security", "security events", "cost", "latency", "throughput", "cache", "tokens", "token usage by provider", "errors", "savings", "keys", "quotas", "policies", "clients", "usage by key", "usage by caller":
 		return true
 	}
 	return false

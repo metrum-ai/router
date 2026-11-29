@@ -167,6 +167,9 @@ test("native activity renderer reads through an opaque frame using session CSRF"
       getReportSummary: { requests: 23, errors: 0, tokens: 500, costUsd: 7 },
       getMetricSeries: { metric: "requests", series: [{ name: "total", points: [{ x: "today", y: 23 }] }] },
       listRequests: { requests: [row] }, getRequest: row,
+      listPolicySets: { rows: [{ id: "live", name: "Production policy", status: "active", version: 12 }] },
+      getProvider: { rows: [{ id: "pool", dialect: "openai-chat" }] },
+      getCallerQuotaPivot: { rows: [{ user: "operator", callerKey: "client-a", dailyRequestLimit: null, remainingRequests: null, unlimited: false, source: "global_default", scope: "router", bounds: [{ dimension: "month.tokens", amount: 12345, unit: "tokens", source: "global_default", scope: "router" }] }] },
       getSecurityEvents: { events: [{ timeUtc: row.timeUtc, status: 403, outcome: "denied" }] },
     };
     return route.fulfill({ json: replies[call.name] });
@@ -176,6 +179,8 @@ test("native activity renderer reads through an opaque frame using session CSRF"
     { name: "getReportSummary", args: { since: "6h" } }, { name: "getMetricSeries", args: { metric: "tokens", group_by: "provider" } },
     { name: "listRequests", args: { limit: 1 } }, { name: "getRequest", args: { request_id: "sample" } },
     { name: "getSecurityEvents", args: { since: "1h" } },
+    { name: "listPolicySets", args: {} }, { name: "getProvider", args: { provider: "pool" } },
+    { name: "getCallerQuotaPivot", args: {} },
   ];
   let runs = 0;
   await page.route("**/api/assistant/agent/default/run", route => {
@@ -202,9 +207,13 @@ test("native activity renderer reads through an opaque frame using session CSRF"
   await expect(frame).toHaveAttribute("src", baseURL + prefix + "/api/assistant/sandbox/frame");
   const body = frame.contentFrame().locator("body");
   await expect(body).toContainText("Token usage by provider");
-  await expect(body.getByRole("table")).toHaveCount(5);
+  await expect(body.getByRole("table")).toHaveCount(bindings.length);
   await expect(body.getByRole("table").first()).toContainText("500");
   await expect(body).toContainText("denied");
+  await expect(body).toContainText("Production policy");
+  await expect(body).toContainText("openai-chat");
+  await expect(body).toContainText("No daily request limit");
+  await expect(body).toContainText("month.tokens 12345 global_default router");
   expect(await body.evaluate(async () => {
     const policy = new Promise<string>(resolve => window.addEventListener("securitypolicyviolation", event => resolve(event.effectiveDirective), { once: true }));
     await fetch(location.href).catch(() => {});
