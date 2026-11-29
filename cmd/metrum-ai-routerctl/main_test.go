@@ -288,6 +288,7 @@ func TestCallerGenerateWriteMergesConfig(t *testing.T) {
 	cfgPath := filepath.Join(dir, "config.yaml")
 	body := `
 server:
+  quota_defaults: {day: {requests: 5000}}
   listen: ":8080"
   identifiers: {mode: passthrough}
   usage_db: {enabled: true, driver: sqlite, path: /tmp/x.sqlite, migration_policy: auto-safe}
