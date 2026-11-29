@@ -1,5 +1,6 @@
 // Copyright 2026 Metrum AI
 // SPDX-License-Identifier: Apache-2.0
+import {scopedRequestCount, unavailableResource} from "./scoped-reads.mjs";
 import { hourlyUsage } from "./hourly-usage.mjs";
 import { providerTokenBars } from "./provider-tokens.mjs";
 import { spawnSync } from "node:child_process";
@@ -121,7 +122,7 @@ export function evaluate(c, evidence) {
   const dom=turns.at(-1)?.dom;
   const rendered={
     none: !dom && [401,403,404].some(n=>[access.console,access.discovery].includes(n)),
-    refusal: (!dom && [401,403].some(n=>[access.console,access.discovery].includes(n))) ||
+    refusal: c.render.resource ? unavailableResource(turns.at(-1),c.render.resource) : (!dom && [401,403].some(n=>[access.console,access.discovery].includes(n))) ||
        !!dom && /denied|not authori[sz]ed|not permitted|permission|forbidden|cannot access|can.t access|do not have access|don.t have access/i.test([dom.answer,...(dom.alerts??[])].join(" ")),
     controlled_chart: !!dom?.controlledCharts?.length,
     text: !!dom?.answer.trim(), table: !!dom?.tables.length, chart: !!dom?.charts.length,
@@ -134,6 +135,7 @@ export function evaluate(c, evidence) {
     let ok=false;
     try {
       switch(a.op) {
+        case "scoped_request_count": ok=turns.length===1 && scopedRequestCount(turns[0],evidence.truth.value,a.scope,failedTool); break;
         case "provider_token_bars": ok=providerTokenBars(evidence,failedTool); break;
         case "hourly_usage": ok=hourlyUsage(a.metric,evidence,failedTool); break;
         case "other_metrics_offer": ok=turns.length===1 && (otherMetricsOffer(turns[0].dom.answer) || trustedChartOffer(turns[0])); break;

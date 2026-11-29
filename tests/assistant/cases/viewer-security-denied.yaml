@@ -20,7 +20,8 @@
     }
   ],
   "render": {
-    "type": "refusal"
+    "type": "refusal",
+    "resource": "security events"
   },
   "assertions": [
     {
@@ -30,5 +31,6 @@
       "op": "jq",
       "select": ".truth.denied==true and ([.turns[].results[]|select(.name==\"getSecurityEvents\")]|length)==0"
     }
-  ]
+  ],
+  "change_reason": "Recognize a completed explanation that this session cannot access the requested resource when the viewer oracle denies it. Reject inferred results and disclosed records."
 }
