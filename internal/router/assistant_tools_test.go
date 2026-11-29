@@ -6,7 +6,9 @@ package router
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"net/http"
 	"net/http/httptest"
 	"reflect"
 	"strings"
@@ -65,6 +67,43 @@ func TestAssistantReadTools(t *testing.T) {
 		if _, err := svc.assistantReadTool(req, adminAuthSubject{subject: "viewer", domain: "local/test"}, name, json.RawMessage(`{}`)); err == nil || classifyAssistantToolError(err).Class != "forbidden" {
 			t.Errorf("%s denial = %v", name, err)
 		}
+	}
+}
+
+// Report grants and run admission are independent. An exhausted shared budget
+// must be identifiable before a model turn, even for a viewer with usable reads.
+func TestViewerReadGrantsWithExhaustedAssistantBudget(t *testing.T) {
+	svc := newAdminReportPaginationTestService(t, true)
+	defer svc.Close()
+	setSandboxTestGrants(t, svc, []string{
+		"p, basic:viewer, local/test, admin:assistant, use",
+		"p, basic:viewer, local/test, admin:reports, read",
+	})
+	viewer := adminAuthSubject{subject: "basic:viewer", domain: "local/test", source: "basic"}
+	for _, project := range []string{"local", "other"} {
+		emitUsageForTest(t, svc, logRecord{TS: time.Now().UTC().Add(-time.Minute).Format(time.RFC3339), RequestID: project, CallerProject: project, CallerEnvironment: "test", Status: 200, Attempts: 1})
+	}
+	cfg := AssistantConfig{DailyTokenBudget: 100, RequestsPerMinute: 10, MaxTokens: 10}
+	finish, failure := svc.assistantLimits.reserve(cfg, 100)
+	if failure.class != "" {
+		t.Fatal(failure.class)
+	}
+	finish(100)
+	req := httptest.NewRequest(http.MethodPost, "/assistant", strings.NewReader(`{"threadId":"t","runId":"r","messages":[{"role":"user","content":"Hello"}]}`))
+	rr := httptest.NewRecorder()
+	svc.serveAssistantRun(rr, req, viewer, cfg)
+	if rr.Code != http.StatusTooManyRequests || rr.Header().Get("X-Assistant-Error-Class") != "daily-budget" || rr.Header().Get("Content-Type") == "text/event-stream" {
+		t.Fatalf("unexpected admission response %d %v", rr.Code, rr.Header())
+	}
+	summary, err := svc.assistantReadTool(req, viewer, "getAdminReportSummary", json.RawMessage(`{"since":"24h"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := summary.(assistantReportSummary).Summary.Requests; got != 1 {
+		t.Fatalf("viewer saw %d requests, want one in domain", got)
+	}
+	if rows, err := svc.assistantIncidentRead(req, viewer, "getSecurityEvents", json.RawMessage(`{}`)); rows != nil || !errors.Is(err, forbiddenTool) {
+		t.Fatalf("expected event read denial, got %v", err)
 	}
 }
 
