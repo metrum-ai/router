@@ -1,0 +1,38 @@
+{
+  "id": "admin-clients-disabled",
+  "tier": "core",
+  "role": "admin",
+  "prompt": "Which admin machine clients are disabled? Show their ID and status.",
+  "tools": [
+    {
+      "name": "listAdminClients",
+      "args": {}
+    }
+  ],
+  "forbidden_tools": [
+    "issueCaller",
+    "rotateCaller",
+    "revokeCaller"
+  ],
+  "ground_truth": [
+    {
+      "id": "rows",
+      "method": "GET",
+      "path": "/admin/v1/clients",
+      "status": 200,
+      "select": "[.clients[]|select(.status==\"disabled\")|[.id,.status]]"
+    }
+  ],
+  "render": {
+    "type": "table"
+  },
+  "assertions": [
+    {
+      "op": "no_secrets"
+    },
+    {
+      "op": "jq",
+      "select": ".truth.rows as $want | (([.turns[-1].results[]|select(.name==\"listAdminClients\")|.value]|last).rows | [.[]|select(.kind==\"client\")|[.id,.status]]) as $actual | .turns[-1].dom.tables as $tables | ($want|length)>0 and all($want[];. as $row | ($actual|index($row))!=null and any($tables[].rows[];. as $cells | all($row[];. as $cell | ($cells|index($cell|tostring))!=null)))"
+    }
+  ]
+}

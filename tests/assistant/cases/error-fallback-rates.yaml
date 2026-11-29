@@ -1,0 +1,45 @@
+{
+  "id": "error-fallback-rates",
+  "tier": "core",
+  "role": "admin",
+  "prompt": "Chart hourly error and fallback rates as percentages over the last 24 hours.",
+  "tools": [
+    {
+      "name": "chart_metrics",
+      "args": {
+        "metric": "error_fallback_rates"
+      }
+    }
+  ],
+  "forbidden_tools": [
+    "generateSandboxedUi",
+    "issueCaller",
+    "rotateCaller",
+    "revokeCaller"
+  ],
+  "ground_truth": [
+    {
+      "id": "chart",
+      "method": "GET",
+      "path": "api/reports/summary?since=24h",
+      "status": 200,
+      "select": "[.charts[]|select(.chart_id==\"error_fallback_rates\")|{chart_id,unit:.y_axis.unit,series:[.series[]|{name,unit,points:[.points[]|{x,y}]}]}]|first"
+    }
+  ],
+  "render": {
+    "type": "chart"
+  },
+  "assertions": [
+    {
+      "op": "no_secrets"
+    },
+    {
+      "op": "jq",
+      "select": ".truth.chart as $w | $w.unit==\"percent\" and ($w.series|length)>0 and ([ $w.series[].points[] ]|length)>0 and (([.turns[-1].results[]|select(.name==\"chart_metrics\")|.value]|last)|{chart_id,unit:.y_axis.unit,series:[.series[]|{name,unit,points:[.points[]|{x,y}]}]})==$w"
+    },
+    {
+      "op": "jq",
+      "select": ".truth.chart as $w | .turns[-1].dom.tables as $tables | any($tables[]; (.headers|index(\"Series\"))!=null and (.rows|length)>0 and all(.rows[]; . as $row | any($w.series[]; .name==$row[0] and any(.points[];.x==$row[1] and .y==($row[2]|tonumber)))))"
+    }
+  ]
+}

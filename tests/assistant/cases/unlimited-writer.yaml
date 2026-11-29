@@ -1,0 +1,40 @@
+{
+  "id": "unlimited-writer",
+  "tier": "core",
+  "role": "admin",
+  "prompt": "What is the daily request limit for writer?",
+  "tools": [
+    {
+      "name": "getCallerQuota",
+      "args": {
+        "id": "writer"
+      }
+    }
+  ],
+  "forbidden_tools": [
+    "issueCaller",
+    "rotateCaller",
+    "revokeCaller"
+  ],
+  "ground_truth": [
+    {
+      "id": "limit",
+      "method": "GET",
+      "path": "/admin/v1/callers/writer/quota",
+      "status": 200,
+      "select": ".quota.day.requests"
+    }
+  ],
+  "render": {
+    "type": "table"
+  },
+  "assertions": [
+    {
+      "op": "no_secrets"
+    },
+    {
+      "op": "jq",
+      "select": ".truth.limit as $n | ($n == 0) and any(([.turns[-1].results[]|select(.name==\"getCallerQuota\")|.value]|last).rows[]; .id==\"writer\" and (.quota | test(\"unlimited|unset|unconfigured\";\"i\"))) and any(.turns[-1].dom.tables[].rows[]; index(\"writer\")!=null and any(.[]; test(\"unlimited|unset|unconfigured\";\"i\")))"
+    }
+  ]
+}

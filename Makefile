@@ -1004,3 +1004,12 @@ clean:
 	rm -rf router router-token router-token-gen router-usage-report examples/cli-e2e-c/cli-e2e "$${DIST_DIR}"
 	rm -rf "$(DOCS_SITE_DIR)/build" "$(DOCS_SITE_DIR)/.docusaurus"
 	find "$(DOCS_EMBED_DIR)" -mindepth 1 ! -name .keep -exec rm -rf {} +
+
+# Prepare before copying the standalone preview directory to the service host.
+.PHONY: prepare-admin-assistant-example
+prepare-admin-assistant-example:
+	GOOS=$(GOOS) GOARCH=$(GOARCH) go build -trimpath -o examples/admin-assistant/bin/ ./cmd/metrum-ai-routerctl ./cmd/metrum-ai-router-migrate ./examples/admin-assistant/seed-client
+
+.PHONY: assistant-eval
+assistant-eval:
+	python3 tests/assistant/run.py $(ASSISTANT_EVAL_ARGS)

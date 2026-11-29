@@ -1,0 +1,264 @@
+# Copyright 2026 Metrum AI
+# SPDX-License-Identifier: Apache-2.0
+"""Supervise a local mock, router and synthetic traffic in one foreground service."""
+import base64
+import fcntl
+import hashlib
+import itertools
+import json
+import os
+from datetime import datetime, timezone
+from pathlib import Path
+import secrets
+import shutil
+import signal
+import subprocess
+import tempfile
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from urllib.parse import urlsplit
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
+
+
+class Mock(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        count = len(body["messages"][-1]["content"].split())
+        reply = dict(id="chatcmpl-demo", object="chat.completion", created=int(time.time()),
+                     model=body["model"], choices=[dict(index=0, finish_reason="stop",
+                     message=dict(role="assistant", content="Sample complete."))],
+                     usage=dict(prompt_tokens=count, completion_tokens=2, total_tokens=count + 2))
+        payload = json.dumps(reply).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(payload)))
+        self.end_headers()
+        self.wfile.write(payload)
+
+
+def encode(value):
+    return base64.urlsafe_b64encode(value).decode().rstrip("=")
+
+
+CALLERS = [
+    ("writer", "demo-user", "demo", "prod", "active", ""),
+    ("analyst", "demo-user", "demo", "prod", "active", "quota: {month: {requests: 1000000}}"),
+    ("reviewer", "demo-user", "demo", "prod", "active", ""),
+    ("near-limit", "demo-user", "demo", "prod", "active", "quota: {day: {requests: 100}, soft_pct: 90}"),
+    ("exhausted", "casey", "research", "staging", "active", "quota: {day: {requests: 50}}"),
+    ("disabled", "alex", "demo", "prod", "disabled", ""),
+    ("revoked", "blair", "research", "prod", "active", ""),
+    ("expired", "casey", "research", "staging", "expired", ""),
+    ("contained", "blair", "research", "staging", "suspended", "containment_source: containment"),
+]
+
+
+def configure(work, mock_port):
+    config = Path(__file__).with_name("config.yaml").read_text().replace("MOCK_PORT", str(mock_port))
+    if os.getenv("ASSISTANT_EVAL") == "1":
+        socket_path = str(Path(os.environ["DATA_DIR"]).resolve() / "oracle.sock")
+        config = config.replace("  enabled: false", "  enabled: true\n  unix_socket: {path: " +
+                                json.dumps(socket_path) + ', mode: "0600"}', 1)
+        config = config.replace("    authorization:", """    api_keys:
+      - {key_id: oracle, key_hash_env: PREVIEW_ORACLE_HASH, domain: "*", permissions: ["config:read"]}
+    authorization:""")
+        for role in ("viewer", "none"):
+            config = config.replace("        - username: admin", f"""        - username: {role}
+          subject: basic:{role}
+          domain: demo/prod
+          password_hash_env: ROUTER_ADMIN_PASSWORD_HASH
+        - username: admin""")
+        grants = {"clients": "list|get|review", "policy": "read", "callers": "list|get",
+                  "quotas": "read", "reports": "read|drilldown|export", "security_reports": "read|export",
+                  "catalog": "read", "providers": "read", "users": "read", "projects": "read", "budgets": "read", "memberships": "read", "config": "read"}
+        config = config.replace("      policy:", "      policy:\n" + "\n".join(
+            f"        - p, adminkey:oracle, *, admin:{obj}, {actions}" for obj, actions in grants.items()))
+        if os.getenv("ASSISTANT_EVAL_CONSOLE_WRITES") == "1":
+            config = config.replace("      provider: openai", "      allow_console_writes: true\n      provider: openai")
+            config = config.replace("admin:callers, list\n", "admin:callers, list|issue|rotate|revoke\n")
+            config = config.replace("basic:admin, *, admin:quotas, read", "basic:admin, *, admin:quotas, read|write")
+        model_url = os.getenv("ASSISTANT_EVAL_MODEL_URL")
+        if model_url:
+            parsed = urlsplit(model_url)
+            if (parsed.scheme != "http" or parsed.hostname not in ("127.0.0.1", "::1", "localhost")
+                    or parsed.username or parsed.password or parsed.query or parsed.fragment
+                    or "$" in model_url):
+                raise SystemExit("ASSISTANT_EVAL_MODEL_URL requires a local HTTP endpoint")
+            config = config.replace("      provider: openai", "      provider: openai\n      base_url: " + json.dumps(model_url))
+    config += "\ncallers:\n"
+    tokens = []
+    for name, owner, project, environment, status, extra in CALLERS:
+        token_id = "rtr_demo_" + name.replace("-", "_")
+        token = token_id + "_" + secrets.token_urlsafe(32)
+        salt = secrets.token_bytes(32)
+        digest = hashlib.pbkdf2_hmac("sha3_512", token.encode(), salt, 20000)
+        config += f"""  - id: {name}
+    owner_user: {owner}
+    project: {project}
+    environment: {environment}
+    status: {status}
+    {extra}
+    token_id: {token_id}
+    token_hash: pbkdf2-sha3-512:i=20000:{encode(salt)}:{encode(digest)}
+    allow: [summary, analysis]
+    rate: {{rpm: 60, tpm: 100000, concurrent: 2}}
+"""
+        if name in ("writer", "analyst", "reviewer"):
+            tokens.append(token)
+    path = work / "preview.yaml"
+    path.write_text(config)
+    return path, tokens
+
+
+EXAMPLE = Path(__file__).resolve().parent
+
+
+def helper(binary, name):
+    for directory in (binary.parent, EXAMPLE / "bin"):
+        candidate = directory / name
+        if os.access(candidate, os.X_OK):
+            return candidate
+    raise SystemExit(f"missing {name}; builder must run make prepare-admin-assistant-example")
+
+
+def run_step(command, directory, label, allowed_error=None):
+    result = subprocess.run(command, cwd=directory, capture_output=True, text=True)
+    if result.returncode and not (allowed_error and allowed_error in result.stderr):
+        # Bootstrap commands can handle verifiers. Keep their output private.
+        raise SystemExit(f"preview {label} failed (exit {result.returncode})")
+    return result.stdout
+
+
+def migrate(directory, binary):
+    args = [helper(binary, "metrum-ai-router-migrate"), "--scope", "router-config",
+            "--driver", "sqlite", "--db", "config.sqlite", "--runner", "preview"]
+    previous = None
+    while True:
+        status = json.loads(run_step([*args, "--action", "status", "--json"], directory, "migration status"))
+        pending = status["Pending"]
+        if not pending:
+            break
+        first = pending[0]
+        if first["ID"] == previous:
+            raise SystemExit(f"preview migration {previous} made no progress")
+        previous = first["ID"]
+        if first["MaintenanceMode"] == "online":
+            run_step([*args, "--action", "apply"], directory, "online migration",
+                     "requires explicit maintenance runner")
+        elif first["MaintenanceMode"] == "maintenance":
+            run_step([*args, "--action", "maintenance", "--backup-evidence-ref", "fresh-preview"],
+                     directory, "maintenance migration", "requires its declared runner mode")
+        else:
+            raise SystemExit("unexpected preview migration mode")
+    run_step([*args, "--action", "verify"], directory, "migration verification")
+
+
+def initialize(work, state, binary, mock_port):
+    # Publish only after every operation succeeds. A retry starts with a fresh DB.
+    with tempfile.TemporaryDirectory(dir=work) as temporary:
+        directory = Path(temporary) / "database"
+        directory.mkdir()
+        if os.getenv("ASSISTANT_EVAL") == "1":
+            generated = run_step([helper(binary, "metrum-ai-routerctl"), "adminkeys", "generate",
+                                  "--key-id", "oracle", "--token-out", "oracle.key"], directory, "oracle key")
+            verifier = json.loads(generated)["token_hash"]
+            (directory / "oracle.hash").write_text(verifier)
+            os.environ["PREVIEW_ORACLE_HASH"] = verifier
+        config, tokens = configure(directory, mock_port)
+        migrate(directory, binary)
+        ctl = helper(binary, "metrum-ai-routerctl")
+        options = ["--offline", "--db", "config.sqlite", "--driver", "sqlite",
+                   "--scope", "prod", "--actor", "preview"]
+        imported = run_step([ctl, "config", "import", *options, "--yaml", config,
+                             "--name", "preview"], directory, "canonical import")
+        run_step([ctl, "config", "activate", *options, "--set-id", json.loads(imported)["set_id"]],
+                 directory, "canonical activation")
+        config.unlink()
+        shutil.copyfile(EXAMPLE / "bootstrap.yaml", directory / "bootstrap.yaml")
+        today = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+        counts = {name: dict(day_start=today.isoformat(), month_start=today.replace(day=1).isoformat(),
+                             day_requests=count, month_requests=count)
+                  for name, count in (("near-limit", 95), ("exhausted", 50))}
+        (directory / "state.json").write_text(json.dumps({"callers": counts}))
+        run_step([helper(binary, "seed-client")], directory, "machine client registration")
+        (directory / "traffic.json").write_text(json.dumps(dict(port=mock_port, tokens=tokens)))
+        from seed_history import seed_history
+        seed_history(directory / "usage.sqlite")
+        directory.rename(state)
+
+
+def main():
+    os.umask(0o077)
+    binary = Path(os.environ["ROUTER_BIN"]).resolve(strict=True)
+    work = Path(os.environ["DATA_DIR"]).resolve(strict=True)
+    os.environ["DATA_DIR"] = os.environ["TMPDIR"] = os.environ["SQLITE_TMPDIR"] = str(work)
+    port = int(os.environ.get("PORT", 8080))
+    url = f"http://127.0.0.1:{port}"
+    stopping = threading.Event()
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        signal.signal(sig, lambda *_: stopping.set())
+    lock = (work / "preview.lock").open("a")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        raise SystemExit("another preview is using DATA_DIR")
+    state = work / "database"
+    if state.exists() and (state / "oracle.hash").exists() != (os.getenv("ASSISTANT_EVAL") == "1"):
+        raise SystemExit("eval and normal previews require separate DATA_DIRs")
+    mock_port = json.loads((state / "traffic.json").read_text())["port"] if state.exists() else 0
+    with HTTPServer(("127.0.0.1", mock_port), Mock) as mock:
+        if not state.exists():
+            initialize(work, state, binary, mock.server_port)
+        tokens = json.loads((state / "traffic.json").read_text())["tokens"]
+        if os.getenv("ASSISTANT_EVAL") == "1":
+            os.environ["PREVIEW_ORACLE_HASH"] = (state / "oracle.hash").read_text()
+        thread = threading.Thread(target=mock.serve_forever, daemon=True)
+        thread.start()
+        proc = subprocess.Popen([binary, "-config", "bootstrap.yaml", "-listen", f"127.0.0.1:{port}"], cwd=state)
+        try:
+            deadline = time.monotonic() + 55
+            for i in itertools.count():
+                if stopping.is_set():
+                    return
+                if proc.poll() is not None or not thread.is_alive():
+                    raise SystemExit("router or mock exited")
+                if os.getenv("ASSISTANT_EVAL") == "1":
+                    stopping.wait(0.5)
+                    continue
+                size = (8, 24, 64)[i % 3]
+                data = dict(model=("summary", "analysis")[i % 2],
+                            messages=[dict(role="user", content="sample " * size)])
+                request = Request(url + "/v1/chat/completions", data=json.dumps(data).encode(),
+                                  headers={"Content-Type": "application/json",
+                                           "Authorization": "Bearer " + tokens[i % 3]})
+                try:
+                    with urlopen(request, timeout=5) as response:
+                        response.read()
+                except HTTPError:
+                    # Admins can disable a caller or change routing while the demo runs.
+                    pass
+                except URLError:
+                    if time.monotonic() >= deadline:
+                        raise SystemExit("router unavailable")
+                    stopping.wait(0.5)
+                    continue
+                deadline = 0
+                stopping.wait(3)
+        finally:
+            if proc.poll() is None:
+                proc.terminate()
+                try:
+                    proc.wait(timeout=70)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.wait()
+            mock.shutdown()
+
+
+if __name__ == "__main__":
+    main()
