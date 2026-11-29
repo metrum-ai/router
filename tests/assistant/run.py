@@ -61,7 +61,8 @@ def fixture(binary, directory, meter, env):
     proc = subprocess.Popen([ROOT / "examples/admin-assistant/start.sh"], cwd=ROOT,
                             env=child, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
-        deadline = time.monotonic() + 60
+        # Fixture migration and seeding share CPU with local CI on some runners.
+        deadline = time.monotonic() + int(os.environ.get("ASSISTANT_EVAL_STARTUP_SECONDS", "60"))
         identity = None
         key = directory/"database/oracle.key"
         while not identity:

@@ -135,6 +135,23 @@ func TestSecurityConsoleReleaseInstructionsEndToEnd(t *testing.T) {
 			t.Fatalf("console suspend status=%d: %s", response.StatusCode, body)
 		}
 		infer(t, http.StatusForbidden)
+		release, err := http.NewRequest(http.MethodPost, req.URL.String(), strings.NewReader(`{"caller_id":"alice","action":"resume","reason":"operator-reviewed"}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		release.Header = req.Header.Clone()
+		denied, err := http.DefaultClient.Do(release)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer denied.Body.Close()
+		var refusal struct {
+			Error callerAdminError `json:"error"`
+		}
+		if err := json.NewDecoder(denied.Body).Decode(&refusal); err != nil || denied.StatusCode != http.StatusBadRequest || refusal.Error.Type != "containment-invalid-request" {
+			t.Fatalf("console release status=%d error=%s decode=%v", denied.StatusCode, refusal.Error.Type, err)
+		}
+		infer(t, http.StatusForbidden)
 	}
 	template, err := os.ReadFile("admindist/web/src/components/release-instructions.txt")
 	if err != nil {

@@ -116,8 +116,26 @@ func (s *Service) reviewApproval(r *http.Request, sub adminAuthSubject, row cons
 	}
 	op, ok := reg.Lookup(p.Operation)
 	policy := assistantOperationPolicies[p.Operation]
-	if !ok || op.ETagSource == AdminETagPolicy || policy.Class != assistantPropose || (policy.Destructive || partialTypedConfirmation(op.ID, p.Body)) != p.Destructive || !consoleProposalContract(op) || (op.SensitiveResponse != (consoleCredentialStatus(op.ID) != 0)) || op.Method != p.Method {
+	if !ok || policy.Class != assistantPropose || (policy.Destructive || partialTypedConfirmation(op.ID, p.Body)) != p.Destructive || !consoleProposalContract(op) || (op.SensitiveResponse != (consoleCredentialStatus(op.ID) != 0)) || op.Method != p.Method {
 		return p, false
+	}
+	if p.Operation == consoleStartBackup {
+		if p.ETag != "" || len(p.Body) != 0 || p.Phrase != "" || (row.State == "confirmed") != (p.Backup != nil) {
+			return p, false
+		}
+		if p.Backup != nil && (p.Backup.Status != "accepted" || !backupOperationID.MatchString(p.Backup.OperationID)) {
+			return p, false
+		}
+	} else if p.Backup != nil {
+		return p, false
+	}
+	if op.ID == "containCaller" {
+		var body callerContainmentRequest
+		if json.Unmarshal(p.Body, &body) != nil || !bytes.Equal(p.Body, suspensionBody(body.CallerID)) || p.Path != op.Path || p.Phrase != "SUSPEND "+body.CallerID {
+			return p, false
+		}
+		domain, allowed := s.suspensionDomain(r, sub, op, body.CallerID)
+		return p, allowed && domain == row.TargetDomain
 	}
 	if p.Destructive && p.Phrase != op.Method+" "+p.Path {
 		return p, false
@@ -193,10 +211,16 @@ func (s *Service) reviewApproval(r *http.Request, sub adminAuthSubject, row cons
 	return p, true
 }
 
-func (s *Service) claimApproval(r *http.Request, owner consoleWriteBinding, id string) (bool, error) {
+func (s *Service) claimApproval(r *http.Request, owner consoleWriteBinding, proposal consoleWriteProposal) (bool, error) {
 	// The canonical admin dispatch owns idempotent replay even if a process
 	// stops between committing the mutation and recording its HTTP status.
-	q := s.ownedApprovals(r, owner).Where("id = ? AND state IN ? AND expires > ?", id, []string{"pending", "applying"}, time.Now().UnixMilli()).Update("state", "applying")
+	states := []string{"pending", "applying"}
+	// A backup has no revision guard. If a worker disappears after admission,
+	// leave the outcome unknown even if the mount's replay record expires.
+	if proposal.Operation == consoleStartBackup {
+		states = []string{"pending"}
+	}
+	q := s.ownedApprovals(r, owner).Where("id = ? AND state IN ? AND expires > ?", proposal.ID, states, time.Now().UnixMilli()).Update("state", "applying")
 	return q.RowsAffected == 1, q.Error
 }
 

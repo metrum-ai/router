@@ -49,7 +49,7 @@ func TestAssistantRegistryCoverage(t *testing.T) {
 		if proposable && (resolved.ID != op.ID || resolved.Method != op.Method || resolved.Path != op.Path || resolved.SensitiveResponse != op.SensitiveResponse || metadata != policy) {
 			t.Errorf("proposal metadata mismatch for %s", op.ID)
 		}
-		destructive := false
+		destructive := op.ID == "containCaller"
 		for _, prefix := range []string{"delete", "revoke", "rotate", "purge", "rollback", "activate"} {
 			if strings.HasPrefix(op.ID, prefix) && policy.Class == assistantPropose {
 				destructive = true
@@ -71,7 +71,7 @@ func TestAssistantRegistryCoverage(t *testing.T) {
 
 func TestAssistantRegistryConfirmation(t *testing.T) {
 	registry := fullAssistantTestRegistry(t)
-	for _, id := range strings.Fields("deleteAdminAuditEvent deleteProject deleteProjectEnvironment deletePolicySet deleteAdminClient revokeCaller revokeAdminClientCredential rotateCaller purgeExpiredContentCaptures rollbackConfigSet rollbackPolicySet activateConfigSet activatePolicySet") {
+	for _, id := range strings.Fields("containCaller deleteAdminAuditEvent deleteProject deleteProjectEnvironment deletePolicySet deleteAdminClient revokeCaller revokeAdminClientCredential rotateCaller purgeExpiredContentCaptures rollbackConfigSet rollbackPolicySet activateConfigSet activatePolicySet") {
 		if _, policy, ok := registry.assistantProposalMetadata(id); !ok || !policy.Destructive {
 			t.Errorf("%s requires typed confirmation", id)
 		}

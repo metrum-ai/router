@@ -152,18 +152,18 @@ func TestConsoleApprovalStore(t *testing.T) {
 				}
 				cancelResult <- q.RowsAffected == 1
 			}()
-			claimed, err := svc.claimApproval(r, owner, race.ID)
+			claimed, err := svc.claimApproval(r, owner, race)
 			if err != nil {
 				t.Fatal(err)
 			}
 			if canceled := <-cancelResult; canceled == claimed {
 				t.Fatal("invalid competing decisions", claimed, canceled)
 			}
-			if ok, err := svc.claimApproval(r, owner, p.ID); err != nil || !ok {
+			if ok, err := svc.claimApproval(r, owner, p); err != nil || !ok {
 				t.Fatal("claim failed", err)
 			}
 			// A restarted dispatcher can retry against the original idempotency key.
-			if ok, err := svc.claimApproval(r, owner, p.ID); err != nil || !ok {
+			if ok, err := svc.claimApproval(r, owner, p); err != nil || !ok {
 				t.Fatal("retry failed", err)
 			}
 			if err := svc.ownedApprovals(r, owner).Take(&row).Error; err != nil || row.State != "applying" {

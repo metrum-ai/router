@@ -31,8 +31,17 @@ export function reviewDescriptor(action, f, inventory) {
   const fields = s.fields.map(([name,label,type]) => {
     const field = f.fields.find(x => x.name === name);
     check(field?.type === type && field.label === label && field.required === true &&
-      (action === "edit" || field.prefill == null) && field.suggestion == null, "browser-form-field");
+      (action === "edit" || field.prefill == null), "browser-form-field");
+    // Issuance can suggest the public owner or group named in the prompt.
+    // Suggestions are separate from prefill and never authorize submission.
     const out = {name,label,type,required:true};
+    if (field.suggestion != null) {
+      const issueHint = action === "issue" && equal(field.suggestion,s.values[name]);
+      const editHint = action === "edit" && name === "allow" && Array.isArray(field.suggestion) &&
+        field.suggestion.every(group => ["analysis","summary"].includes(group) && field.choices?.includes(group));
+      check(issueHint || editHint, "browser-form-suggestion");
+      out.suggestion = field.suggestion;
+    }
     if (type.endsWith("choice")) {
       const choice = name === "allow" ? "analysis" : "openai";
       check(field.choices?.includes(choice), "browser-form-choice");

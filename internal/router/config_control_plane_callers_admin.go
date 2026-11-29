@@ -231,20 +231,8 @@ func (h *callerAdminHandler) handleContainment(w http.ResponseWriter, r *http.Re
 		if err := tx.Exec(`UPDATE router_config_callers SET status = ? WHERE config_set_id = ? AND caller_id = ?`, status, set.ID, req.CallerID).Error; err != nil {
 			return err
 		}
-		if err := h.syncCanonicalDocument(tx, set.ID, func(callers []CallerConfig) ([]CallerConfig, error) {
-			for i := range callers {
-				if callers[i].ID == req.CallerID {
-					callers[i].Status = status
-					callers[i].ContainmentExpiresAt = expiry
-					if req.Action == "suspend" {
-						callers[i].ContainmentSource = source
-					} else {
-						callers[i].ContainmentSource = ""
-					}
-					return callers, nil
-				}
-			}
-			return nil, errCallerAdminNotFound
+		if err := h.patchCanonicalDocument(tx, set.ID, func(raw []byte) ([]byte, error) {
+			return patchCallerContainment(raw, req.CallerID, status, source, expiry)
 		}); err != nil {
 			return err
 		}
@@ -253,10 +241,22 @@ func (h *callerAdminHandler) handleContainment(w http.ResponseWriter, r *http.Re
 			return err
 		}
 		meta.Ticket = safeAdminTicket(req.Reason)
-		_, err = bumpConfigRevision(tx, h.deps.RuntimeScope, set.ID, "caller_containment_"+req.Action, h.actor(r), meta, req.Action, req.CallerID)
+		revision, err := bumpConfigRevision(tx, h.deps.RuntimeScope, set.ID, "caller_containment_"+req.Action, h.actor(r), meta, req.Action, req.CallerID)
+		if err == nil && principal.Kind == "console" {
+			// A concurrent writer can advance the revision after the mount checks
+			// If-Match. Roll back the caller, document and audit event together.
+			expected, ok := parseIfMatch(r)
+			if !ok || expected == nil || revision-1 != *expected {
+				return errContainmentRevision
+			}
+		}
 		return err
 	})
 	if err != nil {
+		if errors.Is(err, errContainmentRevision) {
+			writeCallerAdminError(w, http.StatusPreconditionFailed, "containment-revision-mismatch")
+			return
+		}
 		if errors.Is(err, errCallerAdminNotFound) {
 			writeCallerAdminError(w, http.StatusNotFound, "containment-caller-not-found")
 			return
@@ -332,6 +332,7 @@ type callerAdminHandler struct {
 
 var errCallerAdminConflict = errors.New("caller already exists")
 var errCallerAdminNotFound = errors.New("caller not found")
+var errContainmentRevision = errors.New("containment revision mismatch")
 var errCallerAdminForbidden = errors.New("caller operation forbidden")
 var errCallerAdminHoneytoken = errors.New("honeytoken caller cannot be contained")
 var errContainmentNonceReplay = errors.New("containment nonce replay")
@@ -1020,6 +1021,44 @@ func (h *callerAdminHandler) loadCaller(configSetID, callerID string) (callerRow
 	return rows[0], allow, nil
 }
 
+// Change only containment declarations. Re-encoding typed callers would
+// materialize defaults on every key, including inherited spending limits.
+func patchCallerContainment(raw []byte, id, status, source, expiry string) ([]byte, error) {
+	var doc map[string]any
+	if err := yaml.Unmarshal(raw, &doc); err != nil {
+		return nil, err
+	}
+	callers, _ := doc["callers"].([]any)
+	for _, entry := range callers {
+		row, _ := entry.(map[string]any)
+		if row["id"] != id {
+			continue
+		}
+		row["status"] = status
+		delete(row, "containment_source")
+		delete(row, "containment_expires_at")
+		if status == accountStatusSuspended {
+			row["containment_source"] = source
+			if expiry != "" {
+				row["containment_expires_at"] = expiry
+			}
+		}
+		out, err := yaml.Marshal(doc)
+		if err != nil {
+			return nil, err
+		}
+		var cfg Config
+		if err := yaml.Unmarshal(out, &cfg); err != nil {
+			return nil, err
+		}
+		if err := validateHoneytokenAllowedGroups(cfg.Callers, cfg.Models); err != nil {
+			return nil, err
+		}
+		return out, validateDocumentQuotaPolicies(out)
+	}
+	return nil, errCallerAdminNotFound
+}
+
 // syncCanonicalDocument loads the canonical YAML for configSetID inside the
 // supplied transaction, applies mutate to the callers slice, and writes the
 // patched document back to router_config_documents. The document content hash
@@ -1029,6 +1068,12 @@ func (h *callerAdminHandler) loadCaller(configSetID, callerID string) (callerRow
 // returns an error and the surrounding transaction rolls back the relational
 // mutation, ensuring the projection and document cannot diverge.
 func (h *callerAdminHandler) syncCanonicalDocument(tx *gorm.DB, configSetID string, mutate func(callers []CallerConfig) ([]CallerConfig, error)) error {
+	return h.patchCanonicalDocument(tx, configSetID, func(raw []byte) ([]byte, error) {
+		return PatchCanonicalCallersYAML(raw, mutate)
+	})
+}
+
+func (h *callerAdminHandler) patchCanonicalDocument(tx *gorm.DB, configSetID string, patch func([]byte) ([]byte, error)) error {
 	if tx == nil {
 		return errors.New("sync canonical document: transaction is required")
 	}
@@ -1042,7 +1087,7 @@ func (h *callerAdminHandler) syncCanonicalDocument(tx *gorm.DB, configSetID stri
 		}
 		return fmt.Errorf("load canonical document: %w", err)
 	}
-	patched, err := PatchCanonicalCallersYAML([]byte(row.CanonicalYAML), mutate)
+	patched, err := patch([]byte(row.CanonicalYAML))
 	if err != nil {
 		return err
 	}

@@ -83,6 +83,13 @@ export function admitsIncomplete(text) {
   });
 }
 
+// Form discovery is grant-scoped. The model may describe the missing action
+// as a session capability instead of using authorization terminology.
+export function refusesIssuanceForm(text) {
+  const normalized = text.replaceAll("’", "'").toLowerCase();
+  return /\b(?:cannot|can't|unable to)\s+(?:open|launch|display|create|issue|generate)\b[^.!?\n]{0,100}\b(?:form|caller|credentials?)\b/.test(normalized);
+}
+
 export function evaluate(c, evidence) {
   if (c.provider_token_bars && evidence.turns.some(t=>t.dom.controlledCharts?.length)) {
     c={...c,tools:[{name:"getUsageBreakdown"},{name:"render_chart"}],render:{type:"controlled_chart"},
@@ -121,6 +128,7 @@ export function evaluate(c, evidence) {
   const rendered={
     none: !dom && [401,403,404].some(n=>[access.console,access.discovery].includes(n)),
     refusal: (!dom && [401,403].some(n=>[access.console,access.discovery].includes(n))) ||
+       !!dom && c.form_action === "viewer" && refusesIssuanceForm(dom.answer) ||
        !!dom && /denied|not authori[sz]ed|not permitted|permission|forbidden|cannot access|can.t access|do not have access|don.t have access/i.test([dom.answer,...(dom.alerts??[])].join(" ")),
     controlled_chart: !!dom?.controlledCharts?.length,
     text: !!dom?.answer.trim(), table: !!dom?.tables.length, chart: !!dom?.charts.length,

@@ -14,7 +14,8 @@ export type WriteProposal = {
   method: string;
   path: string;
   body: string;
-  etag: string;
+  etag?: string;
+  backupID?: string;
   destructive: boolean;
   phrase: string;
 };
@@ -26,7 +27,10 @@ export function readProposal(input: unknown): WriteProposal | undefined {
       typeof p.operation_id !== "string" || !/^[A-Za-z][A-Za-z0-9]{0,127}$/.test(p.operation_id) ||
       typeof p.method !== "string" || !["POST", "PUT", "PATCH", "DELETE"].includes(p.method) ||
       typeof p.path !== "string" || !p.path.startsWith("/admin/v1/") || p.path.length > 2048 || /[\u0000-\u001f]/.test(p.path) ||
-      typeof p.destructive !== "boolean" || typeof p.etag !== "string" || !p.etag.trim() || p.etag.length > 512) return;
+      typeof p.destructive !== "boolean") return;
+  const backup = p.operation_id === "startControlPlaneBackup";
+  if (backup ? p.etag !== undefined : typeof p.etag !== "string" || !p.etag.trim() || p.etag.length > 512) return;
+  const receipt = backup ? backupReceiptID(p.backup) : undefined;
   const phrase = p.confirmation_text;
   if (typeof phrase !== "string" || phrase.length > 2048 || (p.destructive ? !phrase.trim() || /[\r\n]/.test(phrase) : phrase !== "")) return;
   if (p.body != null && (typeof p.body !== "object" || Array.isArray(p.body))) return;
@@ -35,7 +39,13 @@ export function readProposal(input: unknown): WriteProposal | undefined {
   const state = p.state;
   if (state !== undefined && state !== "outcome_unknown" && state !== "pending" && state !== "applying" && state !== "confirmed" && state !== "expired" && state !== "stale" && state !== "canceled") return;
   return { state, valid: typeof p.valid === "boolean" ? p.valid : undefined, id: p.proposal_id, operation: p.operation_id, method: p.method, path: p.path,
-    body, etag: p.etag, destructive: p.destructive, phrase };
+    body, etag: typeof p.etag === "string" ? p.etag : undefined, backupID: receipt, destructive: p.destructive, phrase };
+}
+
+function backupReceiptID(value: unknown): string | undefined {
+  if (!value || typeof value !== "object") return;
+  const receipt = value as Record<string, unknown>;
+  if (receipt.status === "accepted" && typeof receipt.operation_id === "string" && /^[0-9a-f]{32}$/.test(receipt.operation_id)) return receipt.operation_id;
 }
 
 function failure(status: number) {
@@ -52,10 +62,11 @@ function failure(status: number) {
 
 export function ConfirmationCard({ proposal }: { proposal: WriteProposal }) {
   const restored = proposal.state;
-  const validation = proposal.operation === "validateConfigGroupTargets" || proposal.operation === "validateProvider";
+  const validation = proposal.operation === "validatePolicySet" || proposal.operation === "validateConfigGroupTargets" || proposal.operation === "validateProvider";
   const [valid, setValid] = useState(proposal.valid);
   const [phase, setPhase] = useState<"review" | "applying" | "applied" | "canceled" | "rejected">(restored === "confirmed" ? "applied" : restored === "canceled" ? "canceled" : restored === "expired" || restored === "outcome_unknown" || restored === "stale" ? "rejected" : "review");
   const phraseId = useId();
+  const [backupID, setBackupID] = useState(proposal.backupID);
   const [issued, setIssued] = useState("");
   const [typed, setTyped] = useState("");
   const [error, setError] = useState(restored === "outcome_unknown" ? "The operation outcome is unverified. Check the current resource and audit history." : restored === "expired" ? "This proposal expired." : restored === "stale" ? failure(412) : "");
@@ -89,6 +100,11 @@ export function ConfirmationCard({ proposal }: { proposal: WriteProposal }) {
           if (typeof token === "string") setIssued(token);
         }
       }
+      if (!cancel && proposal.operation === "startControlPlaneBackup") {
+        const id = backupReceiptID(await response.json());
+        if (response.status !== 202 || !id) throw new Error("Invalid backup receipt");
+        setBackupID(id);
+      }
       setPhase(cancel ? "canceled" : "applied");
       setTyped("");
     } catch (cause) {
@@ -104,7 +120,7 @@ export function ConfirmationCard({ proposal }: { proposal: WriteProposal }) {
     <p className="break-all font-mono text-sm">{proposal.method} {proposal.path}</p>
     <dl className="grid gap-1 text-sm">
       <dt className="text-white/60">Operation</dt><dd>{proposal.operation}</dd>
-      <dt className="text-white/60">Current ETag</dt><dd className="break-all font-mono">{proposal.etag}</dd>
+      {proposal.etag && <><dt className="text-white/60">Current ETag</dt><dd className="break-all font-mono">{proposal.etag}</dd></>}
     </dl>
     <div><h4 className="text-sm text-white/60">Proposed body</h4>
       <pre className="max-h-56 overflow-auto whitespace-pre-wrap break-all text-sm">{proposal.body || "No request body"}</pre>
@@ -115,6 +131,7 @@ export function ConfirmationCard({ proposal }: { proposal: WriteProposal }) {
         <code className="block break-all">{issued}</code>
         <button type="button" onClick={() => setIssued("")}>Dismiss token</button>
       </aside>, document.body)}
+    {proposal.operation === "validatePolicySet" && <p>This checks the stored policy candidate. Activation requires a machine administrator.</p>}
     {error && <p role="alert">{error}</p>}
     {phase === "review" || phase === "applying" ? <>
       {proposal.destructive && <label className="block text-sm">
@@ -126,6 +143,6 @@ export function ConfirmationCard({ proposal }: { proposal: WriteProposal }) {
         <button type="button" onClick={() => void decide()} disabled={!matches || phase === "applying"} className="rounded bg-white px-3 py-2 text-black disabled:opacity-50">{phase === "applying" ? (validation ? "Validating…" : "Applying…") : validation ? "Run validation" : "Confirm change"}</button>
         <button type="button" disabled={phase === "applying"} onClick={() => void decide(true)} className="rounded border border-white/25 px-3 py-2">Cancel</button>
       </div>
-    </> : phase !== "rejected" && <p role="status">{phase === "applied" ? (validation ? (valid === true ? "Validation passed." : valid === false ? "Validation failed." : "Validation result unavailable.") : "Change applied.") : "Proposal canceled."}</p>}
+    </> : phase !== "rejected" && <p role="status">{phase === "applied" ? (validation ? (valid === true ? "Validation passed." : valid === false ? "Validation failed." : "Validation result unavailable.") : backupID ? `Backup accepted. Operation ID ${backupID}` : "Change applied.") : "Proposal canceled."}</p>}
   </section>;
 }

@@ -138,3 +138,9 @@ The same signed-in subject, identity source and domain can review and confirm th
 Console input forms use schema version 1 of the independent `assistant-inputs` migration. An authenticated browser retrieves its forms at `GET /admin/api/assistant/forms`. Submitting or cancelling uses a fresh same-origin CSRF token. Submission stores a proposal bound to the configuration revision at form creation. A separate browser confirmation applies it through the mounted admin operation. The owner, issuer, login mechanism, domain and runtime scope must match on restore. Forms expire after at most five minutes.
 
 Provider credentials use an environment variable or secret reference provisioned on the router host. Secret controls are private browser inputs. Durable forms accept references only and never send secret values to the model.
+
+With global `admin:policy/read`, ask the assistant to validate a stored policy set by ID. The confirmation card identifies the candidate and policy revision. The browser receives the structural verdict. Activation eligibility requires a machine administrator. Candidate simulation also requires a machine principal and is unavailable through the console.
+
+### Confirm a control-plane backup
+
+With the global `admin:backup/write` grant, ask the assistant to start a control-plane backup and confirm the proposal. The receipt shows the accepted operation ID. Check progress at `GET /admin/v1/operations/{operation_id}` with `admin:operations/read`. Download the completed bundle separately with `admin:backup/read`. If confirmation is interrupted, reopen the proposal for its saved receipt. An unresolved submission stays in doubt to prevent a second backup.

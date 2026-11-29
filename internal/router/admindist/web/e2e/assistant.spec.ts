@@ -530,6 +530,17 @@ async function proposeChange(page: import("@playwright/test").Page, proposal: Re
   return turns;
 }
 
+test("backup confirmation displays the accepted operation without a revision", async ({page}) => {
+  const id = "a".repeat(32);
+  await page.route("**/api/assistant/apply", route => route.fulfill({status: 202, json: {operation_id: id, status: "accepted"}}));
+  await proposeChange(page, {proposal_id: "backup-1", operation_id: "startControlPlaneBackup", method: "POST",
+    path: "/admin/v1/control-plane/backups", destructive: false, confirmation_text: ""});
+  const card = page.getByRole("region", {name: "Proposed change"});
+  await expect(card).not.toContainText("ETag");
+  await card.getByRole("button", {name: "Confirm change"}).click();
+  await expect(card.getByRole("status")).toContainText("Backup accepted. Operation ID " + id);
+});
+
 test("destructive confirmation sends only the reviewed reference and typed text with session CSRF", async ({ page, baseURL }) => {
   const applies: unknown[] = [];
   await page.route("**/api/assistant/apply", route => {

@@ -59,7 +59,7 @@ var assistantOperationPolicies = map[string]assistantOperationPolicy{
 	"activatePolicySet":                   typedProposal,
 	"addConfigGroupTarget":                confirmedProposal,
 	"bulkConfigGroupTargets":              confirmedProposal,
-	"containCaller":                       confirmedProposal,
+	"containCaller":                       typedProposal,
 	"createAdminClient":                   confirmedProposal,
 	"createPolicyRoleMembership":          confirmedProposal,
 	"createPolicyRule":                    confirmedProposal,

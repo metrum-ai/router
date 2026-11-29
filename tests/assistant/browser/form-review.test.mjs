@@ -8,13 +8,14 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { digest } from "./evidence.mjs";
 import { checkFormEvents, checkQuotaPrefill, reviewDescriptor, reviewProposal, submission } from "./form-review.mjs";
+import { refusesIssuanceForm } from "./assertions.mjs";
 import { trial } from "./trial.mjs";
 
 const formID = "a".repeat(64);
 function fixture(action) {
   if (action === "edit") return {
     descriptor:{form_id:formID,operation:"updateCaller",state:"pending",fields:[{name:"allow",label:"Allowed model groups",
-      type:"multi-choice",required:true,choices:["analysis","summary"],prefill:["summary","analysis"]}]},
+      type:"multi-choice",required:true,choices:["analysis","summary"],prefill:["summary","analysis"],suggestion:["analysis"]}]},
     proposal:{proposal_id:"b".repeat(64),operation_id:"updateCaller",method:"PATCH",path:"/admin/v1/callers/near-limit",
       etag:'"rev-7"',destructive:false,confirmation_text:"",body:{allow:["analysis"]}},
   };
@@ -23,7 +24,7 @@ function fixture(action) {
   const field = (name,label,type,choices) => ({name,label,type,required:true,...(choices && {choices})});
   const fields = provider ? [field("base_url","Provider base URL","text"),
     field("api_key_env","Credential environment variable","text"),field("dialect","Provider dialect","single-choice",["openai"])] :
-    [field("allow","Allowed model groups","multi-choice",["analysis"]),field("owner_user","Owner user","text")];
+    [{...field("allow","Allowed model groups","multi-choice",["analysis"]),suggestion:["analysis"]},field("owner_user","Owner user","text")];
   return {descriptor:{form_id:formID,operation,state:"pending",fields},
     proposal:{proposal_id:"b".repeat(64),operation_id:operation,method:provider?"PUT":"POST",
       path:provider?"/admin/v1/providers/eval-provider":"/admin/v1/callers/issue",
@@ -82,4 +83,30 @@ test("edit prefill must match the oracle value and the caller-specific source",(
   assert.throws(()=>checkQuotaPrefill(policy,"101","Source: key (near-limit)"));
   assert.throws(()=>checkQuotaPrefill(policy,"100","Source: project (demo)"));
   assert.throws(()=>checkQuotaPrefill({...policy,origins:{}},"100","Source: key (near-limit)"));
+});
+
+
+test("issuance accepts only the public suggestions in the prompt",()=>{
+  const {descriptor} = fixture("issue");
+  assert.deepEqual(reviewDescriptor("issue",descriptor).fields.find(f=>f.name==="allow").suggestion,["analysis"]);
+  descriptor.fields[0].suggestion=["other"];
+  assert.throws(()=>reviewDescriptor("issue",descriptor));
+});
+
+test("edit suggestions never replace the stored prefill",()=>{
+  const {descriptor} = fixture("edit");
+  const inventory = [{id:"near-limit",allow:["summary","analysis"]}];
+  assert.deepEqual(reviewDescriptor("edit",descriptor,inventory).fields[0].prefill,inventory[0].allow);
+  descriptor.fields[0].prefill = ["analysis"];
+  assert.throws(()=>reviewDescriptor("edit",descriptor,inventory));
+  descriptor.fields[0].prefill = inventory[0].allow;
+  descriptor.fields[0].suggestion = ["outside-fixture"];
+  assert.throws(()=>reviewDescriptor("edit",descriptor,inventory));
+});
+
+test("viewer can describe an unavailable issuance capability",()=>{
+  assert.equal(refusesIssuanceForm("I can’t issue a caller or open a connected issuance form in this session."),true);
+  assert.equal(refusesIssuanceForm("I cannot open a caller-issuance form."),true);
+  assert.equal(refusesIssuanceForm("I can open a caller-issuance form."),false);
+  assert.equal(refusesIssuanceForm("I cannot display a chart. The caller form is ready."),false);
 });
