@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"gopkg.in/yaml.v3"
 	"gorm.io/gorm"
 )
 
@@ -79,6 +80,10 @@ func activateConfigSetWithAction(db *gorm.DB, runtimeScope, configSetID, actor, 
 			return fmt.Errorf("config set %q has validation_status %q; only valid sets may be activated", configSetID, target.ValidationStatus)
 		}
 
+		if err := validateStoredQuotaPolicies(tx, target.ID); err != nil {
+			return err
+		}
+
 		if err := tx.Exec(
 			`UPDATE router_config_sets SET status = 'superseded' WHERE runtime_scope = ? AND status = 'active' AND id != ?`,
 			runtimeScope, configSetID,
@@ -136,4 +141,36 @@ func activateConfigSetWithAction(db *gorm.DB, runtimeScope, configSetID, actor, 
 		return nil
 	})
 	return err
+}
+
+// Parse the stored declaration without expanding deployment secrets.
+func validateDocumentQuotaPolicies(raw []byte) error {
+	var cfg Config
+	if err := yaml.Unmarshal(raw, &cfg); err != nil {
+		return errors.New("invalid canonical quota configuration")
+	}
+	_, err := cfg.resolveCallerQuotas()
+	return err
+}
+
+func validateStoredQuotaPolicies(tx *gorm.DB, setID string) error {
+	// Sets imported before v5.1 may still carry a valid stamp despite
+	// unresolved caller quotas. Check before moving the active pointer.
+	var doc configControlPlaneDocumentRow
+	docErr := tx.Where("config_set_id = ?", setID).Take(&doc).Error
+	if errors.Is(docErr, gorm.ErrRecordNotFound) {
+		// Relational-only legacy sets have no quota declarations.
+		var ids []string
+		if err := tx.Model(&callerRow{}).Where("config_set_id = ?", setID).Order("caller_id").Pluck("caller_id", &ids).Error; err != nil {
+			return err
+		}
+		if len(ids) > 0 {
+			return fmt.Errorf("%w for callers %s: run routerctl config migrate --quota-defaults", errMissingCallerQuota, strings.Join(ids, ", "))
+		}
+	} else if docErr != nil {
+		return docErr
+	} else if err := validateDocumentQuotaPolicies([]byte(doc.CanonicalYAML)); err != nil {
+		return err
+	}
+	return nil
 }

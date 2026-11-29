@@ -218,6 +218,7 @@ func LoadActiveConfigFromDB(db *gorm.DB, runtimeScope string, identifiers ...Ide
 	// The relational projection intentionally excludes listener-only settings.
 	// When a canonical document exists, retain its admin block before defaults
 	// are applied so an explicit enabled: false survives this legacy load path.
+	declaredCallers := map[string]CallerConfig{}
 	if db.Migrator().HasTable(&configControlPlaneDocumentRow{}) {
 		var canonical configControlPlaneDocumentRow
 		if err := db.Where("config_set_id = ?", set.ID).First(&canonical).Error; err == nil {
@@ -231,6 +232,11 @@ func LoadActiveConfigFromDB(db *gorm.DB, runtimeScope string, identifiers ...Ide
 			}
 			if err := applyV5AdminConfig(raw, &canonicalConfig); err != nil {
 				return nil, fmt.Errorf("parse active canonical YAML: %w", err)
+			}
+			cfg.Server.QuotaDefaults = canonicalConfig.Server.QuotaDefaults
+			cfg.Projects, cfg.Users, cfg.ProjectMemberships = canonicalConfig.Projects, canonicalConfig.Users, canonicalConfig.ProjectMemberships
+			for _, declared := range canonicalConfig.Callers {
+				declaredCallers[declared.ID] = declared
 			}
 			cfg.Admin = canonicalConfig.Admin
 			cfg.Security = canonicalConfig.Security
@@ -332,6 +338,8 @@ func LoadActiveConfigFromDB(db *gorm.DB, runtimeScope string, identifiers ...Ide
 			return nil, fmt.Errorf("caller %s uses a removed token verifier; export the active config and migrate an active caller with `metrum-ai-routerctl callers migrate-legacy --config <config.yaml> --id %s --token-file <private-file>|-`, then import and activate the migrated config; remove a disabled or revoked caller with `metrum-ai-routerctl callers migrate-legacy --config <config.yaml> --id %s --remove-disabled` (or rotate an active caller)", row.CallerID, row.CallerID, row.CallerID)
 		}
 		caller := CallerConfig{ID: row.CallerID, OwnerUser: row.OwnerUser, Project: row.Project, Environment: row.Environment, Status: row.Status, TokenHash: strings.TrimSpace(row.TokenVerifier), TokenID: row.TokenID, TokenFormatVersion: row.TokenFormatVersion, TokenEntropyBits: row.TokenEntropyBits, RevokedTokenHash: row.RevokedTokenHash, MetricsAdmin: row.MetricsAdmin, ContentAdmin: row.ContentAdmin, Rate: RateConfig{RPM: row.RPM, TPM: row.TPM, Concurrent: row.Concurrent}}
+		declared := declaredCallers[row.CallerID]
+		caller.Quota, caller.Key = declared.Quota, declared.Key
 		if row.HoneytokenLabel != "" {
 			caller.Honeytoken = &HoneytokenConfig{Label: row.HoneytokenLabel, PlantedAt: row.HoneytokenPlantedAt}
 		}
