@@ -28,7 +28,7 @@ type assistantUsageBucket struct {
 
 func assistantUsageDefinition() map[string]any {
 	return map[string]any{"type": "function", "function": map[string]any{
-		"name": "getUsageBreakdown", "description": "Read scoped request and HTTP error counts, total tokens and USD spend grouped by selected dimensions. Errors count responses with status 400 or above. Choose the categorical dimension and time bucket together in one read. Rows include the actual period and a source reference for charting.",
+		"name": "getUsageBreakdown", "description": "Read scoped request and HTTP error counts, total tokens and USD spend grouped by selected dimensions. Errors count responses with status 400 or above. Choose the categorical dimension and time bucket together in one read. Rows include the actual period and a source reference for custom charts. For a published report chart, chart_metrics displays the complete preset directly.",
 		"parameters": map[string]any{"type": "object", "additionalProperties": false, "properties": map[string]any{
 			"since":    map[string]any{"type": "string", "description": "Relative range. When the user gives no period, omit since and from to use the configured report window."},
 			"from":     map[string]any{"type": "string", "format": "date-time", "description": "Inclusive RFC3339 start, exclusive with since."},

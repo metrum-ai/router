@@ -14,6 +14,36 @@ import (
 
 var assistantMetrics = []string{"requests", "cost", "latency", "throughput", "cache", "cache_hit_rate", "tokens", "errors_fallbacks", "error_fallback_rates"}
 
+// The tokens tool argument predates the provider_tokens report chart ID.
+func assistantMetricChart(metric string) (id, group string) {
+	if metric == "tokens" {
+		return "provider_tokens", "provider"
+	}
+	return metric, "time"
+}
+
+// Read only the report's static chart metadata. No usage rows or instance
+// configuration are needed to describe the published series.
+var assistantMetricCatalog = func() string {
+	charts := adminChartsFromSeries(adminReportFilters{}, "", nil, nil, false)
+	var presets []string
+	for _, metric := range assistantMetrics {
+		id, group := assistantMetricChart(metric)
+		for _, chart := range charts {
+			if chart.ChartID != id {
+				continue
+			}
+			var series []string
+			for _, line := range chart.Series {
+				series = append(series, line.Name+" ("+line.Unit+")")
+			}
+			presets = append(presets, metric+" ["+group+"]: "+strings.Join(series, ", "))
+			break
+		}
+	}
+	return strings.Join(presets, "; ")
+}()
+
 // Only the summary and its breakdown tables belong in a summary tool result.
 // Chart series and individual requests have separate scoped read tools.
 type assistantReportSummary struct {
@@ -33,10 +63,11 @@ func assistantReadToolDefinitions() []map[string]any {
 		params := map[string]any{"type": "object", "properties": props, "additionalProperties": false}
 		desc := "Read scoped usage totals and tables for a period. Returns summary requests, outputTokens, errors and fallbacks, byGroup request counts, and byProvider USD costs. Use this for totals and grouped tables. Pass since=24h for the last day or since=168h for the last week."
 		if name == "chart_metrics" {
-			desc = "Calling this tool immediately displays a usage chart in the console. Call it only when its metric and grouping match the requested data. For token throughput over time use metric=throughput and group_by=time; the series measures tokens per second. For a token inventory by provider use metric=tokens and group_by=provider. The report returns input, output and total tokens by provider/model. Other metrics use group_by=time and combine all providers. For provider-by-time charts of errors, requests or spend, use getUsageBreakdown and render_chart. Step 1h uses raw usage and 1d uses finalized whole UTC days."
-			for key, values := range map[string][]string{"metric": assistantMetrics, "group_by": {"time", "provider"}, "step": {"1h", "1d"}} {
+			desc = "Display a scoped native report chart with all its published series. For a chart of a published metric at its native grouping, prefer its complete preset. Honor an explicitly requested subset or different encoding. Use getUsageBreakdown and render_chart for custom dimensions, transformations or chart types. Time presets combine providers; the provider preset groups by provider/model. Step 1h uses raw usage and 1d uses finalized whole UTC days."
+			for key, values := range map[string][]string{"group_by": {"time", "provider"}, "step": {"1h", "1d"}} {
 				props[key] = map[string]any{"type": "string", "enum": values}
 			}
+			props["metric"] = map[string]any{"type": "string", "enum": assistantMetrics, "description": "Published presets with grouping and series units: " + assistantMetricCatalog}
 			params["required"] = []string{"metric"}
 		}
 		defs = append(defs, map[string]any{"type": "function", "function": map[string]any{"name": name, "description": desc, "parameters": params}})
@@ -83,11 +114,8 @@ func (s *Service) assistantReadTool(r *http.Request, subject adminAuthSubject, n
 		if !slices.Contains(assistantMetrics, metric) {
 			return nil, invalidToolArgs
 		}
-		group := "time"
-		if metric == "tokens" {
-			metric = "provider_tokens"
-			group = "provider"
-		}
+		var group string
+		metric, group = assistantMetricChart(metric)
 		if v := fields["group_by"]; v != "" && v != group {
 			return nil, invalidToolArgs
 		}
