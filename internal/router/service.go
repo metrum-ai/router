@@ -58,6 +58,7 @@ var defaultImageURLLookup egressLookupIPFunc = func(ctx context.Context, host st
 }
 
 type Service struct {
+	assistantLimits    assistantLimits
 	identifiers        IdentifierTransform
 	cfg                *Config
 	mux                *http.ServeMux
@@ -645,7 +646,7 @@ func (s *Service) Handler() http.Handler {
 	// Event streams get a progress deadline instead of the server's absolute
 	// write deadline; unary responses are untouched (#759).
 	var h http.Handler = s.withStreamProgressDeadline(s.consoleHandler(s.mux))
-	h = s.withMissionTokenRouteAllowList(h)
+	h = s.observeAssistantRun(s.withMissionTokenRouteAllowList(h))
 	return h
 }
 
