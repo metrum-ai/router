@@ -30,7 +30,9 @@ func TestReasoningTelemetryPostgresParity(t *testing.T) {
 	if os.Getenv("SMART_ROUTER_POSTGRES_TEST_ALLOW") != "issue-571" || !strings.Contains(strings.ToLower(dsn), "smart_router_issue_571") {
 		t.Fatal("PostgreSQL parity coverage requires the explicit issue-571 disposable database guard")
 	}
-	runReasoningTelemetryParity(t, UsageDBConfig{Driver: "postgres", DSN: dsn})
+	cfg := UsageDBConfig{Driver: "postgres", DSN: dsn}
+	prepareDisposableUsagePostgres(t, cfg)
+	runReasoningTelemetryParity(t, cfg)
 }
 
 func runReasoningTelemetryParity(t *testing.T, cfg UsageDBConfig) {
@@ -81,6 +83,16 @@ func runReasoningTelemetryParity(t *testing.T, cfg UsageDBConfig) {
 	if err := runner.ApplyPending("reasoning-telemetry-parity"); err != nil {
 		_ = closeDB()
 		t.Fatal(err)
+	}
+	if cfg.Driver == "postgres" {
+		if err := runner.ApplyMaintenancePendingWithEvidence("reasoning-telemetry-parity", "disposable-test-database"); err != nil {
+			_ = closeDB()
+			t.Fatal(err)
+		}
+		if err := runner.ApplyPending("reasoning-telemetry-parity"); err != nil {
+			_ = closeDB()
+			t.Fatal(err)
+		}
 	}
 	if _, err := runner.RunDataJob(context.Background(), "historical-usage-validation-v1", "reasoning-telemetry-parity", DataJobCheckpoint{Ordinal: 0}); err != nil {
 		_ = closeDB()
