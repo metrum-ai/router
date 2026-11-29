@@ -69,7 +69,7 @@ type assistantKeyRow struct {
 	Quota       string    `json:"quota,omitempty"`
 }
 type assistantKeyResult struct {
-	truncated      bool
+	Truncated      bool                 `json:"truncated,omitempty"`
 	Rows           []assistantKeyRow    `json:"rows"`
 	EffectiveQuota *ResolvedCallerQuota `json:"effective_quota,omitempty"`
 }
@@ -176,7 +176,7 @@ func (s *Service) assistantCallerKeyRows(r *http.Request, sub adminAuthSubject, 
 		if failure != nil {
 			return result, callerDirectoryUnavailable
 		}
-		result.truncated = len(callers.Callers) > assistantKeyMaxRows
+		result.Truncated = len(callers.Callers) > assistantKeyMaxRows
 		for _, caller := range callers.Callers {
 			row := assistantKeyRow{ID: keyField(caller.ID), Kind: "caller", Project: keyField(caller.Project), Environment: keyField(caller.Environment), Owner: keyField(caller.OwnerUser), Created: keyField(caller.TokenIssuedAt), Status: keyField(caller.Status), Allow: &caller.Allow, Groups: keyField(strings.Join(caller.Allow, ", "))}
 			scoped := sub
@@ -255,13 +255,13 @@ func (s *Service) assistantClientKeyRows(r *http.Request, name, id string) (assi
 	}
 	for _, client := range clients {
 		if len(result.Rows) == assistantKeyMaxRows {
-			result.truncated = true
+			result.Truncated = true
 			break
 		}
 		result.Rows = append(result.Rows, assistantKeyRow{ID: keyField(client.ID), Kind: "client", Status: client.Status, Created: keyTime(client.CreatedAt)})
 		for _, cred := range client.Credentials {
 			if len(result.Rows) == assistantKeyMaxRows {
-				result.truncated = true
+				result.Truncated = true
 				return result, nil
 			}
 			row := assistantKeyRow{ID: keyField(cred.ID), Kind: "credential", Owner: keyField(client.ID), Status: cred.Status, Created: keyTime(cred.CreatedAt), Expiry: keyTime(cred.ExpiresAt)}
@@ -290,7 +290,7 @@ func (s *Service) addInventoryCoverage(r *http.Request, sub adminAuthSubject, of
 		return
 	}
 	status[name] = "read"
-	if rows.truncated {
+	if rows.Truncated {
 		status[name] = "truncated"
 	}
 	type source struct {

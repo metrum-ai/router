@@ -282,7 +282,7 @@ test("key metadata tools render fixed, separate tables and reject malformed resu
     const custom = (name:string,value:unknown) => ({type:"CUSTOM",name,value});
     const events = [{type:"RUN_STARTED",threadId,runId},
       custom("listCallers",{rows:[{...caller,honeytoken:false}]}), custom("listCallers",{rows:[caller]}), custom("getCallerQuota",{rows:[{...caller,id:"quota-id",quota:"Daily: 42 requests (global_default, global); monthly: 80 requests (key, visible)"}, {...caller,id:"no-quota"}]}),
-      custom("listAdminClients",{rows:[client]}), custom("getAdminClient",{rows:[{...client,id:"client-detail"}]}),
+      custom("listAdminClients",{rows:[client]}), custom("getAdminClient",{rows:[{...client,id:"client-detail"}],truncated:true}),
       custom("getAdminClientAccessReview",{rows:[]}),
       custom("listCallers",{rows:[caller,{...caller,token:"unexpected-field"}]}),
       custom("getAdminClient",{rows:[client],title:"Untrusted title"}),
@@ -313,6 +313,10 @@ test("key metadata tools render fixed, separate tables and reject malformed resu
   await expect(quotaTable.getByRole("row").filter({hasText:"quota-id"}).getByRole("cell").last()).toHaveText("Daily: 42 requests (global_default, global); monthly: 80 requests (key, visible)");
   await expect(quotaTable.getByRole("row").filter({hasText:"no-quota"}).getByRole("cell").last()).toHaveText("-");
   await expect(admins.nth(1)).toContainText("client-detail");
+  await expect(admins.nth(1).getByText("Single administrative client and its credentials")).toBeVisible();
+  await expect(admins.nth(1).getByText("Row limit reached. Additional records are omitted.")).toBeVisible();
+  await expect(admins.first().getByText("Administrative client directory")).toBeVisible();
+  await expect(admins.first().getByText(/Row limit reached/)).toHaveCount(0);
   await expect(admins.last().getByText("No rows for the selected filters.",{exact:true})).toBeVisible();
   await expect(log.getByRole("button",{name:/CSV/})).toHaveCount(0);
   await expect(log.getByRole("link")).toHaveCount(0);

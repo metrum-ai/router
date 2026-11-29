@@ -327,8 +327,8 @@ func TestAssistantInventoryCoverage(t *testing.T) {
 			t.Fatal(err)
 		}
 		rows := v.(assistantKeyResult)
-		if len(rows.Rows) != assistantKeyMaxRows || rows.truncated != (i == assistantKeyMaxRows) {
-			t.Fatalf("rows=%d truncated=%t after %d clients", len(rows.Rows), rows.truncated, i+1)
+		if len(rows.Rows) != assistantKeyMaxRows || rows.Truncated != (i == assistantKeyMaxRows) {
+			t.Fatalf("rows=%d truncated=%t after %d clients", len(rows.Rows), rows.Truncated, i+1)
 		}
 	}
 }
