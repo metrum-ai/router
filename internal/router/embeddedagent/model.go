@@ -226,7 +226,14 @@ func libraryResponsesInput(msgs []*schema.Message) []any {
 			continue
 		}
 		if msg.Content != "" {
-			input = append(input, map[string]any{"role": msg.Role, "content": msg.Content})
+			switch msg.Role {
+			case schema.System:
+				input = append(input, map[string]any{"role": "developer", "content": msg.Content})
+			case schema.User:
+				input = append(input, map[string]any{"role": "user", "content": []map[string]string{{"type": "input_text", "text": msg.Content}}})
+			default:
+				input = append(input, map[string]any{"role": msg.Role, "content": msg.Content})
+			}
 		}
 		for _, tc := range msg.ToolCalls {
 			input = append(input, map[string]any{"type": "function_call", "call_id": tc.ID, "name": tc.Function.Name, "arguments": tc.Function.Arguments})

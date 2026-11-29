@@ -31,9 +31,6 @@ func prepareAssistantResponses(p map[string]json.RawMessage, effort string) bool
 		return false
 	}
 	for _, item := range items {
-		// Pi includes synthetic or provider IDs in replayed messages and calls.
-		// All replayed items carry their content inline.
-		delete(item, "id")
 		var kind string
 		if t, ok := item["type"]; ok && json.Unmarshal(t, &kind) != nil {
 			return false
@@ -43,15 +40,25 @@ func prepareAssistantResponses(p map[string]json.RawMessage, effort string) bool
 			if !assistantInlineText(item, "content") {
 				return false
 			}
-			keepAssistantFields(item, "type", "role", "content", "phase")
+			if kind == "message" && string(item["role"]) == `"assistant"` {
+				keepAssistantFields(item, "type", "id", "role", "content", "phase")
+			} else {
+				keepAssistantFields(item, "type", "role", "content", "phase")
+			}
 		case "reasoning":
 			var encrypted string
 			if json.Unmarshal(item["encrypted_content"], &encrypted) != nil || encrypted == "" {
 				return false
 			}
-			keepAssistantFields(item, "type", "encrypted_content", "summary")
+			keepAssistantFields(item, "type", "id", "encrypted_content", "summary")
 		case "function_call":
-			keepAssistantFields(item, "type", "name", "call_id", "arguments")
+			for _, field := range []string{"name", "call_id", "arguments"} {
+				var value string
+				if json.Unmarshal(item[field], &value) != nil || value == "" {
+					return false
+				}
+			}
+			keepAssistantFields(item, "type", "id", "name", "call_id", "arguments")
 		case "function_call_output":
 			if !assistantInlineText(item, "output") {
 				return false

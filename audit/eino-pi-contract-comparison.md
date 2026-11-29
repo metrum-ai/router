@@ -46,3 +46,11 @@ Each line projects one captured HTTP body. The fixed external run repeated the s
 {"run":"fixed-external","request":2,"model":"gpt-6-luna","max_output_tokens":256,"reasoning":{"effort":"medium","summary":"auto"},"tool_names":["getAdminReportSummary"],"input":["developer","user","reasoning","function_call","function_call_output"],"result_ids":["scoped1"]}
 {"run":"fixed-external","request":3,"model":"gpt-6-luna","max_output_tokens":256,"reasoning":{"effort":"medium","summary":"auto"},"tool_names":[],"input":["developer","user","reasoning","function_call","function_call_output","function_call","function_call_output"],"result_ids":["scoped1","scoped2"]}
 ```
+
+## Embedded Responses follow-up
+
+The embedded encoder now sends the trusted Router instruction as a developer message and user text as an input_text array. The relay carries provider item IDs on inline assistant messages, reasoning items and function calls. Reasoning still requires encrypted content, calls carry their arguments, and item references and previous_response_id remain rejected. Client history admits only user and assistant roles. Only visible assistant text enters the client text stream.
+
+A repeat capture of three synthetic requests per backend showed the same developer role and structurally identical input arrays following the instruction on every round. The second request replayed reasoning item rs_fixture, function item fc_1 and its output correlated by scoped1. The third retained those items and added fc_2 and its output correlated by scoped2. Both offered tools on the first two requests and withdrew them on the third. Both requested medium reasoning. The instruction bodies, reasoning-summary preference and token-cap differences described above remain.
+
+On 2026-11-29 the opt-in embedded conformance test against the official OpenAI Responses endpoint passed with gpt-6-luna, medium effort and store=false. It completed two requests, one synthetic tool call and a correct continuation, recording 1,798 aggregate tokens. The live probe retained no model content.

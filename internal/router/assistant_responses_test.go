@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -75,6 +76,18 @@ func TestAssistantResponsesRequestBoundary(t *testing.T) {
 		if prepareAssistantResponses(p, "medium") {
 			t.Errorf("accepted %s", fragment)
 		}
+	}
+}
+
+func TestAssistantResponsesInlineReplayIdentity(t *testing.T) {
+	const input = `[{"type":"reasoning","id":"rs_a","encrypted_content":"opaque","summary":[]},{"type":"message","role":"assistant","id":"msg_a","phase":"commentary","content":[{"type":"output_text","text":"Checking.","annotations":[]}]},{"type":"function_call","id":"fc_a","call_id":"call_a","name":"fixture","arguments":"{}"},{"type":"function_call_output","call_id":"call_a","output":"{}"}]`
+	p := map[string]json.RawMessage{"input": json.RawMessage(input)}
+	if !prepareAssistantResponses(p, "medium") {
+		t.Fatal("inline replay rejected")
+	}
+	var got, want []map[string]any
+	if json.Unmarshal(p["input"], &got) != nil || json.Unmarshal([]byte(input), &want) != nil || !reflect.DeepEqual(got, want) {
+		t.Fatal("ordered inline replay changed")
 	}
 }
 
