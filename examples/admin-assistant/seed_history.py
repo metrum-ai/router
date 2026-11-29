@@ -25,7 +25,11 @@ def seed_history(path, now=None):
         db.execute("BEGIN IMMEDIATE")
         for hour in range(7 * 24):
             request_id = f"assistant-fixture-history-{hour:03d}"
-            ts = (anchor - timedelta(hours=hour, minutes=30)).strftime("%Y-%m-%dT%H:%M:%S.000000000Z")
+            sample = anchor - timedelta(hours=hour, minutes=30)
+            if hour == 0:
+                # Keep a visible event today even when the trial starts just after midnight UTC.
+                sample = max(sample, anchor.replace(hour=0, minute=0))
+            ts = sample.strftime("%Y-%m-%dT%H:%M:%S.000000000Z")
             scenario = hour % 6
             caller = ("writer", "analyst", "reviewer")[hour % 3]
             group, model = ("summary", "demo-small") if hour % 2 == 0 else ("analysis", "demo-large")
@@ -70,7 +74,7 @@ def seed_history(path, now=None):
             event = db.execute("SELECT id FROM security_access_events WHERE request_id=?",
                                (request_id,)).fetchone()
             if event:
-                db.execute("UPDATE security_access_events SET ts=? WHERE id=?", (ts, event[0]))
+                db.execute("UPDATE security_access_events SET ts=?, ip_version=4 WHERE id=?", (ts, event[0]))
             else:
                 _insert(db, "security_access_events", dict(
                     **common, **identity, event_type="api_authz_failed" if status == 403 else "api_request",
@@ -78,7 +82,7 @@ def seed_history(path, now=None):
                     status_code=status, outcome={200: "allowed", 403: "forbidden", 503: "error"}[status],
                     reason_code=error, auth_subject=f"caller:{caller}", auth_source="caller_token",
                     admin_subject="", admin_domain="", client="assistant-fixture", user_agent_family="",
-                    ip_address="192.0.2.10", ip_version="ipv4", ip_source="remote_addr",
+                    ip_address="192.0.2.10", ip_version=4, ip_source="remote_addr",
                     trusted_proxy_applied=False, request_is_private=False, request_is_loopback=False,
                     request_is_reserved=True, model_group=group, requested_model=group, resolved_group=group,
                     input_tokens=inputs, output_tokens=outputs, total_tokens=inputs + outputs))

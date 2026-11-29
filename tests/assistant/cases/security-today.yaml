@@ -2,6 +2,7 @@
   "id": "security-today",
   "tier": "core",
   "role": "admin",
+  "fixture": "fresh-per-trial",
   "prompt": "Show security events today",
   "tools": [
     {
@@ -20,7 +21,7 @@
     {
       "id": "events",
       "method": "GET",
-      "path": "api/security/events?since=24h&limit=250",
+      "path": "api/security/events?since=24h&client=assistant-fixture&limit=100",
       "status": 200,
       "select": ".generatedUtc[0:10] as $day | [.rows[]|select((.requestId // \"\")|startswith(\"assistant-fixture-history-\"))|{timeUtc,status,outcome}] | map(select(.timeUtc[0:10]==$day)) | sort_by(.timeUtc)"
     }
