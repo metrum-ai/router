@@ -1587,13 +1587,6 @@ func loadConfigFile(path string, redactor *secretRedactor) (*Config, error) {
 	if err != nil {
 		return nil, err
 	}
-	if filepath.Dir(path) != "." {
-		envJSONKeys, err := loadEnvJSONKeys("env.json")
-		envRefs = append(envRefs, envJSONKeys...)
-		if err != nil {
-			return nil, err
-		}
-	}
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err

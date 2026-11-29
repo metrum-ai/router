@@ -5,6 +5,7 @@ package main
 
 import (
 	"encoding/json"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -198,5 +199,44 @@ func TestMigrationJSONFailureKeepsStdoutEmpty(t *testing.T) {
 	}
 	if strings.TrimSpace(stderr.String()) == "" {
 		t.Fatal("failed migration did not report its error on stderr")
+	}
+}
+
+func TestMigrationSelectsExplicitInstance(t *testing.T) {
+	dir := t.TempDir()
+	bin := filepath.Join(dir, "migrate")
+	if out, err := exec.Command("go", "build", "-o", bin, ".").CombinedOutput(); err != nil {
+		t.Fatalf("build: %v: %s", err, out)
+	}
+	sample, err := os.ReadFile("../../config.minimal.example.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfgPath := filepath.Join(dir, "router.yaml")
+	source := strings.Replace(string(sample), "server:\n", "server:\n  data_dir: data\n", 1)
+	if err := os.WriteFile(cfgPath, []byte(source), 0600); err != nil {
+		t.Fatal(err)
+	}
+	cwd := t.TempDir()
+	run := func(config string, args ...string) error {
+		cmd := exec.Command(bin, args...)
+		cmd.Dir = cwd
+		cmd.Env = append(os.Environ(), "ROUTER_CONFIG="+config)
+		return cmd.Run()
+	}
+	if err := run("", "--action", "apply"); err == nil {
+		t.Fatal("migration accepted an implicit database")
+	}
+	if err := run(filepath.Join(dir, "absent"), "--config", cfgPath, "--action", "apply"); err != nil {
+		t.Fatal(err)
+	}
+	if err := run(cfgPath, "--action", "verify"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "data", "usage.sqlite")); err != nil {
+		t.Fatal(err)
+	}
+	if entries, err := os.ReadDir(cwd); err != nil || len(entries) != 0 {
+		t.Fatalf("unexpected working directory contents: %v (%v)", entries, err)
 	}
 }
