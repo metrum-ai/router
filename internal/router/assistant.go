@@ -161,7 +161,12 @@ func (s *Service) observeAssistantRun(next http.Handler) http.Handler {
 			case 403:
 				state.failure = assistantFailure{class: "permission-denied", reason: "Assistant access was denied."}
 			case 404:
-				state.failure = assistantFailure{class: "assistant-unavailable", reason: "The assistant is unavailable."}
+				if r.Method == http.MethodPost || !s.cfg.Server.AdminReports.Assistant.available() {
+					state.failure = assistantFailure{class: "assistant-unavailable", reason: "The assistant is unavailable."}
+					break
+				}
+				// Some unsupported methods are rejected by the outer mux with 404.
+				fallthrough
 			case 405:
 				state.failure = assistantFailure{class: "method-not-allowed", reason: "The request method is unavailable."}
 			default:

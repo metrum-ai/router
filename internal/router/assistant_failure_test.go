@@ -117,11 +117,11 @@ func TestAssistantRejectedRunsLogAndAudit(t *testing.T) {
 		{"GET", "info", "reader", 403, ""},
 		{"POST", "run", "", 401, "login-required"},
 		{"POST", "agent/default/run", "reader", 403, "permission-denied"},
-		{"DELETE", "run", "operator", 405, "method-not-allowed"},
+		{"DELETE", "run", "operator", 404, "method-not-allowed"},
 		{"POST", "run", "operator", 403, "csrf-invalid"},
 		{"POST", "run", "operator", 404, "assistant-unavailable"},
 	} {
-		if tc.status == 404 {
+		if tc.class == "assistant-unavailable" {
 			t.Setenv("ASSISTANT_TEST_DIAG_KEY", "")
 		}
 		req := httptest.NewRequest(tc.method, "/admin/reports/api/assistant/"+tc.path+"?secret=private-query", strings.NewReader("private-prompt"))
