@@ -196,3 +196,24 @@ test("weekly totals preserve the entire filtered population and UTC range across
     assert.ok(run().includes("assertion-1"),String(change));
   }
 });
+
+test("GFM credential cells and repeated prose expiry must independently agree",()=>{
+  const client="demo-expiring", id="expiry-sample", expiry="2026-12-06T23:24:08Z";
+  const controlled={source:"Admin clients and credentials",headers:["Kind","Owner","ID","Expiry"],
+    rows:[["credential",client,id,expiry]]};
+  const gfm={source:"assistant-answer",headers:["Credential ID","UTC expiry"],rows:[[id,expiry]]};
+  const prose="The credential expires at 2026-12-06 23:24:08 UTC.";
+  const answer=(p,t)=>p+"\n\n"+t.headers.join("\t").toUpperCase()+"\n"+t.rows.map(r=>r.join("\t")).join("\n");
+  const check=(p,t,dom=[t,controlled])=>attempt("client-expiry",{rows:[[id,expiry]]},"getAdminClient",{client},
+    {rows:[{id,kind:"credential",owner:client,expiry}]},answer(p,t),dom).run();
+  assert.deepEqual(check(prose,gfm),[]);
+  assert.deepEqual(check("It expires December 6, 2026 at 23:24:08 UTC.",{...gfm,headers:["UTC expiry","Credential ID"],rows:[[expiry,id]]}),[]);
+  for(const p of [prose.replace("08","09"),prose.replace(" UTC",""),prose.replace("08","08.00001"),
+    "It might expire at "+expiry,prose+" Credential ID: unrelated."]) assert.ok(check(p,gfm).length,p);
+  for(const t of [{...gfm,rows:[["wrong",expiry]]},{...gfm,rows:[[id,expiry.replace("08","09")]]},
+    {...gfm,rows:[...gfm.rows,...gfm.rows]},{...gfm,headers:["UTC expiry","Credential ID"]}])
+    assert.ok(check(prose,t).length);
+  assert.ok(check(prose,gfm,[controlled]).length);
+  assert.ok(check(prose,gfm,[gfm]).length);
+  assert.ok(check(prose,gfm,[{...gfm,rows:[[id,"different"]]},controlled]).length);
+});

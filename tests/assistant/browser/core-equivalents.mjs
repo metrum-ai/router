@@ -111,7 +111,7 @@ function expiry(turn,want,client,failed) {
         row[key]===id && row[status]==="active");
     });
   };
-  if (!credentialAnswer(turn.dom.answer,client,want,activeCredential)) return false;
+  if (!credentialAnswer(turn.dom.answer,client,want,activeCredential,turn.dom.tables.filter(t=>t.source==="assistant-answer"))) return false;
   return tables.length>0 && tables.every(t=>{
     const [kind,owner,id,expiry]=["Kind","Owner","ID","Expiry"].map(h=>t.headers.indexOf(h));
     return ![kind,owner,id,expiry].includes(-1) && matches(t.rows.filter(r=>r[kind]==="credential" && r[owner]===client)
