@@ -44,6 +44,9 @@ export function spendProse(text,tables,oracle) {
     const block=[table.headers.map(h=>h.toUpperCase()),...table.rows].map(row=>row.join("\t")).join("\n");
     prose=prose.replace(block,"");
   }
+  // A displayed zero-row exclusion must name a zero-cost pair in the oracle.
+  prose=prose.replace(/^The ([^/\s]+) \/ ([^/\s]+) row had \$0\.0{6,} in reported cost, so it is not included\.$/gm,
+    (sentence,provider,model)=>oracle.some(([k,v])=>k===provider+"/"+model && v===0) ? "" : sentence);
   const allowed=[...connective,...("over last past day hours utc provider/model combinations pair pairs provider model " +
     "had incurred nonzero positive spend spending cost costs total usd included also row reported excluded above here " +
     "because did not show zero i which it report unknown").split(/\s+/)];

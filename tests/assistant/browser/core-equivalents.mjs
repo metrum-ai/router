@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { isDeepStrictEqual as equal } from "node:util";
 
+import { upstreamSpend } from "./upstream-spend.mjs";
 import { credentialAnswer, neutral, spendProse } from "./visible-fields.mjs";
 
 const sorted = rows => rows.map(r=>JSON.stringify(r)).sort();
@@ -63,6 +64,7 @@ function expiry(turn,want,client,failed) {
 }
 
 function spend(turn,want,failed) {
+  if (turn.calls.some(c=>c.name==="getUsageBreakdown")) return upstreamSpend(turn,want,failed);
   if (!inputAndResult(turn,{name:"getAdminReportSummary",alternatives:["providerModelMix","savingsByProviderModel"],
     args:{since:"24h"},allowLimit:true},failed,(name,v)=>{
     const tuples=name==="getAdminReportSummary" ? v.byProvider.map(r=>[r.key,r.totalCostUsd]) : v.rows.map(r=>[r.key,r.costUsd]);
