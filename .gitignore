@@ -91,3 +91,6 @@ ops.json
 
 # Local run artifacts, including the live parallel tool-call gate report.
 .out/
+
+# Exact-head local CI reports and per-job logs.
+/audit/ci-local/
