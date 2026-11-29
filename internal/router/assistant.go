@@ -19,22 +19,23 @@ import (
 )
 
 type AssistantConfig struct {
-	API                string `yaml:"api,omitempty" json:"api,omitempty"`
-	ReasoningEffort    string `yaml:"reasoning_effort,omitempty" json:"reasoning_effort,omitempty"`
-	ShutdownGrace      string `yaml:"shutdown_grace,omitempty" json:"shutdown_grace,omitempty"`
-	Runtime            string `yaml:"runtime,omitempty" json:"runtime,omitempty"`
-	Enabled            bool   `yaml:"enabled" json:"enabled"`
-	Provider           string `yaml:"provider" json:"provider"`
-	BaseURL            string `yaml:"base_url" json:"base_url"`
-	Model              string `yaml:"model" json:"model"`
-	APIKeyEnv          string `yaml:"api_key_env" json:"api_key_env"`
-	MaxRounds          int    `yaml:"max_rounds" json:"max_rounds"`
-	MaxToolCalls       int    `yaml:"max_tool_calls" json:"max_tool_calls"`
-	MaxTokens          int    `yaml:"max_tokens" json:"max_tokens"`
-	RequestsPerMinute  int    `yaml:"requests_per_minute" json:"requests_per_minute"`
-	DailyTokenBudget   int    `yaml:"daily_token_budget" json:"daily_token_budget"`
-	Timeout            string `yaml:"timeout" json:"timeout"`
-	AllowConsoleWrites bool   `yaml:"allow_console_writes" json:"allow_console_writes"`
+	Backend            AssistantBackendConfig `yaml:"backend,omitempty" json:"backend,omitempty"`
+	API                string                 `yaml:"api,omitempty" json:"api,omitempty"`
+	ReasoningEffort    string                 `yaml:"reasoning_effort,omitempty" json:"reasoning_effort,omitempty"`
+	ShutdownGrace      string                 `yaml:"shutdown_grace,omitempty" json:"shutdown_grace,omitempty"`
+	Runtime            string                 `yaml:"runtime,omitempty" json:"runtime,omitempty"`
+	Enabled            bool                   `yaml:"enabled" json:"enabled"`
+	Provider           string                 `yaml:"provider" json:"provider"`
+	BaseURL            string                 `yaml:"base_url" json:"base_url"`
+	Model              string                 `yaml:"model" json:"model"`
+	APIKeyEnv          string                 `yaml:"api_key_env" json:"api_key_env"`
+	MaxRounds          int                    `yaml:"max_rounds" json:"max_rounds"`
+	MaxToolCalls       int                    `yaml:"max_tool_calls" json:"max_tool_calls"`
+	MaxTokens          int                    `yaml:"max_tokens" json:"max_tokens"`
+	RequestsPerMinute  int                    `yaml:"requests_per_minute" json:"requests_per_minute"`
+	DailyTokenBudget   int                    `yaml:"daily_token_budget" json:"daily_token_budget"`
+	Timeout            string                 `yaml:"timeout" json:"timeout"`
+	AllowConsoleWrites bool                   `yaml:"allow_console_writes" json:"allow_console_writes"`
 }
 
 func (a *AssistantConfig) defaults() {
@@ -62,7 +63,7 @@ func (a *AssistantConfig) defaults() {
 	if a.ReasoningEffort == "" {
 		a.ReasoningEffort = "medium"
 	}
-	if a.BaseURL == "" {
+	if a.BaseURL == "" && a.Backend.Mode != "external_process" {
 		switch a.Provider {
 		case "openai":
 			a.BaseURL = "https://api.openai.com/v1"
@@ -73,7 +74,7 @@ func (a *AssistantConfig) defaults() {
 	if a.Model == "" {
 		a.Model = "gpt-6-luna"
 	}
-	if a.APIKeyEnv == "" {
+	if a.APIKeyEnv == "" && a.Backend.Mode != "external_process" {
 		if a.Provider == "openrouter" {
 			a.APIKeyEnv = "OPENROUTER_API_KEY"
 		} else if a.Provider == "openai" {
@@ -101,6 +102,9 @@ func (a AssistantConfig) validate() error {
 	if grace, err := time.ParseDuration(a.ShutdownGrace); err != nil || grace <= 0 || grace > 5*time.Minute {
 		return errors.New("assistant.shutdown_grace must be positive and at most 5m")
 	}
+	if err := a.Backend.validate(); err != nil {
+		return err
+	}
 	switch a.API {
 	case "openai-responses", "openai-completions":
 	default:
@@ -118,10 +122,16 @@ func (a AssistantConfig) validate() error {
 	}
 	timeout, err := time.ParseDuration(a.Timeout)
 	u, e := url.Parse(a.BaseURL)
-	if err != nil || timeout <= 0 || timeout > 5*time.Minute || e != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") || u.User != nil || a.MaxRounds < 1 || a.MaxRounds > 12 || a.MaxToolCalls < 1 || a.MaxToolCalls > 24 || a.MaxTokens <= 0 || a.MaxTokens > 32768 || a.RequestsPerMinute <= 0 || a.DailyTokenBudget <= 0 {
+	if err != nil || timeout <= 0 || timeout > 5*time.Minute || a.MaxRounds < 1 || a.MaxRounds > 12 || a.MaxToolCalls < 1 || a.MaxToolCalls > 24 || a.MaxTokens <= 0 || a.MaxTokens > 32768 || a.RequestsPerMinute <= 0 || a.DailyTokenBudget <= 0 {
 		return errors.New("invalid server.admin_reports.assistant endpoint, timeout or limits")
 	}
-	if a.APIKeyEnv == "" || u.RawQuery != "" || u.Fragment != "" {
+	if a.Backend.Mode == "external_process" {
+		if a.BaseURL != "" || a.APIKeyEnv != "" {
+			return errors.New("external Pi configures provider credentials and URLs in its own agent directory")
+		}
+		return nil
+	}
+	if e != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") || u.User != nil || a.APIKeyEnv == "" || u.RawQuery != "" || u.Fragment != "" {
 		return errors.New("invalid assistant provider endpoint or credential")
 	}
 	// Built-in provider credentials are bound to the official HTTPS origin.
@@ -133,7 +143,9 @@ func (a AssistantConfig) validate() error {
 	return nil
 }
 
-func (a AssistantConfig) available() bool { return a.Enabled && os.Getenv(a.APIKeyEnv) != "" }
+func (a AssistantConfig) available() bool {
+	return a.Enabled && (a.Backend.Mode == "external_process" || os.Getenv(a.APIKeyEnv) != "")
+}
 
 type assistantLimits struct {
 	mu               sync.Mutex

@@ -523,12 +523,12 @@ def assert_consolidated_ci() -> None:
             "only the router assistant tests need Node setup")
     shard_guard = "if: matrix.shard == 0 && env.CI_RUN_GO == '1'"
     assistant_tests = next(step for step in steps(lanes["router"])
-                           if step.startswith("name: Test source and release assistant builds"))
+                           if step.startswith("name: Test operator-installed Pi and release boundaries"))
     for step in (node_setups[0][1], assistant_tests):
         require(shard_guard in [line.strip() for line in step.splitlines()],
                 "Node setup and assistant tests must run only on active router shard zero")
-    require("ROUTER_ASSISTANT_DEV_DIR=" in assistant_tests and "-tags assistant_embed" in assistant_tests,
-            "assistant CI must exercise both development and embedded release builds")
+    require("ROUTER_TEST_PI_CLI=" in assistant_tests and "check_external_assistant_release.py" in assistant_tests,
+            "assistant CI must test the independently installed CLI and release boundaries")
     for name in ("router", "other-go", "other", "warm"):
         setup = next((step for step in steps(lanes[name]) if step.startswith("name: Isolate job caches")), None)
         require(setup is not None, f"{name} missing job-local cache setup")

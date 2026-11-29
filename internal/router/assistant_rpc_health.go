@@ -25,6 +25,7 @@ type assistantRPCDiagnostic struct {
 }
 
 type assistantRPCHealth struct {
+	mode   string
 	cancel context.CancelFunc
 	done   chan struct{}
 	// Published to readers by closing done.
@@ -33,7 +34,18 @@ type assistantRPCHealth struct {
 
 func startAssistantRPCHealth(dir string, cfg AssistantConfig) *assistantRPCHealth {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	h := &assistantRPCHealth{cancel: cancel, done: make(chan struct{})}
+	mode := "embedded-rpc"
+	if cfg.Backend.Mode == "external_process" {
+		mode = "external-rpc"
+	}
+	h := &assistantRPCHealth{mode: mode, cancel: cancel, done: make(chan struct{})}
+	if cfg.Backend.Mode == "" || cfg.Backend.Mode == "embedded" {
+		h.mode = "embedded-go"
+		h.result = assistantRPCDiagnostic{Mode: h.mode, State: "ready", Ready: true, Version: "eino/v0.9.23"}
+		cancel()
+		close(h.done)
+		return h
+	}
 	go func() {
 		defer close(h.done)
 		defer cancel()
@@ -41,7 +53,7 @@ func startAssistantRPCHealth(dir string, cfg AssistantConfig) *assistantRPCHealt
 		if ctx.Err() != nil {
 			err = ctx.Err()
 		}
-		h.result = assistantRPCDiagnostic{Mode: "embedded-rpc", Ready: err == nil}
+		h.result = assistantRPCDiagnostic{Mode: mode, Ready: err == nil}
 		if err == nil {
 			h.result.State = "ready"
 			h.result.Version = "1.6.0"
@@ -70,20 +82,21 @@ func (h *assistantRPCHealth) wait(ctx context.Context) (assistantRPCDiagnostic, 
 }
 
 func probeEmbeddedAssistantRPC(ctx context.Context, dir string, cfg AssistantConfig) error {
-	node, err := assistantNodeExecutable(dir, cfg.Runtime)
+	node, cli, extension, err := assistantRPCExecutable(dir, cfg)
 	if err != nil {
-		return errPiUnavailable
-	}
-	cli, extension, err := materializeAssistantRPC(dir)
-	if err != nil {
-		return errPiUnavailable
+		return err
 	}
 	// Exercise the production launcher and scoped tool handshake without starting
 	// a provider relay, resolving a provider key, or sending a prompt.
 	cfg.defaults()
 	run := assistantPiRun{API: cfg.API, ReasoningEffort: cfg.ReasoningEffort, Model: cfg.Model, BaseURL: "http://127.0.0.1:1/v1", Token: "probe-only",
 		MaxTokens: cfg.MaxTokens, Tools: append(append(assistantReadToolDefinitions(), assistantVisualDefinition()), assistantKeyDefinitions()...)}
+	if cfg.Backend.Mode == "external_process" {
+		run.external = cfg.Backend.ExternalProcess
+		run.provider = cfg.Provider
+	}
 	run.Tools = append(run.Tools, assistantQuotaPivotDefinition(), assistantChartDefinition(), assistantUsageDefinition())
+
 	run.Tools = append(run.Tools, assistantIncidentDefinitions()...)
 	return executeAssistantRPC(ctx, node, cli, extension, dir, run, nil, nil)
 }
@@ -95,7 +108,7 @@ func (h *assistantRPCHealth) discover(w http.ResponseWriter, r *http.Request) {
 		case <-h.done:
 		default:
 			w.Header().Set("Retry-After", "1")
-			writeJSON(w, http.StatusAccepted, map[string]any{"agents": map[string]any{}, "runtime": assistantRPCDiagnostic{Mode: "embedded-rpc", State: "starting"}})
+			writeJSON(w, http.StatusAccepted, map[string]any{"agents": map[string]any{}, "runtime": assistantRPCDiagnostic{Mode: h.mode, State: "starting"}})
 			return
 		}
 	}
