@@ -166,7 +166,6 @@ def execute(args, baseline_bytes, baseline, staging):
         "sha256": hashlib.sha256(path.read_bytes()).hexdigest()} for case, path in pairs}
     trials = []
     with ExitStack() as stack:
-        shared_env = env
         meter = None
         if args.mode == "real":
             private = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="router-eval-")))
@@ -195,15 +194,13 @@ def execute(args, baseline_bytes, baseline, staging):
                     ["python3", HERE/"check_operator.py", cli], cwd=ROOT, text=True))
                 env["ASSISTANT_EVAL_PI_CLI"] = str(cli)
             meter = stack.enter_context(Meter(backend=args.backend))
-            if any(case.get("fixture") != "fresh-per-trial" for case in cases):
-                shared_env = stack.enter_context(fixture(binary, private, meter, env))
             (output/"recordings").mkdir()
         for case, path in pairs:
             for n in range(1, REAL_TRIALS + 1 if args.mode == "real" else 2):
                 destination = output/"recordings"/f"{case['id']}-{n}.json" if meter else args.recordings/f"{case['id']}-1.json"
                 with ExitStack() as trial:
-                    trial_env = shared_env
-                    if meter and case.get("fixture") == "fresh-per-trial":
+                    trial_env = env
+                    if meter:
                         directory = trial.enter_context(tempfile.TemporaryDirectory(dir=private))
                         fixture_env = dict(env, ASSISTANT_EVAL_CATALOG="1") if case.get("catalog_fixture") else env
                         if case.get("scoped_fixture"):

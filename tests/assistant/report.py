@@ -122,7 +122,7 @@ def write_report(folder, metadata, cases, trials, baseline=None):
             item["mean_latency_ms"] = sum(measured) / len(measured) if measured and None not in measured else None
     changes = [{"id": c["id"], "reason": c["change_reason"], "issues": c.get("bugs", [])}
                for c in cases if "change_reason" in c and c["id"] not in SEALED_IDS]
-    fixture_note = ("Real evaluations use a daily budget of 4,000,000 model tokens and 90 requests per minute. "
+    fixture_note = ("Each real attempt uses a newly seeded instance with its own daily budget of 4,000,000 model tokens and 90 requests per minute. "
                     "The #1272 fixture checks key, project/environment and global defaults per dimension. "
                     "Only a whole-policy unlimited declaration is reported as explicitly unlimited. "
                     "Reports produced before this fixture change retain their original quota semantics. "
