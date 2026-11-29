@@ -114,7 +114,7 @@ func TestAssistantProviderBoundary(t *testing.T) {
 	cfg.defaults()
 	t.Setenv(cfg.APIKeyEnv, "local-test")
 	s := Service{httpClient: upstream.Client()}
-	if _, _, err := s.runAssistantModel(t.Context(), cfg, []assistantMessage{{"user", "hello"}}); err == nil {
+	if _, _, err := s.runAssistantModel(t.Context(), cfg, []assistantMessage{{Role: "user", Content: "hello"}}); err == nil {
 		t.Fatal("expected redirect rejection")
 	}
 	for _, endpoint := range []string{"http://provider.example/v1", "https://user@provider.example", "https://provider.example/?key=x"} {

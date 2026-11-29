@@ -12,12 +12,11 @@ import (
 	"net/http"
 	"os"
 	"strings"
+
+	"github.com/metrum-ai/router/internal/router/embeddedagent"
 )
 
-type assistantMessage struct {
-	Role    string `json:"role"`
-	Content string `json:"content"`
-}
+type assistantMessage = embeddedagent.Message
 
 const assistantModelBytes = 256 << 10
 
@@ -139,7 +138,7 @@ func (s *Service) runAssistantModel(ctx context.Context, cfg AssistantConfig, me
 	if len(messages) == 0 || len(messages) > 128 {
 		return "", 0, errAssistantLimit
 	}
-	history := []any{assistantMessage{"system", "You are a read-only router assistant. You have no access to router data or administrative operations."}}
+	history := []assistantMessage{{Role: "system", Content: "You are a read-only router assistant. You have no access to router data or administrative operations."}}
 	size := 0
 	for _, m := range messages {
 		if m.Role != "user" && m.Role != "assistant" {
@@ -155,18 +154,23 @@ func (s *Service) runAssistantModel(ctx context.Context, cfg AssistantConfig, me
 		}
 		history = append(history, m)
 	}
-	payload := map[string]any{"model": cfg.Model, "messages": history, "max_completion_tokens": remaining}
-	turn, total, completion, err := s.assistantChatTurn(ctx, endpoint, key, payload)
-	if err != nil {
-		return "", 0, err
-	}
-	if total < completion || completion < 0 || completion > remaining || total > assistantModelBytes*2 {
-		return "", 0, errAssistantLimit
-	}
-	if len(turn.ToolCalls) > 0 || strings.TrimSpace(turn.Content) == "" {
-		return "", total, errAssistantModel
-	}
-	return turn.Content, total, nil
+	var used int
+	answer, err := embeddedagent.RunText(ctx, history, func(ctx context.Context, history []embeddedagent.Message) (string, error) {
+		payload := map[string]any{"model": cfg.Model, "messages": history, "max_completion_tokens": remaining}
+		turn, total, completion, err := s.assistantChatTurn(ctx, endpoint, key, payload)
+		if err != nil {
+			return "", err
+		}
+		if total < completion || completion < 0 || completion > remaining || total > assistantModelBytes*2 {
+			return "", errAssistantLimit
+		}
+		used = total
+		if len(turn.ToolCalls) > 0 || strings.TrimSpace(turn.Content) == "" {
+			return "", errAssistantModel
+		}
+		return turn.Content, nil
+	})
+	return answer, used, err
 }
 
 func (s *Service) assistantChatTurn(ctx context.Context, endpoint, key string, payload map[string]any) (assistantModelTurn, int, int, error) {
