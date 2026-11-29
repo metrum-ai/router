@@ -22,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Serving storage, Unix sockets and TLS material now resolve from the instance config directory or `server.data_dir`, including on database refresh.
 - Move the default browser console to `/admin/`, where users open the reports overview. Explicit `server.admin_reports.path_prefix` values retain their root. Moved bookmarks receive HTTP 308, and legacy browser JSON endpoints return a `Deprecation` header. See the [upgrade guide](docs-site/docs/release-notes/upgrade-guide.md).
 
 ## [5.0.0] - 2026-11-18

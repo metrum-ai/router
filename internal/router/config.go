@@ -79,6 +79,7 @@ type Config struct {
 	MCP                MCPGatewayConfig          `yaml:"mcp"`
 	StatePath          string                    `yaml:"state_path"`
 	baseDir            string
+	declaredStatePath  string // Integrity identity used by existing signed quota files.
 	// secretEnvRefs names the environment variables expanded into this
 	// config (${NAME} references and env.json keys) so later errors can be
 	// redacted by name. See secret_redaction.go.
@@ -2342,7 +2343,7 @@ func (c *Config) validate(requireAdminKeyEnv bool) error {
 	if err := validateServerTrafficShape(c.Server.TrafficShape); err != nil {
 		return err
 	}
-	if err := validateAdminPlane(&c.Admin); err != nil {
+	if err := validateAdminPlanePaths(&c.Admin, true); err != nil {
 		return err
 	}
 	if err := validateExperimentProfiles(c.Server.ExperimentProfiles); err != nil {
