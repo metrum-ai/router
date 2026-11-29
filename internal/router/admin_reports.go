@@ -24,6 +24,7 @@ import (
 	"net/url"
 	"path"
 	"reflect"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -5868,6 +5869,9 @@ func adminSeriesFromAggValue(key string, a agg, baselineCost float64, hasBaselin
 }
 
 func adminChartsFromSeries(filters adminReportFilters, generatedAt string, series []adminReportSeries, providers []adminReportTableRow, hasBaseline bool) []adminReportChart {
+	hitRate := adminChartSeriesFromTimeRows("Hit rate", "percent", "success", series, func(row adminReportSeries) float64 { return row.CacheHitRatePct })
+	// ratioPct returns -1 when there are no measured hits or misses.
+	hitRate.Points = slices.DeleteFunc(hitRate.Points, func(point adminReportChartPoint) bool { return point.Y < 0 })
 	charts := []adminReportChart{
 		adminTimeChart(filters, generatedAt, "requests", "Requests", "Requests", "count", []adminReportChartSeries{
 			adminChartSeriesFromTimeRows("Requests", "count", "magenta", series, func(row adminReportSeries) float64 { return float64(row.Requests) }),
@@ -5895,7 +5899,7 @@ func adminChartsFromSeries(filters adminReportFilters, generatedAt string, serie
 			adminChartSeriesFromTimeRows("Bypass", "count", "text", series, func(row adminReportSeries) float64 { return float64(row.CacheBypass) }),
 		}),
 		adminTimeChart(filters, generatedAt, "cache_hit_rate", "Cache Hit Rate", "Percent", "percent", []adminReportChartSeries{
-			adminChartSeriesFromTimeRows("Hit rate", "percent", "success", series, func(row adminReportSeries) float64 { return row.CacheHitRatePct }),
+			hitRate,
 		}),
 		adminCategoryChart(filters, generatedAt, "provider_tokens", "Provider token volume", "Provider / model", "Token count", "tokens", []adminReportChartSeries{
 			adminChartSeriesFromTableRows("Input Tokens", "tokens", "blue", providers, func(row adminReportTableRow) float64 { return float64(row.InputTokens) }),
