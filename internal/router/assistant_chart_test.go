@@ -83,13 +83,17 @@ func TestAssistantChartQuotaTruth(t *testing.T) {
 	if len(chart.Rows) != 1 || chart.Rows[0]["remainingRequests"] != json.Number("0") {
 		t.Fatal(chart.Rows)
 	}
+	byKey := mustChart(t, "getCallerQuotaPivot", `{"rows":[{"user":"demo","callerKey":"spent","status":"active","dailyRequestLimit":50}]}`, map[string]any{"x": "user", "y": "dailyRequestLimit", "series": "callerKey", "sort": "desc", "filters": []any{map[string]any{"field": "status", "op": "eq", "value": "active"}}})
+	if len(byKey.Rows) != 1 || byKey.Rows[0]["callerKey"] != "spent" {
+		t.Fatal(byKey.Rows)
+	}
 	table := mustChart(t, "getCallerQuotaPivot", quota, map[string]any{"kind": "table", "x": "callerKey", "y": "dailyRequestLimit", "columns": []string{"unlimited", "monthlyRequestLimit"}})
 	if table.Rows[0]["dailyRequestLimit"] != nil || table.Rows[1]["monthlyRequestLimit"] != json.Number("4500") {
 		t.Fatal(table.Rows)
 	}
 }
 func TestAssistantChartRejectsInvalidEncoding(t *testing.T) {
-	for _, patch := range []map[string]any{{"source_tool_call_id": ""}, {"x": "private"}, {"y": "provider"}, {"data": []int{1}}, {"kind": "html"}, {"aggregate": "eval"}, {"topN": 0}, {"kind": "heatmap"}, {"kind": "stacked_bar"}, {"kind": "scatter"}, {"series": "provider"}, {"filters": []any{map[string]any{"field": "private", "op": "eq", "value": "a"}}}} {
+	for _, patch := range []map[string]any{{"source_tool_call_id": ""}, {"x": "private"}, {"y": "provider"}, {"data": []int{1}}, {"kind": "html"}, {"aggregate": "eval"}, {"topN": 0}, {"kind": "heatmap"}, {"kind": "stacked_bar"}, {"kind": "scatter"}, {"series": "requests"}, {"filters": []any{map[string]any{"field": "private", "op": "eq", "value": "a"}}}} {
 		if _, err := renderAssistantChart("getUsageBreakdown", json.RawMessage(chartUsageFixture), chartArgs(t, patch)); err == nil {
 			t.Errorf("accepted %+v", patch)
 		}
