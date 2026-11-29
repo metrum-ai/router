@@ -20,7 +20,9 @@ export function validArgs(name: string, args: unknown): args is Args {
   if (Object.hasOwn(registry,name)) {
     const spec = registry[name as keyof typeof registry];
     const remaining = {...a};
-    for (const key of spec.ids) {
+    const optional = "optionalIds" in spec ? spec.optionalIds : [];
+    for (const key of [...spec.ids,...optional]) {
+      if (!(key in remaining) && optional.includes(key)) continue;
       const value = remaining[key];
       if (typeof value !== "string" || !/^[a-zA-Z0-9_.:-]{1,128}$/.test(value) || value === "." || value === "..") return false;
       delete remaining[key];

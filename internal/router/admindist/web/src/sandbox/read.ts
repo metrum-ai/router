@@ -25,7 +25,7 @@ function table(name: Operation, data: unknown) {
     return { columns: ["Series","Bucket","Value"], rows };
   }
   if (Object.hasOwn(registry,name)) {
-    const columns = registry[name as keyof typeof registry].fields.map(f => f.startsWith("#") ? f.slice(1) + "Count" : f.split(".").at(-1)!);
+    const columns = Object.keys(registry[name as keyof typeof registry].columns);
     if (!Array.isArray(data.rows) || data.rows.length > 100) return invalid();
     return { columns, rows: data.rows.map(row => {
       if (!record(row)) return invalid();

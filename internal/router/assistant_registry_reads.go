@@ -7,6 +7,7 @@ import (
 	"bytes"
 	_ "embed"
 	"encoding/json"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -19,10 +20,12 @@ import (
 var assistantReadManifest []byte
 
 type assistantReadProjection struct {
-	Root   string
-	Fields []string
-	IDs    []string
-	Window bool
+	Root        string
+	Fields      []string
+	IDs         []string
+	Window      bool
+	OptionalIDs []string
+	Columns     map[string]string
 }
 
 var assistantReadProjections = func() map[string]assistantReadProjection {
@@ -33,6 +36,11 @@ var assistantReadProjections = func() map[string]assistantReadProjection {
 	return manifest
 }()
 
+// assistantRegistryReadColumnTypes returns serialized row keys and JSON scalar types for chart transforms.
+func assistantRegistryReadColumnTypes(name string) map[string]string {
+	return maps.Clone(assistantReadProjections[name].Columns)
+}
+
 func assistantRegistryReadOperation(name string) bool {
 	_, ok := assistantReadProjections[name]
 	return ok
@@ -40,7 +48,7 @@ func assistantRegistryReadOperation(name string) bool {
 
 func (p assistantReadProjection) definition(op Operation) map[string]any {
 	props := map[string]any{}
-	for _, id := range p.IDs {
+	for _, id := range slices.Concat(p.IDs, p.OptionalIDs) {
 		props[id] = map[string]any{"type": "string", "pattern": visualRequestID.String()}
 	}
 	if p.Window {
@@ -54,7 +62,11 @@ func (p assistantReadProjection) definition(op Operation) map[string]any {
 	if len(p.IDs) > 0 {
 		params["required"] = p.IDs
 	}
-	return map[string]any{"type": "function", "function": map[string]any{"name": op.ID, "description": op.Summary + ". Returns bounded rows of " + strings.Join(p.Fields, ", ") + ".", "parameters": params}}
+	description := op.Summary + ". Returns bounded rows of " + strings.Join(p.Fields, ", ") + "."
+	if op.ID == "listPolicySets" {
+		description += " Supply project to list distinct applicable rules from the active set, including wildcard and project environment domains."
+	}
+	return map[string]any{"type": "function", "function": map[string]any{"name": op.ID, "description": description, "parameters": params}}
 }
 
 func (s *Service) assistantRegistryReadDefinitions(r *http.Request, sub adminAuthSubject) []map[string]any {
@@ -109,7 +121,10 @@ func (p assistantReadProjection) arguments(raw json.RawMessage) (map[string]stri
 		return nil, nil, invalidToolArgs
 	}
 	ids := map[string]string{}
-	for _, id := range p.IDs {
+	for _, id := range slices.Concat(p.IDs, p.OptionalIDs) {
+		if fields[id] == nil && slices.Contains(p.OptionalIDs, id) {
+			continue
+		}
 		var v string
 		if json.Unmarshal(fields[id], &v) != nil || !visualRequestID.MatchString(v) || v == "." || v == ".." {
 			return nil, nil, invalidToolArgs
@@ -193,8 +208,19 @@ func (p assistantReadProjection) project(data []byte) (assistantRegistryRows, er
 			}
 			switch cell := v.(type) {
 			case string:
+				if p.Columns[key] != "string" {
+					return result, unavailableTool
+				}
 				row[key] = sandboxText(cell)
-			case json.Number, bool:
+			case json.Number:
+				if p.Columns[key] != "number" {
+					return result, unavailableTool
+				}
+				row[key] = cell
+			case bool:
+				if p.Columns[key] != "boolean" {
+					return result, unavailableTool
+				}
 				row[key] = cell
 			}
 		}
@@ -343,5 +369,19 @@ func (s *Service) assistantRegistryRead(r *http.Request, sub adminAuthSubject, n
 		}
 		return rows, nil
 	}
-	return projection.project(out.buffer.Bytes())
+	data := out.buffer.Bytes()
+	switch name {
+	case "listModelCatalog", "listConfigGroups", "getConfigGroup":
+		data, err = richCatalogRows(name, data)
+		projection.Root = "rows"
+	case "listPolicySets":
+		if project := ids["project"]; project != "" {
+			data, err = s.projectPolicyRules(reg, req, sub, project, data)
+			projection.Root = "rows"
+		}
+	}
+	if err != nil {
+		return nil, err
+	}
+	return projection.project(data)
 }

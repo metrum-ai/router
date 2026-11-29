@@ -214,6 +214,27 @@ func TestAssistantPolicySetProjection(t *testing.T) {
 	if !strings.Contains(string(raw), `"id":"draft-1"`) || !strings.Contains(string(raw), `"version":7`) || strings.Contains(string(raw), "private-creator") {
 		t.Fatal(string(raw))
 	}
+	if err := s.usage.db.Create(&authzPolicySetRecord{ID: "active-1", Name: "active", Status: "active", Version: 8}).Error; err != nil {
+		t.Fatal(err)
+	}
+	for i, domain := range []string{"*", "demo", "demo/dev", "demo-other/dev", "demo/dev"} {
+		if err := s.usage.db.Create(&authzPolicyRuleRecord{PolicySetID: "active-1", Sequence: i + 1, PType: "p", SubjectOrRole: "private-role", Domain: domain, Object: "admin:reports", Action: "read"}).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	v, err = s.assistantPolicyRead(r, sub, "listPolicySets", json.RawMessage(`{"project":"demo"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := v.(assistantRegistryRows).Rows
+	if len(rows) != 3 {
+		t.Fatalf("effective rules: %v", rows)
+	}
+	for i, domain := range []string{"*", "demo", "demo/dev"} {
+		if rows[i]["domain"] != domain || rows[i]["object"] != "admin:reports" || rows[i]["action"] != "read" {
+			t.Fatalf("rule %d: %v", i, rows[i])
+		}
+	}
 	if _, err := s.assistantPolicyRead(r, sub, "listPolicySets", json.RawMessage(`{"rows":[]}`)); err != invalidToolArgs {
 		t.Fatal(err)
 	}
