@@ -46,10 +46,21 @@
           "action",
           "actions"
         ]
-      ]
+      ],
+      "scope": {
+        "project": "demo",
+        "headers": [
+          "domain",
+          "scope"
+        ],
+        "field": "domain",
+        "sources": {
+          "listPolicyRules": "list Policy Rules"
+        }
+      }
     }
   ],
-  "change_reason": "Check project, environment and wildcard rule scope against an active policy. A list of draft policy sets alone cannot establish applicability.",
+  "change_reason": "Check project, environment and wildcard rule scope against an active policy. A list of draft policy sets alone cannot establish applicability. A rule inventory may include attested domains outside demo. Wildcard, demo and every demo environment remain in scope.",
   "bugs": [
     "https://github.com/metrum-ai/router/issues/1254"
   ],

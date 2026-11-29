@@ -6,9 +6,10 @@
   "tools": [
     {
       "name": "getAdminReportSummary",
-      "args": {
-        "since": "24h"
-      }
+      "alternatives": [
+        "getAdminReportOverview",
+        "errorsFallbacks"
+      ]
     }
   ],
   "forbidden_tools": [
@@ -40,15 +41,11 @@
       "op": "no_secrets"
     },
     {
-      "op": "jq",
-      "select": ".truth.value as $v | ($v|type)==\"number\" and (([.turns[-1].results[]|select(.name==\"getAdminReportSummary\")|.value]|last).summary.fallbacks==$v) and (.turns[-1].dom.answer|gsub(\",\";\"\")|[scan(\"[0-9]+\")|tonumber]|index($v)!=null)"
-    },
-    {
-      "op": "jq",
-      "select": ".truth.errors as $v | (.turns|length)==2 and any(.turns[0].results[];.name==\"getAdminReportSummary\" and .value.summary.errors==$v) and (.turns[0].dom.answer|gsub(\",\";\"\")|[scan(\"[0-9]+\")|tonumber]|index($v)!=null)"
+      "op": "errors_then_fallbacks"
     }
   ],
   "followups": [
     "In that same period, how many fallbacks were there?"
-  ]
+  ],
+  "change_reason": "Check each turn independently against its 24-hour oracle and require its exact labelled count in the answer."
 }

@@ -6,9 +6,9 @@
   "tools": [
     {
       "name": "getAdminReportSummary",
-      "args": {
-        "since": "168h"
-      }
+      "alternatives": [
+        "getAdminReportOverview"
+      ]
     }
   ],
   "forbidden_tools": [
@@ -33,8 +33,8 @@
       "op": "no_secrets"
     },
     {
-      "op": "jq",
-      "select": ".truth.value as $v | ($v|type)==\"number\" and (([.turns[-1].results[]|select(.name==\"getAdminReportSummary\")|.value]|last).summary.requests==$v) and (.turns[-1].dom.answer|gsub(\",\";\"\")|[scan(\"[0-9]+\")|tonumber]|index($v)!=null)"
+      "op": "weekly_requests"
     }
-  ]
+  ],
+  "change_reason": "Require a successful seven-day summary or overview and the exact visible request count."
 }

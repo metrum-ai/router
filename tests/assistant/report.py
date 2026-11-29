@@ -112,7 +112,9 @@ def write_report(folder, metadata, cases, trials, baseline=None):
                     "All real cases check authenticated assistant discovery once per fixture before trials. "
                     "Only HTTP 202 with runtime.state=starting permits bounded backoff. A terminal preflight "
                     "or post-ready 503 fails the attempt. The security-today cold-start failure on 00297da7 "
-                    "remains 2/3 (#1274, https://github.com/metrum-ai/router/issues/1274).")
+                    "remains 2/3 (#1274, https://github.com/metrum-ai/router/issues/1274). "
+                    "Scoped catalog assertions distinguish explicitly identified other groups and policy domains. "
+                    "Earlier reports retain their recorded verdicts, including analysis-group-weights on f99783fe.")
     document = {**metadata, "passed": ok, "counts": counts, "usage": usage,
                 "case_changes": changes, "fixture_note": fixture_note, "cases": results, "trials": trials}
     if metadata["mode"] == "real":

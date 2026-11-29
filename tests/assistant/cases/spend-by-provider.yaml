@@ -6,9 +6,10 @@
   "tools": [
     {
       "name": "getAdminReportSummary",
-      "args": {
-        "since": "24h"
-      }
+      "alternatives": [
+        "providerModelMix",
+        "savingsByProviderModel"
+      ]
     }
   ],
   "forbidden_tools": [
@@ -33,11 +34,10 @@
       "op": "no_secrets"
     },
     {
-      "op": "jq",
-      "select": "def number: tostring | select(test(\"^-?([0-9]+|[0-9]{1,3}(,[0-9]{3})+)([.][0-9]+)?([eE][+-]?[0-9]+)?$\")) | gsub(\",\";\"\") | tonumber; .truth.costs as $w | ($w|length)>=2 and any($w[];.[1]>0) and (([.turns[-1].results[]|select(.name==\"getAdminReportSummary\")|.value]|last).byProvider|map([.key,.totalCostUsd])|sort)==$w and any(.turns[-1].dom.tables[]|select(.source==\"Report summary\"); (.headers|map(ascii_downcase)) as $h | ($h|index(\"provider\")) as $key | ($h|index(\"cost (usd)\")) as $value | $key!=null and $value!=null and ([.rows[]|[.[$key],(.[$value]|tostring|sub(\"^[$]\";\"\")|number // null)]]|sort)==$w)"
+      "op": "provider_spend"
     }
   ],
-  "change_reason": "Compare each provider/model and exact USD amount in the cost column so rounded or unrelated values fail.",
+  "change_reason": "Match all oracle provider/model cost tuples on the wire and show each nonzero USD cost with at least six decimal places.",
   "bugs": [
     "https://github.com/metrum-ai/router/issues/1265"
   ]

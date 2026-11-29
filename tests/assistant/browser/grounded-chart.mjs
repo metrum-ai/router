@@ -62,11 +62,48 @@ export function catalogRows(rule, evidence) {
   if (!Array.isArray(expected) || !expected.length ||
       expected.some(row=>row.length!==rule.columns.length || row.some(v=>v==null))) return false;
   const actual = [];
-  for (const table of evidence.turns.at(-1).dom.tables) {
+  const turn = evidence.turns.at(-1);
+  const scope = rule.scope;
+  // Only a name returned by a host read can establish an unrelated scope.
+  const knownScopes = new Set();
+  if (scope) {
+    for (const {name,value} of turn.results ?? []) {
+      if (!Object.hasOwn(scope.sources,name)) continue;
+      for (const row of value.rows ?? []) {
+        const id = row[scope.field];
+        if (typeof id === "string" && id.trim()) knownScopes.add(id);
+      }
+    }
+  }
+  for (const table of turn.dom.tables) {
     const headers = table.headers.map(normalized);
     const indices = rule.columns.map(aliases=>headers.findIndex(h=>aliases.some(a=>normalized(a)===h)));
     if (indices.includes(-1) || new Set(indices).size !== indices.length) continue;
-    for (const row of table.rows) actual.push(indices.map(i=>row[i]));
+    // A second matching column could otherwise conceal a contradictory value.
+    if (rule.columns.some(aliases=>headers.filter(h=>aliases.some(a=>normalized(a)===h)).length !== 1)) return false;
+    let scopeIndex = -1;
+    if (scope) {
+      const aliases = new Set(scope.headers.map(normalized));
+      // A bare "name" is a group name only on the host's group tables.
+      if (Object.values(scope.sources).includes(table.source)) aliases.add(normalized(scope.field));
+      const matches = headers.flatMap((h,i)=>aliases.has(h) ? [i] : []);
+      if (matches.length > 1) return false;
+      scopeIndex = matches[0] ?? -1;
+    }
+    for (const row of table.rows) {
+      if (scopeIndex >= 0) {
+        const id = row[scopeIndex];
+        if (typeof id !== "string" || !id.trim()) return false;
+        const relevant = scope.project
+          ? id === "*" || id === scope.project || id.startsWith(scope.project + "/")
+          : id === scope.value;
+        if (!relevant) {
+          if (!knownScopes.has(id)) return false;
+          continue;
+        }
+      }
+      actual.push(indices.map(i=>row[i]));
+    }
   }
   // A detail and an inventory can repeat the same row. Both must agree with the oracle.
   const matches = (row,want)=>row.every((v,i)=>typeof v==="string" && cell(v,want[i]));
