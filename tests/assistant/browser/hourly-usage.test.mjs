@@ -33,6 +33,13 @@ for (const [id,metric,field,title,unit,name] of [
     Object.assign(turn.calls[1].args,{title:caption,aggregate:"sum",sort:"asc"});
     turn.results[1].value.title = turn.dom.controlledCharts[0].title = turn.dom.tables[0].source = caption;
     assert.deepEqual(evaluate(spec,identity),[]);
+    if (metric==="requests") {
+      const fullOracle = structuredClone(identity);
+      for (const name of ["Successes","Errors"]) {
+        fullOracle.truth.chart.series.push({name,unit,points:points.map(({x})=>({x,y:0}))});
+      }
+      assert.ok(evaluate(spec,fullOracle).includes("assertion-1"));
+    }
     const sparse = structuredClone(identity);
     const sparseTurn = sparse.turns[0];
     sparse.truth.chart.series[0].points.shift();
