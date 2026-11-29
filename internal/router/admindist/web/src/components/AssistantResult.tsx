@@ -80,7 +80,7 @@ const metrics = ["requests", "errors", "totalTokens", "totalCostUsd", "avgLatenc
 
 export type ReadResult =
   | { kind: "render_chart"; chart: AssistantChartData }
-  | { kind: "metadata"; groupBy?: string; title: string; columns: typeof metadataColumns; rows: ReportRow[] }
+  | { kind: "metadata"; scopeLabel?: string; truncated?: boolean; groupBy?: string; title: string; columns: typeof metadataColumns; rows: ReportRow[] }
   | { kind: "chart"; chart: Chart; alternatives?: string[]; href: string }
   | { kind: "summary"; summary: ReportSummary; rows: ReportRow[]; providers: ReportRow[]; href: string };
 
@@ -203,7 +203,7 @@ export function readResult(name: string, value: unknown): ReadResult | undefined
   }
   const title = metadataTitles.get(name);
   if (title) {
-    if (Object.keys(value).length !== 1 || !Array.isArray(value.rows) || value.rows.length > 250) return;
+    if (Object.keys(value).some(key => key !== "rows" && key !== "truncated") || (value.truncated !== undefined && typeof value.truncated !== "boolean") || !Array.isArray(value.rows) || value.rows.length > 250) return;
     const rows: ReportRow[] = [];
     for (const row of value.rows) {
       if (!record(row) || !shortText(row.id) || !row.id.trim()) return;
@@ -219,7 +219,9 @@ export function readResult(name: string, value: unknown): ReadResult | undefined
     let columns = metadataColumns;
     if (name === "getCallerQuota") columns = quotaColumns;
     if (name === "listCallers" && rows.some(row => typeof row.honeytoken === "boolean")) columns = callerSecurityColumns;
-    return { kind: "metadata", title, rows, columns };
+    const scopeLabel = name === "getAdminClient" ? "Single administrative client and its credentials" :
+      name === "listAdminClients" ? "Administrative client directory" : undefined;
+    return { kind: "metadata", title, rows, columns, scopeLabel, truncated: value.truncated === true };
   }
   if (name === "chart_metrics") {
     const chart = readChart(value);
@@ -257,6 +259,8 @@ export function AssistantResult({ result }: { result: ReadResult }) {
   if (result.kind === "render_chart") return <AssistantChart chart={result.chart}/>;
   if (result.kind === "metadata") return <section aria-label={result.title} className="my-3 min-w-0 space-y-3 rounded-xl border border-white/15 bg-black/30 p-3 sm:p-4">
     <h3 className="font-display text-lg">{result.title}</h3>
+    {result.scopeLabel && <p className="text-sm">{result.scopeLabel}</p>}
+    {result.truncated && <p className="text-sm">Row limit reached. Additional records are omitted.</p>}
     <DataTable rows={result.rows} columns={result.columns} groupBy={result.groupBy} allowLocalCsv={false} />
   </section>;
   return <section aria-label={result.kind === "chart" ? "Chart result" : "Report summary"} className="my-3 min-w-0 space-y-3 rounded-xl border border-white/15 bg-black/30 p-3 sm:p-4">
