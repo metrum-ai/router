@@ -739,6 +739,14 @@ func (h *configAdminHandler) handleUpdateCallerQuota(w http.ResponseWriter, r *h
 	writeJSON(w, http.StatusOK, map[string]any{"caller_id": callerID, "quota": body.Quota, "revision": result.Revision, "set_id": result.SetID})
 }
 
+type callerQuotaReadResponse struct {
+	CallerID       string              `json:"caller_id"`
+	Quota          QuotaConfig         `json:"quota"`
+	EffectiveQuota ResolvedCallerQuota `json:"effective_quota"`
+	Revision       int64               `json:"revision"`
+	SetID          string              `json:"set_id"`
+}
+
 func (h *configAdminHandler) handleGetCallerQuota(w http.ResponseWriter, r *http.Request) {
 	subject, ok := h.authenticate(w, r)
 	if !ok || !h.authorize(w, r, subject, adminPermissionQuotasRead) {
@@ -757,7 +765,12 @@ func (h *configAdminHandler) handleGetCallerQuota(w http.ResponseWriter, r *http
 	for _, caller := range cfg.Callers {
 		if caller.ID == callerID {
 			w.Header().Set("Cache-Control", "no-store")
-			writeJSON(w, http.StatusOK, map[string]any{"caller_id": callerID, "quota": caller.Quota, "revision": revision, "set_id": setID})
+			effective, err := cfg.ResolveCallerQuota(caller)
+			if err != nil {
+				writeConfigAdminError(w, http.StatusServiceUnavailable, "config-unavailable", "the effective caller quota is unavailable")
+				return
+			}
+			writeJSON(w, http.StatusOK, callerQuotaReadResponse{CallerID: callerID, Quota: effective.Quota, EffectiveQuota: effective, Revision: revision, SetID: setID})
 			return
 		}
 	}

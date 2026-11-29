@@ -139,7 +139,7 @@ var adminV1OperationSpecs = []Operation{
 		ID: "getCallerQuota", Method: "GET", Path: "/admin/v1/callers/{id}/quota", LegacyPath: "/admin/callers/{id}/quota",
 		Summary: "Read a caller quota",
 		Object:  authzObjectAdminQuotas, Action: authzActionRead, Domain: AdminDomainCallerTarget,
-		Response: adminOpenObject{Members: []string{"caller_id", "quota", "revision", "set_id"}},
+		Response: callerQuotaReadResponse{},
 		Errors:   []int{400, 404, 503}, RateClass: AdminRateClassRead, HandlerKey: "callers.quota.read",
 	},
 	{
@@ -426,9 +426,9 @@ var adminV1OperationSpecs = []Operation{
 	// ---------------------------------------------------------------------
 	{
 		ID: "listCallers", Method: "GET", Path: "/admin/v1/callers", LegacyPath: "/admin/callers",
-		Summary: "List registered callers of the active configuration",
+		Summary: "List authorized callers with effective_quota, its source, scope and per-limit origins",
 		Object:  authzObjectAdminCallers, Action: authzActionList, Domain: AdminDomainCallerTarget,
-		Response: adminOpenObject{Members: []string{"generated_utc", "config_set_id", "callers"}},
+		Response: callerAdminPublicListResponse{},
 		Errors:   []int{409},
 		Pagination: &AdminPaginationSpec{
 			Sorts: []string{"caller_id", "project", "environment", "status"}, DefaultSort: "caller_id",

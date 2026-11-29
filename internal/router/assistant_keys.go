@@ -202,7 +202,11 @@ func (s *Service) assistantCallerKeyRows(r *http.Request, sub adminAuthSubject, 
 			continue
 		}
 
-		result.Rows = append(result.Rows, assistantKeyRow{ID: keyField(id), Kind: "caller", Project: keyField(caller.Project), Environment: keyField(caller.Environment), Quota: assistantQuotaSummary(caller)})
+		effective, err := cfg.ResolveCallerQuota(caller)
+		if err != nil {
+			return result, quotaStatusUnavailable
+		}
+		result.Rows = append(result.Rows, assistantKeyRow{ID: keyField(id), Kind: "caller", Project: keyField(caller.Project), Environment: keyField(caller.Environment), Quota: assistantQuotaSummary(effective)})
 		return result, nil
 	}
 	return result, missingToolData

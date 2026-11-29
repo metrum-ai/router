@@ -49,6 +49,7 @@ const providerColumns = [{ key: "key", label: "Provider" }, ...groupColumns.slic
 const pivotColumns = [
   { key: "user", label: "User" }, { key: "callerKey", label: "Caller key" },
   { key: "dailyRequestLimit", label: "Daily request limit" }, { key: "remainingRequests", label: "Remaining requests" },
+  { key: "source", label: "Quota source" }, { key: "scope", label: "Quota scope" },
 ];
 const eventColumns = [
   { key: "timeUtc", label: "Time (UTC)" }, { key: "status", label: "Status" }, { key: "outcome", label: "Outcome" },
@@ -101,11 +102,16 @@ export function readResult(name: string, value: unknown): ReadResult | undefined
     const count = (n: unknown) => n === null || (typeof n === "number" && Number.isSafeInteger(n) && n >= 0);
     const rows: ReportRow[] = [];
     for (const row of value.rows) {
-      if (!record(row) || Object.keys(row).some(k => !pivotColumns.some(c => c.key === k)) ||
+      if (!record(row) || Object.keys(row).some(k => k !== "unlimited" && !pivotColumns.some(c => c.key === k)) ||
           !shortText(row.user) || !row.user.trim() || !shortText(row.callerKey) || !row.callerKey.trim() ||
-          !count(row.dailyRequestLimit) || !count(row.remainingRequests)) return;
-      rows.push({ user: row.user, callerKey: row.callerKey, dailyRequestLimit: row.dailyRequestLimit ?? "Unlimited",
-        remainingRequests: row.remainingRequests ?? "Unlimited" });
+          !shortText(row.source) || !(["key", "project_default", "global_default"].includes(row.source) || (row.source === "" && row.scope === "" && !row.unlimited && row.dailyRequestLimit === null)) ||
+          !shortText(row.scope) || typeof row.unlimited !== "boolean" ||
+          !count(row.dailyRequestLimit) || !count(row.remainingRequests) ||
+          (row.dailyRequestLimit === null) !== (row.remainingRequests === null) ||
+          (row.unlimited && row.dailyRequestLimit !== null)) return;
+      const noDailyCap = row.unlimited ? "Unlimited (explicit)" : "No daily request limit";
+      rows.push({ user: row.user, callerKey: row.callerKey, source: row.source, scope: row.scope, dailyRequestLimit: row.dailyRequestLimit ?? noDailyCap,
+        remainingRequests: row.remainingRequests ?? noDailyCap });
     }
     return { kind: "metadata", title: "Caller quotas by user", columns: pivotColumns, groupBy: "user", rows };
   }

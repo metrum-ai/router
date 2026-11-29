@@ -22,11 +22,17 @@ func TestAssistantQuotaPivotCanonicalAndRemaining(t *testing.T) {
     project: local
     environment: test
     status: disabled
+    quota: {unlimited: true}
 `
 	if err := s.configControlPlane.Exec("UPDATE router_config_documents SET canonical_yaml=canonical_yaml || ? WHERE config_set_id='set-1'", extra).Error; err != nil {
 		t.Fatal(err)
 	}
 	if err := s.configControlPlane.Exec("INSERT INTO router_config_callers (config_set_id,caller_id,owner_user,project,environment,status) VALUES ('set-1','writer','alice','local','test','disabled')").Error; err != nil {
+		t.Fatal(err)
+	}
+	// The visible key overrides monthly requests; its daily limit comes from the global policy.
+	if err := s.configControlPlane.Exec("UPDATE router_config_documents SET canonical_yaml=replace(replace(replace(canonical_yaml, ?, ?), ?, ?), ?, ?) WHERE config_set_id='set-1'",
+		"  quota_defaults: {unlimited: true}\n", "", "server:", "server:\n  quota_defaults: {day: {requests: 42}}", "day: {requests: 42, tokens: 100}", "day: {tokens: 100}").Error; err != nil {
 		t.Fatal(err)
 	}
 	cfg, _, err := s.assistantQuotaConfig(r)
@@ -37,16 +43,27 @@ func TestAssistantQuotaPivotCanonicalAndRemaining(t *testing.T) {
 	now := time.Now().UTC()
 	s.quota = &quotaStore{callers: map[string]*callerRuntime{}, state: persistentState{Callers: map[string]*callerState{"shared": {DayStart: dayStart(now), DayRequests: 42}}}}
 	for _, c := range cfg.Callers {
-		s.quota.callers[c.ID] = &callerRuntime{cfg: c, quotaScope: "shared"}
+		effective, err := cfg.ResolveCallerQuota(c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		c.Quota = effective.Quota
+		s.quota.callers[c.ID] = &callerRuntime{cfg: c, quotaScope: "shared", effectiveQuota: effective}
 	}
 	result, err := s.assistantQuotaPivot(r, sub, json.RawMessage(`{}`))
 	if err != nil {
 		t.Fatal(err)
 	}
-	raw, _ := json.Marshal(result)
-	want := `{"rows":[{"user":"alice","callerKey":"visible","dailyRequestLimit":42,"remainingRequests":0},{"user":"alice","callerKey":"writer","dailyRequestLimit":null,"remainingRequests":null}]}`
-	if string(raw) != want {
-		t.Fatalf("pivot = %s", raw)
+	rows := result.(assistantQuotaPivotResult).Rows
+	if len(rows) != 2 {
+		t.Fatal(rows)
+	}
+	if v := rows[0]; v.CallerKey != "visible" || v.User != "alice" || v.DailyRequestLimit == nil || *v.DailyRequestLimit != 42 ||
+		v.RemainingRequests == nil || *v.RemainingRequests != 0 || v.Source != "global_default" || v.Scope != "global" || v.Unlimited {
+		t.Fatal(v)
+	}
+	if u := rows[1]; u.CallerKey != "writer" || u.DailyRequestLimit != nil || u.RemainingRequests != nil || !u.Unlimited || u.Source != "key" || u.Scope != "writer" {
+		t.Fatal(u)
 	}
 	if len(s.quota.state.Callers) != 1 || !s.quota.state.Callers["shared"].MonthStart.IsZero() {
 		t.Fatal("quota observation changed the counters")
@@ -55,8 +72,9 @@ func TestAssistantQuotaPivotCanonicalAndRemaining(t *testing.T) {
 	s.handleAdminQuotaStatus(report, r, sub, false)
 	var status struct {
 		Callers []struct {
-			ID    string `json:"caller_id"`
-			Quota struct {
+			ID        string              `json:"caller_id"`
+			Effective ResolvedCallerQuota `json:"effective_quota"`
+			Quota     struct {
 				Day struct {
 					Limit int64 `json:"configured_requests"`
 					Left  int64 `json:"remaining_requests"`
@@ -68,7 +86,7 @@ func TestAssistantQuotaPivotCanonicalAndRemaining(t *testing.T) {
 		t.Fatal(err, status)
 	}
 	for _, caller := range status.Callers {
-		if caller.ID == "visible" && (caller.Quota.Day.Limit != 42 || caller.Quota.Day.Left != 0) {
+		if caller.ID == "visible" && (caller.Quota.Day.Limit != 42 || caller.Quota.Day.Left != 0 || caller.Effective.Source != "key" || caller.Effective.Origins["day.requests"].Source != "global_default" || caller.Effective.Origins["month.requests"].Source != "key") {
 			t.Fatal("canonical report disagrees", caller)
 		}
 	}
@@ -77,7 +95,7 @@ func TestAssistantQuotaPivotCanonicalAndRemaining(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rows := near.(assistantQuotaPivotResult).Rows
+	rows = near.(assistantQuotaPivotResult).Rows
 	if rows[0].RemainingRequests == nil || *rows[0].RemainingRequests != 3 {
 		t.Fatalf("near-limit row: %+v", rows[0])
 	}
@@ -86,7 +104,7 @@ func TestAssistantQuotaPivotCanonicalAndRemaining(t *testing.T) {
 		t.Fatal(err)
 	}
 	summary := scalar.(assistantKeyResult).Rows[0].Quota
-	if !strings.Contains(summary, "unlimited requests") || strings.Contains(summary, "0 requests") {
+	if !strings.Contains(summary, "Unlimited (explicit)") || strings.Contains(summary, "0 requests") {
 		t.Fatal(summary)
 	}
 	for _, args := range []string{`{"domain":"*"}`, `{"groupBy":"token_id"}`, `null`, `[]`} {
