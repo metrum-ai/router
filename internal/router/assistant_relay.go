@@ -128,7 +128,7 @@ func (s *Service) startAssistantRelay(ctx context.Context, cfg AssistantConfig, 
 		}
 		if (a.finalPending && len(p["tools"]) != 0) || a.active != nil || a.remaining <= 0 || a.rounds >= cfg.MaxRounds+1 || (a.rounds >= cfg.MaxRounds && len(p["tools"]) > 0) {
 			if a.remaining <= 0 {
-				a.failure = errAssistantTokens
+				a.failure = errAssistantOutputLimit
 			} else {
 				a.failure = errAssistantRounds
 			}
@@ -147,7 +147,7 @@ func (s *Service) startAssistantRelay(ctx context.Context, cfg AssistantConfig, 
 			cap -= reserve
 		}
 		if cap <= 0 {
-			a.failure = errAssistantTokens
+			a.failure = errAssistantOutputLimit
 			a.mu.Unlock()
 			http.Error(w, "tool budget exhausted", 429)
 			return
@@ -235,7 +235,7 @@ func (s *Service) startAssistantRelay(ctx context.Context, cfg AssistantConfig, 
 			a.remaining -= output
 			a.used += total
 			if streamErr == errResponsesOutputLimit {
-				streamErr = errAssistantTokens
+				streamErr = errAssistantOutputLimit
 				if embedded && len(p["tools"]) > 0 && a.remaining > 0 && !a.closed && r.Context().Err() == nil {
 					a.finalPending = true
 					streamErr = nil

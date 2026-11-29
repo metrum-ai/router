@@ -130,12 +130,13 @@ test("stream and HTTP failures show local classifications and clear on retry", a
     const { runId, threadId } = route.request().postDataJSON();
     attempt++;
     if (attempt === 3) return route.fulfill({ status: 429, body: privateText });
-    const end = attempt === 4 ? { type: "RUN_FINISHED", runId, threadId } :
+    const end = attempt === 4 ? { type: "RUN_ERROR", code: "tokens", message: "Answer truncated before a complete sentence." } :
+      attempt === 5 ? { type: "RUN_FINISHED", runId, threadId } :
       { type: "RUN_ERROR", code: attempt === 1 ? "provider-timeout" : privateText, message: privateText };
     return route.fulfill({ contentType: "text/event-stream", body: [{ type: "RUN_STARTED", runId, threadId }, end].map(event => "data: " + JSON.stringify(event) + "\n\n").join("") });
   });
   await page.goto(prefix + "/");
-  for (const expected of ["provider timed out", "Assistant request failed", "HTTP 429", ""]) {
+  for (const expected of ["provider timed out", "Assistant request failed", "HTTP 429", "Answer truncated before a complete sentence.", ""]) {
     await page.getByLabel("Message to assistant").fill("Show requests");
     await page.getByRole("button", { name: "Send", exact: true }).click();
     await expect(page.getByRole("button", { name: "Stop", exact: true })).toHaveCount(0);

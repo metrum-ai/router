@@ -39,6 +39,7 @@ func readLibraryChat(body io.Reader, out *schema.StreamWriter[*schema.Message]) 
 	scan := bufio.NewScanner(body)
 	scan.Buffer(make([]byte, 4096), assistantModelBytes)
 	var reasoning []json.RawMessage
+	var lengthStop bool
 	for scan.Scan() {
 		data, ok := strings.CutPrefix(scan.Text(), "data:")
 		if !ok {
@@ -46,6 +47,9 @@ func readLibraryChat(body io.Reader, out *schema.StreamWriter[*schema.Message]) 
 		}
 		data = strings.TrimSpace(data)
 		if data == "[DONE]" {
+			if lengthStop {
+				return ErrTokens
+			}
 			if len(reasoning) > 0 {
 				raw, err := json.Marshal(reasoning)
 				if err != nil {
@@ -76,8 +80,17 @@ func readLibraryChat(body io.Reader, out *schema.StreamWriter[*schema.Message]) 
 			if c.Index != 0 {
 				return ErrModel
 			}
+			if lengthStop {
+				return ErrModel
+			}
 			if c.Finish == "length" {
-				return ErrTokens
+				lengthStop = true
+				// A length stop can accompany the final text delta or an
+				// incomplete tool call. Never dispatch a cut-off call.
+				if c.Delta.Content != "" && out.Send(schema.AssistantMessage(c.Delta.Content, nil), nil) {
+					return context.Canceled
+				}
+				continue
 			}
 			reasoning = append(reasoning, c.Delta.Reasoning...)
 			if c.Delta.Content != "" || len(c.Delta.Tools) > 0 {
