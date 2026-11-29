@@ -37,3 +37,34 @@ func TestCacheRateChartShowsOnlyMeasuredPercentages(t *testing.T) {
 		}
 	}
 }
+
+func TestThroughputChartKeepsIndependentMeasurements(t *testing.T) {
+	const first = "2026-11-29T01:00:00Z"
+	const second = "2026-11-29T02:00:00Z"
+	rows := []adminReportSeries{
+		{TimeUTC: first, UpstreamOutputTPS: -1, UpstreamTotalTPS: 40, DownstreamOutputTPS: 0, DownstreamTotalTPS: -1},
+		{TimeUTC: second, UpstreamOutputTPS: 8, UpstreamTotalTPS: -1, DownstreamOutputTPS: -1, DownstreamTotalTPS: 24},
+	}
+	want := map[string]struct {
+		x string
+		y float64
+	}{
+		"Upstream output": {second, 8}, "Upstream total": {first, 40},
+		"Downstream output": {first, 0}, "Downstream total": {second, 24},
+	}
+	for _, chart := range adminChartsFromSeries(adminReportFilters{}, "", rows, nil, false) {
+		if chart.ChartID != "throughput" {
+			continue
+		}
+		for _, s := range chart.Series {
+			w, ok := want[s.Name]
+			if !ok || len(s.Points) != 1 || s.Points[0].X != w.x || s.Points[0].Y != w.y {
+				t.Fatalf("%s points = %#v, want %+v", s.Name, s.Points, w)
+			}
+			delete(want, s.Name)
+		}
+	}
+	if len(want) != 0 {
+		t.Fatalf("missing series: %v", want)
+	}
+}
