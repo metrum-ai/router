@@ -41,6 +41,14 @@ func sandboxPermission(name string) (string, string, bool) {
 
 // sandboxSourceAccess checks the source grants at layout time and again on fetch.
 func (s *Service) sandboxSourceAccess(r *http.Request, subject adminAuthSubject, name string) (localOnly bool, status int) {
+	localOnly, status = s.sandboxSourceGrant(r, subject, name)
+	if status == http.StatusOK && s.assistantSourceDisabled(name) {
+		return false, http.StatusServiceUnavailable
+	}
+	return localOnly, status
+}
+
+func (s *Service) sandboxSourceGrant(r *http.Request, subject adminAuthSubject, name string) (localOnly bool, status int) {
 	object, action, known := sandboxPermission(name)
 	if !known {
 		return false, http.StatusBadRequest
@@ -109,6 +117,10 @@ func (s *Service) handleSandboxRead(w http.ResponseWriter, r *http.Request, subj
 		return
 	}
 	audit = "sandbox-" + name
+	if status == http.StatusServiceUnavailable {
+		http.Error(w, "read unavailable", status)
+		return
+	}
 	if status != http.StatusOK {
 		http.Error(w, "read denied", status)
 		return
@@ -118,7 +130,7 @@ func (s *Service) handleSandboxRead(w http.ResponseWriter, r *http.Request, subj
 		http.Error(w, "invalid read arguments", 400)
 		return
 	}
-	if (s.usage == nil && !assistantKeyOperation(name) && !assistantRegistryReadOperation(name) && name != "getCallerQuotaPivot") || (name == "getSecurityEvents" && !cfg.Security.Enabled) {
+	if s.usage == nil && !assistantKeyOperation(name) && !assistantRegistryReadOperation(name) && name != "getCallerQuotaPivot" {
 		http.Error(w, "read unavailable", 503)
 		return
 	}

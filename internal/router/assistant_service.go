@@ -80,10 +80,14 @@ func (s *Service) runAssistantService(ctx context.Context, cfg AssistantConfig, 
 		offered[name] = true
 		tools = append(tools, fn)
 	}
+	runContext := []map[string]string{{
+		"description": "Session read capabilities",
+		"value":       assistantAccessInstruction + assistantDisabledReadNote(ctx),
+	}}
 	seen := map[string]bool{}
 	for round := 0; round < cfg.MaxRounds; round++ {
 		run := rand.Text()
-		body, err := json.Marshal(map[string]any{"threadId": thread, "runId": run, "messages": messages, "tools": tools, "context": []any{}, "state": map[string]any{}, "forwardedProps": map[string]any{}})
+		body, err := json.Marshal(map[string]any{"threadId": thread, "runId": run, "messages": messages, "tools": tools, "context": runContext, "state": map[string]any{}, "forwardedProps": map[string]any{}})
 		if err != nil || len(body) > 4*assistantModelBytes {
 			return errAssistantSize
 		}

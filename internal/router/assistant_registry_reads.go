@@ -296,6 +296,9 @@ func (s *Service) assistantRegistryRead(r *http.Request, sub adminAuthSubject, n
 	if !s.assistantReadAllowed(r, target, op) {
 		return nil, forbiddenTool
 	}
+	if s.assistantSourceDisabled(name) {
+		return nil, unavailableTool
+	}
 	discard := httptest.NewRecorder()
 	discard.Body = nil
 	out := newAdminCaptureWriter(discard, nil, 1<<20)

@@ -40,7 +40,7 @@ func (s *Service) runEmbeddedAssistant(ctx context.Context, cfg AssistantConfig,
 			runErr = failure
 		}
 	}()
-	settings := embeddedagent.Config{Model: cfg.Model, API: cfg.API, ReasoningEffort: cfg.ReasoningEffort, MaxRounds: cfg.MaxRounds, MaxToolCalls: cfg.MaxToolCalls, Instruction: instruction,
+	settings := embeddedagent.Config{Model: cfg.Model, API: cfg.API, ReasoningEffort: cfg.ReasoningEffort, MaxRounds: cfg.MaxRounds, MaxToolCalls: cfg.MaxToolCalls, Instruction: instruction + assistantDisabledReadNote(ctx),
 		EncodeAnthropic: func(body map[string]any) ([]byte, error) {
 			return encodeAnthropicPassthrough(cfg.Model, &IRRequest{Raw: body}, Target{})
 		}}
