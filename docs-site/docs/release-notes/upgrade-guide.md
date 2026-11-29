@@ -9,9 +9,9 @@ doc_type: reference
 
 The source tree no longer includes the Compose bundles or their upgrade scripts. Before retiring an existing stack, record the configuration and database locations, drain traffic, and back up the configuration, credentials and usage database. Install the [release binary](/docs/installation/binary) and point it at the existing configuration and persistent storage. Complete the migration checks and verify readiness before switching traffic. Kubernetes deployments continue to supply their own router image.
 
-## System-Node assistant preview
+## Assistant runtime
 
-For this preview, put Node 24 on the service PATH and set `DATA_DIR` to a private writable directory. The binary materializes the bundled Pi application there on first use. The router keeps the configured model provider credential in its own process. The disabled assistant requires no Node installation.
+Existing assistant configurations select the bundled Node 24.22.3 on glibc Linux x64. Set `DATA_DIR` to a service-owned private writable directory on a filesystem that permits execution. The binary extracts the bundled runtime and Pi application there on first use. Other targets require compatible system Node 24. To keep using an operator-installed Node on Linux x64, set `server.admin_reports.assistant.runtime: system`. The router keeps the configured model provider credential in its own process. The disabled assistant requires no Node installation.
 
 ## v5.1.0 console bookmarks and proxy paths
 

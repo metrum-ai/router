@@ -23,9 +23,7 @@ import (
 //go:embed assistantassets/pi-agent.tar.gz
 var assistantAgentArchive []byte
 
-// materializeAssistantAgent publishes a complete immutable runtime tree. Concurrent
-// starters can prepare separate staging directories; only a complete tree becomes visible.
-func materializeAssistantAgent(dataDir string) (string, error) {
+func assistantRuntimeRoot(dataDir string) (string, error) {
 	if dataDir == "" {
 		return "", errors.New("assistant data directory is required")
 	}
@@ -36,6 +34,13 @@ func materializeAssistantAgent(dataDir string) (string, error) {
 	if err := os.MkdirAll(root, 0700); err != nil {
 		return "", err
 	}
+	st, err := os.Lstat(root)
+	if err != nil {
+		return "", err
+	}
+	if !assistantRuntimeOwned(st) || !st.IsDir() || st.Mode().Perm()&0022 != 0 {
+		return "", errors.New("assistant data directory must be a directory writable only by its owner")
+	}
 	for _, part := range []string{"agent", "runtime"} {
 		root = filepath.Join(root, part)
 		if err := os.Mkdir(root, 0700); err != nil && !errors.Is(err, fs.ErrExist) {
@@ -45,15 +50,34 @@ func materializeAssistantAgent(dataDir string) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		if !st.IsDir() || st.Mode().Perm()&0077 != 0 {
+		if !assistantRuntimeOwned(st) || !st.IsDir() || st.Mode().Perm()&0077 != 0 {
 			return "", fmt.Errorf("assistant runtime directory must be private: %s", root)
 		}
 	}
+	return root, nil
+}
+
+func materializeAssistantAgent(dataDir string) (string, error) {
 	digest := sha256.Sum256(assistantAgentArchive)
-	target := filepath.Join(root, fmt.Sprintf("%x", digest))
-	entry := filepath.Join(target, "adapter.mjs")
+	return publishAssistantAsset(dataDir, fmt.Sprintf("%x", digest), "adapter.mjs", processAssistantArchive)
+}
+
+// Publish a complete tree by atomic rename; concurrent starters verify the winner.
+func publishAssistantAsset(dataDir, key, name string, process func(string, bool) error) (string, error) {
+	root, err := assistantRuntimeRoot(dataDir)
+	if err != nil {
+		return "", err
+	}
+	target := filepath.Join(root, key)
+	entry := filepath.Join(target, name)
+	verified := func() (string, error) {
+		if err := process(target, false); err != nil {
+			return "", fmt.Errorf("verify assistant runtime: %w", err)
+		}
+		return entry, nil
+	}
 	if _, err := os.Lstat(target); err == nil {
-		return entryIfVerified(target, entry)
+		return verified()
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return "", err
 	}
@@ -62,21 +86,14 @@ func materializeAssistantAgent(dataDir string) (string, error) {
 		return "", err
 	}
 	defer os.RemoveAll(stage)
-	if err := processAssistantArchive(stage, true); err != nil {
+	if err := process(stage, true); err != nil {
 		return "", err
 	}
 	if err := os.Rename(stage, target); err != nil {
 		if _, statErr := os.Lstat(target); statErr == nil {
-			return entryIfVerified(target, entry)
+			return verified()
 		}
 		return "", err
-	}
-	return entry, nil
-}
-
-func entryIfVerified(root, entry string) (string, error) {
-	if err := processAssistantArchive(root, false); err != nil {
-		return "", fmt.Errorf("verify assistant runtime: %w", err)
 	}
 	return entry, nil
 }

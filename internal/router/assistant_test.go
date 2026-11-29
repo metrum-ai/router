@@ -18,6 +18,9 @@ import (
 
 func TestAssistantConsoleTurn(t *testing.T) {
 	requireAssistantIntegration(t)
+	if hasEmbeddedNode {
+		t.Setenv("PATH", t.TempDir())
+	}
 	t.Setenv("DATA_DIR", t.TempDir())
 	const password = "preview-test-password"
 	t.Setenv("ASSISTANT_TEST_HASH", mustBcryptHash(t, password))

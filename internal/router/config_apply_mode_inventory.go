@@ -835,6 +835,7 @@ var configApplyModeInventory = map[string]string{
 	"server.admin_reports.assistant.model":                                                            "hot_reload",
 	"server.admin_reports.assistant.provider":                                                         "hot_reload",
 	"server.admin_reports.assistant.requests_per_minute":                                              "hot_reload",
+	"server.admin_reports.assistant.runtime":                                                          "hot_reload",
 	"server.admin_reports.assistant.timeout":                                                          "hot_reload",
 	"server.admin_reports.baselines.*.id":                                                             "hot_reload",
 	"server.admin_reports.baselines.*.input_price_per_million_usd":                                    "hot_reload",

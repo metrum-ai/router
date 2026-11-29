@@ -45,7 +45,7 @@ jobs:
           CI_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || '' }}
         run: python3 scripts/ci_changes.py
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
-        if: env.CI_RUN_GO == '1'
+        if: matrix.shard == 0 || env.CI_RUN_GO == '1'
         with:
           go-version-file: go.mod
           cache: false
@@ -69,6 +69,20 @@ jobs:
         run: |
           python3 scripts/check_go_toolchain.py
           python3 -m unittest discover -s scripts -p test_check_go_toolchain.py
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: matrix.shard == 0
+        with:
+          node-version: "24.22.3"
+      - name: Test source and release assistant builds
+        if: matrix.shard == 0
+        run: |
+          make check-assistant-source-assets
+          python3 -m unittest discover -s scripts -p test_check_assistant_source_assets.py
+          python3 -m unittest discover -s scripts -p test_package_assistant_node.py
+          npm ci --prefix agent --ignore-scripts --omit=dev --no-audit --no-fund
+          ROUTER_ASSISTANT_DEV_DIR="$PWD/agent" go test ./internal/router -run '^(TestAssistantDevelopmentRuntime|TestAssistantConsoleTurn|TestAssistantRunFailureEventAndLog)$' -count=1
+          make assistant-release-assets
+          go test -tags assistant_embed ./internal/router -run '^(TestEmbeddedAssistantNodeCleanPath|TestMaterializeAssistantAgent.*|TestAssistantNodeBadModeOrUnsafeRoot|TestAssistantConsoleTurn|TestAssistantRunFailureEventAndLog)$' -count=1
       - name: Router shard
         if: env.CI_RUN_GO == '1'
         run: env -u AWS_BEARER_TOKEN_BEDROCK python3 scripts/ci_router_shards.py --shard-count 6 --shard-index ${{ matrix.shard }}

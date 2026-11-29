@@ -8,7 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- The admin console assistant runs Pi in an isolated system-Node child. It can chart authorized report data and render validated custom layouts using read-only session-scoped functions.
+- The admin console assistant runs Pi in an separate Node child with Node 24.22.3 bundled on Linux x64 and configurable system Node fallback. It can chart authorized report data and render validated custom layouts using read-only session-scoped functions.
 
 ### Removed
 

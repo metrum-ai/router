@@ -79,11 +79,8 @@ func (s *Service) runAssistantPi(ctx context.Context, cfg AssistantConfig, messa
 	if err != nil {
 		return 0, errPiUnavailable
 	}
-	node, err := exec.LookPath("node")
+	node, err := assistantNodeExecutable(dataDir, cfg.Runtime)
 	if err != nil {
-		return 0, errPiUnavailable
-	}
-	if !filepath.IsAbs(node) {
 		return 0, errPiUnavailable
 	}
 	entry, err := materializeAssistantAgent(dataDir)

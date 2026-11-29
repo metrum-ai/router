@@ -19,6 +19,7 @@ import (
 )
 
 type AssistantConfig struct {
+	Runtime            string `yaml:"runtime,omitempty" json:"runtime,omitempty"`
 	Enabled            bool   `yaml:"enabled" json:"enabled"`
 	Provider           string `yaml:"provider" json:"provider"`
 	BaseURL            string `yaml:"base_url" json:"base_url"`
@@ -81,6 +82,11 @@ func (a *AssistantConfig) defaults() {
 func (a AssistantConfig) validate() error {
 	if !a.Enabled {
 		return nil
+	}
+	switch a.Runtime {
+	case "", "auto", "embedded", "system":
+	default:
+		return errors.New("server.admin_reports.assistant.runtime must be auto, embedded, or system")
 	}
 	timeout, err := time.ParseDuration(a.Timeout)
 	u, e := url.Parse(a.BaseURL)

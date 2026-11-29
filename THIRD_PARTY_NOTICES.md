@@ -14,7 +14,7 @@ Metrum AI Router includes, builds with, or refers to the dependencies below. The
 
 ## Embedded assistant application
 
-The system-Node assistant slice embeds the Pi SDK 1.6.0 JavaScript application. Its npm inventory is tracked separately from the historical table above. The embedded archive includes an SPDX 2.3 package inventory and the third-party license texts. [Build and notice provenance](agent/PACKAGING.md)
+The Linux x64 build includes Node.js 24.22.3 and embeds its complete upstream license, available after extraction alongside the Node executable. The Linux x64 distribution also appends those terms to this notice file. The assistant embeds the Pi SDK 1.6.0 JavaScript application. Its npm inventory is tracked separately from the historical table above. The embedded archive includes an SPDX 2.3 package inventory and the third-party license texts. [Build and notice provenance](agent/PACKAGING.md)
 
 ## Dependency records
 

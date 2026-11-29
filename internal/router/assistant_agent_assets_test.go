@@ -19,6 +19,8 @@ import (
 	"testing"
 )
 
+func requireAssistantIntegration(t *testing.T) { t.Helper() }
+
 func TestMaterializeAssistantAgent(t *testing.T) {
 	dataDir := t.TempDir()
 	var wg sync.WaitGroup
@@ -108,5 +110,3 @@ func TestMaterializeAssistantAgentRejectsLinkedRuntime(t *testing.T) {
 		t.Fatal("accepted symlink instead of private agent directory")
 	}
 }
-
-func requireAssistantIntegration(t *testing.T) { t.Helper() }

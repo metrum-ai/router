@@ -22,7 +22,7 @@ server:
       timeout: 50s
 ```
 
-The system-Node preview uses Pi SDK 1.6.0 for model turns and tool execution. Install Node 24 and provide a private writable `DATA_DIR` to the router service. Each run starts with isolated Pi directories and a router-owned working directory. The child receives a short-lived credential for the local model relay. The router authenticates provider requests.
+The assistant uses Pi SDK 1.6.0 for model turns and tool execution. Untagged source builds use system Node and a prepared development agent directory as described in [assistant packaging](../agent/PACKAGING.md). Linux x64 release packages include Node 24.22.3. Provide a service-owned, private writable `DATA_DIR` on a filesystem that permits execution. The default `server.admin_reports.assistant.runtime: auto` uses embedded Node on Linux x64 and looks for system Node elsewhere. Set `system` to select Node 24 on the service PATH explicitly, or `embedded` to require the packaged runtime. An integrity failure stops the turn. Each run starts with isolated Pi directories and a router-owned working directory. The child receives a short-lived credential for the local model relay. The router authenticates provider requests.
 
 For OpenRouter, set `provider: openrouter`, `api_key_env: OPENROUTER_API_KEY`, and a model ID supported by your OpenRouter account. The default OpenRouter base URL is `https://openrouter.ai/api/v1`. Supply credentials through the router process environment. An unavailable key disables the assistant.
 
