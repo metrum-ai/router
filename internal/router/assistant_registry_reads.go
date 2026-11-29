@@ -371,6 +371,9 @@ func (s *Service) assistantRegistryRead(r *http.Request, sub adminAuthSubject, n
 	}
 	data := out.buffer.Bytes()
 	switch name {
+	case "listProviders", "getProvider":
+		data, err = assistantProviderRows(name, data)
+		projection.Root = "rows"
 	case "listModelCatalog", "listConfigGroups", "getConfigGroup":
 		data, err = richCatalogRows(name, data)
 		projection.Root = "rows"
