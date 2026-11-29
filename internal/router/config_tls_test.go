@@ -660,3 +660,97 @@ func TestTLSCredentialSentinelNeverLeavesTheConfig(t *testing.T) {
 		t.Fatal("GetCertificate must fail after a failed startup")
 	}
 }
+
+func TestInstanceACMECachePaths(t *testing.T) {
+	t.Setenv("CF_TEST", "test-only")
+	t.Setenv("MOCK_API_KEY", "test-only")
+	parent := t.TempDir()
+	t.Chdir(parent)
+	for _, test := range []struct {
+		instance, dataDir, cacheDir, expected string
+	}{
+		{"first", "", "", filepath.Join(parent, "first/tls")},
+		{"second", "state", "", filepath.Join(parent, "second/state/tls")},
+		{"third", filepath.Join(parent, "external"), "certs", filepath.Join(parent, "external/certs")},
+		{"fourth", "state", filepath.Join(parent, "shared"), filepath.Join(parent, "shared")},
+	} {
+		t.Run(test.instance, func(t *testing.T) {
+			if err := os.Mkdir(test.instance, 0700); err != nil {
+				t.Fatal(err)
+			}
+			listener := fmt.Sprintf("  tls:\n    mode: router\n    certificate_source: acme\n    acme:\n      domains: [router.example.com]\n      accept_tos: true\n      cache_dir: %q\n      dns: {provider: cloudflare, credentials: {api_token_env: CF_TEST}}\n", test.cacheDir)
+			doc := "admin:\n" + listener + strings.Replace(serveAuthCanonicalYAML(), "server:\n", fmt.Sprintf("server:\n  data_dir: %q\n", test.dataDir)+listener, 1)
+			path := filepath.Join(test.instance, "router.yaml")
+			if err := os.WriteFile(path, []byte(doc), 0600); err != nil {
+				t.Fatal(err)
+			}
+			cfg, err := LoadConfigForServe(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, tlsCfg := range []ListenerTLSConfig{cfg.Server.TLS.ListenerTLSConfig, cfg.Admin.TLS.ListenerTLSConfig} {
+				if _, err := NewListenerTLSManager(tlsCfg, "serving", "tls"); err != nil {
+					t.Fatal(err)
+				}
+				if info, err := os.Stat(filepath.Join(test.expected, "account")); err != nil || !info.IsDir() || info.Mode().Perm() != 0700 {
+					t.Fatalf("expected private ACME store under %s: %v", test.expected, err)
+				}
+				if got := tlsCfg.managerConfig("serving", "tls").Normalize().CacheDir; got != test.expected {
+					t.Errorf("cache_dir = %q, want %q", got, test.expected)
+				}
+				if tlsCfg.ACME.CacheDir != test.cacheDir {
+					t.Fatal("source cache setting was modified")
+				}
+			}
+		})
+	}
+}
+
+func TestInstanceACMECacheDatabaseBootstrap(t *testing.T) {
+	t.Setenv("MOCK_API_KEY", "test-only")
+	path := serveAuthE2EDB(t)
+	migrations, closeDB, err := ConfigControlPlaneMigrationRunner(UsageDBConfig{Driver: "sqlite", Path: path})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeDB()
+	applyConfigControlPlaneMigrationsForTest(t, migrations)
+	doc := strings.Replace(serveAuthCanonicalYAML(), "server:\n", "server:\n  data_dir: remote-host-dir\n", 1)
+	id, err := ImportCanonicalYAML(migrations.db, "staging", "tls-instance", []byte(doc), "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ActivateConfigSet(migrations.db, "staging", id, "test"); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	bootstrap := strings.Replace(serveAuthBootstrapYAML(t, path, "staging"), "server:\n", "server:\n  data_dir: local-state\n", 1)
+	configFile := filepath.Join(dir, "bootstrap.yaml")
+	if err := os.WriteFile(configFile, []byte(bootstrap), 0600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := LoadConfigForServe(configFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func(c *Config) {
+		t.Helper()
+		for _, listener := range []ListenerTLSConfig{c.Server.TLS.ListenerTLSConfig, c.Admin.TLS.ListenerTLSConfig} {
+			if got, want := listener.managerConfig("serving", "tls").CacheDir, filepath.Join(dir, "local-state", "tls"); got != want {
+				t.Fatalf("cache_dir = %q, want %q", got, want)
+			}
+		}
+	}
+	check(cfg)
+	cfg.Server.UsageDB = freshSQLiteUsageDBConfigForTest(filepath.Join(dir, "usage.sqlite"))
+	cfg.StatePath = filepath.Join(dir, "state.json")
+	svc, err := newServiceWithVerifiedFixture(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer svc.Close()
+	if err := svc.reloadActiveConfigFromDB(); err != nil {
+		t.Fatal(err)
+	}
+	check(svc.configSnapshot.Load())
+}
