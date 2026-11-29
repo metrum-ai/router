@@ -48,6 +48,8 @@ var assistantOperationPolicies = map[string]assistantOperationPolicy{
 	"getAdminReportRequestEvidence":       sensitiveData,
 	"getConfigSet":                        sensitiveData,
 	"getControlPlaneBackup":               sensitiveData,
+	"applyQuotaDefaultsMigration":         dedicatedWorkflow,
+	"planQuotaDefaultsMigration":          dedicatedWorkflow,
 	"importConfigSet":                     dedicatedWorkflow,
 	"putProvider":                         dedicatedWorkflow,
 	"registerAdminClientCredential":       dedicatedWorkflow,
