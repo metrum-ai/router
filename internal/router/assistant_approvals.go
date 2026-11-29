@@ -130,6 +130,12 @@ func (s *Service) reviewApproval(r *http.Request, sub adminAuthSubject, row cons
 	} else if p.Backup != nil {
 		return p, false
 	}
+	if adminKeyForm(op.ID) {
+		body, ok := consoleAdminKeyBody(op, p.Body)
+		if !ok || !bytes.Equal(body, p.Body) {
+			return p, false
+		}
+	}
 	if policyWriteOperation(op.ID) {
 		if !s.policyProposalAllowed(r, sub, op) {
 			return p, false
@@ -274,7 +280,7 @@ func (s *Service) claimApproval(r *http.Request, owner consoleWriteBinding, prop
 	states := []string{"pending", "applying"}
 	// Backup and posture submission have no resource revision guard. After admission,
 	// leave the outcome unknown even if the mount's replay record expires.
-	if proposal.Operation == consoleStartBackup || proposal.Operation == savePostureReport {
+	if proposal.Operation == consoleStartBackup || proposal.Operation == savePostureReport || adminKeyForm(proposal.Operation) {
 		states = []string{"pending"}
 	}
 	q := s.ownedApprovals(r, owner).Where("id = ? AND state IN ? AND expires > ?", proposal.ID, states, time.Now().UnixMilli()).Update("state", "applying")

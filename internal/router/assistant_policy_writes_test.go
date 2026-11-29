@@ -22,6 +22,8 @@ func TestMountedPolicyGovernanceConversation(t *testing.T) {
 	}
 	t.Setenv("RECOVERY_KEY_HASH", key.TokenHash)
 	s, _ := newMountedConsoleFixtureWithConfig(t, func(c string) string {
+		// This scenario confirms more operations than the default ten-write burst.
+		c = strings.Replace(c, "  admin_auth:", "  admin_api: {rate_limit: {write_burst: 64}}\n  admin_auth:", 1)
 		c = strings.Replace(c, "    basic:", `    api_keys:
       - {key_id: recovery, key_hash_env: RECOVERY_KEY_HASH, domain: "*", permissions: ["config:read"]}
     basic:`, 1)

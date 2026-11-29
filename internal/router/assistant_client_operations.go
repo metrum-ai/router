@@ -151,6 +151,9 @@ func clientTargetTag(db *gorm.DB, operation, id, credential string) (string, err
 }
 
 func (s *Service) consoleTargetETag(r *http.Request, op Operation, params map[string]string) (string, error) {
+	if op.ID == "rotateAdminKey" || op.ID == "revokeAdminKey" {
+		return s.adminKeyTargetTag(r, params["id"])
+	}
 	if consoleClientOperation(op.ID) {
 		if s.adminClients == nil {
 			return "", unavailableTool

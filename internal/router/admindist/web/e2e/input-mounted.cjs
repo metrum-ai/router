@@ -98,6 +98,27 @@ async function run() {
       await first.reload();
       if (await first.getByLabel("Issued caller token").count()) throw Error();
     } catch { throw Error("One-time browser delivery failed"); }
+    await ask(first,"Please issue an admin key");
+    await pending.getByLabel("Expiration (RFC 3339)").fill(new Date(Date.now() + 3600000).toISOString());
+    await pending.getByRole("button",{name:"Review change"}).click();
+    const adminIssue = first.getByRole("region",{name:"Proposed change"}).filter({hasText:"issueAdminKey"});
+    const confirmKey = adminIssue.getByRole("button",{name:"Confirm change"});
+    await expect(confirmKey).toBeDisabled();
+    await adminIssue.getByLabel("Destructive confirmation").fill("POST /admin/v1/admin-keys");
+    await confirmKey.click();
+    try {
+      const privateKey = first.getByRole("complementary",{name:"Issued admin key"});
+      await privateKey.waitFor();
+      if (!await privateKey.evaluate(el => {
+        const token = el.querySelector("code.block")?.textContent;
+        return token?.startsWith("rtr_admin_") && !document.querySelector('[role="log"]')?.textContent.includes(token);
+      })) throw Error();
+      await second.reload();
+      if (await second.getByLabel("Issued admin key").count()) throw Error();
+      await privateKey.getByRole("button",{name:"Dismiss token"}).click();
+      await first.reload();
+      if (await first.getByLabel("Issued admin key").count()) throw Error();
+    } catch { throw Error("Admin key browser delivery failed"); }
     await ask(first,"Please add a provider");
     await expect(pending.getByText(/router service environment on every replica/)).toBeVisible();
     await pending.getByLabel("Provider base URL").fill("https://gamma.example/v1");

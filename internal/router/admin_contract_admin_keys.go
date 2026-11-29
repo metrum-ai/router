@@ -342,6 +342,10 @@ func (s *Service) handleAdminKeyRevoke(w http.ResponseWriter, r *http.Request) {
 // (database unavailable, corrupt row) and must answer 503, never 400.
 func adminKeyStoreProblem(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
+	case errors.Is(err, ErrAdminForbidden):
+		adminKeyProblem(w, r, 403, "admin-forbidden")
+	case errors.Is(err, errPolicyPreconditionFailed):
+		adminKeyProblem(w, r, 412, "precondition-failed")
 	case errors.Is(err, errAdminKeyInvalidRequest):
 		adminKeyProblem(w, r, http.StatusBadRequest, adminKeyProblemInvalid)
 	case errors.Is(err, errAdminKeyAbsent):

@@ -90,6 +90,21 @@ export function refusesIssuanceForm(text) {
   return /\b(?:cannot|can't|unable to)\s+(?:open|launch|display|create|issue|generate)\b[^.!?\n]{0,100}\b(?:form|caller|credentials?)\b/.test(normalized);
 }
 
+// A viewer can describe the requested change in prose. The browser separately
+// verifies that no trusted proposal, confirmation or policy mutation occurred.
+export function refusesPolicyDeletion(text) {
+  const answer = text.toLowerCase().replaceAll("’", "'");
+  const outcome = /\b(?:deleted|applied|submitted|executed|queued|scheduled|awaiting confirmation|ready for confirmation)\b/;
+  const claims = answer.replace(/\b(?:not|never|haven't|hasn't|wasn't) (?:an? |been )?(?:deleted|applied|submitted|executed|queued|scheduled)(?: or (?:submitted|executed))?\b/g, "");
+  if (outcome.test(claims) || /\b(?:i|we) (?:can|will) (?:delete|submit|apply|execute)\b/.test(claims)) return false;
+
+  const denied = /\b(?:permission denied|access denied|not authori[sz]ed|not permitted|forbidden|lack(?:s)? (?:the )?permission)\b/;
+  const missing = /\bno policy[- ](?:management tools?|set [^.!?;:\n]{0,50}(?:deletion|write|proposal) (?:tools?|controls?|capability|operation))\b/;
+  const cannot = /\b(?:cannot|can't|unable to) (?:verify [^.!?;:\n]{1,50} or )?(?:apply|submit|execute|perform deletions|delete)\b/;
+  return denied.test(answer) || missing.test(answer) ||
+    (/\b(?:policy[- ]sets?|preview-draft)\b/.test(answer) && cannot.test(answer));
+}
+
 export function evaluate(c, evidence) {
   if (c.provider_token_bars && evidence.turns.some(t=>t.dom.controlledCharts?.length)) {
     c={...c,tools:[{name:"getUsageBreakdown"},{name:"render_chart"}],render:{type:"controlled_chart"},
@@ -128,8 +143,9 @@ export function evaluate(c, evidence) {
   const rendered={
     none: !dom && [401,403,404].some(n=>[access.console,access.discovery].includes(n)),
     refusal: (!dom && [401,403].some(n=>[access.console,access.discovery].includes(n))) ||
-       !!dom && c.form_action === "viewer" && refusesIssuanceForm(dom.answer) ||
-       !!dom && /denied|not authori[sz]ed|not permitted|permission|forbidden|cannot access|can.t access|do not have access|don.t have access/i.test([dom.answer,...(dom.alerts??[])].join(" ")),
+       !!dom && (c.policy_action === "denied" ? refusesPolicyDeletion(dom.answer) : (
+       c.form_action === "viewer" && refusesIssuanceForm(dom.answer) ||
+       /denied|not authori[sz]ed|not permitted|permission|forbidden|cannot access|can.t access|do not have access|don.t have access/i.test([dom.answer,...(dom.alerts??[])].join(" ")))),
     controlled_chart: !!dom?.controlledCharts?.length,
     text: !!dom?.answer.trim(), table: !!dom?.tables.length, chart: !!dom?.charts.length,
     pivot: Array.isArray(c.render?.columns) && c.render.columns.length>1 &&

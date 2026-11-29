@@ -18,7 +18,6 @@ type assistantOperationPolicy struct {
 }
 
 var (
-	keyWorkflow       = assistantOperationPolicy{Class: assistantExcluded, Reason: "Admin key management uses its dedicated credential workflow."}
 	dedicatedWorkflow = assistantOperationPolicy{Class: assistantExcluded, Reason: "Requires a dedicated administrative workflow."}
 	sensitiveData     = assistantOperationPolicy{Class: assistantExcluded, Reason: "Response may contain sensitive administrative data."}
 	bulkExport        = assistantOperationPolicy{Class: assistantExcluded, Reason: "Bulk export is outside the assistant surface."}
@@ -29,11 +28,11 @@ var (
 
 // Explicit IDs keep new operations unavailable until their policy is reviewed.
 var assistantOperationPolicies = map[string]assistantOperationPolicy{
-	"issueAdminKey":                       keyWorkflow,
-	"listAdminKeys":                       keyWorkflow,
-	"getAdminKey":                         keyWorkflow,
-	"rotateAdminKey":                      keyWorkflow,
-	"revokeAdminKey":                      keyWorkflow,
+	"issueAdminKey":                       typedProposal,
+	"listAdminKeys":                       scopedRead,
+	"getAdminKey":                         scopedRead,
+	"rotateAdminKey":                      typedProposal,
+	"revokeAdminKey":                      typedProposal,
 	"containCallerWebhook":                dedicatedWorkflow,
 	"diffConfig":                          sensitiveData,
 	"exportAdminAudit":                    bulkExport,

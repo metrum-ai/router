@@ -16,7 +16,7 @@ import (
 
 const assistantInputTool = "request_input"
 
-var assistantInputFormOperations = []string{"labelTrainingOutcome", savePostureReport, "registerAdminClientCredential", "revokeAdminClientCredential", "createAdminClient", "updateAdminClient", "createPolicySet", "replacePolicySet", "createPolicyRule", "replacePolicyRule", "createPolicyRoleMembership", "replacePolicyRoleMembership", "validateProvider", "validateConfigGroupTargets", "issueCaller", "putProject", "putRetentionPolicy", "putConfigGroup", "putProvider", "putProjectMembership", "putProjectEnvironmentMembership", "bulkConfigGroupTargets", "startConfigGroupShadow", "addConfigGroupTarget", "replaceConfigGroupTargets", "rollbackConfigGroup", "rollbackConfigSet", "updateCaller", "updateCallerQuota"}
+var assistantInputFormOperations = []string{"issueAdminKey", "rotateAdminKey", "labelTrainingOutcome", savePostureReport, "registerAdminClientCredential", "revokeAdminClientCredential", "createAdminClient", "updateAdminClient", "createPolicySet", "replacePolicySet", "createPolicyRule", "replacePolicyRule", "createPolicyRoleMembership", "replacePolicyRoleMembership", "validateProvider", "validateConfigGroupTargets", "issueCaller", "putProject", "putRetentionPolicy", "putConfigGroup", "putProvider", "putProjectMembership", "putProjectEnvironmentMembership", "bulkConfigGroupTargets", "startConfigGroupShadow", "addConfigGroupTarget", "replaceConfigGroupTargets", "rollbackConfigGroup", "rollbackConfigSet", "updateCaller", "updateCallerQuota"}
 
 type assistantInputRequest struct {
 	Operation   string                     `json:"operation"`
@@ -78,6 +78,7 @@ func (s *Service) assistantInputOperations(r *http.Request, sub adminAuthSubject
 }
 
 var assistantInputHints = map[string]string{
+	"issueAdminKey": "Supply empty params and request expires_at (RFC 3339).", "rotateAdminKey": "Supply id and request overlap (a duration such as 0s or 5m).",
 	"createPolicySet":                 "Supply empty params; request id,name,version and at least one complete indexed row: rules.0.subject_or_role, rules.0.domain, rules.0.object, rules.0.action or role_memberships.0.subject, role_memberships.0.role, role_memberships.0.domain.",
 	"createPolicyRule":                "Supply set_id. Request subject_or_role, domain, object, action.",
 	"createPolicyRoleMembership":      "Supply set_id. Request subject, role, domain.",

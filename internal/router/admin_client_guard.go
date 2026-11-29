@@ -228,7 +228,7 @@ func (s *Service) adminClientCoverage(ctx context.Context, db *gorm.DB, authoriz
 		return err
 	}
 	checked := make(map[string]bool)
-	permissionDomains := map[string]struct{}{AdminGlobalDomain: {}}
+
 	for _, credential := range credentials {
 		working := false
 		for _, principal := range principals {
@@ -249,6 +249,11 @@ func (s *Service) adminClientCoverage(ctx context.Context, db *gorm.DB, authoriz
 			}
 		}
 	}
+	return s.actorCoversAdminSubjects(ctx, authorizer, actorSubject, checked)
+}
+
+func (s *Service) actorCoversAdminSubjects(ctx context.Context, authorizer *authorizer, actorSubject string, checked map[string]bool) error {
+	permissionDomains := map[string]struct{}{AdminGlobalDomain: {}}
 	for subject := range checked {
 		permissions, err := adminImplicitPermissionsAcrossDomains(authorizer.enforcer, subject)
 		if err != nil {

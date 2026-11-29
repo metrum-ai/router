@@ -70,6 +70,9 @@ export function ConfirmationCard({ proposal }: { proposal: WriteProposal }) {
   const [phase, setPhase] = useState<"review" | "applying" | "applied" | "canceled" | "rejected">(restored === "confirmed" ? "applied" : restored === "canceled" ? "canceled" : postureInDoubt || restored === "expired" || restored === "outcome_unknown" || restored === "stale" ? "rejected" : "review");
   const phraseId = useId();
   const [backupID, setBackupID] = useState(proposal.backupID);
+  const adminKey = proposal.operation === "issueAdminKey" || proposal.operation === "rotateAdminKey";
+  const [published, setPublished] = useState(true);
+  const [keyID, setKeyID] = useState("");
   const [issued, setIssued] = useState("");
   const [typed, setTyped] = useState("");
   const [error, setError] = useState(postureInDoubt ? verifyPosture : restored === "outcome_unknown" ? "The operation outcome is unverified. Check the current resource and audit history." : restored === "expired" ? "This proposal expired." : restored === "stale" ? failure(412) : "");
@@ -95,11 +98,13 @@ export function ConfirmationCard({ proposal }: { proposal: WriteProposal }) {
         if (typeof result.valid !== "boolean" || result.valid !== response.ok) throw Error();
         setValid(result.valid);
       } else if (!response.ok) throw new AssistantStatusError(response.status);
-      if (!cancel && ((proposal.operation === "issueCaller" && response.status === 201) ||
+      if (!cancel && (((adminKey || proposal.operation === "issueCaller") && response.status === 201) ||
           (proposal.operation === "rotateCaller" && response.status === 200))) {
         const body = await response.text();
         if (body) {
-          const { token } = JSON.parse(body);
+          const { token, published, id } = JSON.parse(body);
+          if (adminKey && typeof id === "string") setKeyID(id);
+          setPublished(published !== false);
           if (typeof token === "string") setIssued(token);
         }
       }
@@ -132,8 +137,10 @@ export function ConfirmationCard({ proposal }: { proposal: WriteProposal }) {
       <pre className="max-h-56 overflow-auto whitespace-pre-wrap break-all text-sm">{proposal.body || "No request body"}</pre>
     </div>
     {issued && createPortal(
-      <aside aria-label="Issued caller token" className="fixed inset-x-4 bottom-4 z-50 space-y-3 rounded border bg-black p-4 text-white">
-        <p>Save this caller token now. It is shown once.</p>
+      <aside aria-label={adminKey ? "Issued admin key" : "Issued caller token"} className="fixed inset-x-4 bottom-4 z-50 space-y-3 rounded border bg-black p-4 text-white">
+        <p>Save this {adminKey ? "admin key" : "caller token"} now. It is shown once.</p>
+        {adminKey && keyID && <p>Key ID <code>{keyID}</code></p>}
+        {!published && <p>The key was committed. Machine credential publication is pending.</p>}
         <code className="block break-all">{issued}</code>
         <button type="button" onClick={() => setIssued("")}>Dismiss token</button>
       </aside>, document.body)}

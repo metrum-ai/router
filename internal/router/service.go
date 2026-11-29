@@ -6947,8 +6947,19 @@ func (s *Service) adminClientLifecycleRecorder(tx *gorm.DB, event adminClientLif
 // lifecycle events. Only bounded enumerations and redacted identifiers reach the
 // event row; no secret, verifier or request text is ever included.
 func (s *Service) adminKeyLifecycleRecorder(tx *gorm.DB, event adminKeyLifecycleEvent) error {
+	kind, actor, requestID := "adminkey", "", ""
+	if p, ok := PrincipalFrom(tx.Statement.Context); ok && p.Kind == "console" {
+		if err := s.checkConsoleAdminKeyEvent(tx, event, p); err != nil {
+			return err
+		}
+		meta, ok := AdminAuditMetaFrom(tx.Statement.Context)
+		if !ok || meta.Subject != p.Subject || meta.Kind != p.Kind {
+			return ErrAuthorizationUnavailable
+		}
+		kind, actor, requestID = p.Kind, p.Subject, meta.RequestID
+	}
 	return insertAdminCredentialEventTx(tx, AdminCredentialEvent{
-		Kind:         "adminkey",
+		Kind: kind, Actor: actor, RequestID: requestID,
 		Lifecycle:    event.Action,
 		CredentialID: event.KeyID,
 		Subject:      adminAuditFieldValue(event.Subject),

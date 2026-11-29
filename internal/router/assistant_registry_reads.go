@@ -86,7 +86,7 @@ func (s *Service) assistantRegistryReadDefinitions(r *http.Request, sub adminAut
 		if !ok || !assistantReviewedRead(op) || !s.assistantReadAllowed(r, sub, op) {
 			continue
 		}
-		if policyPreviewRead(op) {
+		if policyPreviewRead(op) || adminKeyRead(op) {
 			if _, bound := s.consoleSessionBinding(r, sub); !bound || s.consoleAdminMux == nil {
 				continue
 			}
@@ -273,8 +273,8 @@ func (s *Service) assistantRegistryRead(r *http.Request, sub adminAuthSubject, n
 	if err != nil {
 		return nil, err
 	}
-	if policyPreviewRead(op) {
-		return s.assistantPolicyPreview(r, sub, op, ids, projection)
+	if policyPreviewRead(op) || adminKeyRead(op) {
+		return s.assistantMountedRead(r, sub, op, ids, projection)
 	}
 	req := r.Clone(r.Context())
 	req.Method, req.Body, req.ContentLength = http.MethodGet, http.NoBody, 0

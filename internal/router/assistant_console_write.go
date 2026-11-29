@@ -53,8 +53,8 @@ func (a consoleWriteAuthenticator) Authenticate(ctx context.Context, r *http.Req
 	if !ok || d.svc != a.s || d.method != r.Method || d.path != r.URL.EscapedPath() || d.actor.Kind != "console" || d.actor.consoleDomain == "" {
 		return Principal{}, ErrNoCredential
 	}
-	// Only these two canonical routes admit a console dispatch with writes disabled.
-	if r.Pattern != "POST /admin/v1/policy-sets/{set_id}/validate" && r.Pattern != "POST /admin/v1/policy-sets/{set_id}/simulate" && !a.s.consoleWriteEnabled() {
+	// Read-only console dispatch is restricted to these canonical patterns.
+	if r.Pattern != "GET /admin/v1/admin-keys" && r.Pattern != "GET /admin/v1/admin-keys/{id}" && r.Pattern != "POST /admin/v1/policy-sets/{set_id}/validate" && r.Pattern != "POST /admin/v1/policy-sets/{set_id}/simulate" && !a.s.consoleWriteEnabled() {
 		return Principal{}, ErrNoCredential
 	}
 	return d.actor, nil
@@ -174,6 +174,9 @@ func validInputParams(op string, params map[string]string) bool {
 	if consoleClientForm(op) {
 		return len(params) == 1 && validAdminClientID(params["client"]) && validConsoleSegment(params["client"])
 	}
+	if op == "issueAdminKey" {
+		return len(params) == 0
+	}
 	if op == "putProvider" || op == "validateProvider" {
 		return len(params) == 1 && consoleResourceID.MatchString(params["provider"])
 	}
@@ -203,6 +206,9 @@ func formWritePath(op Operation, params map[string]string) (string, bool) {
 	return consoleWritePath(op.Path, params)
 }
 func consoleWriteBody(op Operation, raw json.RawMessage) (json.RawMessage, bool) {
+	if adminKeyForm(op.ID) {
+		return consoleAdminKeyBody(op, raw)
+	}
 	if _, ok := policyFormFields[op.ID]; ok {
 		return canonicalPolicyBody(op, raw)
 	}
@@ -351,7 +357,7 @@ func (s *Service) proposeConsoleWrite(r *http.Request, sub adminAuthSubject, ope
 	if _, form := policyFormFields[operationID]; form {
 		return consoleWriteProposal{}, forbiddenTool
 	}
-	if operationID == "labelTrainingOutcome" || operationID == savePostureReport || consoleClientForm(operationID) || operationID == "issueCaller" || operationID == "putProvider" || partialConfigOperation(operationID) || consoleValidation(operationID) {
+	if adminKeyForm(operationID) || operationID == "labelTrainingOutcome" || operationID == savePostureReport || consoleClientForm(operationID) || operationID == "issueCaller" || operationID == "putProvider" || partialConfigOperation(operationID) || consoleValidation(operationID) {
 		return consoleWriteProposal{}, forbiddenTool
 	}
 	if policyWriteOperation(operationID) || operationID == "rotateCaller" || operationID == "containCaller" {
@@ -547,7 +553,7 @@ func (s *Service) prepareConsoleWrite(r *http.Request, sub adminAuthSubject, ope
 // confirming browser. Other operations discard the internal response body.
 func consoleCredentialStatus(operation string) int {
 	switch operation {
-	case "issueCaller":
+	case "issueCaller", "issueAdminKey", "rotateAdminKey":
 		return http.StatusCreated
 	case "rotateCaller":
 		return http.StatusOK
@@ -677,7 +683,21 @@ func (s *Service) handleConsoleWriteApply(w http.ResponseWriter, r *http.Request
 	internal.Header.Set("Content-Type", "application/json")
 	if !consoleValidation(p.Operation) && p.Operation != savePostureReport {
 		if p.ETag != "" {
-			internal.Header.Set("If-Match", p.ETag)
+			tag := p.ETag
+			reviewed := adminKeyApprovalRevision{configTag: tag}
+			if p.Operation == "rotateAdminKey" || p.Operation == "revokeAdminKey" {
+				configTag, revision, valid := splitAdminKeyTag(tag)
+				if !valid {
+					w.WriteHeader(403)
+					return
+				}
+				tag = configTag
+				reviewed = adminKeyApprovalRevision{tag, revision}
+			}
+			if adminKeyForm(p.Operation) || p.Operation == "revokeAdminKey" {
+				internal = internal.WithContext(context.WithValue(internal.Context(), adminKeyApprovalContextKey{}, reviewed))
+			}
+			internal.Header.Set("If-Match", tag)
 		}
 		internal.Header.Set("Idempotency-Key", entry.ReplayKey)
 	}
@@ -742,6 +762,19 @@ func (s *Service) handleConsoleWriteApply(w http.ResponseWriter, r *http.Request
 		}
 	}
 	if result.issued != nil && result.status == result.credentialStatus {
+		if adminKeyForm(p.Operation) {
+			var key struct {
+				Secret    string
+				ID        string
+				Published bool
+			}
+			if json.Unmarshal(result.issued.Bytes(), &key) != nil || key.Secret == "" || !validConsoleSegment(key.ID) {
+				w.WriteHeader(503)
+				return
+			}
+			writeJSON(w, result.status, map[string]any{"token": key.Secret, "id": key.ID, "published": key.Published})
+			return
+		}
 		var issued struct {
 			Token string `json:"token"`
 		}

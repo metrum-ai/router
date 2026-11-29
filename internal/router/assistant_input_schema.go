@@ -96,6 +96,9 @@ func (s *Service) assistantInputSchema(r *http.Request, sub adminAuthSubject, op
 		}
 		return policyInputSchema(op, fields, suggestions)
 	}
+	if adminKeyForm(operation) {
+		return adminKeyInputSchema(op, fields, suggestions)
+	}
 	if consoleClientForm(operation) {
 		if !s.consoleClientAllowed(sub, op) {
 			return schema, forbiddenTool

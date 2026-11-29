@@ -151,6 +151,7 @@ authorization:
     - "p, basic:operator, *, admin:policy, read|write|activate|rollback"
     - "g, basic:operator, security-admin, *"
     - "p, basic:operator, *, admin:clients, list|get|review|create|update|enable|disable|delete|register|revoke"
+    - "p, basic:operator, *, admin:keys, list|get|issue|rotate|revoke"
 ```
 
 The policy mutation guard requires both `security-admin` membership and the explicit policy action. Policy set, rule and membership edits use `write`. Activation and rollback use their respective actions. The guard checks the operator's authority to grant each candidate permission and preserves the last enabled normal machine policy administrator. Client and credential writes require security-admin membership, explicit admin:policy write, admin:clients get, and the corresponding admin:clients action. Grant only the actions the operator should perform.

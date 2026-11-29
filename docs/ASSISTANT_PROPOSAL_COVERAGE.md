@@ -3,7 +3,7 @@
 
 # Confirmed conversation operations for #1237
 
-The console supports all 55 propose-class operations in the registry. Each path requires a mounted operation, an authenticated console session with assistant access, console writes enabled and the grants listed below.
+The console supports all 58 propose-class operations in the registry. Each path requires a mounted operation, an authenticated console session with assistant access, console writes enabled and the grants listed below.
 
 | Operation | Domain | Required object/action | Revision | Typed confirmation | Path or gap |
 |---|---|---|---|---|---|
@@ -31,6 +31,9 @@ The console supports all 55 propose-class operations in the registry. Each path 
 | `disableAdminClient` | global | admin:clients/disable | client target | yes | Bodyless |
 | `disableProvider` | global | admin:providers/write | config | no | Bodyless |
 | `enableAdminClient` | global | admin:clients/enable | client target | yes | Bodyless |
+| `issueAdminKey` | global | admin:keys/issue | config | yes | Expiry form and one-time credential |
+| `rotateAdminKey` | global | admin:keys/rotate | config and key | yes | Overlap form and one-time credential |
+| `revokeAdminKey` | global | admin:keys/revoke | config and key | yes | Confirmed revocation |
 | `issueCaller` | caller-target | admin:callers/issue | config | no | Form |
 | `labelTrainingOutcome` | global | content:training/label | capture identity | no | Private outcome form |
 | `promoteConfigGroupShadow` | global | admin:shadow/write; admin:config/write (always); admin:config/force (body.force) | config | no | Fixed body |

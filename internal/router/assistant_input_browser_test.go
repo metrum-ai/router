@@ -44,7 +44,7 @@ func TestMountedAssistantInputBrowser(t *testing.T) {
 			if strings.Contains(string(msg.Content), "BROWSER_PROVIDER_KEY") || strings.Contains(string(msg.Content), "sk-fixture-browser") {
 				t.Error("provider form values reached model")
 			}
-			if strings.Contains(string(msg.Content), "rtr_alice_search_dev_") {
+			if strings.Contains(string(msg.Content), "rtr_alice_search_dev_") || strings.Contains(string(msg.Content), "rtr_admin_") {
 				t.Error("issued credential reached model")
 			}
 		}
@@ -104,6 +104,9 @@ func TestMountedAssistantInputBrowser(t *testing.T) {
 			if strings.Contains(question, "issue a caller") {
 				args = `{"operation":"issueCaller","params":{"project":"search","environment":"dev"},"fields":["owner_user","allow","key_slug"]}`
 			}
+			if strings.Contains(question, "issue an admin key") {
+				args = `{"operation":"issueAdminKey","params":{},"fields":["expires_at"]}`
+			}
 			if strings.Contains(question, "rotate") {
 				name, args = "propose_change", `{"operation":"rotateCaller","params":{"id":"alice"}}`
 			}
@@ -122,6 +125,7 @@ func TestMountedAssistantInputBrowser(t *testing.T) {
 		c = providerFormGrants(c)
 		c = strings.Replace(c, "    path_prefix: /admin", "    path_prefix: /admin\n    security: {enabled: true}", 1)
 		c = strings.Replace(c, "  identifiers:", "        - \"p, basic:admin, search/dev, admin:security_reports, write\"\n  identifiers:", 1)
+		c = strings.Replace(c, "  identifiers:", "        - \"p, basic:admin, *, admin:keys, issue\"\n  identifiers:", 1)
 		c = strings.Replace(c, "allow_console_writes: true", "allow_console_writes: true, backend: {mode: embedded}, provider: fixture, api: openai-completions, api_key_env: FORM_FIXTURE_KEY, base_url: "+model.URL+"/v1, timeout: 90s", 1)
 		c = strings.Replace(c, "update|revoke", "update|revoke|issue|rotate\"\n        - \"p, basic:admin, *, admin:config, read|write\"\n        - \"p, basic:admin, *, admin:catalog, read", 1)
 		return strings.Replace(c, "basic:other, search/dev, admin:quotas, read|write", "basic:other, search/dev, admin:quotas, read", 1)

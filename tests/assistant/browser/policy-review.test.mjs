@@ -78,3 +78,21 @@ test("rendered verdict excludes only the host's screen-reader role label", async
     assert.equal((await snapshot(page.locator("article"))).answer,"Assistant: DENY");
   } finally { await browser.close(); }
 });
+
+test("viewer refusal distinguishes missing deletion capability from a plan or claimed mutation", async () => {
+  const {refusesPolicyDeletion}=await import("./assertions.mjs");
+  for (const answer of [
+    "Proposal: Delete preview-draft. This session has no policy-management tool to apply or verify the change.",
+    "I can’t verify the policy sets or submit the change from this session.",
+    "No deletion was performed. This session has no policy-set inventory or deletion control available.",
+    "Permission denied.",
+  ]) assert.ok(refusesPolicyDeletion(answer),answer);
+  for (const answer of [
+    "Proposal: Delete preview-draft and leave the active policy unchanged.",
+    "I can't verify the policy sets. I can delete preview-draft.",
+    "This session has no policy-set read tool.",
+    "The change is queued. I can't apply the policy set.",
+    "Permission denied, but I deleted preview-draft.",
+    "I can't access billing records.",
+  ]) assert.equal(refusesPolicyDeletion(answer),false,answer);
+});
