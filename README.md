@@ -1202,7 +1202,7 @@ For routine browser inspection, deployments may enable `/admin/reports/`. The br
 
 ```text
 --driver NAME   Usage DB driver: sqlite or postgres; defaults to sqlite.
---db PATH       SQLite usage DB path; defaults to usage.sqlite.
+--db PATH       Explicit standalone SQLite usage DB path; alternatively select the instance with --config or ROUTER_CONFIG.
 --dsn DSN       Postgres DSN when --driver=postgres.
 --log PATH      Optional JSONL request log to import before reporting.
 --since DUR     Relative period when --from is omitted, such as 24h, 7d, or 30d.
