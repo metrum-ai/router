@@ -447,7 +447,8 @@ func (m *adminV1Mount) wrap(op Operation, handler http.HandlerFunc) http.Handler
 		// Idempotency-Key replay takes precedence over the precondition: a retry of
 		// an already committed write must return its recorded response, not 412.
 		var idempotencyScope adminIdempotencyScope
-		if op.Idempotency != AdminIdempotencyNone && !m.deps.IdempotencyOn &&
+		consoleWrite := principal.Kind == "console" && adminOperationMutates(op)
+		if (op.Idempotency != AdminIdempotencyNone || consoleWrite) && !m.deps.IdempotencyOn &&
 			strings.TrimSpace(r.Header.Get("Idempotency-Key")) != "" {
 			// A client asked for replay protection the process cannot provide: refuse
 			// rather than silently running the mutation unguarded.
@@ -455,7 +456,7 @@ func (m *adminV1Mount) wrap(op Operation, handler http.HandlerFunc) http.Handler
 			finish(http.StatusServiceUnavailable, "denied", "unavailable")
 			return
 		}
-		idempotencyActive := (op.Idempotency == AdminIdempotencyStore || (principal.Kind == "console" && op.Idempotency == AdminIdempotencyNone)) && m.deps.IdempotencyOn
+		idempotencyActive := (op.Idempotency == AdminIdempotencyStore || (consoleWrite && op.Idempotency == AdminIdempotencyNone)) && m.deps.IdempotencyOn
 		if idempotencyActive {
 			key, validKey := adminIdempotencyKeyFrom(r)
 			if !validKey {
