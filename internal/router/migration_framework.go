@@ -1206,11 +1206,15 @@ func safeMigrationText(v string) string {
 // invoking the legacy usage-store initializer, so plan/status are non-serving
 // and do not silently alter application tables.
 func UsageMigrationRunner(cfg UsageDBConfig) (*migrationRunner, func() error, error) {
+	return openUsageMigrationRunner(cfg, newUsageMigrationRunner)
+}
+
+func openUsageMigrationRunner(cfg UsageDBConfig, makeRunner func(*gorm.DB) (*migrationRunner, error)) (*migrationRunner, func() error, error) {
 	db, err := openUsageDB(cfg)
 	if err != nil {
 		return nil, nil, err
 	}
-	r, err := newUsageMigrationRunner(db)
+	r, err := makeRunner(db)
 	if err != nil {
 		sqlDB, _ := db.DB()
 		if sqlDB != nil {

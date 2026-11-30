@@ -101,6 +101,7 @@ for name in AutomaticContainmentPostgresNotifiesBetweenServicesAndPersistsOnRest
     PostgresConfigRuntimeAdvisoryLocks; do
   run_case "Test$name"
 done
+run_case TestConsoleApprovalStore ASSISTANT_APPROVAL_TEST_POSTGRES_DSN
 run_case TestGovernanceLoadAuditExportPostgres GOVERNANCE_LOAD_POSTGRES_DSN
 run_case TestPolicyPostgresNotificationCommitAndScope AUTHZ_TEST_POSTGRES_DSN
 run_case TestPolicyPostgresLockCancellationAndPolling AUTHZ_TEST_POSTGRES_DSN
