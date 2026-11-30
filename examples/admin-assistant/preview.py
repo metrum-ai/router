@@ -202,6 +202,13 @@ def initialize(work, state, binary, mock_port):
         config, tokens = configure(directory, mock_port)
         prepare_catalog(directory, binary, config)
         migrate(directory, binary)
+        if os.getenv("ASSISTANT_EVAL") == "1" and os.getenv("ASSISTANT_EVAL_CONVERSATION_MIGRATOR"):
+            migrator = Path(os.environ["ASSISTANT_EVAL_CONVERSATION_MIGRATOR"]).resolve(strict=True)
+            scope = [migrator, "--scope", "assistant-conversations", "--db", "usage.sqlite", "--json"]
+            run_step([*scope, "--action", "apply"], directory, "conversation migration")
+            state_before_start = json.loads(run_step([*scope, "--action", "verify"], directory, "verify conversation migration"))
+            if state_before_start["State"] != "current":
+                raise SystemExit("conversation migration did not reach current state")
         ctl = helper(binary, "metrum-ai-routerctl")
         options = ["--offline", "--db", "config.sqlite", "--driver", "sqlite",
                    "--scope", "prod", "--actor", "preview"]

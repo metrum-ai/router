@@ -27,7 +27,7 @@ ROOT = HERE.parents[1]
 # Only accepted on the ephemeral loopback fixture.
 TEST_PASSWORD = "eval-only-dummy-local-9ae80894"
 TEST_HASH = "$2b$12$dTDN8IR1rMzAnrJWWWlTJeRGVHB0dRr.5MTm.pfAIOSnEgUXPg81q"
-CHILD_ENV = ("PATH", "HOME", "TMPDIR", "PLAYWRIGHT_BROWSERS_PATH", "LANG")
+CHILD_ENV = ("ASSISTANT_EVAL_CONVERSATION_MIGRATOR", "PATH", "HOME", "TMPDIR", "PLAYWRIGHT_BROWSERS_PATH", "LANG")
 CODE = re.compile(r"[a-zA-Z0-9._:/-]{1,120}\Z")
 
 

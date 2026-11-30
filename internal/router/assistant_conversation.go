@@ -431,7 +431,7 @@ func ConversationMigrationRunner(cfg UsageDBConfig) (*migrationRunner, func() er
 
 func newConversationMigrationRunner(db *gorm.DB) (*migrationRunner, error) {
 	migration := FinalizeMigrationDefinition(MigrationDefinition{
-		ID: 2026111629, Scope: conversationMigrationScope, Name: "isolated assistant conversations", Release: "5.1.0", SchemaVersion: 1,
+		ID: 2026111630, Scope: conversationMigrationScope, Name: "isolated assistant conversations", Release: "5.1.0", SchemaVersion: 1,
 		Checksum: MigrationChecksum("assistant-conversations.v1"), Transactional: true, MaintenanceMode: "online", RollbackClass: "restore-required",
 		HandlerKey: "assistant-conversations.create.v1@createAssistantConversationTables", PostconditionKey: "assistant-conversations.verify.v1@verifyAssistantConversationTables",
 		ExecutionMode: "transactional", LockClass: "online", TimeoutClass: "bounded",
