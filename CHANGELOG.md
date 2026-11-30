@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Serving storage, Unix sockets and TLS material now resolve from the instance config directory or `server.data_dir`, including on database refresh.
 - Resolve caller quotas from global, project, environment and caller settings, with per-limit source information.
 
 ## [5.0.0] - 2026-11-18
