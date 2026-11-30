@@ -133,7 +133,7 @@ export function InputCard({form, onProposal, refresh}: {form: InputForm; onPropo
     <h3 className="text-lg">{form.operation}</h3>
     {state !== "pending" ? <p role="status">Form {state}.</p> :
       <form ref={element} aria-label="Requested input" onSubmit={e => { e.preventDefault(); void decide(false); }} className="space-y-3">
-        {form.operation === "putProvider" && <p>Set the provider key in the router service environment on every replica, or map a deployment secret to an environment variable. Enter only the variable name here (for example, PROVIDER_API_KEY). Restart the service after changing its environment.</p>}
+        {(form.operation === "putProvider" || form.operation === "validateProvider") && <p>Set the provider key in the router service environment on every replica, or map a deployment secret to an environment variable. Enter only the variable name here (for example, PROVIDER_API_KEY). Restart the service after changing its environment.</p>}
         {(form.fields ?? []).map((f,i) => {
           const id = prefix + i;
           return <div key={f.name}><label htmlFor={id}>{f.label}{f.unit && " (" + f.unit + ")"}{f.required && " (required)"}</label>
@@ -143,7 +143,7 @@ export function InputCard({form, onProposal, refresh}: {form: InputForm; onPropo
             {errors[f.name] && <p role="alert" id={id+"-error"}>{errors[f.name]}</p>}</div>;
         })}
         {error && <p role="alert">{error}</p>}
-        <button type="submit" disabled={busy} className="rounded bg-white px-3 py-2 text-black">Review change</button>
+        <button type="submit" disabled={busy} className="rounded bg-white px-3 py-2 text-black">{form.operation === "validateConfigGroupTargets" || form.operation === "validateProvider" ? "Review validation" : "Review change"}</button>
         <button type="button" disabled={busy} className="ml-2 rounded border px-3 py-2" onClick={() => void decide(true)}>Cancel form</button>
       </form>}
   </section>;

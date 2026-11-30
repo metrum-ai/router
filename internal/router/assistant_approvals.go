@@ -116,13 +116,16 @@ func (s *Service) reviewApproval(r *http.Request, sub adminAuthSubject, row cons
 	}
 	op, ok := reg.Lookup(p.Operation)
 	policy := assistantOperationPolicies[p.Operation]
-	if !ok || op.ETagSource != AdminETagConfig || policy.Class != assistantPropose || (policy.Destructive || partialTypedConfirmation(op.ID, p.Body)) != p.Destructive || !adminOperationMutates(op) || op.Concurrency != AdminConcurrencyRevision || (op.SensitiveResponse != (consoleCredentialStatus(op.ID) != 0)) || op.Method != p.Method {
+	if !ok || (!consoleValidation(op.ID) && op.ETagSource != AdminETagConfig) || policy.Class != assistantPropose || (policy.Destructive || partialTypedConfirmation(op.ID, p.Body)) != p.Destructive || !consoleProposalContract(op) || (op.SensitiveResponse != (consoleCredentialStatus(op.ID) != 0)) || op.Method != p.Method {
 		return p, false
 	}
 	if p.Destructive && p.Phrase != op.Method+" "+p.Path {
 		return p, false
 	}
-	if partialConfigOperation(op.ID) || op.ID == "putProjectEnvironmentMembership" || op.ID == "putProvider" {
+	if op.ID == "validateConfigGroupTargets" && !s.validationCatalogAllowed(r, sub, reg) {
+		return p, false
+	}
+	if consoleValidation(op.ID) || partialConfigOperation(op.ID) || op.ID == "putProjectEnvironmentMembership" || op.ID == "putProvider" {
 		if _, ok := consoleWriteBody(op, p.Body); !ok {
 			return p, false
 		}
@@ -255,6 +258,10 @@ func (s *Service) handleConsoleApprovals(w http.ResponseWriter, r *http.Request,
 	for _, row := range rows {
 		if p, ok := s.reviewApproval(r, sub, row, reg); ok {
 			p.State = row.State
+			if row.State == "confirmed" && consoleValidation(p.Operation) && (row.Status == 200 || row.Status == 422) {
+				valid := row.Status == 200
+				p.Valid = &valid
+			}
 			if row.Expires <= time.Now().UnixMilli() {
 				switch row.State {
 				case "pending":

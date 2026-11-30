@@ -60,6 +60,10 @@ func TestMountedAssistantInputBrowser(t *testing.T) {
 		case last.Role == "tool":
 			out := string(last.Content)
 			switch {
+			case strings.Contains(out, "invalid"):
+				delta["content"] = "Validation failed."
+			case strings.Contains(out, "valid"):
+				delta["content"] = "Validation succeeded."
 			case strings.Contains(out, "submitted"):
 				delta["content"] = "Operator submitted the form."
 			case strings.Contains(out, "cancelled"):
@@ -77,6 +81,12 @@ func TestMountedAssistantInputBrowser(t *testing.T) {
 			name, args := "request_input", `{"operation":"updateCallerQuota","params":{"id":"alice"},"fields":["quota.day.requests"]}`
 			if strings.Contains(question, "add a provider") {
 				args = `{"operation":"putProvider","params":{"provider":"gamma"},"fields":["base_url","dialect","api_key_env"]}`
+			}
+			if strings.Contains(question, "validate targets") {
+				args = `{"operation":"validateConfigGroupTargets","params":{"group":"agent-default"},"fields":["targets"]}`
+			}
+			if strings.Contains(question, "validate provider") {
+				args = `{"operation":"validateProvider","params":{"provider":"preview"},"fields":["base_url","dialect"]}`
 			}
 			if strings.Contains(question, "issue a caller") {
 				args = `{"operation":"issueCaller","params":{"project":"search","environment":"dev"},"fields":["owner_user","allow","key_slug"]}`
@@ -99,7 +109,7 @@ func TestMountedAssistantInputBrowser(t *testing.T) {
 		c = providerFormGrants(c)
 		c = strings.Replace(c, "allow_console_writes: true", "allow_console_writes: true, base_url: "+model.URL+"/v1, timeout: 90s", 1)
 		c = strings.Replace(c, "      policy:\n", "      policy:\n        - \"p, basic:admin, search/dev, admin:reports, read\"\n        - \"p, basic:other, search/dev, admin:reports, read\"\n", 1)
-		c = strings.Replace(c, "update|revoke", "update|revoke|issue|rotate\"\n        - \"p, basic:admin, *, admin:config, read", 1)
+		c = strings.Replace(c, "update|revoke", "update|revoke|issue|rotate\"\n        - \"p, basic:admin, *, admin:config, read|write\"\n        - \"p, basic:admin, *, admin:catalog, read", 1)
 		return strings.Replace(c, "basic:other, search/dev, admin:quotas, read|write", "basic:other, search/dev, admin:quotas, read", 1)
 	})
 	server := httptest.NewServer(s.Handler())

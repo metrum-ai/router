@@ -15,7 +15,7 @@ import (
 
 const assistantInputTool = "request_input"
 
-var assistantInputFormOperations = []string{"issueCaller", "putProject", "putProjectEnvironmentMembership", "putProvider", "putRetentionPolicy", "updateCaller", "updateCallerQuota"}
+var assistantInputFormOperations = []string{"issueCaller", "putProject", "putProjectEnvironmentMembership", "putProvider", "putRetentionPolicy", "updateCaller", "updateCallerQuota", "validateConfigGroupTargets", "validateProvider"}
 
 type assistantInputRequest struct {
 	Operation   string                     `json:"operation"`
@@ -32,6 +32,9 @@ func (s *Service) assistantInputOperations(r *http.Request, sub adminAuthSubject
 	for _, id := range assistantInputFormOperations {
 		op, ok := registry.Lookup(id)
 		if !ok || assistantOperationPolicies[id].Class != assistantPropose {
+			continue
+		}
+		if id == "validateConfigGroupTargets" && !s.validationCatalogAllowed(r, sub, registry) {
 			continue
 		}
 		if partialConfigOperation(id) && !s.partialReadAllowed(r, sub, registry, id) {
@@ -64,6 +67,14 @@ func assistantInputDefinition(operations []string) map[string]any {
 	if slices.Contains(operations, "putProjectEnvironmentMembership") {
 		operationHints += "For an environment membership supply project and environment in params and request user_id, role and optionally status. "
 		params["project"], params["environment"] = text, text
+	}
+	if slices.Contains(operations, "validateProvider") {
+		params["provider"] = text
+		operationHints += "For validateProvider supply provider and request base_url and dialect. api_key_env is optional. "
+	}
+	if slices.Contains(operations, "validateConfigGroupTargets") {
+		params["group"] = text
+		operationHints += "For validateConfigGroupTargets supply group and request targets. "
 	}
 	if slices.Contains(operations, "putProject") {
 		operationHints += "For putProject supply project and request name, description, status, budget fields or an existing environment field. "
@@ -148,7 +159,7 @@ func waitAssistantInput(ctx context.Context, interval time.Duration, outcome fun
 			return nil, err
 		}
 		switch state {
-		case "submitted", "cancelled", "expired":
+		case "submitted", "cancelled", "expired", "valid", "invalid", "stale", "unavailable":
 			return map[string]string{"status": state}, nil
 		case "":
 		default:

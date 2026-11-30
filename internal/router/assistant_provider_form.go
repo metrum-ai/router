@@ -42,7 +42,7 @@ func providerFormField(op Operation, name string) (assistantFormField, bool) {
 
 func providerFormBody(op Operation, raw json.RawMessage) (json.RawMessage, bool) {
 	var fields map[string]json.RawMessage
-	if len(raw) > 8192 || json.Unmarshal(raw, &fields) != nil || fields["api_key_env"] == nil {
+	if len(raw) > 8192 || json.Unmarshal(raw, &fields) != nil || (op.ID == "putProvider" && fields["api_key_env"] == nil) || (op.ID == "validateProvider" && (fields["base_url"] == nil || fields["dialect"] == nil)) {
 		return nil, false
 	}
 	for name, data := range fields {
@@ -58,16 +58,16 @@ func providerFormBody(op Operation, raw json.RawMessage) (json.RawMessage, bool)
 	return body, err == nil
 }
 
-func (s *Service) providerInputSchema(r *http.Request, sub adminAuthSubject, params map[string]string, fields []string, suggestions map[string]json.RawMessage) (assistantFormSchema, error) {
+func (s *Service) providerInputSchema(r *http.Request, sub adminAuthSubject, operation string, params map[string]string, fields []string, suggestions map[string]json.RawMessage) (assistantFormSchema, error) {
 	var schema assistantFormSchema
-	if !validInputParams("putProvider", params) || len(suggestions) > 0 || len(fields) > 3 || !slices.Contains(fields, "api_key_env") {
+	if !validInputParams(operation, params) || len(suggestions) > 0 || len(fields) > 3 || (operation == "putProvider" && !slices.Contains(fields, "api_key_env")) || (operation == "validateProvider" && (!slices.Contains(fields, "base_url") || !slices.Contains(fields, "dialect"))) {
 		return schema, invalidToolArgs
 	}
 	reg, err := s.adminV1ProductionRegistry()
 	if err != nil {
 		return schema, unavailableTool
 	}
-	op, ok := reg.Lookup("putProvider")
+	op, ok := reg.Lookup(operation)
 	if !ok || op.Domain != AdminDomainGlobal || len(op.ExtraChecks) != 0 || assistantOperationPolicies[op.ID].Class != assistantPropose {
 		return schema, forbiddenTool
 	}

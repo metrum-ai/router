@@ -71,8 +71,8 @@ func (s *Service) assistantInputSchema(r *http.Request, sub adminAuthSubject, op
 	if _, _, denied := s.reportsAuthorize(r, sub, "admin:assistant", "use", false); denied {
 		return schema, forbiddenTool
 	}
-	if operation == "putProvider" {
-		return s.providerInputSchema(r, sub, params, fields, suggestions)
+	if operation == "putProvider" || operation == "validateProvider" {
+		return s.providerInputSchema(r, sub, operation, params, fields, suggestions)
 	}
 	if !slices.Contains(assistantInputFormOperations, operation) {
 		return schema, forbiddenTool
@@ -85,6 +85,9 @@ func (s *Service) assistantInputSchema(r *http.Request, sub adminAuthSubject, op
 		return schema, unavailableTool
 	}
 	op, ok := reg.Lookup(operation)
+	if ok && operation == "validateConfigGroupTargets" && consoleProposalContract(op) && assistantOperationPolicies[op.ID].Class == assistantPropose {
+		return s.validationTargetSchema(r, sub, reg, op, params, fields, suggestions)
+	}
 	if ok && partialConfigOperation(operation) && assistantOperationPolicies[operation].Class == assistantPropose {
 		return s.partialConfigSchema(r, sub, reg, op, params, fields, suggestions)
 	}
@@ -412,6 +415,17 @@ func (f assistantFormField) value(raw json.RawMessage) (any, string) {
 				return nil, "invalid-choice"
 			}
 			seen[v] = true
+		}
+		if f.Name == "targets" {
+			if len(values) > maxAdminGroupTargets {
+				return nil, "invalid-choice"
+			}
+			targets := make([]validationCatalogTarget, 0, len(values))
+			for _, v := range values {
+				provider, ref, _ := strings.Cut(v, "/")
+				targets = append(targets, validationCatalogTarget{provider, ref})
+			}
+			return targets, ""
 		}
 		return values, ""
 	case "key-value":

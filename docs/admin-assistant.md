@@ -47,3 +47,5 @@ To change an environment membership, specify the project and environment. Review
 To edit a project, specify the project ID and the fields to change. The form supports the project name, description, status, budget limits and alert thresholds, and fields on existing environments. It requires project and budget read access as well as the grants for the change. Changes involving a budget or a non-active status require typed confirmation.
 
 To edit retention, select the policy fields or existing data class to change. The form uses configuration read access to prefill the declaration. A change that permits more deletion requires the retention force grant and typed confirmation. Unedited declarations keep their configured values and inheritance.
+
+To validate a provider declaration or a group's target selection, open the validation form, review the input and choose **Run validation**. Provider validation uses the provider write grant. Target validation uses configuration write access and catalog read access. The console reports whether the mounted validator accepted the input. A configuration revision change makes the request stale and requires a new review.

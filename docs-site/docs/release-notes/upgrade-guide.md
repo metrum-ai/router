@@ -1539,3 +1539,5 @@ Before changing a provider credential reference through the console, provision t
 Environment membership changes in chat use the existing target-domain membership write grant and the confirmed console write flag.
 
 Project and retention forms read the current declaration to prepare partial edits. Project operators need the corresponding project and budget read grants. Retention operators need configuration read access, retention write access and the force grant when shortening retention.
+
+Provider and target validation in chat use the existing console write gate and form and approval stores. Validation returns an accepted or rejected result and retains the current configuration revision.
