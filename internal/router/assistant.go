@@ -20,16 +20,17 @@ import (
 )
 
 type AssistantConfig struct {
-	AllowConsoleWrites bool   `yaml:"allow_console_writes" json:"allow_console_writes"`
-	Enabled            bool   `yaml:"enabled" json:"enabled"`
-	Provider           string `yaml:"provider" json:"provider"`
-	BaseURL            string `yaml:"base_url" json:"base_url"`
-	Model              string `yaml:"model" json:"model"`
-	APIKeyEnv          string `yaml:"api_key_env" json:"api_key_env"`
-	MaxTokens          int    `yaml:"max_tokens" json:"max_tokens"`
-	RequestsPerMinute  int    `yaml:"requests_per_minute" json:"requests_per_minute"`
-	DailyTokenBudget   int    `yaml:"daily_token_budget" json:"daily_token_budget"`
-	Timeout            string `yaml:"timeout" json:"timeout"`
+	AllowConsoleWrites bool                   `yaml:"allow_console_writes" json:"allow_console_writes"`
+	Backend            AssistantBackendConfig `yaml:"backend,omitempty" json:"backend,omitempty"`
+	Enabled            bool                   `yaml:"enabled" json:"enabled"`
+	Provider           string                 `yaml:"provider" json:"provider"`
+	BaseURL            string                 `yaml:"base_url" json:"base_url"`
+	Model              string                 `yaml:"model" json:"model"`
+	APIKeyEnv          string                 `yaml:"api_key_env" json:"api_key_env"`
+	MaxTokens          int                    `yaml:"max_tokens" json:"max_tokens"`
+	RequestsPerMinute  int                    `yaml:"requests_per_minute" json:"requests_per_minute"`
+	DailyTokenBudget   int                    `yaml:"daily_token_budget" json:"daily_token_budget"`
+	Timeout            string                 `yaml:"timeout" json:"timeout"`
 }
 
 func (a *AssistantConfig) defaults() {
@@ -78,8 +79,27 @@ func (a AssistantConfig) validate() error {
 	}
 	timeout, err := time.ParseDuration(a.Timeout)
 	u, e := url.Parse(a.BaseURL)
-	if (a.Provider != "openai" && a.Provider != "openrouter") || err != nil || timeout <= 0 || timeout > 5*time.Minute || e != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") || u.User != nil || a.MaxTokens <= 0 || a.MaxTokens > 32768 || a.RequestsPerMinute <= 0 || a.DailyTokenBudget <= 0 {
-		return errors.New("invalid server.admin_reports.assistant endpoint, timeout or limits")
+	if err != nil || timeout <= 0 || timeout > 5*time.Minute || a.MaxTokens <= 0 || a.MaxTokens > 32768 || a.RequestsPerMinute <= 0 || a.DailyTokenBudget <= 0 {
+		return errors.New("invalid server.admin_reports.assistant timeout or limits")
+	}
+	switch a.Backend.Mode {
+	case "external_service":
+		if a.Backend.ExternalService == nil {
+			return errors.New("external_service backend configuration is required")
+		}
+		return a.Backend.ExternalService.validate()
+	case "", "embedded", "disabled":
+		if a.Backend.ExternalService != nil {
+			return errors.New("external_service settings require external_service mode")
+		}
+	default:
+		return errors.New("invalid assistant backend mode")
+	}
+	if a.Backend.Mode == "disabled" {
+		return nil
+	}
+	if (a.Provider != "openai" && a.Provider != "openrouter") || e != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") || u.User != nil {
+		return errors.New("invalid server.admin_reports.assistant endpoint")
 	}
 	if u.RawQuery != "" || u.Fragment != "" || (u.Scheme == "http" && u.Hostname() != "localhost" && !net.ParseIP(u.Hostname()).IsLoopback()) {
 		return errors.New("assistant base URL requires HTTPS or loopback HTTP and no query or fragment")
@@ -87,7 +107,16 @@ func (a AssistantConfig) validate() error {
 	return nil
 }
 
-func (a AssistantConfig) available() bool { return a.Enabled && os.Getenv(a.APIKeyEnv) != "" }
+func (a AssistantConfig) available() bool {
+	if !a.Enabled || a.Backend.Mode == "disabled" {
+		return false
+	}
+	if a.Backend.Mode == "external_service" {
+		c := a.Backend.ExternalService
+		return c != nil && len(os.Getenv(c.SigningKeyEnv)) >= 32
+	}
+	return os.Getenv(a.APIKeyEnv) != ""
+}
 
 type assistantLimits struct {
 	mu               sync.Mutex
@@ -248,7 +277,11 @@ func (s *Service) handleAssistant(w http.ResponseWriter, r *http.Request, prefix
 			s.handleAdminSecurityCSRFToken(w, r, prefix)
 			return
 		}
-		writeJSON(w, 200, map[string]any{"version": "1.90.2", "mode": "sse", "agents": map[string]any{"default": map[string]string{"name": "Router assistant", "description": "Console assistant"}}})
+		runtimeMode := "embedded-go"
+		if a.Backend.Mode == "external_service" {
+			runtimeMode = "external-service"
+		}
+		writeJSON(w, 200, map[string]any{"version": "1.90.2", "mode": "sse", "runtime": map[string]any{"mode": runtimeMode, "state": "ready"}, "agents": map[string]any{"default": map[string]string{"name": "Router assistant", "description": "Console assistant"}}})
 	case "/api/assistant/run", "/api/assistant/agent/default/run":
 		if r.Method != "POST" {
 			w.Header().Set("Allow", "POST")

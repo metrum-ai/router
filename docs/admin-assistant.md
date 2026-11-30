@@ -37,3 +37,21 @@ The same signed-in subject, identity source and domain can review and confirm th
 Console input forms use schema version 1 of the independent `assistant-inputs` migration. An authenticated browser retrieves its forms at `GET /admin/api/assistant/forms`. Submitting or cancelling uses a fresh same-origin CSRF token. Submission stores a proposal bound to the configuration revision at form creation. A separate browser confirmation applies it through the mounted admin operation. The owner, issuer, login mechanism, domain and runtime scope must match on restore. Forms expire after at most five minutes.
 
 Provider credentials use an environment variable or secret reference provisioned on the router host. Secret controls are private browser inputs. Durable forms accept references only and never send secret values to the model.
+
+### External AG-UI service
+
+The embedded Go backend is the default. To delegate assistant turns to an operator-managed service, set the following fields under `server.admin_reports.assistant` and provide the signing secret in the router environment.
+
+```yaml
+enabled: true
+backend:
+  mode: external_service
+  external_service:
+    url: https://assistant.example.org/run
+    signing_key_env: ROUTER_AGUI_SIGNING_KEY
+    timeout: 30s
+```
+
+Use a dedicated, randomly generated secret of at least 32 bytes. The service must validate the HS256 bearer assertion against that key. Verify the issuer `router-assistant`, audience equal to the full endpoint URL, scope `ag-ui:run`, thread ID in the subject, run ID in the token ID, expiry, and SHA-256 of the exact request body in `body_sha256`. Reject reused run IDs until expiry. The router signs each round separately and refuses redirects. Rotate the shared key on both sides together.
+
+The router authenticates the console session and sends filtered conversation messages and the tools available for the current round. The service returns AG-UI events over SSE. The router validates the complete round before reading a report or publishing a chart. Scoped report results are sent to the service for continuation. The router retains its daily admission reservation for external turns because the service supplies no trusted token count. Discovery identifies the selected backend. Set `backend.mode: disabled` to turn off assistant routes.
