@@ -157,6 +157,7 @@ def main():
             listen = "127.0.0.1:" + str(free_port())
             router_url = "http://" + listen
             config = f'''server:
+  quota_defaults: {{day: {{requests: 1000}}}}
   listen: "{listen}"
   identifiers: {{mode: passthrough}}
   default_model_group: chat
