@@ -455,7 +455,7 @@ func (m *adminV1Mount) wrap(op Operation, handler http.HandlerFunc) http.Handler
 			finish(http.StatusServiceUnavailable, "denied", "unavailable")
 			return
 		}
-		idempotencyActive := op.Idempotency == AdminIdempotencyStore && m.deps.IdempotencyOn
+		idempotencyActive := (op.Idempotency == AdminIdempotencyStore || (principal.Kind == "console" && op.Idempotency == AdminIdempotencyNone)) && m.deps.IdempotencyOn
 		if idempotencyActive {
 			key, validKey := adminIdempotencyKeyFrom(r)
 			if !validKey {

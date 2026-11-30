@@ -27,6 +27,7 @@ type Principal struct {
 	Kind                 string
 	CredentialID         string
 	Issuer               string
+	consoleDomain        string
 	containmentNonce     string
 	containmentBodyHash  string
 	containmentRetention time.Duration
