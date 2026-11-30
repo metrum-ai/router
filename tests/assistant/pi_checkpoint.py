@@ -39,4 +39,7 @@ def continued_checkpoint(before, after):
         seen.add(entry_id)
         parent = entry_id
     roles = [entry[2] for entry in appended if entry[2]]
-    return bool(roles) and roles[0] == "user" and roles[-1] == "assistant"
+    # The native CLI may record its active system prompt again on resume.
+    if roles[:1] == ["system"]:
+        roles = roles[1:]
+    return len(roles) >= 2 and roles[0] == "user" and roles[-1] == "assistant"
