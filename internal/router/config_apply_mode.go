@@ -95,6 +95,8 @@ func joinConfigPath(a, b string) string {
 
 func restartReason(path string) string {
 	switch {
+	case path == "server.admin_reports.assistant.allow_console_writes":
+		return "First enablement requires a restart to mount the confirmation routes. Disabling takes effect on active configuration reload, including pending confirmations."
 	case strings.HasPrefix(path, "admin."), strings.HasPrefix(path, "server.listen"), strings.HasPrefix(path, "server.tls"), strings.HasPrefix(path, "server.admin."):
 		return "Listener binding and TLS trust are initialized before the serving process starts."
 	case strings.HasPrefix(path, "server.usage_db"), strings.HasPrefix(path, "server.config_source"):

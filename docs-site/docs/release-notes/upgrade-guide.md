@@ -9,6 +9,10 @@ doc_type: reference
 
 Check the active configuration for every caller, including suspended and expired callers. Set a finite global, project, environment, or caller quota, or explicitly declare an unlimited policy. Use the installation's required limits. For example, `server.quota_defaults.month.tokens: 2000000` caps each inheriting caller at two million tokens per month. Stage and validate a copy of the configuration before activation. Retain the previous configuration for rollback.
 
+## Enabling and disabling assistant writes
+
+Confirmed console writes default to off. Set `server.admin_reports.assistant.allow_console_writes` to true on a database-backed router with the assistant enabled. Restart the router after first enabling this setting so it mounts the confirmation routes. To disable writes, set it to false and activate the configuration. On reload the running router rejects new proposals and pending confirmations, even for operators who retain the write grant. Plan for a restart when enabling writes again.
+
 ## Caller metadata and scoped edits
 
 Existing callers load with empty descriptive labels. To delegate caller edits, grant the operator `admin:callers` action `update` on the intended project/environment and, for scoped API keys, enable `admin:callers:update`. Existing credentials continue to work. No database migration is required.
@@ -20,6 +24,8 @@ The source tree no longer includes the Compose bundles or their upgrade scripts.
 ## Issuing honeytokens with v5.1.0
 
 Upgrade the admin server before issuing database-backed honeytokens with the new CLI. Older servers reject the new activation route. A failed or timed-out activation may leave a secured file. Check caller status before retrying with a fresh output path.
+
+Set `server.admin_reports.assistant.allow_console_writes: true` on a database-backed deployment to enable proposals for caller edits, quota changes and revocations. The default is `false`. An operator needs the corresponding `admin:callers/update`, `admin:quotas/write` or `admin:callers/revoke` grant for the target domain. Quota changes also use a quota read to preserve the other limits. The confirmation card shows the operation, resource, revision and proposed values. Revocation requires typing the displayed phrase. If the revision changes, request a new proposal and review the updated values.
 
 ## v5.1.0 console bookmarks and proxy paths
 
