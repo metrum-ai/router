@@ -157,7 +157,7 @@ type GroupTargetsWriteRequest struct {
 	IdempotencyKey   string
 	ExpectedRevision *int64
 	Action           string // one of the group_* change-event actions
-	auditDetail      string
+	shadowRunID      string
 }
 
 // GroupTargetsWriteResult is the write (or dry-run) outcome.
@@ -342,6 +342,9 @@ func loadConfigAdminRuntime(tx *gorm.DB, runtimeScope string) (configAdminRuntim
 func activateConfigSetGuardedTx(tx *gorm.DB, runtimeScope, newSetID string, guardRevision int64, now time.Time) (int64, error) {
 	var target configSetRow
 	if err := tx.Where("id = ? AND runtime_scope = ?", newSetID, runtimeScope).First(&target).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return 0, configAdminError(404, "config-set-not-found", "the requested configuration set does not exist in this runtime scope")
+		}
 		return 0, fmt.Errorf("load target config set: %w", err)
 	}
 	if target.ValidationStatus != "valid" {
@@ -750,6 +753,17 @@ func WriteGroupTargets(db *gorm.DB, runtimeScope string, req GroupTargetsWriteRe
 			if err != nil {
 				return err
 			}
+			var auditDetail string
+			if req.shadowRunID != "" {
+				update := tx.Exec(`UPDATE router_config_shadow_runs SET status = ?, stopped_at = CASE WHEN stopped_at = '' THEN ? ELSE stopped_at END, promoted_set_id = ? WHERE runtime_scope = ? AND group_name = ? AND run_id = ? AND status IN (?,?)`, shadowRunStatusPromoted, now.UTC().Format(time.RFC3339Nano), newSetID, runtimeScope, group, req.shadowRunID, shadowRunStatusActive, shadowRunStatusStopped)
+				if update.Error != nil {
+					return update.Error
+				}
+				if update.RowsAffected != 1 {
+					return configAdminError(409, "shadow-conflict", "shadow run changed during promotion")
+				}
+				auditDetail = "shadow_run=" + req.shadowRunID
+			}
 			if _, err := insertConfigChangeEventTx(tx, runtimeScope, newSetID, action, actor, revision, configChangeEventMeta{
 				Audit:          audit,
 				BeforeHash:     adminAuditHash(raw),
@@ -760,7 +774,7 @@ func WriteGroupTargets(db *gorm.DB, runtimeScope string, req GroupTargetsWriteRe
 				Forced:         req.Force,
 				IdempotencyKey: req.IdempotencyKey,
 				RequestHash:    requestHash,
-				Detail:         req.auditDetail,
+				Detail:         auditDetail,
 				BeforeTargets:  before,
 				AfterTargets:   after,
 			}, now); err != nil {
@@ -1055,6 +1069,10 @@ func lookupIdempotentGroupWrite(tx *gorm.DB, runtimeScope, key, requestHash, gro
 // (default: the set active before the last change to this group), as a new
 // copy-on-write set. One call, fully audited.
 func RollbackGroup(db *gorm.DB, runtimeScope, group, fromSetID, reason, actor string, audit AdminAuditMeta, now time.Time) (*GroupTargetsWriteResult, error) {
+	return rollbackGroupAtRevision(db, runtimeScope, group, fromSetID, reason, actor, audit, nil, now)
+}
+
+func rollbackGroupAtRevision(db *gorm.DB, runtimeScope, group, fromSetID, reason, actor string, audit AdminAuditMeta, expected *int64, now time.Time) (*GroupTargetsWriteResult, error) {
 	if db == nil {
 		return nil, configAdminError(409, "config_source_mode_file", "the router serves configuration from a YAML file; enable server.config_source.mode: database and import the current YAML to use Admin API writes")
 	}
@@ -1075,6 +1093,9 @@ func RollbackGroup(db *gorm.DB, runtimeScope, group, fromSetID, reason, actor st
 		if err != nil {
 			return err
 		}
+		if expected != nil && *expected != state.Revision {
+			return &ConfigAdminError{Status: 412, Type: "config-revision-conflict", Message: "If-Match revision is stale", Revision: state.Revision}
+		}
 		sourceSet := strings.TrimSpace(fromSetID)
 		if sourceSet == "" {
 			// Default: the set active before the most recent change to this
@@ -1092,6 +1113,13 @@ func RollbackGroup(db *gorm.DB, runtimeScope, group, fromSetID, reason, actor st
 				return configAdminError(409, "group-rollback-unavailable", "no prior configuration set is recorded for this group")
 			}
 			sourceSet = events[0].PrevConfigSet
+		}
+		var sourceCount int64
+		if err := tx.Model(&configSetRow{}).Where("id = ? AND runtime_scope = ?", sourceSet, runtimeScope).Count(&sourceCount).Error; err != nil {
+			return err
+		}
+		if sourceCount != 1 {
+			return configAdminError(404, "config-set-not-found", "the requested prior configuration set does not exist")
 		}
 		sourceRaw, err := ExportCanonicalYAML(tx, sourceSet)
 		if err != nil {

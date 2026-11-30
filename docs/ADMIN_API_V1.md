@@ -36,6 +36,8 @@ object and action in the spec (`x-admin-object`, `x-admin-action`), and an
 operation that needs two decisions declares both (shadow promotion requires
 `admin:shadow/write` **and** `admin:config/write`).
 
+Group rollback and shadow start, stop and promotion check the reviewed revision again inside the transaction. A successful shadow promotion commits its configuration revision, shadow run status and audit record together.
+
 ### Domains
 
 The authorization domain is always an explicit target, never a request header.

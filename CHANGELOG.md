@@ -16,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Group rollback and shadow start, stop and promotion recheck the reviewed configuration revision inside the write transaction. Promotion commits the target activation, shadow status and audit together.
+
 - Secure honeytoken output before activating the caller in file or database configuration.
 
 ### Changed
