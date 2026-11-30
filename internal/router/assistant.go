@@ -19,7 +19,11 @@ import (
 	"time"
 )
 
+const assistantResponsesRounds = 2
+
 type AssistantConfig struct {
+	API               string                 `yaml:"api,omitempty" json:"api,omitempty"`
+	ReasoningEffort   string                 `yaml:"reasoning_effort,omitempty" json:"reasoning_effort,omitempty"`
 	Backend           AssistantBackendConfig `yaml:"backend,omitempty" json:"backend,omitempty"`
 	Enabled           bool                   `yaml:"enabled" json:"enabled"`
 	Provider          string                 `yaml:"provider" json:"provider"`
@@ -46,6 +50,12 @@ func (a *AssistantConfig) defaults() {
 		case "openrouter":
 			a.BaseURL = "https://openrouter.ai/api/v1"
 		}
+	}
+	if a.API == "" && a.Provider == "openai" && strings.TrimRight(a.BaseURL, "/") == "https://api.openai.com/v1" && (a.Backend.Mode == "" || a.Backend.Mode == "embedded") {
+		a.API = "openai-responses"
+	}
+	if a.API == "openai-responses" && a.ReasoningEffort == "" {
+		a.ReasoningEffort = "medium"
 	}
 	if a.Model == "" {
 		a.Model = "gpt-6-luna"
@@ -83,6 +93,22 @@ func (a AssistantConfig) validate() error {
 	if a.Backend.Mode != "external_process" && a.Backend.ExternalProcess != nil {
 		return errors.New("external_process settings require external_process mode")
 	}
+	if a.API != "" && a.API != "openai-completions" && a.API != "openai-responses" {
+		return errors.New("invalid embedded assistant API")
+	}
+	if a.API == "openai-responses" && a.Backend.Mode != "" && a.Backend.Mode != "embedded" {
+		return errors.New("embedded Responses requires the embedded assistant backend")
+	}
+	if a.ReasoningEffort != "" {
+		switch a.ReasoningEffort {
+		case "low", "medium", "high":
+		default:
+			return errors.New("invalid embedded assistant reasoning effort")
+		}
+		if a.API != "openai-responses" {
+			return errors.New("reasoning effort requires the Responses API")
+		}
+	}
 	switch a.Backend.Mode {
 	case "external_process":
 		if a.Backend.ExternalService != nil {
@@ -109,6 +135,12 @@ func (a AssistantConfig) validate() error {
 	}
 	if u.RawQuery != "" || u.Fragment != "" || (u.Scheme == "http" && u.Hostname() != "localhost" && !net.ParseIP(u.Hostname()).IsLoopback()) {
 		return errors.New("assistant base URL requires HTTPS or loopback HTTP and no query or fragment")
+	}
+	if a.API == "openai-responses" {
+		official := map[string]string{"OPENAI_API_KEY": "api.openai.com", "OPENROUTER_API_KEY": "openrouter.ai"}
+		if host := official[a.APIKeyEnv]; host != "" && (u.Scheme != "https" || !strings.EqualFold(u.Host, host)) {
+			return errors.New("built-in provider credentials require their official HTTPS origin")
+		}
 	}
 	return nil
 }

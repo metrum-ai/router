@@ -3,13 +3,15 @@
 
 # Console assistant HTTP runtime
 
-The serving listener can provide text turns over the AG-UI event stream. Enable browser reports and configure a dedicated chat-completions provider under `server.admin_reports.assistant`. The runtime is disabled by default. The Go binary makes the provider request directly.
+The serving listener can provide text turns over the AG-UI event stream. Enable browser reports and configure a dedicated model provider under `server.admin_reports.assistant`. The runtime is disabled by default. The Go binary makes the provider request directly.
 
 ```yaml
 assistant:
   enabled: true
   provider: openai
   model: gpt-6-luna
+  api: openai-responses
+  reasoning_effort: medium
   base_url: https://api.openai.com/v1
   api_key_env: ROUTER_ASSISTANT_API_KEY
   max_tokens: 2048
@@ -17,6 +19,8 @@ assistant:
   daily_token_budget: 500000
   timeout: 50s
 ```
+
+The embedded backend uses the stateless Responses API for the official OpenAI endpoint. The model receives only session-authorized function tools. Eino replays inline reasoning and completed tool calls in order. The router meters each response and bounds the final answer within the original allowance. Reasoning effort can be low, medium, or high. Custom endpoints and OpenRouter keep Chat Completions unless configured with `api: openai-responses`. Use a dedicated credential environment variable for a custom Responses endpoint.
 
 The configured environment variable supplies the credential. OpenRouter is also supported. Use HTTPS for remote endpoints or HTTP on loopback. Rate and token budgets are shared across assistant requests in one router process. The router reserves input bytes plus the configured output allowance before each turn, and reconciles the reservation when the provider returns usage. A restart clears the in-memory counters.
 

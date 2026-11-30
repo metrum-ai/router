@@ -54,11 +54,30 @@ func (s *Service) runAssistantProcess(ctx context.Context, cfg AssistantConfig, 
 	if cfg.Backend.ExternalProcess.validate() != nil {
 		return "", 0, errAssistantConfig
 	}
+	tools, call, err := assistantScopedModelTools(defs, read, publish)
+	if err != nil {
+		return "", 0, err
+	}
+	used := 0
+	run := assistantPiRun{external: cfg.Backend.ExternalProcess, provider: cfg.Provider, usage: &used, Model: cfg.Model, Messages: messages, Tools: tools, MaxTokens: cfg.MaxTokens, MaxRounds: 2, MaxToolCalls: 2}
+	var answer strings.Builder
+	err = executeAssistantRPC(ctx, s.cfg.InstanceBaseDir(), run, call, func(text string) { answer.WriteString(text) })
+	if err != nil {
+		return "", used, err
+	}
+	if answer.Len() == 0 || answer.Len() > assistantModelBytes {
+		return "", used, errAssistantModel
+	}
+	safe, err := assistantFilterText(answer.String())
+	return safe, used, err
+}
+
+func assistantScopedModelTools(defs []any, read func(string, string) (string, error), publish func(string, any) error) ([]map[string]any, func(string, json.RawMessage) (any, error), error) {
 	tools := make([]map[string]any, 0, len(defs)+1)
 	for _, def := range defs {
 		fn, ok := def.(map[string]any)
 		if !ok {
-			return "", 0, errAssistantConfig
+			return nil, nil, errAssistantConfig
 		}
 		tools = append(tools, fn)
 	}
@@ -108,18 +127,7 @@ func (s *Service) runAssistantProcess(ctx context.Context, cfg AssistantConfig, 
 		envelope["toolCallId"], _ = json.Marshal(ref)
 		return envelope, nil
 	}
-	used := 0
-	run := assistantPiRun{external: cfg.Backend.ExternalProcess, provider: cfg.Provider, usage: &used, Model: cfg.Model, Messages: messages, Tools: tools, MaxTokens: cfg.MaxTokens, MaxRounds: 2, MaxToolCalls: 2}
-	var answer strings.Builder
-	err := executeAssistantRPC(ctx, s.cfg.InstanceBaseDir(), run, call, func(text string) { answer.WriteString(text) })
-	if err != nil {
-		return "", used, err
-	}
-	if answer.Len() == 0 || answer.Len() > assistantModelBytes {
-		return "", used, errAssistantModel
-	}
-	safe, err := assistantFilterText(answer.String())
-	return safe, used, err
+	return tools, call, nil
 }
 
 // Seed a private Pi session with the filtered prior turns; the final user message

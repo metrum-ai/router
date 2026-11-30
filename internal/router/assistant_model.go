@@ -177,6 +177,22 @@ func (s *Service) runAssistantModelWithReads(ctx context.Context, cfg AssistantC
 			defer cancel()
 		}
 	case "", "embedded":
+		if cfg.API == "openai-responses" {
+			tools, call, err := assistantScopedModelTools(defs, read, publish)
+			if err != nil {
+				return "", 0, err
+			}
+			var result strings.Builder
+			used, err := s.runEmbeddedAssistant(ctx, cfg, history[1:], tools, call, func(text string) { result.WriteString(text) })
+			if err != nil {
+				return "", used, err
+			}
+			if result.Len() == 0 || result.Len() > assistantModelBytes {
+				return "", used, errAssistantModel
+			}
+			safe, err := assistantFilterText(result.String())
+			return safe, used, err
+		}
 		if cfg.Provider != "openai" && cfg.Provider != "openrouter" {
 			return "", 0, errAssistantConfig
 		}

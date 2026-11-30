@@ -5,6 +5,8 @@ doc_type: reference
 
 # Upgrade Guide
 
+The embedded console assistant uses the Responses API with medium reasoning at the official OpenAI endpoint. Custom endpoints retain their existing protocol. To explicitly select a protocol, set `server.admin_reports.assistant.api` to `openai-responses` or `openai-completions`. For a rollback to a version before these settings, remove `api` and `reasoning_effort` before restarting.
+
 Operators using external Pi must install Pi 1.6.0 and select its absolute CLI path and operator model configuration. Discovery can return HTTP 202 during the capability probe. Clients should honor the retry interval and check readiness before sending a turn.
 
 The console assistant continues to use the embedded Go backend by default. To enable an external AG-UI service, configure an HTTPS endpoint and a dedicated request-signing key under `server.admin_reports.assistant.backend`. The existing console login, CSRF and report grants apply. To switch back, remove the backend block.

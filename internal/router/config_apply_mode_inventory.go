@@ -839,6 +839,8 @@ var configApplyModeInventory = map[string]string{
 	"server.admin_reports.assistant.backend.external_service.url":                                     "hot_reload",
 	"server.admin_reports.assistant.backend.external_service.signing_key_env":                         "hot_reload",
 	"server.admin_reports.assistant.backend.external_service.timeout":                                 "hot_reload",
+	"server.admin_reports.assistant.api":                                                              "hot_reload",
+	"server.admin_reports.assistant.reasoning_effort":                                                 "hot_reload",
 	"server.admin_reports.assistant.max_tokens":                                                       "hot_reload",
 	"server.admin_reports.assistant.requests_per_minute":                                              "hot_reload",
 	"server.admin_reports.assistant.daily_token_budget":                                               "hot_reload",

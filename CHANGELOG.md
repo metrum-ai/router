@@ -20,6 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Use stateless Responses with reasoning for embedded OpenAI assistant turns that call session-authorized tools (#1246).
+
 - Resolve serving and admin ACME certificate caches under the router instance base. The security doctor flags an existing cache at the former default for upgrade planning (#1273).
 
 - Secure honeytoken output before activating the caller in file or database configuration.

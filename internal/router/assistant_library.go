@@ -1,0 +1,76 @@
+// Copyright 2026 Metrum AI
+// SPDX-License-Identifier: Apache-2.0
+
+package router
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"strings"
+
+	"github.com/metrum-ai/router/internal/router/embeddedagent"
+)
+
+func (s *Service) runEmbeddedAssistant(ctx context.Context, cfg AssistantConfig, history []assistantMessage, defs []map[string]any, call func(string, json.RawMessage) (any, error), onText func(string)) (used int, runErr error) {
+	cfg.defaults()
+	if len(defs) > 0 && call == nil {
+		return 0, errAssistantConfig
+	}
+	relay, err := s.startAssistantResponsesRelay(ctx, cfg)
+	if err != nil {
+		return 0, err
+	}
+	// A truncated stream can end before its relay handler settles the usage and failure.
+	defer func() {
+		relay.Close()
+		used = relay.Usage()
+		if ctx.Err() != nil {
+			runErr = ctx.Err()
+		} else if failure := relay.Failure(); failure != nil {
+			runErr = failure
+		}
+	}()
+	settings := embeddedagent.Config{Model: cfg.Model, MaxRounds: assistantResponsesRounds, MaxToolCalls: 2, Instruction: assistantRPCPrompt}
+	scoped := embeddedagent.Relay{Transport: relay.embeddedTransport, URL: relay.URL, Token: relay.Token, Usage: relay.Usage, Failure: relay.Failure, FinalPending: relay.finalizationPending, Final: func() bool {
+		relay.mu.Lock()
+		defer relay.mu.Unlock()
+		return relay.rounds >= assistantResponsesRounds || relay.remaining <= min(512, (cfg.MaxTokens+3)/4)
+	}}
+	used, err = embeddedagent.Run(ctx, settings, scoped, history, defs, func(name string, args json.RawMessage) string {
+		var value any
+		var err error
+		if !json.Valid(args) || !strings.HasPrefix(strings.TrimSpace(string(args)), "{") {
+			err = invalidToolArgs
+		} else {
+			value, err = call(name, args)
+		}
+		if err != nil {
+			value = map[string]any{"error": classifyAssistantToolError(err)}
+		} else {
+			value = map[string]any{"data": value}
+		}
+		raw, err := json.Marshal(value)
+		if err != nil || len(raw) > assistantModelBytes {
+			return `{"error":{"class":"internal","message":"The result exceeded the supported size."}}`
+		}
+		safe, err := assistantFilterText(string(raw))
+		if err != nil || !json.Valid([]byte(safe)) {
+			return `{"error":{"class":"internal","message":"The result could not be projected."}}`
+		}
+		return safe
+	}, onText)
+	switch {
+	case errors.Is(err, embeddedagent.ErrConfig):
+		err = errAssistantConfig
+	case errors.Is(err, embeddedagent.ErrSize):
+		err = errAssistantLimit
+	case errors.Is(err, embeddedagent.ErrModel):
+		err = errAssistantModel
+	case errors.Is(err, embeddedagent.ErrTokens):
+		err = errAssistantLimit
+	case errors.Is(err, embeddedagent.ErrNetwork):
+		err = errAssistantNetwork
+	}
+	return used, err
+}
