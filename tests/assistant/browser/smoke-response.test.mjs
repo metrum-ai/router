@@ -103,3 +103,16 @@ test("GFM headings match Chromium uppercase styling; identifiers, numbers and bo
     await cell.evaluate((el,text)=>el.textContent=text,original);
   }
 });
+
+test("nested list starts a visible block while inline content stays contiguous",()=>{
+  for (const marker of ["-","1."]) {
+    const reply="- Routes:\n  "+marker+" **east**/v2: weight 3\n  "+(marker==="-"?"-":"2.")+" west/v1: weight 1\n- End.";
+    const accepts=answer=>completeVisibleReply({terminal:"RUN_FINISHED",completeReply:reply,dom:{answer}});
+    const shown="Routes: east/v2: weight 3 west/v1: weight 1 End.";
+    assert.ok(accepts(shown));
+    for (const wrong of [shown.replace(": east",":east"),shown.replace("east/v2","east /v2"),
+      shown.replace("weight 3","weight 1"),shown.replace("west/v1: weight 1 ",""),shown.slice(0,-2)]) {
+      assert.equal(accepts(wrong),false);
+    }
+  }
+});

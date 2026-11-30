@@ -14,6 +14,9 @@ function visible(token) {
       ...token.rows.flat().map(cellText)].join(" ");
   }
   if (token.type === "list") return token.items.map(visible).join(" ");
+  // A nested <ul> or <ol> starts a block inside its parent <li>.
+  if (token.type === "list_item") return token.tokens.map(child=>
+    child.type === "list" ? " "+visible(child)+" " : visible(child)).join("");
   if (token.tokens) return token.tokens.map(visible).join("");
   if (token.type === "image" || token.type === "hr") return "";
   if (token.type === "br" || token.type === "space") return " ";
