@@ -147,22 +147,21 @@ func validateShadowStartRequest(req ShadowStartRequest) *ConfigAdminError {
 // bumpRevisionOnlyTx bumps the runtime revision without changing the active
 // set, so replicas reload (including shadow state) through the existing
 // propagation channel.
-func bumpRevisionOnlyTx(tx *gorm.DB, runtimeScope string) (int64, error) {
-	var setID string
-	if err := tx.Raw(`SELECT active_set_id FROM router_config_runtime WHERE runtime_scope = ?`, runtimeScope).Row().Scan(&setID); err != nil {
-		return 0, fmt.Errorf("load runtime row: %w", err)
+func bumpRevisionOnlyTx(tx *gorm.DB, runtimeScope string, expected *int64) (int64, error) {
+	query := tx.Table("router_config_runtime").Where("runtime_scope = ?", runtimeScope)
+	if expected != nil {
+		query = query.Where("config_revision = ?", *expected)
 	}
-	switch tx.Dialector.Name() {
-	case "sqlite":
-		if err := tx.Exec(`UPDATE router_config_runtime SET config_revision = config_revision + 1 WHERE runtime_scope = ?`, runtimeScope).Error; err != nil {
+	result := query.UpdateColumn("config_revision", gorm.Expr("config_revision + 1"))
+	if result.Error != nil {
+		return 0, result.Error
+	}
+	if result.RowsAffected != 1 {
+		current, err := currentRevisionForScope(tx, runtimeScope)
+		if err != nil {
 			return 0, err
 		}
-	case "postgres":
-		if err := tx.Exec(`UPDATE router_config_runtime SET config_revision = router_config_runtime.config_revision + 1 WHERE runtime_scope = ?`, runtimeScope).Error; err != nil {
-			return 0, err
-		}
-	default:
-		return 0, fmt.Errorf("unsupported control-plane database driver %q", tx.Dialector.Name())
+		return 0, &ConfigAdminError{Status: http.StatusPreconditionFailed, Type: "config-revision-conflict", Message: "If-Match revision is stale", Revision: current}
 	}
 	revision, err := currentRevisionForScope(tx, runtimeScope)
 	if err != nil {
@@ -177,6 +176,10 @@ func bumpRevisionOnlyTx(tx *gorm.DB, runtimeScope string) (int64, error) {
 // contract for the shapes the group promises — the same eligibility bar as a
 // served target.
 func StartGroupShadow(db *gorm.DB, runtimeScope, group string, req ShadowStartRequest, actor string, policy GroupWritePolicy, audit AdminAuditMeta, now time.Time) (*ShadowRun, error) {
+	return startGroupShadowAtRevision(db, runtimeScope, group, req, actor, policy, audit, nil, now)
+}
+
+func startGroupShadowAtRevision(db *gorm.DB, runtimeScope, group string, req ShadowStartRequest, actor string, policy GroupWritePolicy, audit AdminAuditMeta, expected *int64, now time.Time) (*ShadowRun, error) {
 	if db == nil {
 		return nil, configAdminError(409, "config_source_mode_file", "shadow runs require database mode (server.config_source.mode: database)")
 	}
@@ -200,6 +203,9 @@ func StartGroupShadow(db *gorm.DB, runtimeScope, group string, req ShadowStartRe
 			state, _, err := loadConfigAdminRuntime(tx, runtimeScope)
 			if err != nil {
 				return err
+			}
+			if expected != nil && *expected != state.Revision {
+				return &ConfigAdminError{Status: 412, Type: "config-revision-conflict", Message: "If-Match revision is stale", Revision: state.Revision}
 			}
 			raw, err := ExportCanonicalYAML(tx, state.ActiveSetID)
 			if err != nil {
@@ -258,7 +264,7 @@ func StartGroupShadow(db *gorm.DB, runtimeScope, group string, req ShadowStartRe
 				}
 				return fmt.Errorf("insert shadow run: %w", err)
 			}
-			revision, err := bumpRevisionOnlyTx(tx, runtimeScope)
+			revision, err := bumpRevisionOnlyTx(tx, runtimeScope, expected)
 			if err != nil {
 				return err
 			}
@@ -283,6 +289,10 @@ func StartGroupShadow(db *gorm.DB, runtimeScope, group string, req ShadowStartRe
 
 // StopGroupShadow stops the group's active shadow run.
 func StopGroupShadow(db *gorm.DB, runtimeScope, group, actor, reason string, audit AdminAuditMeta, now time.Time) (*ShadowRun, error) {
+	return stopGroupShadowAtRevision(db, runtimeScope, group, actor, reason, audit, nil, now)
+}
+
+func stopGroupShadowAtRevision(db *gorm.DB, runtimeScope, group, actor, reason string, audit AdminAuditMeta, expected *int64, now time.Time) (*ShadowRun, error) {
 	if db == nil {
 		return nil, configAdminError(409, "config_source_mode_file", "shadow runs require database mode (server.config_source.mode: database)")
 	}
@@ -299,6 +309,9 @@ func StopGroupShadow(db *gorm.DB, runtimeScope, group, actor, reason string, aud
 			if err != nil {
 				return err
 			}
+			if expected != nil && *expected != state.Revision {
+				return &ConfigAdminError{Status: 412, Type: "config-revision-conflict", Message: "If-Match revision is stale", Revision: state.Revision}
+			}
 			res := tx.Exec(
 				`UPDATE router_config_shadow_runs SET status = ?, stopped_at = ? WHERE runtime_scope = ? AND group_name = ? AND status = ?`,
 				shadowRunStatusStopped, now.UTC().Format(time.RFC3339Nano), runtimeScope, group, shadowRunStatusActive,
@@ -309,7 +322,7 @@ func StopGroupShadow(db *gorm.DB, runtimeScope, group, actor, reason string, aud
 			if res.RowsAffected == 0 {
 				return configAdminError(404, "shadow-not-found", "the group has no active shadow run")
 			}
-			revision, err := bumpRevisionOnlyTx(tx, runtimeScope)
+			revision, err := bumpRevisionOnlyTx(tx, runtimeScope, expected)
 			if err != nil {
 				return err
 			}
@@ -341,6 +354,10 @@ func StopGroupShadow(db *gorm.DB, runtimeScope, group, actor, reason string, aud
 // The audit event links the shadow run via detail=shadow_run=<run_id>, and
 // the run is marked promoted with the new set id.
 func PromoteGroupShadow(db *gorm.DB, runtimeScope, group, actor, reason string, force bool, policy GroupWritePolicy, audit AdminAuditMeta, now time.Time) (*GroupTargetsWriteResult, string, error) {
+	return promoteGroupShadowAtRevision(db, runtimeScope, group, actor, reason, force, policy, audit, nil, now)
+}
+
+func promoteGroupShadowAtRevision(db *gorm.DB, runtimeScope, group, actor, reason string, force bool, policy GroupWritePolicy, audit AdminAuditMeta, expected *int64, now time.Time) (*GroupTargetsWriteResult, string, error) {
 	if db == nil {
 		return nil, "", configAdminError(409, "config_source_mode_file", "shadow runs require database mode (server.config_source.mode: database)")
 	}
@@ -352,6 +369,15 @@ func PromoteGroupShadow(db *gorm.DB, runtimeScope, group, actor, reason string, 
 		}
 		var err error
 		run, err = latestShadowRun(tx, runtimeScope, group)
+		if err == nil && expected != nil && run.Status == shadowRunStatusPromoted {
+			revision, readErr := currentRevisionForScope(tx, runtimeScope)
+			if readErr != nil {
+				return readErr
+			}
+			if revision != *expected {
+				return &ConfigAdminError{Status: http.StatusPreconditionFailed, Type: "config-revision-conflict", Message: "If-Match revision is stale", Revision: revision}
+			}
+		}
 		return err
 	}); err != nil {
 		return nil, "", err
@@ -393,25 +419,15 @@ func PromoteGroupShadow(db *gorm.DB, runtimeScope, group, actor, reason string, 
 	result, err := WriteGroupTargets(db, runtimeScope, GroupTargetsWriteRequest{
 		Group: group, Targets: targets, Reason: reason, Force: force,
 		Action:      configActionShadowPromote,
-		auditDetail: "shadow_run=" + run.RunID,
+		shadowRunID: run.RunID, ExpectedRevision: expected,
 	}, actor, policy, audit, now)
 	if err != nil {
-		return nil, "", err
-	}
-	// Mark the run promoted and link the new set. The corresponding change
-	// event already contains the shadow run ID and is never updated after hash.
-	if err := db.Transaction(func(tx *gorm.DB) error {
-		if err := ensureConfigShadowSchema(tx); err != nil {
-			return err
+		var conflict *ConfigAdminError
+		if expected != nil && errors.As(err, &conflict) && conflict.Type == "config-revision-conflict" {
+			updated := *conflict
+			updated.Status = http.StatusPreconditionFailed
+			return nil, "", &updated
 		}
-		if err := tx.Exec(
-			`UPDATE router_config_shadow_runs SET status = ?, stopped_at = CASE WHEN stopped_at = '' THEN ? ELSE stopped_at END, promoted_set_id = ? WHERE run_id = ? AND status != ?`,
-			shadowRunStatusPromoted, now.UTC().Format(time.RFC3339Nano), result.SetID, run.RunID, shadowRunStatusPromoted,
-		).Error; err != nil {
-			return err
-		}
-		return nil
-	}); err != nil {
 		return nil, "", err
 	}
 	return result, run.RunID, nil
@@ -822,7 +838,12 @@ func (h *configAdminHandler) handleShadowStart(w http.ResponseWriter, r *http.Re
 		writeConfigAdminError(w, http.StatusServiceUnavailable, "audit-unavailable", "the audit store is unavailable")
 		return
 	}
-	run, err := StartGroupShadow(h.deps.DB, h.deps.RuntimeScope, r.PathValue("group"), body, subject.subject, h.policy(), auditMeta, h.now())
+	expected, valid := parseIfMatch(r)
+	if !valid {
+		writeConfigAdminError(w, 400, "config-invalid-request", "invalid If-Match revision")
+		return
+	}
+	run, err := startGroupShadowAtRevision(h.deps.DB, h.deps.RuntimeScope, r.PathValue("group"), body, subject.subject, h.policy(), auditMeta, expected, h.now())
 	if err != nil {
 		h.mapWriteError(w, err)
 		return
@@ -894,7 +915,12 @@ func (h *configAdminHandler) handleShadowPromote(w http.ResponseWriter, r *http.
 		writeConfigAdminError(w, http.StatusServiceUnavailable, "audit-unavailable", "the audit store is unavailable")
 		return
 	}
-	result, runID, err := PromoteGroupShadow(h.deps.DB, h.deps.RuntimeScope, r.PathValue("group"), subject.subject, body.Reason, body.Force, h.policy(), auditMeta, h.now())
+	expected, valid := parseIfMatch(r)
+	if !valid {
+		writeConfigAdminError(w, 400, "config-invalid-request", "invalid If-Match revision")
+		return
+	}
+	result, runID, err := promoteGroupShadowAtRevision(h.deps.DB, h.deps.RuntimeScope, r.PathValue("group"), subject.subject, body.Reason, body.Force, h.policy(), auditMeta, expected, h.now())
 	if err != nil {
 		h.mapWriteError(w, err)
 		return
@@ -935,7 +961,12 @@ func (h *configAdminHandler) handleShadowStop(w http.ResponseWriter, r *http.Req
 		writeConfigAdminError(w, http.StatusServiceUnavailable, "audit-unavailable", "the audit store is unavailable")
 		return
 	}
-	run, err := StopGroupShadow(h.deps.DB, h.deps.RuntimeScope, r.PathValue("group"), subject.subject, body.Reason, auditMeta, h.now())
+	expected, valid := parseIfMatch(r)
+	if !valid {
+		writeConfigAdminError(w, 400, "config-invalid-request", "invalid If-Match revision")
+		return
+	}
+	run, err := stopGroupShadowAtRevision(h.deps.DB, h.deps.RuntimeScope, r.PathValue("group"), subject.subject, body.Reason, auditMeta, expected, h.now())
 	if err != nil {
 		h.mapWriteError(w, err)
 		return

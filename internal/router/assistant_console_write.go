@@ -129,7 +129,18 @@ func consoleWritePath(template string, params map[string]string) (string, bool) 
 		}
 		name := strings.TrimSuffix(strings.TrimPrefix(part, "{"), "}")
 		id := params[name]
-		if !consoleResourceID.MatchString(id) || strings.HasPrefix(id, "rtr_") || strings.HasPrefix(id, "sk-") {
+		if name == "target_id..." {
+			id = params["target_id"]
+			segments := strings.Split(id, "/")
+			if i != len(parts)-1 || len(id) > 128 || len(segments) < 2 || len(segments) > 8 {
+				return "", false
+			}
+			for _, segment := range segments {
+				if !validCatalogSegment(segment) {
+					return "", false
+				}
+			}
+		} else if !validCatalogSegment(id) {
 			return "", false
 		}
 		used++
@@ -145,10 +156,10 @@ func validInputParams(op string, params map[string]string) bool {
 	if op == "putProject" {
 		return len(params) == 1 && validIssueSlug(params["project"])
 	}
-	if op == "putRetentionPolicy" {
+	if op == "putRetentionPolicy" || op == "rollbackConfigSet" {
 		return len(params) == 0
 	}
-	if op == "validateConfigGroupTargets" {
+	if targetFormOperation(op) || op == "startConfigGroupShadow" || op == "rollbackConfigGroup" {
 		return len(params) == 1 && validCatalogSegment(params["group"])
 	}
 	if op == "putProvider" || op == "validateProvider" {
@@ -169,14 +180,17 @@ func consoleWriteBody(op Operation, raw json.RawMessage) (json.RawMessage, bool)
 	if partialConfigOperation(op.ID) {
 		return partialRequestBody(op, raw)
 	}
+	if fixedConsoleBody(op) {
+		return json.RawMessage("{}"), len(raw) == 0 || string(raw) == "{}"
+	}
 	if op.Request == nil {
 		return nil, len(raw) == 0 || string(raw) == "null" || string(raw) == "{}"
 	}
 	if op.ID == "putProjectEnvironmentMembership" {
 		return membershipFormBody(raw)
 	}
-	if op.ID == "validateConfigGroupTargets" {
-		return validationTargetsBody(raw)
+	if catalogInputOperation(op.ID) {
+		return canonicalResourceBody(op, raw)
 	}
 	if op.ID == "putProvider" || op.ID == "validateProvider" {
 		return providerFormBody(op, raw)
@@ -311,7 +325,7 @@ func (s *Service) consoleQuotaDeclaration(r *http.Request, id string, raw json.R
 }
 
 func (s *Service) proposeConsoleWrite(r *http.Request, sub adminAuthSubject, operationID string, params map[string]string, body json.RawMessage) (consoleWriteProposal, error) {
-	if consoleValidation(operationID) || partialConfigOperation(operationID) || operationID == "issueCaller" || operationID == "putProvider" || operationID == "putProjectEnvironmentMembership" {
+	if catalogInputOperation(operationID) || consoleValidation(operationID) || partialConfigOperation(operationID) || operationID == "issueCaller" || operationID == "putProvider" || operationID == "putProjectEnvironmentMembership" {
 		return consoleWriteProposal{}, forbiddenTool
 	}
 	p, domain, err := s.prepareConsoleWrite(r, sub, operationID, params, body)
@@ -343,7 +357,7 @@ func (s *Service) prepareConsoleWrite(r *http.Request, sub adminAuthSubject, ope
 	}
 	op, ok := registry.Lookup(operationID)
 	policy := assistantOperationPolicies[operationID]
-	if operationID == "validateConfigGroupTargets" && !s.validationCatalogAllowed(r, sub, registry) {
+	if catalogInputOperation(operationID) && !s.catalogReadAllowed(r, sub, registry, operationID) {
 		return empty, "", forbiddenTool
 	}
 	if partialConfigOperation(operationID) && (!s.partialReadAllowed(r, sub, registry, operationID) || !partialProjectDomain(sub, operationID, params["project"])) {

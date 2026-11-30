@@ -100,7 +100,7 @@ func TestConfigRevisionMutationsNotifySQLite(t *testing.T) {
 		t.Fatal(err)
 	}
 	err = db.Transaction(func(tx *gorm.DB) error {
-		_, err := bumpRevisionOnlyTx(tx, "prod")
+		_, err := bumpRevisionOnlyTx(tx, "prod", nil)
 		return err
 	})
 	if err != nil {

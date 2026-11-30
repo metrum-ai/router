@@ -122,15 +122,16 @@ func (s *Service) reviewApproval(r *http.Request, sub adminAuthSubject, row cons
 	if p.Destructive && p.Phrase != op.Method+" "+p.Path {
 		return p, false
 	}
-	if op.ID == "validateConfigGroupTargets" && !s.validationCatalogAllowed(r, sub, reg) {
+	if catalogInputOperation(op.ID) && !s.catalogReadAllowed(r, sub, reg, op.ID) {
 		return p, false
 	}
-	if consoleValidation(op.ID) || partialConfigOperation(op.ID) || op.ID == "putProjectEnvironmentMembership" || op.ID == "putProvider" {
+	if catalogInputOperation(op.ID) || fixedConsoleBody(op) || consoleValidation(op.ID) || partialConfigOperation(op.ID) || op.ID == "putProjectEnvironmentMembership" || op.ID == "putProvider" {
 		if _, ok := consoleWriteBody(op, p.Body); !ok {
 			return p, false
 		}
 	}
-	var pattern, actual = strings.Split(op.Path, "/"), strings.Split(p.Path, "/")
+	pattern := strings.Split(op.Path, "/")
+	actual := strings.SplitN(p.Path, "/", len(pattern))
 	if len(pattern) != len(actual) {
 		return p, false
 	}
@@ -138,15 +139,16 @@ func (s *Service) reviewApproval(r *http.Request, sub adminAuthSubject, row cons
 	if err != nil {
 		return p, false
 	}
+	params := map[string]string{}
 	for i, part := range pattern {
 		if strings.HasPrefix(part, "{") && strings.HasSuffix(part, "}") {
-			if !consoleResourceID.MatchString(actual[i]) {
-				return p, false
-			}
-			target.SetPathValue(part[1:len(part)-1], actual[i])
-		} else if part != actual[i] {
-			return p, false
+			name := strings.TrimSuffix(part[1:len(part)-1], "...")
+			params[name] = actual[i]
+			target.SetPathValue(name, actual[i])
 		}
+	}
+	if path, valid := consoleWritePath(op.Path, params); !valid || path != p.Path {
+		return p, false
 	}
 	if partialConfigOperation(op.ID) && (!s.partialReadAllowed(r, sub, reg, op.ID) || !partialProjectDomain(sub, op.ID, target.PathValue("project"))) {
 		return p, false

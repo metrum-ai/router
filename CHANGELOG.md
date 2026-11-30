@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Operators can review group target changes, shadow lifecycle operations, configuration activation and rollback in chat.
+
 - Console operators can validate provider declarations and model group target selections before changing configuration.
 
 - Confirmed console forms support partial edits to project metadata, budgets and retention policies while preserving unrelated declarations.
@@ -28,6 +30,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Removed unsupported router Docker and Compose build, packaging, and deployment tooling (#1212). Hardware reference configurations, sizing notes, and historical results remain available.
 
 ### Fixed
+
+- Group rollback and shadow start, stop and promotion recheck the reviewed configuration revision inside the write transaction. Promotion commits the target activation, shadow status and audit together.
 
 - Secure honeytoken output before activating the caller in file or database configuration.
 

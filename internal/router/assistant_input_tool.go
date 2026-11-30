@@ -10,12 +10,13 @@ import (
 	"io"
 	"net/http"
 	"slices"
+	"strings"
 	"time"
 )
 
 const assistantInputTool = "request_input"
 
-var assistantInputFormOperations = []string{"issueCaller", "putProject", "putProjectEnvironmentMembership", "putProvider", "putRetentionPolicy", "updateCaller", "updateCallerQuota", "validateConfigGroupTargets", "validateProvider"}
+var assistantInputFormOperations = []string{"addConfigGroupTarget", "replaceConfigGroupTargets", "bulkConfigGroupTargets", "startConfigGroupShadow", "rollbackConfigGroup", "rollbackConfigSet", "issueCaller", "putProject", "putProjectEnvironmentMembership", "putProvider", "putRetentionPolicy", "updateCaller", "updateCallerQuota", "validateConfigGroupTargets", "validateProvider"}
 
 type assistantInputRequest struct {
 	Operation   string                     `json:"operation"`
@@ -34,7 +35,7 @@ func (s *Service) assistantInputOperations(r *http.Request, sub adminAuthSubject
 		if !ok || assistantOperationPolicies[id].Class != assistantPropose {
 			continue
 		}
-		if id == "validateConfigGroupTargets" && !s.validationCatalogAllowed(r, sub, registry) {
+		if catalogInputOperation(id) && !s.catalogReadAllowed(r, sub, registry, id) {
 			continue
 		}
 		if partialConfigOperation(id) && !s.partialReadAllowed(r, sub, registry, id) {
@@ -75,6 +76,21 @@ func assistantInputDefinition(operations []string) map[string]any {
 	if slices.Contains(operations, "validateConfigGroupTargets") {
 		params["group"] = text
 		operationHints += "For validateConfigGroupTargets supply group and request targets. "
+	}
+	for _, operation := range operations {
+		if catalogInputOperation(operation) && operation != "validateConfigGroupTargets" {
+			fields := catalogFormFields[operation]
+			if rollbackFormOperation(operation) {
+				fields = []string{"set_id"}
+			}
+			scope := "supply group in params"
+			if operation == "rollbackConfigSet" {
+				scope = "supply empty params"
+			} else {
+				params["group"] = text
+			}
+			operationHints += "For " + operation + " " + scope + " and request " + strings.Join(fields, ", ") + ". "
+		}
 	}
 	if slices.Contains(operations, "putProject") {
 		operationHints += "For putProject supply project and request name, description, status, budget fields or an existing environment field. "

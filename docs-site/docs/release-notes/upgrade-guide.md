@@ -1541,3 +1541,4 @@ Environment membership changes in chat use the existing target-domain membership
 Project and retention forms read the current declaration to prepare partial edits. Project operators need the corresponding project and budget read grants. Retention operators need configuration read access, retention write access and the force grant when shortening retention.
 
 Provider and target validation in chat use the existing console write gate and form and approval stores. Validation returns an accepted or rejected result and retains the current configuration revision.
+A revision conflict on group rollback or shadow start, stop or promotion requires fetching the active revision and reviewing the change again. Existing clients can continue to use the same endpoints and request bodies.
