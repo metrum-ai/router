@@ -21,7 +21,7 @@ The source tree no longer includes the Compose bundles or their upgrade scripts.
 
 Upgrade the admin server before issuing database-backed honeytokens with the new CLI. Older servers reject the new activation route. A failed or timed-out activation may leave a secured file. Check caller status before retrying with a fresh output path.
 
-Set `server.admin_reports.assistant.allow_console_writes: true` on a database-backed deployment to enable proposals for caller edits, quota changes and revocations. The default is `false`. An operator needs the corresponding `admin:callers/update`, `admin:quotas/write` or `admin:callers/revoke` grant for the target domain. Quota changes also use a quota read to preserve the other limits. The confirmation card shows the operation, resource, revision and proposed values. Revocation requires typing the displayed phrase. If the revision changes, request a new proposal and review the updated values.
+Set `server.admin_reports.assistant.allow_console_writes: true` on a database-backed deployment to enable proposals for caller edits, quota changes and revocations. Restart each replica that started with writes disabled to initialize its private admin mount. Disabling writes takes effect on each replica when it reloads the active configuration. The default is `false`. An operator needs the corresponding `admin:callers/update`, `admin:quotas/write` or `admin:callers/revoke` grant for the target domain. Quota changes also use a quota read to preserve the other limits. The confirmation card shows the operation, resource, revision and proposed values. Revocation requires typing the displayed phrase. If the revision changes, request a new proposal and review the updated values.
 
 ## v5.1.0 console bookmarks and proxy paths
 

@@ -28,7 +28,7 @@ A successful aggregate read returns a turn-local `toolCallId`. In its follow-up 
 
 ## Confirmed caller changes
 
-Set `server.admin_reports.assistant.allow_console_writes: true` to enable confirmed changes in a database-backed console. The default is false. This is the only control-plane write path for browser sessions. A signed-in Basic or OIDC operator needs assistant use and the target operation grant. The assistant prepares caller edits (model groups, rates and descriptive labels), quota changes or revocations. Review the exact method, resource, body and revision before confirming. For rotation or revocation, type the displayed phrase exactly.
+Set `server.admin_reports.assistant.allow_console_writes: true` to enable confirmed changes in a database-backed console. Restart each replica that started with writes disabled to initialize its private admin mount. Disabling writes takes effect on each replica when it reloads the active configuration. The default is false. This is the only control-plane write path for browser sessions. A signed-in Basic or OIDC operator needs assistant use and the target operation grant. The assistant prepares caller edits (model groups, rates and descriptive labels), quota changes or revocations. Review the exact method, resource, body and revision before confirming. For rotation or revocation, type the displayed phrase exactly.
 
 The router saves the reviewed operation, canonical body, target domain, revision and idempotency key in the usage database. With a deployment migration job, run `metrum-ai-router-migrate --scope assistant-approvals --action apply --config <bootstrap.yaml>` before enabling console writes. The auto-safe usage migration policy provisions the optional table when console writes are enabled.
 
