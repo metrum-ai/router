@@ -25,12 +25,14 @@ The default browser console root moves to `/admin`. An explicit `server.admin_re
 
 | Browser destination | Default URL |
 | --- | --- |
-| Console home (reports overview) | `/admin/` |
+| Console home (assistant or reports overview) | `/admin/` |
 | Reports, usage, CFO | `/admin/reports`, `/admin/reports/usage`, `/admin/reports/cfo` |
 | Security | `/admin/security` |
 | Request detail | `/admin/requests/{request_id}` |
 | Report data | `/admin/api/reports/summary` |
 | Security download | `/admin/api/security/export.csv` |
+
+When assistant discovery succeeds for the signed-in user, the console home opens chat. Use **Reports** to open the reports directly. Disabled and unauthorized installations continue to open the overview.
 
 Under the default root, moved page bookmarks return HTTP 308. The previous `/admin/reports/assistant` bookmark redirects to `/admin/`. Browser JSON clients can continue using known `/admin/reports/api/` aliases, which return a `Deprecation` header. Migrate these clients to the area-specific API paths before the next major release. Unknown page and API paths return HTTP 404. Bookmark query parameters carry the selected filters.
 

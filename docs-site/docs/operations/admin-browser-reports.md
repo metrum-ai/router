@@ -13,6 +13,8 @@ and produced enough sanitized evidence for cost allocation and triage.
 
 For health checks, metrics, log dimensions, and alerting, see [Observability](./observability). For incident triage by request ID, see [Request Troubleshooting](../troubleshooting/requests).
 
+When the assistant is enabled and the signed-in user has the assistant grant, the console home opens a conversation. Choose **Reports** to browse the full reports. Users without the grant open the overview. Assistant charts expose their exact values through **View chart data**.
+
 ## Access Model
 
 Browser identity can be HTTP Basic under `server.admin_auth.basic` or OIDC sessions under `server.admin_auth.oidc`. Authorization is configured under `server.admin_auth.authorization`; each reports page, API, export, and drilldown route requires an allow decision for object `admin:reports`. Aggregate pages/APIs use action `read`, Markdown export uses `export`, and request detail/evidence uses `drilldown`. Security access report APIs additionally require `admin:security_reports` so access metadata can be restricted more tightly than cost and performance reports.
