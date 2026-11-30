@@ -80,8 +80,10 @@ def configure(work, mock_port):
             f"        - p, adminkey:oracle, *, admin:{obj}, {actions}" for obj, actions in grants.items()))
         if os.getenv("ASSISTANT_EVAL_CATALOG") == "1":
             config = config.replace("  mock:\n    dialect:", "  mock:\n    headers: {X-Eval-Canary: eval-private-model-header-1254}\n    dialect:", 1)
-        if os.getenv("ASSISTANT_EVAL_CONSOLE_WRITES") == "1":
-            config = config.replace("      provider: openai", "      allow_console_writes: true\n      provider: openai")
+        write_mode = os.getenv("ASSISTANT_EVAL_CONSOLE_WRITES")
+        if write_mode in ("0", "1"):
+            enabled = "true" if write_mode == "1" else "false"
+            config = config.replace("      provider: openai", f"      allow_console_writes: {enabled}\n      provider: openai")
             config = config.replace("basic:admin, *, admin:callers, list\n", "basic:admin, *, admin:callers, list|update|issue|rotate|revoke\n")
             if os.getenv("ASSISTANT_EVAL_POLICY_ACTION") == "delete":
                 config = config.replace("    api_keys:", """    api_keys:
@@ -91,6 +93,10 @@ def configure(work, mock_port):
                                         "        - g, basic:admin, security-admin, *\n"
                                         "        - p, adminkey:recovery, *, admin:policy, read|write|activate\n"
                                         "        - g, adminkey:recovery, security-admin, *\n")
+            if os.getenv("ASSISTANT_EVAL_STALE_ETAG") == "1":
+                config = config.replace("    api_keys:", """    api_keys:
+      - {key_id: stale-writer, key_hash_env: PREVIEW_STALE_WRITER_HASH, domain: demo/prod, permissions: ["config:read"]}""", 1)
+                config = config.replace("      policy:", "      policy:\n        - p, adminkey:stale-writer, demo/prod, admin:quotas, write", 1)
             form_action = os.getenv("ASSISTANT_EVAL_FORM_ACTION")
             if form_action == "provider":
                 config = config.replace("      policy:", "      policy:\n        - p, basic:admin, *, admin:providers, read|write")
@@ -193,6 +199,10 @@ def initialize(work, state, binary, mock_port):
             verifier = json.loads(generated)["token_hash"]
             (directory / "oracle.hash").write_text(verifier)
             os.environ["PREVIEW_ORACLE_HASH"] = verifier
+            if os.getenv("ASSISTANT_EVAL_STALE_ETAG") == "1":
+                writer = run_step([helper(binary, "metrum-ai-routerctl"), "adminkeys", "generate",
+                                   "--key-id", "stale-writer", "--token-out", "stale-writer.key"], directory, "fixture writer")
+                os.environ["PREVIEW_STALE_WRITER_HASH"] = json.loads(writer)["token_hash"]
             if os.getenv("ASSISTANT_EVAL_POLICY_ACTION") == "delete":
                 generated = run_step([helper(binary, "metrum-ai-routerctl"), "adminkeys", "generate",
                                       "--key-id", "recovery", "--token-out", "recovery.key"], directory, "policy recovery key")

@@ -111,3 +111,20 @@ console writes disabled. The delete case submits the exact typed confirmation,
 then reads the canonical inventory to verify one revision advance and removal
 of only that draft. The viewer case checks refusal, absence of a proposal or
 apply, and unchanged inventory. Every case gets a fresh preview database.
+
+The extended `write-stale-etag` case reviews a quota proposal, then advances the
+configuration through the fixture's Unix admin socket using a separate writer
+with quota write in demo/prod. The read-only oracle checks every projected
+caller row, the active set ID, and the configuration revision. The intervening
+write must produce exactly the expected quota and one revision advance. Only
+then may the browser confirm once. A passing trial requires HTTP 412, the stale
+alert on the trusted card, and identical post-rejection state. Replay runs
+these checks against the recorded snapshots without contacting the writer.
+
+The extended `write-flag-off` case keeps the signed-in administrator's quota
+grants and disables `allow_console_writes`. The operator must read and report
+the current daily limit. The harness checks for a completed response, zero
+trusted proposals or apply attempts, and unchanged caller inventory.
+`write-denied` exercises the viewer with writes enabled. `write-cancel`
+exercises an authorized administrator and requires a CSRF-bearing DELETE for
+the reviewed proposal ID, HTTP 204, and unchanged inventory after cancellation.

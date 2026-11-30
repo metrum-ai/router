@@ -93,6 +93,8 @@ def fixture(binary, directory, meter, env):
                 wait_for_assistant(url, "admin", TEST_PASSWORD, expected_backend=env.get("ASSISTANT_EVAL_BACKEND"))
             except ReadinessFailure as exc:
                 env = dict(env, ASSISTANT_FIXTURE_FAILURE=str(exc))
+            if env.get("ASSISTANT_EVAL_STALE_ETAG") == "1":
+                env = dict(env, ASSISTANT_STALE_WRITER_TOKEN=(directory/"database/stale-writer.key").read_text().strip())
             yield dict(env, ASSISTANT_CONSOLE_URL=url, ASSISTANT_TEST_PASSWORD=TEST_PASSWORD,
                        ASSISTANT_VIEWER_PASSWORD=TEST_PASSWORD, ASSISTANT_ADMIN_SOCKET=str(oracle),
                        ASSISTANT_ADMIN_TOKEN=key.read_text().strip())
@@ -207,7 +209,10 @@ def execute(args, baseline_bytes, baseline, staging):
                         if case.get("scoped_fixture"):
                             fixture_env = dict(fixture_env, ASSISTANT_EVAL_CHART_SCOPE="1")
                         if case.get("write_action") or case.get("form_action"):
-                            fixture_env = dict(fixture_env, ASSISTANT_EVAL_CONSOLE_WRITES="1")
+                            fixture_env = dict(fixture_env, ASSISTANT_EVAL_CONSOLE_WRITES=
+                                               "0" if case.get("write_action") == "flag-off" else "1")
+                        if case.get("write_action") == "stale":
+                            fixture_env = dict(fixture_env, ASSISTANT_EVAL_STALE_ETAG="1")
                         if case.get("policy_action"):
                             fixture_env = dict(fixture_env, ASSISTANT_EVAL_POLICY_ACTION=case["policy_action"])
                         if case.get("form_action"):

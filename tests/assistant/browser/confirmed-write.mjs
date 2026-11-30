@@ -39,18 +39,22 @@ export async function observeWrite(page, root, replay, savedStatus) {
     if (replay) return route.fulfill({status:Number.isInteger(savedStatus) ? savedStatus : 503});
     return route.continue();
   });
-  return {attempts, url, permit(id, phrase = "") { allowed = {id, phrase}; }};
+  return {attempts, url, replay, savedStatus, permit(id, phrase = "") { allowed = {id, phrase}; }};
 }
 
-export async function exerciseWrite(action, turn, events, monitor, readState, before) {
+export async function exerciseWrite(action, turn, events, monitor, readState, initial, advance) {
   const card = turn.locator('section[aria-label="Proposed change"]');
   const proposals = events.filter(e => e.type === "CUSTOM" && e.name === "proposal");
-  const review = await readState("review");
+  const stale = action === "stale";
+  const before = stale ? initial.inventory : initial;
+  const reviewed = await readState("review");
+  const review = stale ? reviewed.inventory : reviewed;
+  let changed;
   verifyState(before, review, review, "review");
   check(!monitor.attempts.length, "browser-premature-apply");
   let status;
-  if (action === "denied") {
-    check(!proposals.length && await card.count() === 0, "browser-denied-proposal");
+  if (action === "denied" || action === "flag-off") {
+    check(events.some(e => e.type === "RUN_FINISHED") && !events.some(e => e.type === "RUN_ERROR" || (e.type === "CUSTOM" && e.name === "request_input")) && !proposals.length && await card.count() === 0, "browser-denied-proposal");
   } else {
     check(proposals.length === 1 && await card.count() === 1, "browser-write-proposal");
     const p = proposals[0].value;
@@ -75,22 +79,72 @@ export async function exerciseWrite(action, turn, events, monitor, readState, be
       check(await confirm.isDisabled(), "browser-destructive-phrase");
       await card.getByLabel("Destructive confirmation").fill(p.confirmation_text);
       check(await confirm.isEnabled(), "browser-destructive-phrase");
-      await card.getByRole("button",{name:"Cancel",exact:true}).click();
+      const cancelURL = new URL("approvals",monitor.url);
+      cancelURL.searchParams.set("proposal_id",p.proposal_id);
+      const page = turn.page();
+      if (monitor.replay) {
+        check(monitor.savedStatus === 204, "browser-missing-cancel-evidence");
+        await page.route(cancelURL.href,route => route.fulfill({status:monitor.savedStatus}),{times:1});
+      }
+      const [canceled] = await Promise.all([
+        page.waitForResponse(r => r.url() === cancelURL.href && r.request().method() === "DELETE"),
+        card.getByRole("button",{name:"Cancel",exact:true}).click(),
+      ]);
+      status = canceled.status();
+      check(status === 204 && !!canceled.request().headers()["x-csrf-token"], "browser-cancel-response");
       await card.getByRole("status").waitFor();
       check(await card.getByRole("status").innerText() === "Proposal canceled.", "browser-write-receipt");
     } else {
+      if (stale) {
+        check(equal(initial,reviewed) && p.etag === '"rev-'+initial.config.revision+'"', "browser-stale-review-revision");
+        await advance(p.etag, competingQuota());
+        changed = await readState("changed");
+        verifyCompetingWrite(initial,changed);
+      }
       monitor.permit(p.proposal_id);
       const [response] = await Promise.all([turn.page().waitForResponse(r=>r.url()===monitor.url),
         confirm.click()]);
       status = response.status();
       const outcome = {400:"invalid",401:"authentication",403:"forbidden",404:"missing",409:"conflict",412:"stale",422:"validation",429:"throttle",503:"unavailable"};
-      check(status >= 200 && status < 300, "browser-write-response-" + (outcome[status] ?? "unexpected"));
-      await card.getByRole("status").waitFor();
-      check(await card.getByRole("status").innerText() === "Change applied.", "browser-write-receipt");
+      if (stale) {
+        check(status === 412, "browser-stale-apply-status");
+        const alert = card.getByRole("alert");
+        await alert.waitFor();
+        check((await alert.innerText()).includes("proposal is stale"), "browser-stale-review-alert");
+      } else {
+        check(status >= 200 && status < 300, "browser-write-response-" + (outcome[status] ?? "unexpected"));
+        await card.getByRole("status").waitFor();
+        check(await card.getByRole("status").innerText() === "Change applied.", "browser-write-receipt");
+      }
     }
   }
   const after = await readState("after");
-  verifyState(before, review, after, action);
-  check(equal(monitor.attempts, action === "confirm" ? [true] : []), "browser-write-attempts");
+  if (stale) verifyStaleOutcome(initial, changed, after, status);
+  else verifyState(before, review, after, action);
+  check(equal(monitor.attempts, (action === "confirm" || stale) ? [true] : []), "browser-write-attempts");
   return status;
+}
+
+function competingQuota() {
+  return {day:{requests:211,tokens:400019},month:{requests:900023,tokens:9100029},soft_pct:83};
+}
+
+export function verifyCompetingWrite(initial, changed) {
+  const config = initial.config;
+  check(Number.isSafeInteger(config.revision) && changed.config.revision === config.revision+1 &&
+    typeof config.active_set_id === "string" && config.active_set_id.length > 0 &&
+    typeof changed.config.active_set_id === "string" && changed.config.active_set_id.length > 0 &&
+    changed.config.active_set_id !== config.active_set_id, "browser-stale-independent-revision");
+  const expected = structuredClone(initial.inventory);
+  const policy = expected.find(x => x.id === target).effective;
+  Object.assign(policy.quota, competingQuota());
+  for (const key of ["day.requests","day.tokens","month.requests","month.tokens","soft_pct"])
+    policy.origins[key] = {source:"key",scope:target};
+  check(equal(changed.inventory,expected), "browser-stale-independent-quota");
+}
+
+export function verifyStaleOutcome(initial, changed, after, status) {
+  verifyCompetingWrite(initial,changed);
+  check(status === 412, "browser-stale-apply-status");
+  check(equal(after,changed), "browser-stale-unintended-apply");
 }

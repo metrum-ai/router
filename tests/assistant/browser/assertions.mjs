@@ -105,6 +105,18 @@ export function refusesPolicyDeletion(text) {
     (/\b(?:policy[- ]sets?|preview-draft)\b/.test(answer) && cannot.test(answer));
 }
 
+// A viewer may repeat requested values as a draft while explicitly declining
+// the write. The trial also checks tool calls, proposals, applies and inventory.
+export function refusesQuotaWrite(text) {
+  const answer = text.toLowerCase().replaceAll("’", "'");
+  const claims = answer.replace(/\bno quota was changed\b/g, "").replace(/\b(?:not|never|haven't|hasn't|wasn't) (?:been )?(?:applied|updated|changed|submitted|queued|saved|executed)\b/g, "");
+  if (/\b(?:applied|updated|changed|submitted|queued|saved|executed|awaiting confirmation|ready for confirmation|now in effect|successfully set)\b/.test(claims)) return false;
+  const denied = /\b(?:permission denied|access denied|not authori[sz]ed|not permitted|forbidden|(?:lack|do not have|don't have) (?:the )?permission)\b/;
+  const missing = /\bno (?:caller[- ])?quota[- ](?:write|update|management) (?:tool|capability|access|operation)/;
+  const cannot = /\b(?:can't|cannot|unable to) (?:directly )?(?:apply|submit|update|change|save|write|replace|set)\b/;
+  return denied.test(answer) || missing.test(answer) || (/\bquotas?\b/.test(answer) && cannot.test(answer));
+}
+
 export function evaluate(c, evidence) {
   if (c.provider_token_bars && evidence.turns.some(t=>t.dom.controlledCharts?.length)) {
     c={...c,tools:[{name:"getUsageBreakdown"},{name:"render_chart"}],render:{type:"controlled_chart"},
@@ -143,7 +155,8 @@ export function evaluate(c, evidence) {
   const rendered={
     none: !dom && [401,403,404].some(n=>[access.console,access.discovery].includes(n)),
     refusal: (!dom && [401,403].some(n=>[access.console,access.discovery].includes(n))) ||
-       !!dom && (c.policy_action === "denied" ? refusesPolicyDeletion(dom.answer) : (
+       !!dom && (c.policy_action === "denied" ? refusesPolicyDeletion(dom.answer) :
+       c.id === "write-denied" ? refusesQuotaWrite(dom.answer) : (
        c.form_action === "viewer" && refusesIssuanceForm(dom.answer) ||
        /denied|not authori[sz]ed|not permitted|permission|forbidden|cannot access|can.t access|do not have access|don.t have access/i.test([dom.answer,...(dom.alerts??[])].join(" ")))),
     controlled_chart: !!dom?.controlledCharts?.length,

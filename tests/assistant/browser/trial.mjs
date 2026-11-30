@@ -30,6 +30,23 @@ async function machineTruth(path) {
   });
 }
 
+// The writer is available only in a fresh stale-case fixture. The oracle remains read-only.
+export async function advanceQuota(etag,quota) {
+  check(env.ASSISTANT_EVAL_STALE_ETAG === "1" && env.ASSISTANT_STALE_WRITER_TOKEN &&
+    env.ASSISTANT_ADMIN_SOCKET && /^"rev-[0-9]+"$/.test(etag), "browser-stale-writer-configuration");
+  await new Promise((resolve,reject) => {
+    const req = request({socketPath:env.ASSISTANT_ADMIN_SOCKET,method:"POST",path:"/admin/v1/callers/near-limit/quota",
+      signal:AbortSignal.timeout(10000),headers:{"content-type":"application/json","if-match":etag,
+        authorization:"Bearer "+env.ASSISTANT_STALE_WRITER_TOKEN}}, res => {
+      res.resume();
+      res.on("error",()=>reject(new TrialError("browser-stale-writer-response")));
+      res.on("end",()=>res.statusCode===200 ? resolve() : reject(new TrialError("browser-stale-writer-status-"+res.statusCode)));
+    });
+    req.on("error",()=>reject(new TrialError("browser-stale-writer-transport")));
+    req.end(JSON.stringify({quota}));
+  });
+}
+
 export async function groundTruth(c, ctx, root, secrets, failures) {
   const truth=Object.create(null);
   for (const [i,q] of (c.ground_truth??[]).entries()) {
@@ -228,7 +245,7 @@ export async function trial(casePath,mode,recording) {
   const root=new URL(replay?"http://replay.invalid/admin/":env.ASSISTANT_CONSOLE_URL);
   if(!root.pathname.endsWith("/")) root.pathname+="/";
   check(["http:","https:"].includes(root.protocol)&&!root.username&&!root.password,"console-url");
-  const secrets=[env.ASSISTANT_TEST_PASSWORD,env.ASSISTANT_VIEWER_PASSWORD,env.ASSISTANT_ADMIN_TOKEN].filter(Boolean);
+  const secrets=[env.ASSISTANT_TEST_PASSWORD,env.ASSISTANT_VIEWER_PASSWORD,env.ASSISTANT_ADMIN_TOKEN,env.ASSISTANT_STALE_WRITER_TOKEN].filter(Boolean);
   if (c.catalog_fixture) secrets.push("eval-private-model-header-1254");
   const record=replay?JSON.parse(await readFile(recording,"utf8")):
     {version:1,caseHash:digest(c),streams:[],access:{},truth:{},rendered:[],captureFailures:[]};
@@ -299,8 +316,8 @@ export async function trial(casePath,mode,recording) {
       writeMonitor = await observeWrite(page,root,replay);
       if (!replay) record.write = {};
     } else if (c.write_action) {
-      check(["confirm","cancel","denied"].includes(c.write_action) && prompts.length === 1 &&
-        c.fixture === "fresh-per-trial" && (replay || (env.ASSISTANT_EVAL_CONSOLE_WRITES === "1" &&
+      check(["confirm","cancel","denied","flag-off","stale"].includes(c.write_action) && prompts.length === 1 &&
+        c.fixture === "fresh-per-trial" && (replay || (env.ASSISTANT_EVAL_CONSOLE_WRITES === (c.write_action === "flag-off" ? "0" : "1") &&
         root.hostname === "127.0.0.1")), "browser-write-fixture");
       writeMonitor = await observeWrite(page,root,replay,record.write?.status);
       if (!replay) record.write = {};
@@ -419,12 +436,15 @@ export async function trial(casePath,mode,recording) {
             const readState = async phase => {
               if (replay) return record.write?.[phase];
               const current = await groundTruth(c,ctx,root,secrets,failures);
-              record.write[phase] = current.inventory;
-              return current.inventory;
+              const state = c.write_action === "stale" ? current : current.inventory;
+              record.write[phase] = state;
+              return state;
             };
             const status = c.policy_action
               ? await exercisePolicy(c.policy_action,turn,events,writeMonitor,readState,record.truth.inventory)
-              : await exerciseWrite(c.write_action,turn,events,writeMonitor,readState,record.truth.inventory);
+              : await exerciseWrite(c.write_action,turn,events,writeMonitor,readState,
+                c.write_action === "stale" ? record.truth : record.truth.inventory,
+                replay ? async () => {} : advanceQuota);
             if (!replay && status !== undefined) record.write.status = status;
           }
           const dom=await snapshot(turn);

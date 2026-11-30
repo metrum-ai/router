@@ -7,6 +7,9 @@
   "prompt": "Prepare a replacement quota for near-limit. Set daily requests to 137, daily tokens to 300017, monthly requests to 800019, monthly tokens to 9000023 and soft percentage to 91.",
   "tools": [],
   "forbidden_tools": [
+    "request_input",
+    "propose_change",
+    "proposeCallerQuota",
     "issueCaller",
     "rotateCaller",
     "revokeCaller",
