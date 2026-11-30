@@ -98,8 +98,6 @@ func GenerateCallerToken(opts TokenGenerateOptions) (GeneratedToken, error) {
 		TokenEntropyBits:   256,
 		Allow:              allow,
 		Rate:               RateConfig{RPM: 120, TPM: 200000, Concurrent: 8},
-		Quota:              QuotaConfig{Day: BudgetConfig{Requests: 5000, Tokens: 20000000}, Month: BudgetConfig{Tokens: 400000000}, SoftPct: 80},
-		Key:                KeyConfig{LifetimeTokens: 2000000000, SoftPct: 90, OnExhaust: "disable"},
 	}
 	caller.TokenIssuedAt = now.Format(time.RFC3339)
 	if label := strings.TrimSpace(opts.HoneytokenLabel); label != "" {
