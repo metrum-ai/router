@@ -339,7 +339,6 @@ type AdminAuthorizationConfig struct {
 }
 
 type AdminReportsConfig struct {
-	Assistant      AssistantConfig             `yaml:"assistant" json:"assistant"`
 	Enabled        bool                        `yaml:"enabled" json:"enabled"`
 	PathPrefix     string                      `yaml:"path_prefix" json:"path_prefix"`
 	DefaultSince   string                      `yaml:"default_since" json:"default_since"`
@@ -1974,9 +1973,8 @@ func (c *Config) setDefaults() {
 		c.Server.AdminAuth.Sessions.SecureCookies = &secure
 	}
 	if c.Server.AdminReports.PathPrefix == "" {
-		c.Server.AdminReports.PathPrefix = "/admin"
+		c.Server.AdminReports.PathPrefix = "/admin/reports"
 	}
-	c.Server.AdminReports.Assistant.defaults()
 	if c.Server.AdminReports.DefaultSince == "" {
 		c.Server.AdminReports.DefaultSince = "24h"
 	}
@@ -3610,11 +3608,8 @@ func validateConfigSourceValidationPolicy(status string) error {
 }
 
 func validateAdminReports(cfg AdminReportsConfig, auth AdminAuthConfig, usage UsageDBConfig) error {
-	if err := cfg.Assistant.validate(); err != nil {
-		return err
-	}
 	if strings.TrimSpace(cfg.PathPrefix) == "" {
-		cfg.PathPrefix = "/admin"
+		cfg.PathPrefix = "/admin/reports"
 	}
 	if strings.TrimSpace(cfg.DefaultSince) == "" {
 		cfg.DefaultSince = "24h"
@@ -3629,8 +3624,8 @@ func validateAdminReports(cfg AdminReportsConfig, auth AdminAuthConfig, usage Us
 		return fmt.Errorf("server admin_reports path_prefix is required")
 	}
 	prefix := cleanAdminReportsPrefix(cfg.PathPrefix)
-	if prefix == "" || (prefix != "/admin" && prefix != "/admin/reports" && !strings.HasPrefix(prefix, "/admin/reports/")) {
-		return fmt.Errorf("server admin_reports path_prefix must be /admin, /admin/reports or a child of /admin/reports")
+	if prefix == "" || (prefix != "/admin/reports" && !strings.HasPrefix(prefix, "/admin/reports/")) {
+		return fmt.Errorf("server admin_reports path_prefix must be /admin/reports or a child path")
 	}
 	defaultSince, err := parseReportDuration(cfg.DefaultSince)
 	if err != nil || defaultSince <= 0 {
@@ -3762,7 +3757,7 @@ func defaultAdminReportBaselines() []AdminReportBaselineConfig {
 func cleanAdminReportsPrefix(prefix string) string {
 	prefix = strings.TrimSpace(prefix)
 	if prefix == "" {
-		return "/admin"
+		return "/admin/reports"
 	}
 	if strings.ContainsAny(prefix, "\\%?#:") || strings.IndexFunc(prefix, func(r rune) bool { return r < 0x20 || r == 0x7f }) >= 0 {
 		return ""
@@ -3775,7 +3770,7 @@ func cleanAdminReportsPrefix(prefix string) string {
 	}
 	prefix = path.Clean(prefix)
 	if prefix == "." {
-		return "/admin"
+		return "/admin/reports"
 	}
 	return prefix
 }

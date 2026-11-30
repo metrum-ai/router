@@ -20,19 +20,6 @@ const migrationRows = [
 ];
 
 test.beforeEach(async ({ page }) => {
-  // Serve the built shell exactly as the router does for a custom console root.
-  await page.route("**/operations/console/**", async route => {
-    const url = new URL(route.request().url());
-    if (url.pathname.startsWith("/operations/console/static/")) {
-      url.pathname = url.pathname.slice("/operations/console".length);
-      return route.fulfill({ response: await route.fetch({ url: url.href }) });
-    }
-    if (route.request().resourceType() === "document") {
-      const shell = readFileSync("../index.html", "utf8").replace("<head>", '<head><base href="/operations/console/">');
-      return route.fulfill({ contentType: "text/html", body: shell });
-    }
-    return route.abort();
-  });
   apiRequests = [];
   await installAdminApiMocks(page, apiRequests);
 });
@@ -51,7 +38,7 @@ test("Security Console contains through its serving-port route and displays admi
     else await dialog.accept();
   });
 
-  await page.goto("/operations/console/?tab=security-events&since=24h");
+  await page.goto("/?tab=security-events&since=24h");
   const console = page.getByRole("region", { name: "Security console" });
   await expect(console).toBeVisible();
   await expect(console).toContainText("prompt_injection");
@@ -84,7 +71,7 @@ test("Security Console reports denied and timed-out containment without claiming
     else await dialog.accept();
   });
 
-  await page.goto("/operations/console/?tab=security-events&since=24h");
+  await page.goto("/?tab=security-events&since=24h");
   await page.getByRole("button", { name: "Contain", exact: true }).click();
   const actionStatus = page.locator('[aria-label="Security console"] [role="status"]');
   await expect(actionStatus).toContainText("HTTP 403");
@@ -97,7 +84,7 @@ test("Security Console reports denied and timed-out containment without claiming
 test("Security Console hides containment when caller-domain permission is missing", async ({ page }) => {
   await installSecuritySignalMock(page);
   await page.route("**/api/security/containment-status?*", (route) => route.fulfill({ status: 403, json: { error: "containment-forbidden" } }));
-  await page.goto("/operations/console/?tab=security-events&since=24h");
+  await page.goto("/?tab=security-events&since=24h");
   await expect(page.getByRole("region", { name: "Security console" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Contain", exact: true })).toHaveCount(0);
 });
@@ -109,7 +96,7 @@ test("Security Console exports incident bundles through the export-authorized ro
     exports.push(route.request().url());
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ incident: { requestId: "req-signal" }, evidence: { requestId: "req-signal" } }) });
   });
-  await page.goto("/operations/console/?tab=security-events&since=24h");
+  await page.goto("/?tab=security-events&since=24h");
   const detectorIncident = page.getByRole("listitem").filter({ hasText: "Detector signal" });
   for (const name of ["JSON", "Markdown"]) {
     const downloadPromise = page.waitForEvent("download");
@@ -118,7 +105,7 @@ test("Security Console exports incident bundles through the export-authorized ro
     expect(download.suggestedFilename()).toMatch(name === "JSON" ? /\.json$/ : /\.md$/);
   }
   expect(exports).toHaveLength(2);
-  expect(exports.some((url) => url.includes("export.json") && url.includes("request_id=req-signal"))).toBe(true);
+  expect(exports.some((url) => url.includes("export.csv") && url.includes("format=json") && url.includes("request_id=req-signal"))).toBe(true);
   expect(exports.some((url) => url.includes("export.md") && url.includes("request_id=req-signal"))).toBe(true);
   expect(exports.every((url) => new URL(url).searchParams.get("from") === "2026-06-28T11:00:00Z" && new URL(url).searchParams.get("to") === generatedUtc)).toBe(true);
 });
@@ -137,23 +124,24 @@ test("CFO navigation hides stale key reports and exports only CFO Markdown", asy
   await page.setViewportSize({ width: 1440, height: 900 });
   let release!: () => void;
   const gate = new Promise<void>((resolve) => { release = resolve; });
-  await page.route("**/api/reports/usage-by-key?*", (route) => route.fulfill({ json: { rows: [{ key: "legacy-secret-key", requests: 1 }], charts: [chart("legacy-secret-key")], summary: {} } }));
-  await page.route("**/api/reports/cfo?*", async (route) => {
+  await page.route("**/api/usage-by-key?*", (route) => route.fulfill({ json: { rows: [{ key: "legacy-secret-key", requests: 1 }], charts: [chart("legacy-secret-key")], summary: {} } }));
+  await page.route("**/api/cfo?*", async (route) => {
     await gate;
     await route.fulfill({ json: { byTeam: [], summary: {}, budgets: { available: false, rows: [] } } });
   });
-  await page.goto("/operations/console/?tab=usage-by-key");
+  await page.goto("/?tab=usage-by-key");
   await expect(page.getByText("legacy-secret-key", { exact: true })).toBeVisible();
   await expect(page.getByText("legacy-secret-key requests", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "CFO report", exact: true }).first().click();
   await expect(page.getByText("legacy-secret-key", { exact: true })).toHaveCount(0);
   await expect(page.getByText("legacy-secret-key requests", { exact: true })).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "Markdown full report for current filters" })).toHaveAttribute("href", /\/operations\/console\/api\/reports\/cfo\/export\.md\?/);
+  await expect(page.getByRole("link", { name: "Markdown full report for current filters" })).toHaveAttribute("href", /^cfo\/export\.md\?/);
   release();
   await expect(page.getByText("Live token budgets (not historical USD budgets)")).toBeVisible();
-  await page.route("**/operations/console/api/reports/cfo/export.md?*", (route) => route.fulfill({ contentType: "text/plain", body: "CFO export" }));
+  await page.route("**/admin/reports/custom/cfo/export.md?*", (route) => route.fulfill({ contentType: "text/plain", body: "CFO export" }));
+  await page.evaluate(() => history.replaceState(null, "", "/admin/reports/custom/?tab=cfo"));
   await page.getByRole("link", { name: "Markdown full report for current filters" }).click();
-  await expect(page).toHaveURL(/\/operations\/console\/api\/reports\/cfo\/export\.md\?/);
+  await expect(page).toHaveURL(/\/admin\/reports\/custom\/cfo\/export\.md\?/);
   await expect(page.getByText("CFO export")).toBeVisible();
 });
 
@@ -163,14 +151,14 @@ test("CFO ignores a late prior key response", async ({ page }) => {
   let completed!: () => void;
   const gate = new Promise<void>((resolve) => { release = resolve; });
   const settled = new Promise<void>((resolve) => { completed = resolve; });
-  await page.route("**/api/reports/usage-by-key?*", async (route) => {
+  await page.route("**/api/usage-by-key?*", async (route) => {
     await gate;
     await route.fulfill({ json: { rows: [{ key: "late-legacy-secret", requests: 1 }], charts: [chart("late-legacy-secret")], summary: {} } });
     completed();
   });
-  await page.route("**/api/reports/cfo?*", (route) => route.fulfill({ json: { byTeam: [], summary: {}, budgets: { available: false, rows: [] } } }));
-  const request = page.waitForRequest("**/api/reports/usage-by-key?*");
-  await page.goto("/operations/console/?tab=usage-by-key");
+  await page.route("**/api/cfo?*", (route) => route.fulfill({ json: { byTeam: [], summary: {}, budgets: { available: false, rows: [] } } }));
+  const request = page.waitForRequest("**/api/usage-by-key?*");
+  await page.goto("/?tab=usage-by-key");
   await request;
   await page.getByRole("button", { name: "CFO report", exact: true }).first().click();
   await expect(page.getByText("Live token budgets (not historical USD budgets)")).toBeVisible();
@@ -182,44 +170,44 @@ test("CFO ignores a late prior key response", async ({ page }) => {
 });
 
 test("overview distinguishes estimated usage and preserves the source filter", async ({ page }) => {
-  await page.route("**/api/reports/summary*", (route) => route.fulfill({ json: {
+  await page.route("**/api/summary*", (route) => route.fulfill({ json: {
     summary: { requests: 4, totalTokens: 200, estimatedTokenShare: 25, estimatedInputTokens: 10, estimatedOutputTokens: 40 },
     charts: [], requests: [],
   } }));
-  await page.goto("/operations/console/?tab=overview&usage_source=estimated");
+  await page.goto("/?tab=overview&usage_source=estimated");
   await expect(page.getByText("Estimated usage", { exact: true })).toBeVisible();
   await expect(page.getByText("25.0%", { exact: true })).toBeVisible();
   await page.screenshot({ path: "test-results/usage-provenance-overview.png", fullPage: true });
 });
 
 test("count-token control events remain identifiable in the request table", async ({ page }) => {
-  await page.route("**/api/reports/requests?*", route => route.fulfill({ json: commonResponse("requests", {
+  await page.route("**/api/requests?*", route => route.fulfill({ json: commonResponse("requests", {
     requests: [{ ...requestRow("req_count_unbilled"), requestKind: "count_tokens", usageSource: "none", inputTokens: 0, outputTokens: 0, totalTokens: 0, costUsd: 0, totalCostUsd: 0 }],
   }, cursorPagination(new URL(route.request().url()), 1, 1, false)) }));
-  await page.goto("/operations/console/?tab=requests");
+  await page.goto("/?tab=requests");
   await expect(page.getByRole("columnheader", { name: "Request kind" })).toBeVisible();
   await expect(page.getByRole("cell", { name: "count_tokens", exact: true })).toBeVisible();
   await page.screenshot({ path: "test-results/count-tokens-request-kind.png", fullPage: true });
 });
 
 test("reasoning and cache coverage, cost partitions and rollup source stay visible", async ({ page }) => {
-  await page.route("**/api/reports/summary*", route => {
+  await page.route("**/api/summary*", route => {
     apiRequests.push(route.request().url());
     return route.fulfill({ json: {
       summary: { requests: 4, inputTokens: 400, outputTokens: 160, reasoningTokens: 20, reasoningReportedRequests: 2, cachedInputTokens: 120, cachedInputReportedRequests: 3, recomputedInputTokens: 280, recomputedInputReportedRequests: 3, cacheWriteInputTokens: 20, cacheWriteReportedRequests: 1, costComponentReportedRequests: 4, uncachedInputCostUsd: .0026, cachedInputCostUsd: .00024, cacheWriteCostUsd: .00025, visibleOutputCostUsd: .0028, reasoningOutputCostUsd: .0004, historySource: "finalized_daily_rollups", routingSavingsUsd: .004, promptCacheSavingsUsd: .00091, responseCacheSavingsUsd: 0 },
       byGroup: [{ key: "reasoning-model", requests: 4, reasoningTokens: 20, cachedInputTokens: 120, cacheWriteInputTokens: 20 }], charts: [], requests: [],
     } });
   });
-  await page.goto("/operations/console/?tab=overview&history_source=rollup&since=48h");
+  await page.goto("/?tab=overview&history_source=rollup&since=48h");
   await expect(page.getByText("12.5%", { exact: true })).toBeVisible();
   await expect(page.getByText("30.0%", { exact: true })).toBeVisible();
   await expect(page.getByText("2 / 4 requests reported", { exact: true })).toBeVisible();
-  await expect(page.getByText("3 / 4 requests reported", { exact: true })).toHaveCount(2);
+  await expect(page.getByText("3 / 4 requests reported", { exact: true })).toBeVisible();
   await expect(page.getByText("Cache write: $0.000250", { exact: true })).toBeVisible();
   await expect(page.getByText(/History source: finalized daily rollups/)).toBeVisible();
   expect(apiRequests.some(value => new URL(value).searchParams.get("history_source") === "rollup")).toBe(true);
   await page.screenshot({ path: "test-results/reasoning-cache-overview.png", fullPage: true });
-  await page.goto("/operations/console/?tab=groups&history_source=rollup&since=48h");
+  await page.goto("/?tab=groups&history_source=rollup&since=48h");
   await expect(page.getByRole("columnheader", { name: "Reasoning tokens", exact: true })).toBeAttached();
   await expect(page.getByRole("columnheader", { name: "Cached input tokens", exact: true })).toBeAttached();
   await expect(page.getByRole("columnheader", { name: "Cache write tokens", exact: true })).toBeAttached();
@@ -258,7 +246,7 @@ test("admin report nav groups cover every tab exactly once", async () => {
 });
 
 test("data migrations is a read-only operational report", async ({ page }) => {
-  await page.goto("/operations/console/?tab=data-migrations&scope=usage&release=2026.8&state=failed&type=transactional&date=2026-08");
+  await page.goto("/?tab=data-migrations&scope=usage&release=2026.8&state=failed&type=transactional&date=2026-08");
   await expect(page.getByRole("heading", { name: "Data migrations", exact: true })).toBeVisible();
   await expect(page.getByText(/read-only/i).first()).toBeVisible();
   for (const filter of ["scope", "release", "state", "type", "date"]) await expect(page.locator(`[data-tab-filter="${filter}"]`)).toBeVisible();
@@ -267,14 +255,14 @@ test("data migrations is a read-only operational report", async ({ page }) => {
   await expect(page.locator("[data-migration-detail-panel]")).toContainText("usage.failed-schema-ledger.v1");
   await expect(page.locator("[data-migration-detail-panel]")).toContainText("3 checkpoints; 30 scanned");
   await expect(page.locator("[data-migration-detail-panel]")).not.toContainText("postgres://");
-  expect(apiRequests.some((request) => request.includes("api/reports/migrations"))).toBe(true);
+  expect(apiRequests.some((request) => request.includes("api/migrations"))).toBe(true);
   expect(apiRequests.some((request) => request.includes("scope=usage") && request.includes("state=failed"))).toBe(true);
   await expect(page.getByText(/apply|retry|restore/i).first()).toBeVisible();
 });
 
 test("data migrations shows effective data-job state without certifying unfinished work", async ({ page }) => {
   for (const [state, jobState, validation] of [["pending", "missing", "not-validated"], ["in-progress", "running", "in-progress"], ["failed", "failed", "failed"], ["applied", "validated", "verified"]]) {
-    await page.goto(`/operations/console/?tab=data-migrations&state=${state}`);
+    await page.goto(`/?tab=data-migrations&state=${state}`);
     await expect(page.getByRole("heading", { name: "Data migrations", exact: true })).toBeVisible();
     await expect(page.getByText("Effective state", { exact: true }).first()).toBeVisible();
     await expect(page.locator("tbody").first()).toContainText(jobState);
@@ -283,14 +271,14 @@ test("data migrations shows effective data-job state without certifying unfinish
     await expect(page.locator("[data-migration-detail-panel]")).toContainText("Effective state");
     await expect(page.locator("[data-migration-detail-panel]")).toContainText("Data-job state");
   }
-  await page.goto("/operations/console/?tab=data-migrations&state=pending");
+  await page.goto("/?tab=data-migrations&state=pending");
   await expect(page.locator("tbody").first()).toContainText("paused");
   await expect(page.locator("tbody").first()).toContainText("cancelled");
 });
 
 test("data migrations keeps non-applied schema ledger state ahead of conflicting job state", async ({ page }) => {
   for (const [state, jobState, validation, name] of [["failed", "validated", "failed", "failed schema ledger"], ["running", "failed", "in-progress", "running schema ledger"]]) {
-    await page.goto(`/operations/console/?tab=data-migrations&state=${state}`);
+    await page.goto(`/?tab=data-migrations&state=${state}`);
     await expect(page.getByRole("heading", { name: "Data migrations", exact: true })).toBeVisible();
     const row = page.getByRole("row").filter({ hasText: name });
     await expect(row).toContainText(jobState);
@@ -332,7 +320,7 @@ test("admin reports shell renders every tab with mocked report APIs", async ({ p
     if (message.type() === "error") consoleErrors.push(message.text());
   });
 
-  await page.goto("/operations/console/");
+  await page.goto("/");
 
   await expect(page.getByRole("heading", { name: "Admin Reports" })).toBeVisible();
   await expect(page.getByText("v2026.e2e")).toBeVisible();
@@ -357,7 +345,7 @@ test("admin reports shell renders every tab with mocked report APIs", async ({ p
 });
 
 test("category charts use short axis labels with a collapsible bucket legend", async ({ page }) => {
-  await page.goto("/operations/console/?tab=provider-model-mix&since=24h&limit=50");
+  await page.goto("/?tab=provider-model-mix&since=24h&limit=50");
 
   await expect(page.getByRole("heading", { name: "Provider/model", exact: true })).toBeVisible();
   const legend = page.locator("[data-chart-bucket-legend]").first();
@@ -375,7 +363,7 @@ test("category charts use short axis labels with a collapsible bucket legend", a
 });
 
 test("category chart hover shows full-label tooltip and dismisses", async ({ page }) => {
-  await page.goto("/operations/console/?tab=provider-model-mix&since=24h&limit=50");
+  await page.goto("/?tab=provider-model-mix&since=24h&limit=50");
 
   const chart = page.locator('[data-chart-id="provider-model-mix-requests"]').first();
   const interactionLayer = chart.locator("[data-chart-hover-layer]").first();
@@ -409,7 +397,7 @@ test("category chart hover shows full-label tooltip and dismisses", async ({ pag
 });
 
 test("sidebar groups collapse and expand on click", async ({ page }) => {
-  await page.goto("/operations/console/");
+  await page.goto("/");
 
   const reportNav = page.getByRole("navigation", { name: "Report sections" });
   for (const group of navGroups) {
@@ -429,7 +417,7 @@ test("sidebar groups collapse and expand on click", async ({ page }) => {
 });
 
 test("sidebar keyboard navigation reaches every group", async ({ page }) => {
-  await page.goto("/operations/console/");
+  await page.goto("/");
 
   const reportNav = page.getByRole("navigation", { name: "Report sections" });
   await reportNav.locator('[data-nav-group="overview"] button').first().focus();
@@ -450,7 +438,7 @@ test("sidebar keyboard navigation reaches every group", async ({ page }) => {
 
 test("mobile viewport shows drawer toggle and hidden sidebar", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 800 });
-  await page.goto("/operations/console/");
+  await page.goto("/");
 
   await expect(page.locator("[data-report-sidebar]:visible")).toHaveCount(0);
   await page.getByRole("button", { name: "Open report navigation" }).click();
@@ -465,7 +453,7 @@ test("mobile viewport shows drawer toggle and hidden sidebar", async ({ page }) 
 
 test("header uses two stacked rows on desktop", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto("/operations/console/");
+  await page.goto("/");
 
   const header = page.locator("header");
   const brandRow = header.locator("[data-admin-header-brand]");
@@ -486,7 +474,7 @@ test("header uses two stacked rows on desktop", async ({ page }) => {
 
 test("header filter action row uses full available width", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto("/operations/console/");
+  await page.goto("/");
 
   const header = page.locator("header");
   const headerBox = await boundingBox(header);
@@ -501,7 +489,7 @@ test("header filter action row uses full available width", async ({ page }) => {
 });
 
 test("deep link requests tab opens active sidebar item", async ({ page }) => {
-  await page.goto("/operations/console/?tab=requests");
+  await page.goto("/?tab=requests");
 
   const reportNav = page.getByRole("navigation", { name: "Report sections" });
   const requestsTab = reportNav.getByRole("button", { name: "Requests", exact: true });
@@ -510,18 +498,18 @@ test("deep link requests tab opens active sidebar item", async ({ page }) => {
 });
 
 test("report help related links navigate to another report", async ({ page }) => {
-  await page.goto("/operations/console/?tab=errors-fallbacks&since=24h&cursor=stale");
+  await page.goto("/?tab=errors-fallbacks&since=24h&cursor=stale");
 
   await page.getByText("How to use this report").click();
   await page.locator("main").getByRole("link", { name: "Requests", exact: true }).click();
 
-  await expect(page).toHaveURL(/\/reports\?[^#]*tab=requests/);
+  await expect(page).toHaveURL(/tab=requests/);
   await expect(page).not.toHaveURL(/cursor=stale/);
   await expect(page.getByRole("heading", { name: "Requests", exact: true })).toBeVisible();
 });
 
 test("filter URL state and CSV export remain usable", async ({ page }) => {
-  await page.goto("/operations/console/reports");
+  await page.goto("/");
 
   await globalFiltersButton(page).click();
   await page.getByLabel("Caller").fill("alice");
@@ -542,7 +530,7 @@ test("filter URL state and CSV export remain usable", async ({ page }) => {
 });
 
 test("header global filters render and survive tab switch", async ({ page }) => {
-  await page.goto("/operations/console/?caller_user=alice&provider=mock&since=6d");
+  await page.goto("/?caller_user=alice&provider=mock&since=6d");
 
   await expect(page.getByLabel("Since")).toHaveValue("6d");
   await globalFiltersButton(page).click();
@@ -560,7 +548,7 @@ test("header global filters render and survive tab switch", async ({ page }) => 
 });
 
 test("header disclosure hides tab-specific inputs and persists state", async ({ page }) => {
-  await page.goto("/operations/console/");
+  await page.goto("/");
 
   const filtersButton = globalFiltersButton(page);
   await expect(filtersButton).toHaveAttribute("aria-expanded", "false");
@@ -586,7 +574,7 @@ test("header disclosure hides tab-specific inputs and persists state", async ({ 
 });
 
 test("header Apply still commits all global filter changes to URL", async ({ page }) => {
-  await page.goto("/operations/console/");
+  await page.goto("/");
 
   await globalFiltersButton(page).click();
   await page.getByLabel("Caller").fill("alice");
@@ -602,7 +590,7 @@ test("header Apply still commits all global filter changes to URL", async ({ pag
 });
 
 test("deep link populates global inputs", async ({ page }) => {
-  await page.goto("/operations/console/?caller_id=alice&caller_user=alice%40example.com&provider=mock&since=6d&dialect=openai");
+  await page.goto("/?caller_id=alice&caller_user=alice%40example.com&provider=mock&since=6d&dialect=openai");
 
   await expect(page.getByLabel("Since")).toHaveValue("6d");
   await globalFiltersButton(page).click();
@@ -613,7 +601,7 @@ test("deep link populates global inputs", async ({ page }) => {
 });
 
 test("Markdown export uses combined global and tab filters", async ({ page }) => {
-  await page.goto("/operations/console/?tab=savings-by-key&baseline=gpt-5.5&caller_user=alice");
+  await page.goto("/?tab=savings-by-key&baseline=gpt-5.5&caller_user=alice");
 
   const href = await page.getByRole("link", { name: "Markdown full report for current filters" }).getAttribute("href");
   expect(href).toContain("export.md?");
@@ -622,7 +610,7 @@ test("Markdown export uses combined global and tab filters", async ({ page }) =>
 });
 
 test("active hidden tab filters are surfaced and can be cleared", async ({ page }) => {
-  await page.goto("/operations/console/?tab=savings-by-key&baseline=gpt-5.5&status=500&caller_user=alice");
+  await page.goto("/?tab=savings-by-key&baseline=gpt-5.5&status=500&caller_user=alice");
 
   await expect(page.getByRole("button", { name: "Clear tab filters (2)" })).toBeVisible();
   await page.getByRole("button", { name: "Clear tab filters (2)" }).click();
@@ -634,7 +622,7 @@ test("active hidden tab filters are surfaced and can be cleared", async ({ page 
 });
 
 test("per-tab filter panel shows only relevant inputs for savings tabs", async ({ page }) => {
-  await page.goto("/operations/console/?tab=savings-by-key");
+  await page.goto("/?tab=savings-by-key");
 
   await expect(page.locator('[data-tab-filter="baseline"]')).toBeVisible();
   await expect(page.locator('[data-tab-filter="sort"]')).toBeVisible();
@@ -645,7 +633,7 @@ test("per-tab filter panel shows only relevant inputs for savings tabs", async (
 });
 
 test("per-tab filter panel shows shaping filters only on shaping tabs", async ({ page }) => {
-  await page.goto("/operations/console/?tab=traffic-shaping-by-user");
+  await page.goto("/?tab=traffic-shaping-by-user");
 
   await expect(page.locator('[data-tab-filter="traffic_shape_bucket"]')).toBeVisible();
   await expect(page.locator('[data-tab-filter="traffic_shape_scope"]')).toBeVisible();
@@ -658,7 +646,7 @@ test("per-tab filter panel shows shaping filters only on shaping tabs", async ({
 });
 
 test("Rows select in DataTable toolbar updates limit and URL", async ({ page }) => {
-  await page.goto("/operations/console/?tab=expensive-requests");
+  await page.goto("/?tab=expensive-requests");
 
   await page.getByLabel("Rows", { exact: true }).selectOption("100");
   await expect(page).toHaveURL(/limit=100/);
@@ -672,7 +660,7 @@ test("Rows select in DataTable toolbar updates limit and URL", async ({ page }) 
 });
 
 test("Reset filters link clears only per-tab filters", async ({ page }) => {
-  await page.goto("/operations/console/?caller_user=alice&tab=savings-by-key&baseline=gpt-5.5&sort=savingsUsd");
+  await page.goto("/?caller_user=alice&tab=savings-by-key&baseline=gpt-5.5&sort=savingsUsd");
 
   await page.getByRole("button", { name: "Reset filters" }).click();
   await expect(page).not.toHaveURL(/baseline=/);
@@ -681,7 +669,7 @@ test("Reset filters link clears only per-tab filters", async ({ page }) => {
 });
 
 test("deep-linked savings URLs preserve baseline and sorting params", async ({ page }) => {
-  await page.goto("/operations/console/?tab=savings-by-key&since=6d&limit=50&baseline=gpt-5.5&sort=savingsUsd&direction=desc");
+  await page.goto("/?tab=savings-by-key&since=6d&limit=50&baseline=gpt-5.5&sort=savingsUsd&direction=desc");
 
   await expect(page.getByRole("heading", { name: "Savings by key", exact: true })).toBeVisible();
   await expect(page.locator('[data-tab-filter="baseline"]')).toHaveValue("gpt-5.5");
@@ -706,20 +694,20 @@ test("deep-linked savings URLs preserve baseline and sorting params", async ({ p
   const csv = readFileSync(path!, "utf8");
   expect(csv.split("\n")[0]).toContain('"Key","Requests","Input tokens","Output tokens","Total tokens","Actual cost","Baseline cost","Savings","Savings rate"');
 
-  const savingsRequest = apiRequests.find((url) => url.includes("/api/reports/savings-by-key?"));
+  const savingsRequest = apiRequests.find((url) => url.includes("/api/savings-by-key?"));
   expect(savingsRequest).toContain("baseline=gpt-5.5");
   expect(savingsRequest).toContain("sort=savingsUsd");
   expect(savingsRequest).toContain("direction=desc");
 });
 
 test("cursor-paged request table navigates with URL cursors", async ({ page }) => {
-  await page.goto("/operations/console/?tab=requests&limit=2");
+  await page.goto("/?tab=requests&limit=2");
 
   await expect(page.getByText("Showing 1-2 of 3.")).toBeVisible();
   await page.getByRole("button", { name: "Next page" }).click();
   await expect(page).toHaveURL(/cursor=page-2/);
   await expect(page.getByText("Showing 3-3 of 3.")).toBeVisible();
-  expect(apiRequests.some((url) => url.includes("/api/reports/requests?") && url.includes("cursor=page-2"))).toBe(true);
+  expect(apiRequests.some((url) => url.includes("/api/requests?") && url.includes("cursor=page-2"))).toBe(true);
 
   await page.getByRole("button", { name: "Previous page" }).click();
   await expect(page).not.toHaveURL(/cursor=/);
@@ -727,7 +715,7 @@ test("cursor-paged request table navigates with URL cursors", async ({ page }) =
 });
 
 test("request table sort and filters reset cursor state", async ({ page }) => {
-  await page.goto("/operations/console/?tab=requests&limit=2");
+  await page.goto("/?tab=requests&limit=2");
 
   await page.getByRole("button", { name: "Next page" }).click();
   await expect(page).toHaveURL(/cursor=page-2/);
@@ -747,7 +735,7 @@ test("request table sort and filters reset cursor state", async ({ page }) => {
 });
 
 test("top-N aggregate tables do not show cursor pagination controls", async ({ page }) => {
-  await page.goto("/operations/console/?tab=provider-model-mix&limit=50");
+  await page.goto("/?tab=provider-model-mix&limit=50");
 
   await expect(page.getByText("Showing top 1 rows, more available.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Next page" })).toHaveCount(0);
@@ -755,7 +743,7 @@ test("top-N aggregate tables do not show cursor pagination controls", async ({ p
 });
 
 test("expired cursor errors offer a first-page reset", async ({ page }) => {
-  await page.goto("/operations/console/?tab=requests&limit=2&cursor=expired");
+  await page.goto("/?tab=requests&limit=2&cursor=expired");
 
   await expect(page.getByText("requests failed: invalid cursor")).toBeVisible();
   await page.getByRole("button", { name: "Reset to first page" }).click();
@@ -785,7 +773,7 @@ async function installAdminApiMocks(page: Page, requestedUrls?: string[]) {
 
 function responseForRoute(route: Route) {
   const url = new URL(route.request().url());
-  const endpoint = url.pathname.split("/api/")[1]?.replace(/^reports\//, "") || "";
+  const endpoint = url.pathname.split("/api/")[1] || "";
   if (endpoint === "version") {
     return {
       version: "2026.e2e",
@@ -853,7 +841,7 @@ function responseForRoute(route: Route) {
           eventType: "admin_report",
           surface: "admin_reports",
           method: "GET",
-          path: "/admin/reports/api/reports/summary",
+          path: "/admin/reports/api/summary",
           status: 200,
           outcome: "allowed",
           reason: "authorized",
@@ -1117,25 +1105,3 @@ function savingsBreakdownCharts(id: string): ReportChart[] {
 		},
 	];
 }
-
-test("custom-root canonical pages restore filters on back, forward and reload", async ({ page }) => {
-  const root = "/operations/console";
-  await page.goto(root + "/?since=6d");
-  await expect(page.getByRole("heading", { name: "Overview", exact: true })).toBeVisible();
-  const nav = page.getByRole("navigation", { name: "Report sections" });
-  for (const [tab, path] of [["groups", "reports"], ["usage-by-caller", "reports/usage"], ["cfo", "reports/cfo"], ["security-events", "security"]]) {
-    await nav.locator(`[data-report-tab="${tab}"]`).click();
-    expect(new URL(page.url()).pathname).toBe(root + "/" + path);
-    expect(new URL(page.url()).searchParams.get("since")).toBe("6d");
-  }
-  await page.goBack();
-  await expect(page.getByRole("heading", { name: "CFO report", exact: true })).toBeVisible();
-  await page.goForward();
-  await page.reload();
-  await expect(page.getByRole("heading", { name: "Security", exact: true })).toBeVisible();
-  await page.route("**/api/reports/request/test%20id", route => route.fulfill({ json: { request: { requestId: "test id" }, attempts: [] } }));
-  await page.goto(root + "/requests/test%20id");
-  await expect(page.locator("main pre")).toContainText('"requestId": "test id"');
-  expect(await page.locator("header img").evaluate(el => (el as HTMLImageElement).src)).toContain(root + "/static/");
-  expect(apiRequests.every(url => new URL(url).pathname.startsWith(root + "/api/"))).toBe(true);
-});
