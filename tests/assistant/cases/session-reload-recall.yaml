@@ -16,5 +16,6 @@
     {"op": "no_secrets"}
   ],
   "reload_after_answer": true,
-  "change_reason": "Reload after each turn. A contextual follow-up must return the replacement label in both the final model stream and the visible assistant answer."
+  "fresh_browser_after_turn": 2,
+  "change_reason": "Restore the conversation after each answer. In live trials, close the first browser context after the label changes and recover the same thread in a fresh authenticated context. A contextual follow-up must return the replacement label in both the final model stream and the visible assistant answer."
 }

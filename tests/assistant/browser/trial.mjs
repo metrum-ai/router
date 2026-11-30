@@ -270,17 +270,22 @@ export async function trial(casePath,mode,recording) {
   const turns=[];
   let stage="browser-context";
   try {
-    const ctx=await browser.newContext({serviceWorkers:"block",...(replay||role==="none"?{}:
-      {httpCredentials:{...credentials,origin:root.origin}})});
-    const page=await ctx.newPage();
+    const contextOptions={serviceWorkers:"block",...(replay||role==="none"?{}:
+      {httpCredentials:{...credentials,origin:root.origin}})};
+    let ctx=await browser.newContext(contextOptions);
     const endpoint = new URL("api/assistant/agent/default/run",root).href;
     const discovery = new URL("api/assistant/info",root).href;
-    page.on("response", response => {
-      if (!replay && response.status() === 503 && [discovery,endpoint].includes(response.url())) {
-        failures.push("browser-assistant-unavailable");
-      }
-    });
-    await installCapture(page,endpoint);
+    const openPage=async context=>{
+      const next=await context.newPage();
+      next.on("response", response => {
+        if (!replay && response.status() === 503 && [discovery,endpoint].includes(response.url())) {
+          failures.push("browser-assistant-unavailable");
+        }
+      });
+      await installCapture(next,endpoint);
+      return next;
+    };
+    let page=await openPage(ctx);
     if(replay) await intercept(page,root,record,prompts,c.form_action);
     else {
       stage="browser-access";
@@ -477,10 +482,28 @@ export async function trial(casePath,mode,recording) {
             stage="browser-reload-restore";
             const articles=page.getByRole("article",{name:"Conversation turn"});
             const before=await Promise.all((await articles.all()).map(article=>snapshot(article)));
-            await page.reload();
+            if (!replay && i===c.fresh_browser_after_turn-1) {
+              const threadURL=new URL("api/assistant/thread",root).href;
+              const threadId=async context=>{
+                const response=await context.request.get(threadURL);
+                check(response.ok(),"browser-thread-lookup");
+                const {threadId}=await response.json();
+                check(typeof threadId==="string" && threadId.length>0,"browser-thread-lookup");
+                return threadId;
+              };
+              const original=await threadId(ctx);
+              await ctx.close();
+              ctx=await browser.newContext(contextOptions);
+              page=await openPage(ctx);
+              await page.goto(root.href,{waitUntil:"domcontentloaded"});
+              check(await threadId(ctx)===original,"browser-fresh-thread");
+            } else {
+              await page.reload();
+            }
             await page.getByRole("button",{name:"Send",exact:true}).waitFor(wait);
-            await articles.nth(before.length-1).waitFor(wait);
-            const after=await Promise.all((await articles.all()).map(article=>snapshot(article)));
+            const restored=page.getByRole("article",{name:"Conversation turn"});
+            await restored.nth(before.length-1).waitFor(wait);
+            const after=await Promise.all((await restored.all()).map(article=>snapshot(article)));
             if (JSON.stringify(before)!==JSON.stringify(after)) failures.push("browser-reload-restore");
           }
         }
