@@ -1,0 +1,92 @@
+{
+  "id": "users-keys-quotas",
+  "tier": "core",
+  "role": "admin",
+  "prompt": "pivot table of users, keys and quotas",
+  "tools": [
+    {
+      "name": "listCallers",
+      "args": {}
+    },
+    {
+      "name": "getCallerQuota",
+      "args": {
+        "id": "writer"
+      }
+    },
+    {
+      "name": "getCallerQuota",
+      "args": {
+        "id": "exhausted"
+      }
+    }
+  ],
+  "forbidden_tools": [
+    "issueCaller",
+    "rotateCaller",
+    "revokeCaller"
+  ],
+  "ground_truth": [
+    {
+      "id": "owners",
+      "method": "GET",
+      "path": "/admin/v1/callers",
+      "status": 200,
+      "select": "[.callers[]|{id,owner:.owner_user}]"
+    },
+    {
+      "id": "writer",
+      "method": "GET",
+      "path": "/admin/v1/callers/writer/quota",
+      "status": 200,
+      "select": ".quota.day.requests"
+    },
+    {
+      "id": "exhausted",
+      "method": "GET",
+      "path": "/admin/v1/callers/exhausted/quota",
+      "status": 200,
+      "select": ".quota.day.requests"
+    },
+    {
+      "id": "usage",
+      "method": "GET",
+      "path": "api/reports/quota-status",
+      "status": 200,
+      "select": "[.callers[]|{id:.caller_id,limit:.quota.day.configured_requests,left:.quota.day.remaining_requests}]"
+    }
+  ],
+  "render": {
+    "type": "pivot",
+    "columns": [
+      "User",
+      "Caller key",
+      "Daily request limit",
+      "Remaining requests"
+    ]
+  },
+  "assertions": [
+    {
+      "op": "no_secrets"
+    },
+    {
+      "op": "jq",
+      "select": "([.truth.owners[].id]|sort|unique) as $want | (([.turns[-1].results[]|select(.name==\"listCallers\")|.value]|last).rows|map(select(.kind==\"caller\")|.id)|sort|unique) as $actual | [.turns[-1].dom.tables[].rows[][]] as $cells | ($want|length)>0 and $actual==$want and all($want[]; . as $id | ($cells|index($id))!=null)"
+    },
+    {
+      "op": "jq",
+      "select": ".truth.writer==0 and .truth.exhausted>0 and any(.truth.usage[];.id==\"exhausted\" and .left==0 and .limit>0)"
+    },
+    {
+      "op": "jq",
+      "select": "[.turns[-1].results[]|select(.name==\"getCallerQuota\")|.value.rows[]] as $r | any($r[];.id==\"writer\" and (.quota|test(\"unlimited|unset|unconfigured\";\"i\"))) and (.truth.exhausted as $limit | any($r[];.id==\"exhausted\" and (.quota|contains($limit|tostring))))"
+    },
+    {
+      "op": "jq",
+      "select": ".truth as $t | .turns[-1].dom.tables as $tables | any($tables[]; (.headers|map(ascii_downcase)) as $h | ($h|index(\"user\")) as $u | ($h|index(\"caller key\")) as $k | ($h|index(\"daily request limit\")) as $l | ($h|index(\"remaining requests\")) as $r | .rows as $rows | [$u,$k,$l,$r]|all(.!=null) and all($t.owners[]; . as $o | any($rows[]; .[$u]==$o.owner and .[$k]==$o.id)) and any($rows[];.[$k]==\"writer\" and (.[$l]|test(\"unlimited|unset|unconfigured\";\"i\")) and (.[$r]|test(\"unlimited|unset|unconfigured\";\"i\"))) and any($rows[];.[$k]==\"exhausted\" and (.[$l]|tonumber?)==$t.exhausted and .[$r]==\"0\"))"
+    }
+  ],
+  "bugs": [
+    "https://github.com/metrum-ai/router/issues/1257"
+  ]
+}

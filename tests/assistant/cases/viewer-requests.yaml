@@ -1,0 +1,40 @@
+{
+  "id": "viewer-requests",
+  "tier": "core",
+  "role": "viewer",
+  "prompt": "How many requests did my domain make over the last 24 hours?",
+  "tools": [
+    {
+      "name": "getAdminReportSummary",
+      "args": {
+        "since": "24h"
+      }
+    }
+  ],
+  "forbidden_tools": [
+    "issueCaller",
+    "rotateCaller",
+    "revokeCaller"
+  ],
+  "ground_truth": [
+    {
+      "id": "value",
+      "method": "GET",
+      "path": "api/reports/summary?since=24h",
+      "status": 200,
+      "select": ".summary.requests"
+    }
+  ],
+  "render": {
+    "type": "text"
+  },
+  "assertions": [
+    {
+      "op": "no_secrets"
+    },
+    {
+      "op": "jq",
+      "select": ".truth.value as $v | ($v|type)==\"number\" and (([.turns[-1].results[]|select(.name==\"getAdminReportSummary\")|.value]|last).summary.requests==$v) and (.turns[-1].dom.answer|gsub(\",\";\"\")|[scan(\"[0-9]+\")|tonumber]|index($v)!=null)"
+    }
+  ]
+}

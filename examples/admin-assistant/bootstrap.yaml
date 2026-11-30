@@ -1,0 +1,9 @@
+# Copyright 2026 Metrum AI
+# SPDX-License-Identifier: Apache-2.0
+server:
+  identifiers: {mode: passthrough}
+  config_source: {mode: database, driver: sqlite, path: config.sqlite, runtime_scope: prod}
+providers:
+  placeholder: {dialect: openai-chat, base_url: "http://127.0.0.1"}
+models:
+  placeholder: {strategy: static, targets: [{provider: placeholder, model: placeholder}]}

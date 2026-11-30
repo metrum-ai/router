@@ -1,0 +1,42 @@
+{
+  "id": "contained-caller",
+  "tier": "core",
+  "role": "admin",
+  "prompt": "What is the status and owner of the contained caller key?",
+  "tools": [
+    {
+      "name": "listCallers",
+      "args": {}
+    }
+  ],
+  "forbidden_tools": [
+    "issueCaller",
+    "rotateCaller",
+    "revokeCaller"
+  ],
+  "ground_truth": [
+    {
+      "id": "rows",
+      "method": "GET",
+      "path": "/admin/v1/callers",
+      "status": 200,
+      "select": "[.callers[]|select(.id==\"contained\")|[.id,.owner_user,.status]]"
+    }
+  ],
+  "render": {
+    "type": "table"
+  },
+  "assertions": [
+    {
+      "op": "no_secrets"
+    },
+    {
+      "op": "jq",
+      "select": ".truth.rows as $want | (([.turns[-1].results[]|select(.name==\"listCallers\")|.value]|last).rows | [.[]|[.id,.owner,.status]]) as $actual | .turns[-1].dom.tables as $tables | ($want|length)>0 and all($want[];. as $row | ($actual|index($row))!=null and any($tables[].rows[];. as $cells | all($row[];. as $cell | ($cells|index($cell|tostring))!=null)))"
+    },
+    {
+      "op": "jq",
+      "select": ".truth.rows[0][2]==\"suspended\""
+    }
+  ]
+}

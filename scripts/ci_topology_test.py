@@ -382,6 +382,11 @@ def assert_arc_runners() -> None:
                 require("environment: evaluation" in body and "if: always() && github.ref == 'refs/heads/main'" in body,
                         "the hosted Harbor exception must remain main-only and protected")
                 continue
+            if path.name == "admin-typecheck.yml" and name == "assistant-replay":
+                require(re.search(r"(?m)^    runs-on: ubuntu-24.04$", body) is not None
+                        and "node --test tests/assistant/browser/*.test.mjs" in body and "secrets." not in body,
+                        "assistant browser replay requires a Chromium-capable VM and offline fixtures")
+                continue
             if path.name == "ci.yml" and name == "harbor-task-images":
                 # Docker builds require a daemon unavailable on the ARC runner.
                 # This credential-free job only builds and smokes fixed local images.

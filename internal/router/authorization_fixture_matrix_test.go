@@ -126,6 +126,9 @@ func TestV47AuthorizationFixtureMatrix(t *testing.T) {
 			}
 		}
 		count++
+		// Check new assistant examples against the oracle, while keeping the v4.7 corpus reproducible.
+		fixturePath := filepath.ToSlash(path)
+		inFrozenCorpus := fixturePath != "../../examples/admin-assistant/config.yaml" && fixturePath != "../../examples/admin-assistant/bootstrap.yaml"
 		auth := cfg.Server.AdminAuth
 		runtimes := map[string]*callerRuntime{}
 		for _, caller := range cfg.Callers {
@@ -193,7 +196,10 @@ func TestV47AuthorizationFixtureMatrix(t *testing.T) {
 						}
 					}
 				}
-				rows = append(rows, row{filepath.ToSlash(path), subject.source + ":" + subject.credentialID + ":" + subject.subject, domain, "cross-domain-policy", bits.String()})
+				if !inFrozenCorpus {
+					continue
+				}
+				rows = append(rows, row{fixturePath, subject.source + ":" + subject.credentialID + ":" + subject.subject, domain, "cross-domain-policy", bits.String()})
 			}
 			for _, mode := range []string{"permission", "object", "public", "global", "basic-only"} {
 				var bits strings.Builder
@@ -231,7 +237,10 @@ func TestV47AuthorizationFixtureMatrix(t *testing.T) {
 						bits.WriteByte('0')
 					}
 				}
-				rows = append(rows, row{filepath.ToSlash(path), subject.source + ":" + subject.credentialID + ":" + subject.subject, subject.domain, mode, bits.String()})
+				if !inFrozenCorpus {
+					continue
+				}
+				rows = append(rows, row{fixturePath, subject.source + ":" + subject.credentialID + ":" + subject.subject, subject.domain, mode, bits.String()})
 			}
 		}
 		return nil

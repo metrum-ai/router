@@ -18,3 +18,7 @@ A core FAIL remains outstanding until an explicit maintainer decision accepts it
 Core cases are mandatory GA gates. The catalog selects upgrade, CLI, configuration and packaging checks, paired real-handler security scenarios, the admin permission matrix and concurrent audit export, endpoint-family smoke tests and the performance gate. Every other case is extended. Shared documentation checks list their source issues separated by a vertical bar. Review each issue's acceptance evidence alongside the four shared documentation checks.
 
 For GA, create an annotated tag whose message carries the v5.0.0 section of CHANGELOG.md. Verify the published release body against that section. Preserve the release-note failure on rc.3 in its original results.
+
+### Assistant console (RT-AUI)
+
+Run `make assistant-eval` against the release executable and keep the JSON and Markdown reports with its build commit. Each core case requires three successful real-model trials; each extended case requires two of three. Qualification requires all core cases and at least 95% of extended cases to meet their thresholds. Record the first outcomes, including harness errors, and link any subsequent corrected run separately. PR CI uses redacted recordings for replay. Preview promotion requires a passing full real-model report.
