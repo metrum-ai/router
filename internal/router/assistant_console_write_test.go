@@ -19,7 +19,8 @@ import (
 	"github.com/glebarez/sqlite"
 )
 
-func TestConsoleWriteMountedApply(t *testing.T) {
+func newMountedConsoleFixture(t *testing.T) (*Service, *Config) {
+	t.Helper()
 	dir := t.TempDir()
 
 	t.Setenv("OPENAI_API_KEY", "test-provider")
@@ -73,7 +74,13 @@ func TestConsoleWriteMountedApply(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer s.Close()
+	t.Cleanup(func() { s.Close() })
+	return s, cfg
+}
+
+func TestConsoleWriteMountedApply(t *testing.T) {
+	s, cfg := newMountedConsoleFixture(t)
+	db := s.configControlPlane
 	req := func(method, path, body string) *http.Request {
 		r := httptest.NewRequest(method, "http://localhost"+path, strings.NewReader(body))
 		r.RemoteAddr = "127.0.0.1:1234"
