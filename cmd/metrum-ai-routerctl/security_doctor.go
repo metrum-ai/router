@@ -43,7 +43,7 @@ type securityDoctorReport struct {
 func securityDoctorCommand(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("doctor", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	configPath := fs.String("config", "", "router configuration file")
+	configPath := routerConfigFlag(fs, "router configuration file")
 	security := fs.Bool("security", false, "run security posture checks")
 	format := fs.String("format", "text", "output format: text or json")
 	failOn := fs.String("fail-on", "fail", "exit non-zero on: fail or warn")
@@ -75,6 +75,7 @@ func securityDoctorCommand(args []string, stdout, stderr io.Writer) int {
 	}
 	report := securityDoctorReport{Schema: "metrum.ai/router-security-posture/v1", Generated: time.Now().UTC().Format(time.RFC3339), Target: safeTarget(*target)}
 	report.Findings = securityDoctorConfigFindings(cfg)
+	report.Findings = append(report.Findings, legacyACMECacheFindings(cfg, "/var/lib/metrum-ai-router/tls")...)
 	report.Findings = append(report.Findings, engineAdvisoryFinding(*configPath, *advisories))
 	if strings.TrimSpace(*target) != "" {
 		report.Findings = append(report.Findings, probeSecurityTarget(*target)...)
@@ -328,6 +329,36 @@ func collectEngineImages(value any, images map[string]struct{}) {
 			collectEngineImages(child, images)
 		}
 	}
+}
+
+// Inspect directory metadata only. Never open old account keys or certificates.
+func legacyACMECacheFindings(cfg *router.Config, oldPath string) []securityDoctorFinding {
+	info, err := os.Stat(oldPath)
+	if err != nil || !info.IsDir() {
+		return nil
+	}
+	if strings.EqualFold(strings.TrimSpace(cfg.Server.ConfigSource.Mode), "database") {
+		return []securityDoctorFinding{doctorInfo("legacy-acme-cache",
+			"An ACME cache directory exists at the former default "+oldPath+". Check the active database configuration and explicitly set server.tls.acme.cache_dir or admin.tls.acme.cache_dir to reuse it.")}
+	}
+	var findings []securityDoctorFinding
+	for _, listener := range []struct {
+		key     string
+		tls     router.ListenerTLSConfig
+		enabled bool
+	}{
+		{"server.tls.acme.cache_dir", cfg.Server.TLS.ListenerTLSConfig, true},
+		{"admin.tls.acme.cache_dir", cfg.Admin.TLS.ListenerTLSConfig, cfg.Admin.Enabled},
+	} {
+		if !listener.enabled || !listener.tls.Enabled() || !strings.EqualFold(strings.TrimSpace(listener.tls.CertificateSource), "acme") ||
+			strings.TrimSpace(listener.tls.ACME.CacheDir) != "" {
+			continue
+		}
+		findings = append(findings, doctorFinding("legacy-acme-cache", "warn",
+			"An ACME cache directory exists at the former default "+oldPath+".",
+			"To reuse it, set "+listener.key+" explicitly to "+oldPath+" before restarting."))
+	}
+	return findings
 }
 
 func securityDoctorConfigFindings(cfg *router.Config) []securityDoctorFinding {

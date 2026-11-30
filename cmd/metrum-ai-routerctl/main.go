@@ -350,7 +350,7 @@ func emergencyCommand(args []string) {
 	// One parse for bootstrap and lifecycle flags: the inner controller receives
 	// only lifecycle arguments, so it never sees --config/--db.
 	fs := flag.NewFlagSet("emergency", flag.ExitOnError)
-	configPath := fs.String("config", "", "router configuration file with emergency enrollments")
+	configPath := routerConfigFlag(fs, "router configuration file with emergency enrollments")
 	credentialID := fs.String("credential-id", "", "enrolled credential ID")
 	reason := fs.String("reason", "", "bounded activation/deactivation reason")
 	until := fs.String("until", "", "absolute activation deadline (RFC3339)")
@@ -391,7 +391,7 @@ func configCommand(args []string) {
 	switch args[0] {
 	case "patch-eligibility":
 		fs := flag.NewFlagSet("config patch-eligibility", flag.ExitOnError)
-		path := fs.String("config", "", "router configuration path")
+		path := routerConfigFlag(fs, "router configuration path")
 		out := fs.String("output", "", "write patched config here (default stdout)")
 		dry := fs.Bool("dry-run", false, "preview without writing")
 		diff := fs.Bool("diff", false, "show before/after diff")
@@ -424,7 +424,7 @@ func configCommand(args []string) {
 		}
 	case "validate":
 		fs := flag.NewFlagSet("config validate", flag.ExitOnError)
-		path := fs.String("config", "", "router configuration path")
+		path := routerConfigFlag(fs, "router configuration path")
 		fs.Parse(args[1:])
 		cfg := loadConfig(*path)
 		writeJSON(configSummary(cfg))
@@ -1050,7 +1050,7 @@ func callersCommand(args []string) {
 		fmt.Println(string(body))
 	case "list":
 		fs := flag.NewFlagSet("callers list", flag.ExitOnError)
-		path := fs.String("config", "", "router configuration path")
+		path := routerConfigFlag(fs, "router configuration path")
 		fs.Parse(args[1:])
 		cfg := loadConfigRaw(*path)
 		rows := make([]map[string]any, 0, len(cfg.Callers))
@@ -1070,7 +1070,7 @@ func callersCommand(args []string) {
 		key := fs.String("key", "", "visible key slug")
 		allow := fs.String("allow", "", "comma-separated allowed model groups")
 		tokenOut := fs.String("token-out", "", "new mode-0600 token file; must not already exist")
-		configPath := fs.String("config", "", "optional config to merge hashed caller into")
+		configPath := routerConfigFlag(fs, "optional config to merge hashed caller into")
 		writeCfg := fs.Bool("write", false, "merge hashed caller into --config")
 		replaceCfg := fs.Bool("replace", false, "with --write, replace an existing caller that has the same id")
 		hashIterations := addTokenHashFlags(fs)
@@ -1150,7 +1150,7 @@ func callersCommand(args []string) {
 		writeJSON(out)
 	case "revoke":
 		fs := flag.NewFlagSet("callers revoke", flag.ExitOnError)
-		path := fs.String("config", "", "router configuration path")
+		path := routerConfigFlag(fs, "router configuration path")
 		id := fs.String("id", "", "caller id")
 		fs.Parse(args[1:])
 		cfg := loadConfigRaw(*path)
@@ -1167,7 +1167,7 @@ func callersCommand(args []string) {
 		})
 	case "rotate":
 		fs := flag.NewFlagSet("callers rotate", flag.ExitOnError)
-		path := fs.String("config", "", "router configuration path")
+		path := routerConfigFlag(fs, "router configuration path")
 		id := fs.String("id", "", "caller id")
 		tokenOut := fs.String("token-out", "", "new mode-0600 token file")
 		reactivate := fs.Bool("reactivate", false, "explicitly enable the caller and clear its revocation marker after rotation")
@@ -1220,7 +1220,7 @@ func callersCommand(args []string) {
 		})
 	case "migrate-legacy":
 		fs := flag.NewFlagSet("callers migrate-legacy", flag.ExitOnError)
-		path := fs.String("config", "", "router configuration path")
+		path := routerConfigFlag(fs, "router configuration path")
 		id := fs.String("id", "", "caller id")
 		tokenFile := fs.String("token-file", "", "private file containing the existing raw token, or - to read stdin")
 		removeDisabled := fs.Bool("remove-disabled", false, "remove an entire disabled or revoked legacy caller for v4.8 compatibility")
@@ -1314,7 +1314,7 @@ func callersCommand(args []string) {
 		fs := flag.NewFlagSet("callers verify", flag.ExitOnError)
 		tokenFile := fs.String("token-file", "", "file containing the raw caller token")
 		tokenHash := fs.String("token-hash", "", "token_hash value to check; alternative to --config/--id")
-		path := fs.String("config", "", "router configuration path")
+		path := routerConfigFlag(fs, "router configuration path")
 		id := fs.String("id", "", "caller id in --config")
 		fs.Parse(args[1:])
 		token := readTokenFile(*tokenFile)
@@ -1405,7 +1405,7 @@ func providersCommand(args []string) {
 	switch args[0] {
 	case "list":
 		fs := flag.NewFlagSet("providers list", flag.ExitOnError)
-		path := fs.String("config", "", "router configuration path")
+		path := routerConfigFlag(fs, "router configuration path")
 		fs.Parse(args[1:])
 		cfg := loadConfigRaw(*path)
 		rows := make([]map[string]any, 0, len(cfg.Provider))
@@ -1419,7 +1419,7 @@ func providersCommand(args []string) {
 		writeJSON(map[string]any{"schema": "metrum.ai/smartrouter-provider-list/v1", "data": rows})
 	case "upsert":
 		fs := flag.NewFlagSet("providers upsert", flag.ExitOnError)
-		path := fs.String("config", "", "router configuration path")
+		path := routerConfigFlag(fs, "router configuration path")
 		name := fs.String("name", "", "provider name")
 		baseURL := fs.String("base-url", "", "upstream base URL")
 		dialect := fs.String("dialect", "openai-chat", "upstream dialect")
@@ -1469,7 +1469,7 @@ func providersCommand(args []string) {
 		})
 	case "remove":
 		fs := flag.NewFlagSet("providers remove", flag.ExitOnError)
-		path := fs.String("config", "", "router configuration path")
+		path := routerConfigFlag(fs, "router configuration path")
 		name := fs.String("name", "", "provider name")
 		fs.Parse(args[1:])
 		cfg := loadConfigRaw(*path)
@@ -1496,7 +1496,7 @@ func modelsCommand(args []string) {
 	switch args[0] {
 	case "list":
 		fs := flag.NewFlagSet("models list", flag.ExitOnError)
-		path := fs.String("config", "", "router configuration path")
+		path := routerConfigFlag(fs, "router configuration path")
 		fs.Parse(args[1:])
 		cfg := loadConfigRaw(*path)
 		groups := make([]map[string]any, 0, len(cfg.Models))
@@ -1507,7 +1507,7 @@ func modelsCommand(args []string) {
 		writeJSON(map[string]any{"schema": "metrum.ai/smartrouter-model-list/v1", "data": groups})
 	case "upsert-group", "set-targets":
 		fs := flag.NewFlagSet("models upsert-group", flag.ExitOnError)
-		path := fs.String("config", "", "router configuration path")
+		path := routerConfigFlag(fs, "router configuration path")
 		name := fs.String("name", "", "model group name")
 		strategy := fs.String("strategy", "static", "routing strategy")
 		targetsRaw := fs.String("targets", "", "comma-separated provider:model_ref[:weight]")
@@ -1536,7 +1536,7 @@ func modelsCommand(args []string) {
 
 func statusCommand(args []string) {
 	fs := flag.NewFlagSet("status", flag.ExitOnError)
-	path := fs.String("config", "", "router configuration path")
+	path := routerConfigFlag(fs, "router configuration path")
 	fs.Parse(args)
 	cfg := loadConfig(*path)
 	writeJSON(map[string]any{"schema": "metrum.ai/smartrouter-customer-status/v1", "config": configSummary(cfg), "authority": "local-file-owned"})
@@ -1549,10 +1549,10 @@ func usageCommand(args []string) {
 	switch args[0] {
 	case "summary":
 		fs := flag.NewFlagSet("usage summary", flag.ExitOnError)
-		path := fs.String("config", "", "router configuration path")
+		path := routerConfigFlag(fs, "router configuration path")
 		since := fs.Duration("since", 24*time.Hour, "summary window")
 		fs.Parse(args[1:])
-		cfg := loadConfig(*path)
+		cfg := loadInstanceUsageConfig(*path)
 		if cfg.Server.UsageDB.Enable == nil || !*cfg.Server.UsageDB.Enable {
 			die("usage database is disabled")
 		}
@@ -1567,30 +1567,30 @@ func usageCommand(args []string) {
 		fmt.Print(markdown)
 	case "backup":
 		fs := flag.NewFlagSet("usage backup", flag.ExitOnError)
-		path := fs.String("config", "", "router configuration path")
+		path := routerConfigFlag(fs, "router configuration path")
 		out := fs.String("out", "", "destination sqlite path")
 		confirm := fs.Bool("confirm-offline", false, "confirm router is stopped and SQLite is exclusive")
 		fs.Parse(args[1:])
 		if strings.TrimSpace(*out) == "" {
 			die("--out is required")
 		}
-		cfg := loadConfigRaw(*path)
-		result, err := smartrouterctl.BackupSQLiteUsage(cfg, *out, *confirm)
+		cfg := loadInstanceUsageConfig(*path)
+		result, err := smartrouterctl.BackupSQLiteUsage(cfg, smartrouterctl.InstanceFile(cfg, *out), *confirm)
 		if err != nil {
 			die("%v", err)
 		}
 		writeJSON(result)
 	case "restore":
 		fs := flag.NewFlagSet("usage restore", flag.ExitOnError)
-		path := fs.String("config", "", "router configuration path")
+		path := routerConfigFlag(fs, "router configuration path")
 		from := fs.String("from", "", "backup sqlite path")
 		confirm := fs.Bool("confirm-offline", false, "confirm router is stopped and SQLite is exclusive")
 		fs.Parse(args[1:])
 		if strings.TrimSpace(*from) == "" {
 			die("--from is required")
 		}
-		cfg := loadConfigRaw(*path)
-		result, err := smartrouterctl.RestoreSQLiteUsage(cfg, *from, *confirm)
+		cfg := loadInstanceUsageConfig(*path)
+		result, err := smartrouterctl.RestoreSQLiteUsage(cfg, smartrouterctl.InstanceFile(cfg, *from), *confirm)
 		if err != nil {
 			die("%v", err)
 		}
@@ -1864,4 +1864,17 @@ func verifyReleaseCommand(args []string) {
 	if err := json.NewEncoder(os.Stdout).Encode(result); err != nil {
 		die("write verification result: %v", err)
 	}
+}
+
+func loadInstanceUsageConfig(path string) *router.Config {
+	cfg, err := smartrouterctl.LoadInstanceUsageConfig(path)
+	if err != nil {
+		die("load usage config: %v", err)
+	}
+	return cfg
+}
+
+// routerConfigFlag selects a local instance. Remote API operations take their own coordinates.
+func routerConfigFlag(fs *flag.FlagSet, help string) *string {
+	return fs.String("config", os.Getenv("ROUTER_CONFIG"), help+" (or ROUTER_CONFIG)")
 }

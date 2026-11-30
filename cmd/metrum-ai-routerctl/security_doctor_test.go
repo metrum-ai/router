@@ -577,3 +577,28 @@ func writeSecurityDoctorConfig(t *testing.T) string {
 	}
 	return config
 }
+
+func TestLegacyACMECacheFindings(t *testing.T) {
+	dir := t.TempDir()
+	cfg := &router.Config{}
+	cfg.Server.TLS.Mode = "router"
+	cfg.Server.TLS.CertificateSource = "acme"
+	cfg.Admin.Enabled = true
+	cfg.Admin.TLS.ListenerTLSConfig = cfg.Server.TLS.ListenerTLSConfig
+	if got := legacyACMECacheFindings(cfg, filepath.Join(dir, "missing")); len(got) != 0 {
+		t.Fatal(got)
+	}
+	findings := legacyACMECacheFindings(cfg, dir)
+	if len(findings) != 2 || !strings.Contains(findings[0].Fix, "server.tls.acme.cache_dir") || !strings.Contains(findings[1].Fix, "admin.tls.acme.cache_dir") {
+		t.Fatal(findings)
+	}
+	cfg.Server.TLS.ACME.CacheDir = dir
+	cfg.Admin.Enabled = false
+	if got := legacyACMECacheFindings(cfg, dir); len(got) != 0 {
+		t.Fatal(got)
+	}
+	cfg.Server.ConfigSource.Mode = "database"
+	if got := legacyACMECacheFindings(cfg, dir); len(got) != 1 || !strings.Contains(got[0].Detail, "active database configuration") {
+		t.Fatal(got)
+	}
+}
