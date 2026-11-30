@@ -729,6 +729,9 @@ func (s *Service) serveAssistantRun(w http.ResponseWriter, r *http.Request, sub 
 			fields, err = rememberAssistantRead(readResults, id, name, result)
 			modelResult = fields
 			if err == nil {
+				if link := callerQuotaDetailLink(name, available); link != nil && s.assistantReportGrant(r, sub, authzObjectAdminQuotas, authzActionRead) {
+					fields["row_detail"] = link
+				}
 				if rows, ok := result.(assistantKeyResult); ok {
 					s.addInventoryCoverage(r, sub, available, inventory, name, rows, fields)
 				}
