@@ -30,7 +30,7 @@ func chartSource(name string, source any) (chartDataset, error) {
 	if dec.Decode(&doc) != nil || doc.Rows == nil || len(doc.Rows) > 25 {
 		return chartDataset{}, errAssistantInput
 	}
-	fields := chartFields{"key": "category", "secondaryKey": "category", "requests": "requests", "errors": "errors", "fallbacks": "fallbacks", "totalTokens": "tokens", "costUsd": "USD", "avgLatencyMs": "ms"}
+	fields := chartFields{"key": "category", "secondaryKey": "category", "requests": "requests", "errors": "errors", "fallbacks": "fallbacks", "inputTokens": "tokens", "outputTokens": "tokens", "totalTokens": "tokens", "costUsd": "USD", "avgLatencyMs": "ms"}
 	for _, row := range doc.Rows {
 		for key, kind := range fields {
 			v := row[key]
