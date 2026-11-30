@@ -132,9 +132,13 @@ def start(stack, parent, binary, pi, user, absolute_files=False):
       renewal: {use_ari: false}
       dns: {provider: cloudflare, credentials: {api_token_env: FIXTURE_DNS_TOKEN}}
 """
-    config.write_text(config.read_text().replace("server:\n", "server:\n"+tls, 1)
+    template = config.read_text()
+    embedded = "      backend: {mode: embedded}"
+    assert template.splitlines().count(embedded) == 1, "expected one embedded assistant backend in preview fixture"
+    config.write_text(template.replace("server:\n", "server:\n"+tls, 1)
                       .replace("127.0.0.1:8080", f"127.0.0.1:{port}")
-                      .replace("      provider: openai", "      provider: fixture\n      backend: " + json.dumps(backend))
+                      .replace(embedded, "      backend: " + json.dumps(backend))
+                      .replace("      provider: openai", "      provider: fixture")
                       .replace("      model: gpt-6-luna", "      model: fixture-model")
                       .replace("      api_key_env: OPENAI_API_KEY\n", ""))
     if absolute_files:
