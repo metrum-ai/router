@@ -12,6 +12,10 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@ag-ui/client": "1.0.5",
+    "@ag-ui/core": "1.0.5",
+    "@copilotkit/core": "1.90.2",
+    "@copilotkit/react-core": "1.90.2",
     "@vitejs/plugin-react": "^6.1.2",
     "chart.js": "^4.6.1",
     "class-variance-authority": "^0.7.1",
