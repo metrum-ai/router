@@ -77,6 +77,9 @@ func TestOnlineCommandsUseAdminV1WithoutDatabaseCredentials(t *testing.T) {
 		t.Fatal(err)
 	}
 	commands := [][]string{
+		{"admin-resource", "GET", "--router-url", server.URL, "--path", "/admin/v1/projects/demo/memberships"},
+		{"admin-resource", "POST", "--router-url", server.URL, "--path", "/admin/v1/projects/demo/memberships", "--body", `{"user_id":"alice"}`},
+		{"admin-resource", "DELETE", "--router-url", server.URL, "--path", "/admin/v1/projects/demo/memberships/alice"},
 		{"callers", "update", "--router-url", server.URL, "--file", patchPath, "alice"},
 		{"config", "diff", "--api", "--router-url", server.URL},
 		{"config", "import", "--router-url", server.URL, "--yaml", yamlPath, "--name", "demo"},
@@ -99,6 +102,7 @@ func TestOnlineCommandsUseAdminV1WithoutDatabaseCredentials(t *testing.T) {
 		{"reports", "cfo", "--router-url", server.URL, "--format", "markdown"},
 	}
 	want := []string{
+		"GET /admin/v1/projects/demo/memberships", "POST /admin/v1/projects/demo/memberships", "DELETE /admin/v1/projects/demo/memberships/alice",
 		"PATCH /admin/v1/callers/alice",
 		"GET /admin/v1/config/diff", "POST /admin/v1/config/sets", "GET /admin/v1/config/sets/active",
 		"POST /admin/v1/config/sets/set-1/activate", "POST /admin/v1/config/rollback",

@@ -211,7 +211,7 @@ func newAdminV1Harness(t *testing.T) *adminV1Harness {
 			return AdminGlobalDomain
 		},
 		ResolveCallerDomain: func(r *http.Request) (string, error) {
-			if project, environment := r.PathValue("project"), r.PathValue("environment"); project != "" && environment != "" {
+			if project, environment := r.PathValue("project"), r.PathValue("environment"); project != "" {
 				return authzDomainForProjectEnvironment(project, environment), nil
 			}
 			if r.PathValue("id") == "missing" {
@@ -451,11 +451,13 @@ func TestAdminV1SingleDecisionPoint(t *testing.T) {
 		} else {
 			domain := AdminGlobalDomain
 			switch op.Domain {
-			case AdminDomainCallerTarget, AdminDomainProjectEnvironment, AdminDomainCapturedRow:
+			case AdminDomainCallerTarget, AdminDomainProject, AdminDomainProjectEnvironment, AdminDomainCapturedRow:
 				// These operations resolve a concrete stored domain.
 				switch op.ID {
 				case "issueCaller", "issuePreparedHoneytoken", "rotateCaller", "revokeCaller", "updateCaller", "getCallerQuota", "updateCallerQuota", "deleteContentCapture":
 					domain = "example/prod"
+				case "listProjectMemberships", "putProjectMembership", "deleteProjectMembership":
+					domain = "project-1"
 				case "listProjectEnvironmentMemberships", "putProjectEnvironmentMembership", "deleteProjectEnvironmentMembership", "deleteProjectEnvironment":
 					domain = authzDomainForProjectEnvironment("project-1", "env-1")
 				}
@@ -647,8 +649,11 @@ func TestAdminV1ResourceRoutesDenyTheirSpecificCasbinObjects(t *testing.T) {
 		"putProject":                         {authzObjectAdminProjects, "write", AdminGlobalDomain},
 		"deleteProject":                      {authzObjectAdminProjects, "write", AdminGlobalDomain},
 		"deleteProjectEnvironment":           {authzObjectAdminProjects, "write", AdminGlobalDomain},
+		"listProjectMemberships":             {authzObjectAdminMemberships, authzActionRead, "project-1"},
 		"listProjectEnvironmentMemberships":  {authzObjectAdminMemberships, authzActionRead, "project-1/env-1"},
+		"putProjectMembership":               {authzObjectAdminMemberships, "write", "project-1"},
 		"putProjectEnvironmentMembership":    {authzObjectAdminMemberships, "write", "project-1/env-1"},
+		"deleteProjectMembership":            {authzObjectAdminMemberships, "write", "project-1"},
 		"deleteProjectEnvironmentMembership": {authzObjectAdminMemberships, "write", "project-1/env-1"},
 	}
 	for _, op := range AdminV1Operations() {

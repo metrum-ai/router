@@ -5,6 +5,10 @@ doc_type: reference
 
 # Upgrade Guide
 
+## Project-wide membership grants
+
+Existing memberships with an empty environment are available at `/admin/v1/projects/{project}/memberships` without a data migration. To delegate access, grant `admin:memberships` action `read` or `write` in the exact project domain. Environment-scoped grants continue to apply only to their environment.
+
 ## Caller metadata and scoped edits
 
 Existing callers load with empty descriptive labels. To delegate caller edits, grant the operator `admin:callers` action `update` on the intended project/environment and, for scoped API keys, enable `admin:callers:update`. Existing credentials continue to work. No database migration is required.

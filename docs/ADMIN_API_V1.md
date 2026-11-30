@@ -292,6 +292,19 @@ created or updated with `POST` at that path. `DELETE` at the same path with
 target environment domain; unconfigured environments return `404` and an
 unauthorized target domain returns `403`.
 
+Project-wide memberships use `GET` and `POST /admin/v1/projects/{project}/memberships`
+and `DELETE /admin/v1/projects/{project}/memberships/{user_id}`. These operations
+select memberships with an empty environment and require `admin:memberships`
+read or write permission in the project domain. POST creates or replaces the
+role and status. Restore a deleted membership by posting its previous values.
+Writes use the active database configuration revision, If-Match and an idempotency key.
+
+```sh
+metrum-ai-routerctl admin-resource GET --path /admin/v1/projects/demo/memberships
+metrum-ai-routerctl admin-resource POST --path /admin/v1/projects/demo/memberships --body '{"user_id":"alice","role":"viewer","status":"active"}'
+metrum-ai-routerctl admin-resource DELETE --path /admin/v1/projects/demo/memberships/alice
+```
+
 Project writes may include `budget.daily_usd`, `budget.monthly_usd`, and
 `budget.alert_thresholds` (integer percentages from 1 through 100). Completed
 requests add their measured USD cost; each threshold emits one structured event

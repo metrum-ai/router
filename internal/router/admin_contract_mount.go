@@ -697,7 +697,7 @@ func (m *adminV1Mount) resolveDomains(op Operation, r *http.Request, principal P
 			return nil, &problem
 		}
 		return []string{domain}, nil
-	case AdminDomainProjectEnvironment:
+	case AdminDomainProject, AdminDomainProjectEnvironment:
 		if m.deps.ResolveCallerDomain == nil {
 			problem := AdminProblemFor(r, http.StatusServiceUnavailable, "unavailable")
 			problem.Detail = "the project environment directory is unavailable"

@@ -79,6 +79,8 @@ const (
 	// AdminDomainCallerTarget authorizes in the stored caller's
 	// "<project>/<environment>" domain.
 	AdminDomainCallerTarget AdminDomainSource = "caller-target"
+	// AdminDomainProject resolves a configured project and authorizes in its exact domain.
+	AdminDomainProject AdminDomainSource = "project"
 	// AdminDomainProjectEnvironment resolves the project/environment in the
 	// request path and authorizes in that exact domain.
 	AdminDomainProjectEnvironment AdminDomainSource = "project-environment"
@@ -290,7 +292,7 @@ func (op Operation) validate() error {
 		}
 	}
 	switch op.Domain {
-	case AdminDomainGlobal, AdminDomainCallerTarget, AdminDomainProjectEnvironment, AdminDomainCapturedRow, AdminDomainHandler, AdminDomainCredential:
+	case AdminDomainGlobal, AdminDomainCallerTarget, AdminDomainProject, AdminDomainProjectEnvironment, AdminDomainCapturedRow, AdminDomainHandler, AdminDomainCredential:
 	default:
 		return fmt.Errorf("operation %s has invalid domain source %q", op.ID, op.Domain)
 	}

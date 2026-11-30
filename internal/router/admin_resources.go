@@ -423,6 +423,15 @@ func materializeSyntheticAccounts(cfg *Config) {
 	}
 }
 
+func configuredMembershipDomain(cfg *Config, projectID, environment string) bool {
+	for _, project := range cfg.Projects {
+		if normalizeAccountID(project.ID) == projectID {
+			return environment == "" || projectHasEnvironment(project, environment)
+		}
+	}
+	return false
+}
+
 func (h *configAdminHandler) handlePutMembership(w http.ResponseWriter, r *http.Request) {
 	subject, ok := h.authenticate(w, r)
 	if !ok || !h.authorize(w, r, subject, adminPermissionMembershipsWrite) {
@@ -457,17 +466,10 @@ func (h *configAdminHandler) handlePutMembership(w http.ResponseWriter, r *http.
 	}
 	userID := normalizeAccountID(body.UserID)
 	membership := ProjectMembershipConfig{UserID: userID, Project: projectID, Environment: environment, Role: role, Status: normalizeStatusDefault(body.Status), Source: "admin-api", JoinedAt: h.now().UTC().Format(time.RFC3339Nano)}
-	result, err := writeAdminConfigRevision(h.deps.DB, h.deps.RuntimeScope, subject.subject, *expected, audit, "admin-api:membership:"+userID+":"+projectID+":"+environment, h.now(), func(cfg *Config) error {
+	result, err := writeAdminConfigRevisionWithEncoder(h.deps.DB, h.deps.RuntimeScope, subject.subject, *expected, audit, "admin-api:membership:"+userID+":"+projectID+":"+environment, h.now(), func(cfg *Config) error {
 		materializeSyntheticAccounts(cfg)
-		projectFound := false
-		for _, project := range cfg.Projects {
-			if normalizeAccountID(project.ID) == projectID && projectHasEnvironment(project, environment) {
-				projectFound = true
-				break
-			}
-		}
-		if !projectFound {
-			return configAdminError(http.StatusNotFound, "membership-domain-not-found", "membership grant targets an unconfigured project environment")
+		if !configuredMembershipDomain(cfg, projectID, environment) {
+			return configAdminError(http.StatusNotFound, "membership-domain-not-found", "membership domain is not configured")
 		}
 		userFound := false
 		for _, user := range cfg.Users {
@@ -488,7 +490,7 @@ func (h *configAdminHandler) handlePutMembership(w http.ResponseWriter, r *http.
 		}
 		cfg.ProjectMemberships = append(cfg.ProjectMemberships, membership)
 		return nil
-	})
+	}, encodeMembershipRevision)
 	if err != nil {
 		h.mapWriteError(w, err)
 		return
@@ -522,8 +524,8 @@ func (h *configAdminHandler) handleDeleteMembership(w http.ResponseWriter, r *ht
 	projectID := normalizeAccountID(r.PathValue("project"))
 	environmentID := normalizeAccountID(r.PathValue("environment"))
 	userID := normalizeAccountID(r.PathValue("user_id"))
-	if projectID == "" || environmentID == "" || userID == "" {
-		writeConfigAdminError(w, http.StatusBadRequest, "config-invalid-request", "project, environment, and user ids are required")
+	if projectID == "" || userID == "" {
+		writeConfigAdminError(w, http.StatusBadRequest, "config-invalid-request", "project and user ids are required")
 		return
 	}
 	expected, valid := parseIfMatch(r)
@@ -536,16 +538,9 @@ func (h *configAdminHandler) handleDeleteMembership(w http.ResponseWriter, r *ht
 		writeConfigAdminError(w, http.StatusServiceUnavailable, "audit-unavailable", "the audit store is unavailable")
 		return
 	}
-	result, err := writeAdminConfigRevision(h.deps.DB, h.deps.RuntimeScope, subject.subject, *expected, audit, "admin-api:membership-delete:"+userID+":"+projectID+":"+environmentID, h.now(), func(cfg *Config) error {
-		projectFound := false
-		for _, project := range cfg.Projects {
-			if normalizeAccountID(project.ID) == projectID && projectHasEnvironment(project, environmentID) {
-				projectFound = true
-				break
-			}
-		}
-		if !projectFound {
-			return configAdminError(http.StatusNotFound, "membership-domain-not-found", "membership grant targets an unconfigured project environment")
+	result, err := writeAdminConfigRevisionWithEncoder(h.deps.DB, h.deps.RuntimeScope, subject.subject, *expected, audit, "admin-api:membership-delete:"+userID+":"+projectID+":"+environmentID, h.now(), func(cfg *Config) error {
+		if !configuredMembershipDomain(cfg, projectID, environmentID) {
+			return configAdminError(http.StatusNotFound, "membership-domain-not-found", "membership domain is not configured")
 		}
 		for i := range cfg.ProjectMemberships {
 			membership := cfg.ProjectMemberships[i]
@@ -555,7 +550,7 @@ func (h *configAdminHandler) handleDeleteMembership(w http.ResponseWriter, r *ht
 			}
 		}
 		return configAdminError(http.StatusNotFound, "membership-not-found", "membership is not in the active configuration")
-	})
+	}, encodeMembershipRevision)
 	if err != nil {
 		h.mapWriteError(w, err)
 		return
@@ -580,19 +575,12 @@ func (h *configAdminHandler) handleListMemberships(w http.ResponseWriter, r *htt
 		return
 	}
 	projectID, environment := normalizeAccountID(r.PathValue("project")), normalizeAccountID(r.PathValue("environment"))
-	if projectID == "" || environment == "" {
-		writeConfigAdminError(w, http.StatusBadRequest, "config-invalid-request", "project and environment are required")
+	if projectID == "" {
+		writeConfigAdminError(w, http.StatusBadRequest, "config-invalid-request", "project is required")
 		return
 	}
-	var projectFound bool
-	for _, project := range cfg.Projects {
-		if normalizeAccountID(project.ID) == projectID && projectHasEnvironment(project, environment) {
-			projectFound = true
-			break
-		}
-	}
-	if !projectFound {
-		writeConfigAdminError(w, http.StatusNotFound, "membership-domain-not-found", "project environment is not configured")
+	if !configuredMembershipDomain(cfg, projectID, environment) {
+		writeConfigAdminError(w, http.StatusNotFound, "membership-domain-not-found", "membership domain is not configured")
 		return
 	}
 	memberships := make([]ProjectMembershipConfig, 0)
@@ -603,6 +591,21 @@ func (h *configAdminHandler) handleListMemberships(w http.ResponseWriter, r *htt
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, map[string]any{"memberships": memberships, "set_id": setID, "revision": revision})
+}
+
+func encodeMembershipRevision(raw []byte, cfg *Config) ([]byte, error) {
+	var doc map[string]any
+	if err := yaml.Unmarshal(raw, &doc); err != nil {
+		return nil, err
+	}
+	doc["project_memberships"] = cfg.ProjectMemberships
+	if _, ok := doc["users"]; !ok && len(cfg.Users) > 0 {
+		doc["users"] = cfg.Users
+	}
+	if _, ok := doc["projects"]; !ok && len(cfg.Projects) > 0 {
+		doc["projects"] = cfg.Projects
+	}
+	return yaml.Marshal(doc)
 }
 
 func (h *configAdminHandler) handlePutRetention(w http.ResponseWriter, r *http.Request) {

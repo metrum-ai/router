@@ -43,20 +43,18 @@ func AdminV1CallerResourceDomain(db *gorm.DB, runtimeScope string, r *http.Reque
 	}
 	setID := sets[0].ID
 	switch {
-	case r.PathValue("project") != "" && r.PathValue("environment") != "":
+	case r.PathValue("project") != "":
 		project := normalizeAccountID(r.PathValue("project"))
 		environment := normalizeAccountID(r.PathValue("environment"))
-		if project == "" || environment == "" {
+		if project == "" || (r.PathValue("environment") != "" && environment == "") {
 			return "", errors.New("project and environment are required")
 		}
 		cfg, err := LoadActiveCanonicalConfig(db, scope)
 		if err != nil {
 			return "", err
 		}
-		for _, configuredProject := range cfg.Projects {
-			if normalizeAccountID(configuredProject.ID) == project && projectHasEnvironment(configuredProject, environment) {
-				return authzDomainForProjectEnvironment(project, environment), nil
-			}
+		if configuredMembershipDomain(cfg, project, environment) {
+			return authzDomainForProjectEnvironment(project, environment), nil
 		}
 		return "", nil
 	case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/issue"):

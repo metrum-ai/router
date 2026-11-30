@@ -122,8 +122,11 @@ func (h *configAdminHandler) adminConfigHandlerPatterns() []struct {
 		{"/projects/{project}", "projects.put", h.handlePutProject},
 		{"/projects/{project}", "projects.delete", h.handleDeleteProject},
 		{"/projects/{project}/environments/{environment}", "projects.environments.delete", h.handleDeleteProjectEnvironment},
+		{"/projects/{project}/memberships", "projects.memberships.list", h.handleListMemberships},
 		{"/projects/{project}/environments/{environment}/memberships", "memberships.list", h.handleListMemberships},
+		{"/projects/{project}/memberships", "projects.memberships.put", h.handlePutMembership},
 		{"/projects/{project}/environments/{environment}/memberships", "memberships.put", h.handlePutMembership},
+		{"/projects/{project}/memberships/{user_id}", "projects.memberships.delete", h.handleDeleteMembership},
 		{"/projects/{project}/environments/{environment}/memberships/{user_id}", "memberships.delete", h.handleDeleteMembership},
 	}
 }
