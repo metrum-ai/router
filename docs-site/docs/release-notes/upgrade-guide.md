@@ -1527,3 +1527,7 @@ serving.
 ## Packaged production and development configurations
 
 The packaged production example binds to `127.0.0.1:8080`, enables security reports and stops each provider at a configured hourly ceiling of USD 1. Review the ceilings for your workload. Replace each caller credential block with its generated production ID, verifier, format, entropy and actual UTC issuance date. Run `metrum-ai-routerctl doctor --security --config config/config.yaml --fail-on warn` after provisioning. Use `config/config.dev.example.yaml` only for local development. Existing deployments retain their configured listeners and budgets.
+
+### Assistant input forms
+
+For deployments using managed usage database migrations and confirmed console writes, apply `metrum-ai-router-migrate --scope assistant-inputs --action apply --config <bootstrap.yaml>` before enabling input forms. The independent scope creates the form table and indexes. Schema version 2 removes the credential column from earlier preview databases. Configure provider credentials on each router host and supply their references. Existing approvals remain usable before the form migration. Auto-safe deployments apply this migration at router startup.

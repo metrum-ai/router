@@ -31,7 +31,8 @@ type consoleWriteBinding struct {
 	subject, source, issuer, domain, credential string
 }
 type consoleWriteRuntime struct {
-	mux *http.ServeMux
+	mux        *http.ServeMux
+	inputReady bool
 }
 type consoleDispatchKey struct{}
 type consoleDispatch struct {
@@ -82,7 +83,7 @@ func (s *Service) mountConsoleWrites() error {
 		return err
 	}
 	s.consoleWrites.mux = mux
-	return nil
+	return s.mountInputForms()
 }
 func (s *Service) consoleWriteEnabled() bool {
 	cfg := s.cfg
@@ -253,34 +254,49 @@ func (s *Service) consoleQuotaDeclaration(r *http.Request, id string, raw json.R
 }
 
 func (s *Service) proposeConsoleWrite(r *http.Request, sub adminAuthSubject, operationID string, params map[string]string, body json.RawMessage) (consoleWriteProposal, error) {
-	var empty consoleWriteProposal
+	p, domain, err := s.prepareConsoleWrite(r, sub, operationID, params, body)
+	if err != nil {
+		return consoleWriteProposal{}, err
+	}
 	owner, ok := s.consoleBinding(r, sub)
+	if !ok {
+		return consoleWriteProposal{}, forbiddenTool
+	}
+	if err = s.saveApproval(r, owner, domain, p); err != nil {
+		return consoleWriteProposal{}, unavailableTool
+	}
+	return p, nil
+}
+
+func (s *Service) prepareConsoleWrite(r *http.Request, sub adminAuthSubject, operationID string, params map[string]string, body json.RawMessage) (consoleWriteProposal, string, error) {
+	var empty consoleWriteProposal
+	_, ok := s.consoleBinding(r, sub)
 	if !ok || s.consoleWrites.mux == nil {
-		return empty, forbiddenTool
+		return empty, "", forbiddenTool
 	}
 	if _, _, denied := s.reportsAuthorize(r, sub, "admin:assistant", "use", false); denied {
-		return empty, forbiddenTool
+		return empty, "", forbiddenTool
 	}
 	registry, err := s.adminV1ProductionRegistry()
 	if err != nil {
-		return empty, unavailableTool
+		return empty, "", unavailableTool
 	}
 	op, ok := registry.Lookup(operationID)
 	policy := assistantOperationPolicies[operationID]
 	if !ok || policy.Class != assistantPropose || !adminOperationMutates(op) || op.Concurrency != AdminConcurrencyRevision || op.SensitiveResponse {
-		return empty, forbiddenTool
+		return empty, "", forbiddenTool
 	}
 	path, ok := consoleWritePath(op.Path, params)
 	if !ok {
-		return empty, invalidToolArgs
+		return empty, "", invalidToolArgs
 	}
 	canonical, ok := consoleWriteBody(op, body)
 	if !ok {
-		return empty, invalidToolArgs
+		return empty, "", invalidToolArgs
 	}
 	target, err := http.NewRequestWithContext(r.Context(), op.Method, path, bytes.NewReader(canonical))
 	if err != nil {
-		return empty, invalidToolArgs
+		return empty, "", invalidToolArgs
 	}
 	for k, v := range params {
 		target.SetPathValue(k, v)
@@ -292,43 +308,40 @@ func (s *Service) proposeConsoleWrite(r *http.Request, sub adminAuthSubject, ope
 	case AdminDomainCallerTarget:
 		domain, err := AdminV1CallerResourceDomain(s.configControlPlane, s.cfg.Server.ConfigSource.RuntimeScope, target)
 		if err != nil {
-			return empty, unavailableTool
+			return empty, "", unavailableTool
 		}
 		if domain == "" || (sub.domain != AdminGlobalDomain && sub.domain != domain) {
-			return empty, forbiddenTool
+			return empty, "", forbiddenTool
 		}
 		scoped.domain = domain
 	default:
-		return empty, forbiddenTool
+		return empty, "", forbiddenTool
 	}
 	if _, _, denied := s.reportsAuthorize(r, scoped, op.Object, op.Action, false); denied {
-		return empty, forbiddenTool
+		return empty, "", forbiddenTool
 	}
 	etag, _, err := s.adminV1CurrentETag(target)
 	if err != nil || etag == "" {
-		return empty, unavailableTool
+		return empty, "", unavailableTool
 	}
 	if operationID == "updateCallerQuota" {
 		if _, _, denied := s.reportsAuthorize(r, scoped, authzObjectAdminQuotas, authzActionRead, false); denied {
-			return empty, forbiddenTool
+			return empty, "", forbiddenTool
 		}
 		canonical, err = s.consoleQuotaDeclaration(r, params["id"], canonical)
 		if err != nil {
-			return empty, err
+			return empty, "", err
 		}
 		current, _, err := s.adminV1CurrentETag(target)
 		if err != nil || current != etag {
-			return empty, unavailableTool
+			return empty, "", unavailableTool
 		}
 	}
 	p := consoleWriteProposal{ID: consoleRandomID(), Operation: op.ID, Path: path, Method: op.Method, Body: canonical, ETag: etag, Destructive: policy.Destructive}
 	if p.Destructive {
 		p.Phrase = op.Method + " " + path
 	}
-	if err := s.saveApproval(r, owner, scoped.domain, p); err != nil {
-		return empty, unavailableTool
-	}
-	return p, nil
+	return p, scoped.domain, nil
 }
 
 type consoleWriteOutcome struct {

@@ -76,32 +76,37 @@ func (s *Service) saveApproval(r *http.Request, owner consoleWriteBinding, targe
 	if s.usage == nil {
 		return unavailableTool
 	}
+	return s.usage.db.WithContext(r.Context()).Transaction(func(tx *gorm.DB) error {
+		return s.insertApproval(tx, owner, target, p)
+	})
+}
+
+func (s *Service) insertApproval(tx *gorm.DB, owner consoleWriteBinding, target string, p consoleWriteProposal) error {
 	raw, err := json.Marshal(p)
 	if err != nil {
 		return err
 	}
-	return s.usage.db.WithContext(r.Context()).Transaction(func(tx *gorm.DB) error {
-		// SQLite serializes writers on the INSERT. Serialize PostgreSQL admission so
-		// simultaneous replicas cannot overshoot the bounded store.
-		if tx.Dialector.Name() == "postgres" {
-			if err := tx.Exec("LOCK TABLE router_assistant_approvals IN SHARE ROW EXCLUSIVE MODE").Error; err != nil {
-				return err
-			}
+
+	// SQLite serializes writers on the INSERT. Serialize PostgreSQL admission so
+	// simultaneous replicas cannot overshoot the bounded store.
+	if tx.Dialector.Name() == "postgres" {
+		if err := tx.Exec("LOCK TABLE router_assistant_approvals IN SHARE ROW EXCLUSIVE MODE").Error; err != nil {
+			return err
 		}
-		now := time.Now()
-		result := tx.Exec(`INSERT INTO router_assistant_approvals
+	}
+	now := time.Now()
+	result := tx.Exec(`INSERT INTO router_assistant_approvals
  (id, scope, subject, source, issuer, domain, target_domain, proposal, replay_key, state, status, expires)
  SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 0, ?
  WHERE (SELECT COUNT(*) FROM router_assistant_approvals WHERE expires > ? AND state IN ('pending','applying')) < 1024`,
-			p.ID, s.cfg.Server.ConfigSource.RuntimeScope, owner.subject, owner.source, owner.issuer, owner.domain, target, string(raw), consoleRandomID(), now.Add(5*time.Minute).UnixMilli(), now.UnixMilli())
-		if result.Error != nil {
-			return result.Error
-		}
-		if result.RowsAffected != 1 {
-			return unavailableTool
-		}
-		return nil
-	})
+		p.ID, s.cfg.Server.ConfigSource.RuntimeScope, owner.subject, owner.source, owner.issuer, owner.domain, target, string(raw), consoleRandomID(), now.Add(5*time.Minute).UnixMilli(), now.UnixMilli())
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected != 1 {
+		return unavailableTool
+	}
+	return nil
 }
 
 func (s *Service) reviewApproval(r *http.Request, sub adminAuthSubject, row consoleApproval, reg *AdminV1Registry) (consoleWriteProposal, bool) {
