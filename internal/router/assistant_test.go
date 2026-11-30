@@ -197,6 +197,15 @@ func TestAssistantConsoleTurn(t *testing.T) {
 	if second == first {
 		t.Fatal("deleted conversation reused")
 	}
+	future := time.Now().UTC().Add(8 * 24 * time.Hour)
+	_, err = svc.usage.runRetentionJob(RetentionStatusOptions{Config: RetentionConfig{DryRun: boolPtr(false), Classes: []RetentionClassConfig{{DataClass: retentionDataClassContentCapture, Enabled: boolPtr(true), RetentionDays: 7, BatchSize: 1}}}, Now: future, RequestedBy: "test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var remaining int64
+	if err := svc.usage.db.Model(&assistantConversation{}).Where("id = ?", second).Count(&remaining).Error; err != nil || remaining != 0 {
+		t.Fatalf("idle conversation after sweep: %d, %v", remaining, err)
+	}
 	stream := call("admin", "POST", api+"agent/default/run", csrf.Token, 200)
 	for _, marker := range []string{"RUN_STARTED", "TEXT_MESSAGE_CONTENT", "render_chart", "visible-model", "Chart prepared.", "RUN_FINISHED"} {
 		if !strings.Contains(stream, marker) {

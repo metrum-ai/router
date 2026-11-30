@@ -76,6 +76,23 @@ func TestMountedAssistantInputLifecycle(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &reply); err != nil || reply.Proposal.ID == "" {
 		t.Fatal("missing proposal")
 	}
+	restored := mountedInputDevice(t, replica, "admin", "GET", "forms?form_id="+id, "", false)
+	var saved struct{ Forms []assistantBrowserForm }
+	if restored.Code != 200 || json.Unmarshal(restored.Body.Bytes(), &saved) != nil || len(saved.Forms) != 1 || saved.Forms[0].ID != id || saved.Forms[0].State != "submitted" || saved.Forms[0].ProposalID != reply.Proposal.ID {
+		t.Fatal("submitted form did not restore its exact proposal")
+	}
+	for _, tc := range []struct {
+		user, proposal string
+		want           int
+	}{
+		{"admin", reply.Proposal.ID, 1}, {"admin", "missing", 0}, {"other", reply.Proposal.ID, 0}, {"elsewhere", reply.Proposal.ID, 0},
+	} {
+		got := mountedInputDevice(t, replica, tc.user, "GET", "approvals?proposal_id="+tc.proposal, "", false)
+		var records struct{ Proposals []consoleWriteProposal }
+		if got.Code != 200 || json.Unmarshal(got.Body.Bytes(), &records) != nil || len(records.Proposals) != tc.want || (tc.want == 1 && records.Proposals[0].ID != tc.proposal) {
+			t.Fatalf("unexpected scoped proposal lookup for %s, status %d", tc.user, got.Code)
+		}
+	}
 	if state, err := s.assistantInputOutcome(r, sub, id); err != nil || state != "submitted" {
 		t.Fatalf("submitted %q %v", state, err)
 	}
