@@ -20,6 +20,10 @@ import (
 )
 
 func newMountedConsoleFixture(t *testing.T) (*Service, *Config) {
+	return newMountedConsoleFixtureWithConfig(t, func(s string) string { return s })
+}
+
+func newMountedConsoleFixtureWithConfig(t *testing.T, configure func(string) string) (*Service, *Config) {
 	t.Helper()
 	dir := t.TempDir()
 
@@ -56,6 +60,7 @@ func newMountedConsoleFixture(t *testing.T) (*Service, *Config) {
 	canonical = strings.Replace(canonical, "quota_defaults: {unlimited: true}", "quota_defaults: {day: {tokens: 32}}", 1)
 	canonical = strings.Replace(canonical, "  - id: alice", "  - id: alice\n    quota: {lifetime_tokens: 9000}", 1)
 	canonical = "state_path: " + filepath.Join(dir, "state.json") + "\n" + strings.Replace(canonical, "server:", "server:\n  data_dir: "+dir, 1)
+	canonical = configure(canonical)
 	var fixture Config
 	if err := yamlUnmarshalForTest(canonical, &fixture); err != nil {
 		t.Fatal(err)

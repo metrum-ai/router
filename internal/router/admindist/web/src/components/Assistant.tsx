@@ -1,12 +1,13 @@
 // Copyright 2026 Metrum AI
 // SPDX-License-Identifier: Apache-2.0
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { HttpAgent, randomUUID } from "@ag-ui/client";
 import { CopilotKitCoreReact, useAgent } from "@copilotkit/react-core/v2/headless";
 import { CopilotKitContext, EMPTY_SET } from "@copilotkit/react-core/v2/context";
 import { AssistantHTTPError, withAssistantCSRF } from "@/lib/assistantCSRF";
 import { ConfirmationCard, readProposal, type WriteProposal } from "./ConfirmationCard";
+import { InputCard, formOptions, readInputForm, type InputForm } from "./InputForm";
 import { AssistantResult, readResult, type ReadResult } from "./AssistantResult";
 import { consoleURL } from "@/lib/consoleRoutes";
 
@@ -54,6 +55,29 @@ function Chat() {
   const [busy, setBusy] = useState(false);
   const [proposals, setProposals] = useState<{ turn: string; proposal: WriteProposal }[]>([]);
   const [restored, setRestored] = useState<WriteProposal[]>([]);
+  const [forms,setForms] = useState<InputForm[]>([]);
+  const [formTurns,setFormTurns] = useState<Map<string,string>>(new Map());
+  const [approvalRevision,setApprovalRevision] = useState(0);
+  const [revision,setRevision] = useState(0);
+  const refreshForms = useCallback(() => setRevision(n => n + 1), []);
+  useEffect(() => {
+    const controller = new AbortController();
+    async function load() {
+      const response = await fetch(consoleURL("api/assistant/forms"), {...formOptions,signal:controller.signal});
+      if (controller.signal.aborted) return;
+      if ([401,403,404].includes(response.status)) { setForms([]); return; }
+      if (!response.ok) throw Error();
+      const data = await response.json();
+      if (!controller.signal.aborted) setForms(Array.isArray(data.forms) ?
+        data.forms.slice(0,128).map(readInputForm).filter((f: InputForm | undefined): f is InputForm => !!f) : []);
+    }
+    void load().catch(() => { if (!controller.signal.aborted) { setForms([]); setError("Could not load your requested input."); } });
+    return () => controller.abort();
+  }, [revision]);
+  function inputCard(form: InputForm) {
+    return <InputCard key={form.form_id} form={form} refresh={refreshForms} onProposal={proposal =>
+      setRestored(previous => [...previous.filter(p => p.id !== proposal.id),proposal])} />;
+  }
   useEffect(() => {
     const controller = new AbortController();
     async function restore() {
@@ -67,17 +91,27 @@ function Chat() {
     }
     void restore().catch(() => { if (!controller.signal.aborted) setError("Could not load your saved proposals."); });
     return () => controller.abort();
-  }, []);
+  }, [approvalRevision]);
   const [results, setResults] = useState<{ turn: string; result: ReadResult }[]>([]);
   const transcript = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
   useEffect(() => {
     if (follow.current && transcript.current) transcript.current.scrollTop = transcript.current.scrollHeight;
-  }, [agent.messages, results, proposals, busy]);
+  }, [agent.messages, results, proposals, forms, busy]);
   useEffect(() => {
+    let requestedInput = false;
     const subscription = agent.subscribe({
       onCustomEvent({ event, input }) {
         const turn = [...input.messages].reverse().find(m => m.role === "user")?.id;
+        if (turn && event.name === "request_input") {
+          const id = event.value?.form_id;
+          if (typeof id === "string" && id.length > 0 && id.length <= 256) {
+            requestedInput = true;
+            setFormTurns(previous => new Map([...previous, [id,turn] as const].slice(-128)));
+            refreshForms();
+          }
+          return;
+        }
         if (turn && event.name === "proposal") {
           const proposal = readProposal(event.value);
           if (proposal) setProposals(current => current.some(item => item.proposal.id === proposal.id)
@@ -87,13 +121,20 @@ function Chat() {
         const result = readResult(event.name, event.value);
         if (turn && result) setResults(current => [...current.slice(-15), { turn, result }]);
       },
+      onRunFinalized() {
+        if (requestedInput) {
+          requestedInput = false;
+          refreshForms();
+          setApprovalRevision(n => n + 1);
+        }
+      },
       onRunErrorEvent({ event }) {
         const reason = runErrors.get(event.code ?? "");
         setError(reason ? `${reason} (${event.code})` : genericFailure);
       },
     });
     return () => { subscription.unsubscribe(); agent.abortRun(); };
-  }, [agent]);
+  }, [agent, refreshForms]);
   async function send(text: string) {
     if (busy || !text.trim()) return;
     follow.current = true;
@@ -130,13 +171,15 @@ function Chat() {
     <div role="log" ref={transcript} onScroll={e => { const el = e.currentTarget; follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 64; }}
       className="min-h-0 flex-1 overflow-y-auto py-6">
       {restored.filter(p => !proposals.some(live => live.proposal.id === p.id)).map(p => <ConfirmationCard key={p.id} proposal={p} />)}
-      {turns.length === 0 && restored.length === 0 && <div className="flex h-full flex-col justify-center">
+      {forms.filter(f => !turns.some(t => t.id === formTurns.get(f.form_id))).map(inputCard)}
+      {turns.length === 0 && !forms.length && restored.length === 0 && <div className="flex h-full flex-col justify-center">
         <h1 className="font-display text-3xl text-white sm:text-5xl">What would you like to know?</h1>
         <div className="mt-6 flex flex-wrap gap-2">{suggestions.map(s => <button key={s} type="button" onClick={() => void send(s)} className="rounded-full border border-white/25 px-4 py-2 text-sm hover:bg-white/10">{s}</button>)}</div>
       </div>}
       {turns.map(turn => <article key={turn.id} aria-label="Conversation turn" className="mb-8 space-y-3">
         <p className="ml-auto w-fit max-w-[90%] whitespace-pre-wrap wrap-anywhere rounded-2xl bg-white/10 px-4 py-3"><span className="sr-only">You: </span>{turn.question}</p>
         {turn.answers.map((answer, i) => <p key={i} className="whitespace-pre-wrap wrap-anywhere"><span className="sr-only">Assistant: </span>{answer}</p>)}
+        {forms.filter(f => formTurns.get(f.form_id) === turn.id).map(inputCard)}
         {proposals.filter(item => item.turn === turn.id).map(({ proposal }) => <ConfirmationCard key={proposal.id} proposal={proposal} />)}
         {results.filter(item => item.turn === turn.id).map((item, i) => <AssistantResult key={i} result={item.result} />)}
       </article>)}

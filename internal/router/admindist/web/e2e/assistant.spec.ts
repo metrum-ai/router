@@ -322,3 +322,129 @@ test("reload restores the server's exact approval and confirmed state", async ({
   await expect(card.getByRole("status")).toHaveText("Change applied.");
   await expect(card.getByRole("button", {name:"Confirm change"})).toHaveCount(0);
 });
+
+test("requested input uses authenticated form fields, validates inline and restores the proposal", async ({page}) => {
+  let state = "pending", submissions = 0;
+  let issued = false;
+  const form = () => ({form_id:"form-test",operation:"Edit connection",state,fields:state === "pending" ? [
+    {name:"label",label:"Display name",type:"text",prefill:"existing",required:true,suggestion:"Suggested name"},
+    {name:"limit",label:"Limit",type:"number",min:1,max:100,unit:"requests",prefill:8,source:"global default"},
+    {name:"enabled",label:"Enabled",type:"boolean",prefill:false},
+    {name:"groups",label:"Groups",type:"multi-choice",choices:["analysis","chat"],prefill:["analysis"]},
+    {name:"credential",label:"Credential",type:"secret",required:true},
+  ] : null});
+  const proposal = {proposal_id:"p-test",operation_id:"updateCaller",method:"PATCH",path:"/admin/v1/callers/test",
+    etag:"revision",destructive:true,confirmation_text:"confirm test",body:{label:"existing"}};
+  const fakeValue = "browser-only-fixture";
+  const destinations: string[] = [];
+  page.on("request",req => { if (req.postData()?.includes(fakeValue)) destinations.push(new URL(req.url()).pathname); });
+  await page.route("**/api/assistant/forms",r => r.fulfill({json:{forms:issued ? [form()] : []}}));
+  await page.route("**/api/assistant/approvals",r => r.fulfill({json:{proposals:state === "submitted" ? [proposal] : []}}));
+  await page.route("**/api/assistant/csrf",r => r.fulfill({json:{csrf_token:"test-token"}}));
+  await page.route("**/api/assistant/agent/default/run",r => {
+    issued = true;
+    const {threadId,runId} = r.request().postDataJSON();
+    return r.fulfill({contentType:"text/event-stream",body:[
+      {type:"RUN_STARTED",threadId,runId}, {type:"CUSTOM",name:"request_input",value:{form_id:"form-test"}},
+      {type:"RUN_FINISHED",threadId,runId},
+    ].map(e => "data: "+JSON.stringify(e)+"\n\n").join("")});
+  });
+  await page.route("**/api/assistant/forms/submit",r => {
+    expect(r.request().headers()["x-csrf-token"]).toBe("test-token");
+    expect(r.request().postDataJSON()).toEqual({form_id:"form-test",values:{label:"existing",limit:submissions ? 12 : 8,enabled:false,groups:["analysis"],credential:fakeValue}});
+    if (++submissions === 1) return r.fulfill({status:422,json:{errors:{limit:"invalid"}}});
+    state = "submitted";
+    return r.fulfill({json:{form:form(),proposal}});
+  });
+  await page.goto(prefix + "/");
+  await page.getByRole("button",{name:"Chart request volume"}).click();
+  await expect(page.getByRole("article").getByRole("form",{name:"Requested input"})).toBeVisible();
+  await page.getByLabel("Credential").fill(fakeValue);
+  await page.reload();
+  await expect(page.getByLabel("Credential")).toHaveValue("");
+  await page.getByLabel("Credential").fill(fakeValue);
+  await page.getByLabel("Credential").press("Tab");
+  await expect(page.getByRole("button",{name:"Review change"})).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("spinbutton")).toBeFocused();
+  await expect(page.getByRole("spinbutton")).toHaveAccessibleDescription("Check this value and try again.");
+  await page.getByRole("spinbutton").fill("12");
+  await page.getByRole("button",{name:"Review change"}).click();
+  await expect(page.getByRole("status").filter({hasText:"Form submitted."})).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("region",{name:"Proposed change"})).toContainText("revision");
+  await expect(page.getByRole("button",{name:"Confirm change"})).toBeDisabled();
+  await page.getByLabel("Destructive confirmation").fill("confirm test");
+  await expect(page.getByRole("button",{name:"Confirm change"})).toBeEnabled();
+  await expect(page.getByRole("log")).not.toContainText(fakeValue);
+  expect(destinations).toEqual(Array(2).fill(prefix+"/api/assistant/forms/submit"));
+});
+
+test("cancel bypasses required input, sends only the ID and restores the terminal outcome", async ({page}) => {
+  let state = "pending";
+  const form = () => ({form_id:"cancel-test",operation:"Edit settings",state,fields:[{name:"credential",label:"Credential",type:"secret",required:true}]});
+  await page.route("**/api/assistant/forms",r => r.fulfill({json:{forms:[form()]}}));
+  await page.route("**/api/assistant/csrf",r => r.fulfill({json:{csrf_token:"test-token"}}));
+  await page.route("**/api/assistant/forms/cancel",r => {
+    expect(r.request().postDataJSON()).toEqual({form_id:"cancel-test"});
+    expect(r.request().headers()["x-csrf-token"]).toBe("test-token");
+    state="cancelled";
+    return r.fulfill({json:{form:form()}});
+  });
+  await page.goto(prefix+"/");
+  await page.getByRole("button",{name:"Cancel form"}).press("Enter");
+  await expect(page.getByRole("status").filter({hasText:"Form cancelled."})).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("status").filter({hasText:"Form cancelled."})).toBeVisible();
+  await expect(page.getByLabel("Credential")).toHaveCount(0);
+});
+
+test("expiry reads the router outcome and a revoked grant clears restored controls", async ({page}) => {
+  let reads = 0;
+  await page.route("**/api/assistant/forms", r => {
+    if (++reads > 2) return r.fulfill({status:403});
+    const pending = reads === 1;
+    return r.fulfill({json:{forms:[{form_id:"expiry",operation:"Edit settings",state:pending ? "pending" : "expired",
+      expires_at:new Date(Date.now()+1200).toISOString(), fields:pending ? [{name:"label",label:"Display name",type:"text"}] : null}]}});
+  });
+  await page.goto(prefix+"/");
+  await expect(page.getByLabel("Display name")).toBeVisible();
+  await expect(page.getByRole("status").filter({hasText:"Form expired."})).toBeVisible();
+  await expect(page.getByLabel("Display name")).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole("heading",{name:"What would you like to know?"})).toBeVisible();
+  await expect(page.getByRole("region",{name:"Edit settings"})).toHaveCount(0);
+});
+
+test("registry date, duration, choice and key-value controls submit typed values", async ({page}) => {
+  const fields = [
+    {name:"date",label:"Start date",type:"date"},
+    {name:"ttl",label:"Duration",type:"duration"},
+    {name:"env",label:"Environment",type:"single-choice",choices:["test","prod"]},
+    {name:"labels",label:"Labels",type:"key-value"},
+  ];
+  const form = {form_id:"settings",operation:"Edit settings",state:"pending",fields};
+  await page.route("**/api/assistant/forms",r => r.fulfill({json:{forms:[form,
+    {...form,form_id:"invalid",operation:"Invalid descriptor",fields:[{name:"key",label:"Unsafe",type:"secret",prefill:"never-display"}]}]}}));
+  await page.route("**/api/assistant/csrf",r => r.fulfill({json:{csrf_token:"test-token"}}));
+  const bodies: unknown[] = [];
+  await page.route("**/api/assistant/forms/submit",r => {
+    bodies.push(r.request().postDataJSON());
+    return r.fulfill({status:422,json:{errors:{ttl:"invalid-duration"}}});
+  });
+  await page.goto(prefix+"/");
+  await page.getByLabel("Start date").fill("2026-11-29");
+  await page.getByRole("textbox",{name:"Duration"}).fill("1h");
+  await page.getByRole("combobox",{name:"Environment"}).selectOption("test");
+  const labels = page.getByRole("textbox",{name:"Labels"});
+  await labels.fill("[]");
+  await page.getByRole("button",{name:"Review change"}).click();
+  await expect(labels).toBeFocused();
+  await expect(labels).toHaveAccessibleDescription("Enter a JSON object with text values.");
+  expect(bodies).toHaveLength(0);
+  await labels.fill('{"team":"billing"}');
+  await page.getByRole("button",{name:"Review change"}).click();
+  await expect(page.getByRole("textbox",{name:"Duration"})).toBeFocused();
+  expect(bodies).toEqual([{form_id:"settings",values:{date:"2026-11-29",ttl:"1h",env:"test",labels:{team:"billing"}}}]);
+  await expect(page.getByRole("region",{name:"Invalid descriptor"})).toHaveCount(0);
+});
