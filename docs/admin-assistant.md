@@ -38,13 +38,29 @@ Console input forms use schema version 1 of the independent `assistant-inputs` m
 
 Provider credentials use an environment variable or secret reference provisioned on the router host. Secret controls are private browser inputs. Durable forms accept references only and never send secret values to the model.
 
-### Conversation storage
+### Conversation storage and purge
 
-When the assistant is enabled, the router prepares the dedicated
-`assistant-conversations` migration scope. With validate-only policy, explicitly
-apply that scope before enabling the assistant. The authenticated thread endpoint
-isolates each subject and domain. Deleting the thread requires a valid console
-CSRF token and removes its transcript and backend checkpoint. The idle retention
-default is 168 hours. Usage reports and exports exclude the conversation tables.
-A full database backup includes them; rotate or expire backup copies according
-to the operator's retention policy after purging live data.
+Under the configured console prefix, `GET api/assistant/thread` returns the
+signed-in operator's current thread ID. A browser signed in as the same subject
+in the same domain can retrieve that ID on another device. Access requires the
+current `admin:assistant` use grant.
+
+To purge the current thread immediately, send `DELETE api/assistant/thread` from
+the same console origin with the authenticated session and a valid
+`X-CSRF-Token`. A successful deletion returns HTTP 204 and removes the thread,
+its transcript and its backend checkpoint. The next lookup creates a new ID.
+Independent proposal, form and write audit records follow their own retention
+policies.
+
+Set `server.admin_reports.assistant.idle_retention` to a positive duration. The
+default is `168h` (seven days). Looking up a current thread refreshes its expiry.
+A lookup after expiry creates a fresh thread. The background sweeper and a
+non-dry-run usage retention job also remove expired threads.
+
+The dedicated conversation, transcript and agent-state tables are stored in the
+usage database. Usage exports and reports exclude these tables. Conversation
+content is excluded from request and usage rows, logs, events, metrics and
+audit records. A deletion audit identifies the subject, thread and action.
+Secret-bearing tool results must be redacted before persistence. A full database
+backup includes the tables. Live deletion takes effect immediately. Copies
+already captured in backups expire under the operator's backup retention policy.

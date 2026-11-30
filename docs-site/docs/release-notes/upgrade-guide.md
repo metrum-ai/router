@@ -1544,7 +1544,17 @@ For deployments using managed usage database migrations and confirmed console wr
 
 ### Assistant conversation storage
 
-For an enabled assistant with explicit migration policy, apply and verify the
-`assistant-conversations` scope before starting the router. Migration
-`2026111630` creates schema version 1 of this separate scope. Existing usage
-migrations do not create these tables when the assistant is disabled.
+For an enabled assistant with managed migrations, run these commands against
+the deployment's bootstrap configuration before starting the router. Replace
+`bootstrap.yaml` with the configuration path for the intended instance.
+
+```sh
+metrum-ai-router-migrate --scope assistant-conversations --config bootstrap.yaml --action apply
+metrum-ai-router-migrate --scope assistant-conversations --config bootstrap.yaml --action verify --json
+```
+
+Verification should report `Scope` as `assistant-conversations`, `State` as
+`current`, `SchemaVersion` as `1`, and `Compatible` as `true`. Migration
+`2026111630` creates the dedicated conversation, transcript and agent-state
+tables. With auto-safe migrations the enabled assistant prepares the scope at
+startup. Running the ordinary usage migration alone leaves this scope untouched.
