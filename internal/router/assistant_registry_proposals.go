@@ -27,7 +27,7 @@ func (s *Service) assistantRegistryProposals(r *http.Request, sub adminAuthSubje
 			continue
 		}
 		switch op.Domain {
-		case AdminDomainGlobal, AdminDomainGlobalWildcard, AdminDomainCallerTarget:
+		case AdminDomainGlobal, AdminDomainGlobalWildcard, AdminDomainCallerTarget, AdminDomainProjectEnvironment:
 		default:
 			continue
 		}

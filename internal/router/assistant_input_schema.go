@@ -84,6 +84,12 @@ func (s *Service) assistantInputSchema(r *http.Request, sub adminAuthSubject, op
 		return schema, unavailableTool
 	}
 	op, ok := reg.Lookup(operation)
+	if ok && operation == "putProjectEnvironmentMembership" && op.Domain == AdminDomainProjectEnvironment && len(op.ExtraChecks) == 0 {
+		if _, _, err := s.inputTarget(r, sub, assistantInputRequest{Operation: operation, Params: params}); err != nil {
+			return schema, err
+		}
+		return membershipInputSchema(op, fields, suggestions)
+	}
 	if !ok || op.Domain != AdminDomainCallerTarget || len(op.ExtraChecks) != 0 || assistantOperationPolicies[operation].Class != assistantPropose {
 		return schema, forbiddenTool
 	}
@@ -341,6 +347,9 @@ func (f assistantFormField) value(raw json.RawMessage) (any, string) {
 		var v string
 		if json.Unmarshal(raw, &v) != nil || v == "" || len(v) > 4096 {
 			return nil, "invalid"
+		}
+		if f.Name == "user_id" && !validIssueSlug(v) {
+			return nil, "invalid-user"
 		}
 		if f.Name == "api_key_env" && (!validEnvName(v) || len(v) > 128 || jsonContainsSecretShape(v)) {
 			return nil, "invalid-reference"

@@ -1535,3 +1535,5 @@ The caller issuance form uses the existing console write flag and input and appr
 For deployments using managed usage database migrations and confirmed console writes, apply `metrum-ai-router-migrate --scope assistant-inputs --action apply --config <bootstrap.yaml>` before enabling input forms. The independent scope creates the form table and indexes. Schema version 2 removes the credential column from earlier preview databases. Configure provider credentials on each router host and supply their references. Existing approvals remain usable before the form migration. Auto-safe deployments apply this migration at router startup.
 
 Before changing a provider credential reference through the console, provision the named environment variable on every router replica. Restart replicas when necessary to load the updated process environment.
+
+Environment membership changes in chat use the existing target-domain membership write grant and the confirmed console write flag.

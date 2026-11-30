@@ -119,8 +119,8 @@ func (s *Service) reviewApproval(r *http.Request, sub adminAuthSubject, row cons
 	if !ok || op.ETagSource != AdminETagConfig || policy.Class != assistantPropose || policy.Destructive != p.Destructive || !adminOperationMutates(op) || op.Concurrency != AdminConcurrencyRevision || (op.SensitiveResponse != (consoleCredentialStatus(op.ID) != 0)) || op.Method != p.Method {
 		return p, false
 	}
-	if op.ID == "putProvider" {
-		if _, ok := providerFormBody(op, p.Body); !ok {
+	if op.ID == "putProjectEnvironmentMembership" || op.ID == "putProvider" {
+		if _, ok := consoleWriteBody(op, p.Body); !ok {
 			return p, false
 		}
 	}
@@ -143,7 +143,7 @@ func (s *Service) reviewApproval(r *http.Request, sub adminAuthSubject, row cons
 		}
 	}
 	switch op.Domain {
-	case AdminDomainCallerTarget:
+	case AdminDomainCallerTarget, AdminDomainProjectEnvironment:
 		current, err := AdminV1CallerResourceDomain(s.configControlPlane, s.cfg.Server.ConfigSource.RuntimeScope, target)
 		if err != nil || current == "" || current != row.TargetDomain || (sub.domain != AdminGlobalDomain && current != sub.domain) {
 			return p, false

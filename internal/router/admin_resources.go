@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -502,13 +503,10 @@ func (h *configAdminHandler) handlePutMembership(w http.ResponseWriter, r *http.
 	writeJSON(w, http.StatusCreated, map[string]any{"membership": membership, "revision": result.Revision, "set_id": result.SetID})
 }
 
+var projectMembershipRoles = []string{"admin", "auditor", "developer", "member", "operator", "owner", "viewer"}
+
 func knownProjectMembershipRole(role string) bool {
-	switch role {
-	case "admin", "auditor", "developer", "member", "operator", "owner", "viewer":
-		return true
-	default:
-		return false
-	}
+	return slices.Contains(projectMembershipRoles, role)
 }
 
 func (h *configAdminHandler) handleDeleteMembership(w http.ResponseWriter, r *http.Request) {

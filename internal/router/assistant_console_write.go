@@ -144,7 +144,7 @@ func validInputParams(op string, params map[string]string) bool {
 	if op == "putProvider" {
 		return len(params) == 1 && consoleResourceID.MatchString(params["provider"])
 	}
-	if op == "issueCaller" {
+	if op == "issueCaller" || op == "putProjectEnvironmentMembership" {
 		return len(params) == 2 && validIssueSlug(params["project"]) && validIssueSlug(params["environment"])
 	}
 	return len(params) == 1 && consoleResourceID.MatchString(params["id"])
@@ -158,6 +158,9 @@ func formWritePath(op Operation, params map[string]string) (string, bool) {
 func consoleWriteBody(op Operation, raw json.RawMessage) (json.RawMessage, bool) {
 	if op.Request == nil {
 		return nil, len(raw) == 0 || string(raw) == "null" || string(raw) == "{}"
+	}
+	if op.ID == "putProjectEnvironmentMembership" {
+		return membershipFormBody(raw)
 	}
 	if op.ID == "putProvider" {
 		return providerFormBody(op, raw)
@@ -292,7 +295,7 @@ func (s *Service) consoleQuotaDeclaration(r *http.Request, id string, raw json.R
 }
 
 func (s *Service) proposeConsoleWrite(r *http.Request, sub adminAuthSubject, operationID string, params map[string]string, body json.RawMessage) (consoleWriteProposal, error) {
-	if operationID == "issueCaller" || operationID == "putProvider" {
+	if operationID == "issueCaller" || operationID == "putProvider" || operationID == "putProjectEnvironmentMembership" {
 		return consoleWriteProposal{}, forbiddenTool
 	}
 	p, domain, err := s.prepareConsoleWrite(r, sub, operationID, params, body)
@@ -348,7 +351,7 @@ func (s *Service) prepareConsoleWrite(r *http.Request, sub adminAuthSubject, ope
 	switch op.Domain {
 	case AdminDomainGlobal, AdminDomainGlobalWildcard:
 		scoped.domain = AdminGlobalDomain
-	case AdminDomainCallerTarget:
+	case AdminDomainCallerTarget, AdminDomainProjectEnvironment:
 		domain, err := AdminV1CallerResourceDomain(s.configControlPlane, s.cfg.Server.ConfigSource.RuntimeScope, target)
 		if err != nil {
 			return empty, "", unavailableTool

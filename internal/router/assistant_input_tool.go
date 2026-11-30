@@ -15,7 +15,7 @@ import (
 
 const assistantInputTool = "request_input"
 
-var assistantInputFormOperations = []string{"issueCaller", "putProvider", "updateCaller", "updateCallerQuota"}
+var assistantInputFormOperations = []string{"issueCaller", "putProjectEnvironmentMembership", "putProvider", "updateCaller", "updateCallerQuota"}
 
 type assistantInputRequest struct {
 	Operation   string                     `json:"operation"`
@@ -56,6 +56,10 @@ func assistantInputDefinition(operations []string) map[string]any {
 	params := map[string]any{"id": text}
 	if slices.Contains(operations, "issueCaller") {
 		operationHints = "For issueCaller supply project and environment in params and request owner_user, allow and optionally key_slug. "
+		params["project"], params["environment"] = text, text
+	}
+	if slices.Contains(operations, "putProjectEnvironmentMembership") {
+		operationHints += "For an environment membership supply project and environment in params and request user_id, role and optionally status. "
 		params["project"], params["environment"] = text, text
 	}
 	if slices.Contains(operations, "putProvider") {
