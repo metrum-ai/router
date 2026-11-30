@@ -95,6 +95,8 @@ func joinConfigPath(a, b string) string {
 
 func restartReason(path string) string {
 	switch {
+	case path == "server.admin_reports.assistant.allow_console_writes":
+		return "Enabling console writes initializes the private admin mount at process startup. Disabling takes effect when the active configuration reloads."
 	case strings.HasPrefix(path, "admin."), strings.HasPrefix(path, "server.listen"), strings.HasPrefix(path, "server.tls"), strings.HasPrefix(path, "server.admin."):
 		return "Listener binding and TLS trust are initialized before the serving process starts."
 	case strings.HasPrefix(path, "server.usage_db"), strings.HasPrefix(path, "server.config_source"):
