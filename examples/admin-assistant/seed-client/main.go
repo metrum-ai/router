@@ -183,6 +183,10 @@ func main() {
 		err = seed("")
 	case len(os.Args) == 3 && os.Args[1] == "activate-catalog" && (os.Args[2] == "create" || os.Args[2] == "resume"):
 		err = seed(os.Args[2])
+	case len(os.Args) == 3 && os.Args[1] == "prepare-demo-writes":
+		err = prepareDemoWrites(os.Args[2], true)
+	case len(os.Args) == 3 && os.Args[1] == "disable-demo-writes":
+		err = prepareDemoWrites(os.Args[2], false)
 	case len(os.Args) == 3 && os.Args[1] == "prepare-assistant-settings":
 		err = prepareAssistantSettings(os.Args[2])
 	case len(os.Args) == 5 && os.Args[1] == "prepare-catalog":

@@ -201,6 +201,9 @@ def initialize(work, state, binary, mock_port):
                 (directory / "recovery.key").unlink()
         config, tokens = configure(directory, mock_port)
         prepare_catalog(directory, binary, config)
+        if normal_write_opt_in():
+            run_step([helper(binary, "seed-client"), "prepare-demo-writes", config], directory, "normal console writes")
+            (directory / "demo-writes-v1").write_text("enabled")
         migrate(directory, binary)
         ctl = helper(binary, "metrum-ai-routerctl")
         options = ["--offline", "--db", "config.sqlite", "--driver", "sqlite",
@@ -233,6 +236,10 @@ def prepare_catalog(directory, binary, config):
               EXAMPLE / "catalog.yaml", socket_path], directory, "catalog preparation")
 
 
+def normal_write_opt_in():
+    return os.getenv("PREVIEW_CONSOLE_WRITES") == "1" and os.getenv("ASSISTANT_EVAL") != "1"
+
+
 def upgrade_existing(state, binary):
     if state.is_symlink() or (state / "bootstrap.yaml").is_symlink():
         return
@@ -244,7 +251,13 @@ def upgrade_existing(state, binary):
     catalog = owned and not marker.exists()
     settings_marker = state / "assistant-settings-v2"
     settings = owned and not settings_marker.exists()
-    if needed == "false" and not catalog and not settings:
+    writes_marker = state / "demo-writes-v1"
+    write_state = (writes_marker.read_text() if owned and not writes_marker.is_symlink() and writes_marker.is_file()
+                   else None)
+    writes = owned and normal_write_opt_in() and write_state in (None, "pending") and not writes_marker.is_symlink()
+    disable = (owned and os.getenv("ASSISTANT_EVAL") != "1" and os.getenv("PREVIEW_CONSOLE_WRITES") == "0"
+               and write_state in ("enabled", "pending"))
+    if needed == "false" and not catalog and not settings and not writes and not disable:
         return
     if needed not in ("true", "false"):
         raise SystemExit("unexpected preview configuration check")
@@ -267,14 +280,26 @@ def upgrade_existing(state, binary):
             run_step([seed, "prepare-assistant-settings", staged], state, "assistant settings upgrade")
         if catalog:
             prepare_catalog(state, binary, staged)
+        write_status = "enabled" if writes and write_state == "pending" else "skipped"
+        if writes or disable:
+            before_writes = staged.read_bytes()
+            action = "disable-demo-writes" if disable else "prepare-demo-writes"
+            run_step([seed, action, staged], state, "normal console writes")
+            if staged.read_bytes() != before_writes:
+                write_status = "disabled" if disable else "enabled"
+
         name = "preview-quota-upgrade" if needed == "true" else "preview-catalog-upgrade"
         if settings and not catalog and needed == "false":
             name = "preview-assistant-settings-upgrade"
+        if (writes or disable) and not settings and not catalog and needed == "false":
+            name = "preview-demo-writes-disable" if disable else "preview-demo-writes-upgrade"
         if staged.read_bytes() == original:
             if catalog:
                 finish_catalog_upgrade(state, seed)
             if settings:
                 settings_marker.touch()
+            if writes or disable:
+                writes_marker.write_text(write_status)
             return
         # Import and activation are separate supported operations. Reuse an
         # identical draft from an interrupted startup before importing another.
@@ -292,12 +317,16 @@ def upgrade_existing(state, binary):
             result = run_step([ctl, "config", "import", *options, "--yaml", staged,
                                "--name", name], state, "quota configuration import")
             set_id = json.loads(result)["set_id"]
+        if writes and write_status == "enabled":
+            writes_marker.write_text("pending")
         run_step([ctl, "config", "activate", *options, "--set-id", set_id],
                  state, "quota configuration activation")
         if catalog:
             finish_catalog_upgrade(state, seed)
         if settings:
             settings_marker.touch()
+        if writes or disable:
+            writes_marker.write_text(write_status)
 
 
 def finish_catalog_upgrade(state, seed):
