@@ -13,11 +13,9 @@ and produced enough sanitized evidence for cost allocation and triage.
 
 For health checks, metrics, log dimensions, and alerting, see [Observability](./observability). For incident triage by request ID, see [Request Troubleshooting](../troubleshooting/requests).
 
-When the assistant is enabled and the signed-in user has the assistant grant, the console home opens a conversation. Choose **Reports** to browse the full reports. Users without the grant open the overview. Assistant charts expose their exact values through **View chart data**.
-
 ## Access Model
 
-Browser identity can be HTTP Basic under `server.admin_auth.basic` or OIDC sessions under `server.admin_auth.oidc`. Authorization is configured under `server.admin_auth.authorization`; each reports page, API, export, and drilldown route requires an allow decision for object `admin:reports`. Aggregate pages/APIs use action `read`, Markdown export uses `export`, and request detail/evidence uses `drilldown`. Security access report APIs additionally require `admin:security_reports` so access metadata can be restricted more tightly than cost and performance reports.
+Browser identity can be HTTP Basic under `server.admin_auth.basic` or OIDC sessions under `server.admin_auth.oidc`. Authorization is configured under `server.admin_auth.authorization`; every `/admin/reports/*` page, API, export, and drilldown route requires an allow decision for object `admin:reports`. Aggregate pages/APIs use action `read`, Markdown export uses `export`, and request detail/evidence uses `drilldown`. Security access report APIs additionally require `admin:security_reports` so access metadata can be restricted more tightly than cost and performance reports.
 
 ```yaml
 server:
@@ -39,7 +37,7 @@ server:
         - p, reports_admin, example/prod, admin:security_reports, read|export
   admin_reports:
     enabled: true
-    path_prefix: /admin
+    path_prefix: /admin/reports
     default_since: 24h
     max_range: 31d
     max_rows: 500
@@ -67,7 +65,7 @@ server:
     store_ip: true
 ```
 
-`path_prefix` defaults to `/admin`. An explicit v5.0.0 root such as `/admin/reports` keeps its value, including a child path such as
+`path_prefix` must be `/admin/reports` or a child path such as
 `/admin/reports/team`. The router redirects the bare prefix to the same path
 with a trailing slash, so validation rejects any prefix that could point off
 the router: protocol-relative (`//host`) or backslash (`/\host`) forms, and
@@ -138,7 +136,7 @@ Responses do not include raw router tokens, token hashes, provider keys, raw pro
 
 When `server.admin_reports.security.enabled: true`, the router persists safe scalar access events in the usage database for authorized API calls, missing or invalid caller-token attempts, caller authorization failures, model access denials, metrics/report/content authorization failures, Basic admin auth checks, and admin report reads/exports. The Security tab shows event outcome, reason, surface, safe caller/admin identity, public token ID, client, trusted-proxy-derived IP metadata, and input/output/total token counts where a completed model request reported usage.
 
-Security reports use the same browser shell and chart contract as usage reports, but their API routes require `admin:security_reports` `read` or `export`. CSV export is available at `/admin/api/security/export.csv` and includes only safe scalar fields with spreadsheet formula-leading values neutralized.
+Security reports use the same browser shell and chart contract as usage reports, but their API routes require `admin:security_reports` `read` or `export`. CSV export is available at `/admin/reports/security/export.csv` and includes only safe scalar fields with spreadsheet formula-leading values neutralized.
 
 The Overview API also includes security trend charts when `server.admin_reports.security.enabled: true` and the authenticated administrator is authorized for `admin:security_reports` `read`. These charts are omitted, not replaced by an error, for administrators who can read usage reports but cannot read security reports. The trend charts use the selected Overview time window and the same domain scope as security report APIs. They include safe scalar counts only, such as `security_events_over_time` by outcome and `security_denials_over_time` by surface.
 
@@ -184,20 +182,20 @@ scored evidence source that affected target ordering (`compat-suite` or `live`),
 observed outcomes when no evidence score changed the order. Request evidence bundles expose the
 same values under `evidenceBundle.toolRouting`.
 
-- `/admin/api/reports/requests`
-- `/admin/api/reports/expensive-requests`
-- `/admin/api/security/events`
+- `/admin/reports/api/requests`
+- `/admin/reports/api/expensive-requests`
+- `/admin/reports/api/security/events`
 
 Example first page:
 
 ```text
-/admin/api/reports/requests?since=24h&limit=50&sort=timeUtc&direction=desc
+/admin/reports/api/requests?since=24h&limit=50&sort=timeUtc&direction=desc
 ```
 
 Example next page:
 
 ```text
-/admin/api/reports/requests?since=24h&limit=50&sort=timeUtc&direction=desc&cursor=<next_cursor>
+/admin/reports/api/requests?since=24h&limit=50&sort=timeUtc&direction=desc&cursor=<next_cursor>
 ```
 
 The response shape is:
@@ -236,9 +234,9 @@ Aggregate tabs such as overview, usage by key, provider/model mix, savings by us
 }
 ```
 
-The overview API computes full-window totals, hourly series, top-N token/group/provider/status breakdowns, and latest cache snapshot values in the usage database. It returns only a bounded recent request sample, so the summary cards and charts can cover the whole selected window while the request table remains limited by `limit`. Savings and direct scalar aggregate tabs also compute their grouped rows, ranking, and full-window summary totals in the usage database, then return a bounded top-N response to the browser. For those aggregate reports, browser search and table sorting operate over the returned top-N rows. Use the aggregate tabs to identify a dimension, then drill into `/admin/api/reports/requests` or `/admin/api/security/events` with matching filters when you need stable page-by-page review.
+The overview API computes full-window totals, hourly series, top-N token/group/provider/status breakdowns, and latest cache snapshot values in the usage database. It returns only a bounded recent request sample, so the summary cards and charts can cover the whole selected window while the request table remains limited by `limit`. Savings and direct scalar aggregate tabs also compute their grouped rows, ranking, and full-window summary totals in the usage database, then return a bounded top-N response to the browser. For those aggregate reports, browser search and table sorting operate over the returned top-N rows. Use the aggregate tabs to identify a dimension, then drill into `/admin/reports/api/requests` or `/admin/reports/api/security/events` with matching filters when you need stable page-by-page review.
 
-CSV export from the browser exports the currently returned table scope: current cursor page for request/security detail, returned top-N rows for aggregate tabs, or visible rows for legacy unpaged responses. Markdown detail export is a bounded current-filter operational report: it uses the requested `limit` to include the most recent matching request rows and adds an export-scope note when more rows matched the selected window. Markdown summary export is available at `/admin/api/reports/export.md?mode=summary`; it renders full-window SQL totals and bounded top-N aggregate sections without materializing every matching raw request row.
+CSV export from the browser exports the currently returned table scope: current cursor page for request/security detail, returned top-N rows for aggregate tabs, or visible rows for legacy unpaged responses. Markdown detail export is a bounded current-filter operational report: it uses the requested `limit` to include the most recent matching request rows and adds an export-scope note when more rows matched the selected window. Markdown summary export is available at `/admin/reports/export.md?mode=summary`; it renders full-window SQL totals and bounded top-N aggregate sections without materializing every matching raw request row.
 
 The browser table footer mirrors this distinction. Cursor-paged reports show ranges such as `Showing 51-100 of 1,234`, expose first/previous/next controls, and keep the opaque `cursor` in the URL for sharing the current page. Previous is available after in-session forward navigation or when the API supplies a previous cursor. Aggregate reports show labels such as `Showing top 50 rows` or `Showing top 50 rows, more available` and do not show cursor navigation controls because they are bounded ranked summaries, not page 1 of every possible provider, key, or bucket.
 
@@ -247,10 +245,10 @@ The browser table footer mirrors this distinction. Cursor-paged reports show ran
 When a caller provides a request ID, use the request evidence API to open a safe diagnostic bundle:
 
 ```text
-/admin/api/reports/request-evidence?request_id=<request_id>
+/admin/reports/api/request-evidence?request_id=<request_id>
 ```
 
-The same bundle is available through path-style drilldown links at `/admin/api/reports/request/<request_id>`. Both endpoints require `admin:reports` `drilldown`, are scoped to the admin's policy domain, and use `Cache-Control: no-store`. Ordinary application caller tokens receive `403 reports-forbidden`.
+The same bundle is available through path-style drilldown links at `/admin/reports/api/request/<request_id>`. Both endpoints require `admin:reports` `drilldown`, are scoped to the admin's policy domain, and use `Cache-Control: no-store`. Ordinary application caller tokens receive `403 reports-forbidden`.
 
 The request evidence bundle is assembled from relational usage and diagnostic rows. It can include request ID, caller/project/environment/client labels, public token ID, requested model and resolved model group, selected upstream/provider model and dialect, stored request-time token and cost fields, upstream-reported billed cost fields, latency and throughput measurements, quota/caller-token/cache state, traffic-shaping state, target candidate and filter summaries, attempts, sanitized upstream error details, trace events, request-shape and translation-shape buckets, and decision telemetry.
 
@@ -264,7 +262,7 @@ Desktop report users navigate with a fixed left sidebar labeled `Report sections
 
 Each group header is keyboard-focusable and exposes expanded/collapsed state to assistive technology. Collapsed groups are remembered in browser `localStorage` under a versioned UI key so an administrator's browser keeps the same sidebar density after reloads. The preference is local presentation state only; it is not sent to report APIs, stored in the router, or included in shareable URLs.
 
-On narrow screens the sidebar is hidden by default and opens from the `Sections` button in the header. The drawer uses the same grouped navigation and preserves deep links such as `/admin/reports?tab=requests&since=24h`. The page path selects the section, and the `tab` parameter selects an additional report within that section, and global or tab-specific filters continue to use one combined URL such as `/admin/reports?tab=savings-by-key&since=6d&caller_user=alice&baseline=gpt-5.5`, so bookmarked links, filters, exports, and policy-based authorization behavior are unchanged.
+On narrow screens the sidebar is hidden by default and opens from the `Sections` button in the header. The drawer uses the same grouped navigation and preserves deep links such as `/admin/reports/?tab=requests&since=24h`. The URL `tab` parameter remains the source of truth for the active report, and global or tab-specific filters continue to use one combined URL such as `/admin/reports/?tab=savings-by-key&since=6d&caller_user=alice&baseline=gpt-5.5`, so bookmarked links, filters, exports, and policy-based authorization behavior are unchanged.
 
 Per-tab panels are mounted above the metrics, charts, and table. Savings tabs expose `Baseline`, `Sort`, and `Direction`; cache/error/performance tabs expose `Status`, `Cache`, `Sort`, and `Direction`; traffic-shaping tabs expose `Shape bucket`, `Shape scope`, `Sort`, and `Direction`; and diagnostic/status tabs expose sorting controls where a natural table sort applies. `Reset filters` clears only the active tab's local filters and never clears global investigation filters such as caller user or provider.
 
@@ -282,10 +280,10 @@ The current browser surface includes these grouped reports:
 Example shaping URLs:
 
 ```text
-/admin/reports?tab=traffic-shaping-overview&since=24h&traffic_shape_scope=caller
-/admin/reports?tab=provider-capacity-shaping&since=24h&provider=openai
-/admin/reports?tab=adaptive-upstream-backoff&since=24h
-/admin/reports?tab=traffic-tuning-advisor&since=24h&caller_user=alice
+/admin/reports/?tab=traffic-shaping-overview&since=24h&traffic_shape_scope=caller
+/admin/reports/?tab=provider-capacity-shaping&since=24h&provider=openai
+/admin/reports/?tab=adaptive-upstream-backoff&since=24h
+/admin/reports/?tab=traffic-tuning-advisor&since=24h&caller_user=alice
 ```
 
 Use caller shaping tabs when the caller received `429 traffic-shaped` or had queued requests. Use provider capacity shaping when the caller received `503 upstream-capacity-throttled` or when a target was skipped and another target succeeded. Use adaptive backoff when a prior upstream `429` or quota/billing response should temporarily protect that provider/model/target.
@@ -340,9 +338,9 @@ Actual router cost is summed from stored request-time input, output, image, calc
 
 ## Version Status
 
-The browser shell calls `/admin/api/reports/version` after load and displays a compact version chip with the router version, build date, and license compile mode when available. The endpoint uses the same admin reports authentication, license, and `admin:reports` `read` authorization as aggregate report APIs. It does not require a usage database and does not expose raw router tokens, token hashes, provider keys, full config, prompts, images, tool outputs, cookies, or OIDC tokens.
+The browser shell calls `/admin/reports/api/version` after load and displays a compact version chip with the router version, build date, and license compile mode when available. The endpoint uses the same admin reports authentication, license, and `admin:reports` `read` authorization as aggregate report APIs. It does not require a usage database and does not expose raw router tokens, token hashes, provider keys, full config, prompts, images, tool outputs, cookies, or OIDC tokens.
 
-Use it as a quick operator check that the loaded browser bundle is talking to the expected router binary. The public `/version` endpoint remains available for deployment health checks; `/admin/api/reports/version` exists so authenticated report users can see build metadata without leaving the admin report surface.
+Use it as a quick operator check that the loaded browser bundle is talking to the expected router binary. The public `/version` endpoint remains available for deployment health checks; `/admin/reports/api/version` exists so authenticated report users can see build metadata without leaving the admin report surface.
 
 ## Embedded Assets
 
@@ -356,19 +354,19 @@ The admin report shell uses a dark operational theme aligned with the embedded M
 
 ```bash
 curl -i -u admin:replace-with-password \
-  "$ROUTER_BASE_URL/admin/api/reports/summary?since=24h"
+  "$ROUTER_BASE_URL/admin/reports/api/summary?since=24h"
 
 curl -i -u admin:replace-with-password \
-  "$ROUTER_BASE_URL/admin/api/reports/requests?since=24h&limit=50&caller_id=example-caller&provider=openrouter&status=200&cache=miss&sort=timeUtc&direction=desc"
+  "$ROUTER_BASE_URL/admin/reports/api/requests?since=24h&limit=50&caller_id=example-caller&provider=openrouter&status=200&cache=miss&sort=timeUtc&direction=desc"
 
 curl -i -u admin:replace-with-password \
-  "$ROUTER_BASE_URL/admin/api/reports/provider-catalog-status"
+  "$ROUTER_BASE_URL/admin/reports/api/provider-catalog-status"
 
 curl -i -u admin:replace-with-password \
-  "$ROUTER_BASE_URL/admin/api/reports/retention-status"
+  "$ROUTER_BASE_URL/admin/reports/api/retention-status"
 
 curl -i -u admin:replace-with-password \
-  "$ROUTER_BASE_URL/admin/api/reports/version"
+  "$ROUTER_BASE_URL/admin/reports/api/version"
 ```
 
 Expected for an authorized subject: `200` JSON with `summary`, `series`, `charts`, grouped tables, request rows where applicable, and `pagination` metadata. Request and security-event APIs return `mode: "cursor"` and `next_cursor` when another page exists. Aggregate APIs return `mode: "top_n"`. The catalog-status response includes `groupSummary` plus active target fields such as `activeEligibilitySkin`, `effectiveToolSupport`, and `inactiveToolSupport`; the catalog-status and retention-status responses also include `charts` so those tabs are not table-only. The version endpoint returns safe build fields such as `version`, `build_date`, runtime platform, and `license_compile_mode`.
@@ -385,7 +383,7 @@ Expected for an ordinary router token:
 
 ```bash
 curl -i -H "Authorization: Bearer $ROUTER_TOKEN" \
-  "$ROUTER_BASE_URL/admin/api/reports/summary?since=24h"
+  "$ROUTER_BASE_URL/admin/reports/api/summary?since=24h"
 ```
 
 Response: `403 reports-forbidden`.

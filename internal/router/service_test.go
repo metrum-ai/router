@@ -925,7 +925,7 @@ func TestAdminOIDCSessionAuthorizesReportsWithCasbin(t *testing.T) {
 	defer svc.Close()
 	cookie := loginTestOIDCAdmin(t, svc, issuer)
 
-	report := httptest.NewRequest(http.MethodGet, "/admin/", nil)
+	report := httptest.NewRequest(http.MethodGet, "/admin/reports/", nil)
 	report.AddCookie(cookie)
 	reportRR := httptest.NewRecorder()
 	svc.Handler().ServeHTTP(reportRR, report)
@@ -940,7 +940,7 @@ func TestAdminOIDCSessionAuthorizesReportsWithCasbin(t *testing.T) {
 	})
 	defer noPolicySvc.Close()
 	noPolicyCookie := loginTestOIDCAdmin(t, noPolicySvc, noPolicyIssuer)
-	forbidden := httptest.NewRequest(http.MethodGet, "/admin/", nil)
+	forbidden := httptest.NewRequest(http.MethodGet, "/admin/reports/", nil)
 	forbidden.AddCookie(noPolicyCookie)
 	forbiddenRR := httptest.NewRecorder()
 	noPolicySvc.Handler().ServeHTTP(forbiddenRR, forbidden)
@@ -1695,7 +1695,7 @@ func TestAdminReportsRequireBasicAndCasbinAuthorization(t *testing.T) {
 		t.Fatalf("global detail status=%d body=%s", globalDetailRR.Code, globalDetailRR.Body.String())
 	}
 
-	ui := httptest.NewRequest(http.MethodGet, "/admin/", nil)
+	ui := httptest.NewRequest(http.MethodGet, "/admin/reports/", nil)
 	ui.SetBasicAuth("admin", "yell-yell-yum")
 	uiRR := httptest.NewRecorder()
 	svc.Handler().ServeHTTP(uiRR, ui)
@@ -1709,7 +1709,7 @@ func TestAdminReportsRequireBasicAndCasbinAuthorization(t *testing.T) {
 		t.Fatalf("ui status=%d body=%s", uiRR.Code, uiRR.Body.String())
 	}
 
-	asset := httptest.NewRequest(http.MethodGet, "/admin/static/chart.umd.js", nil)
+	asset := httptest.NewRequest(http.MethodGet, "/admin/reports/static/chart.umd.js", nil)
 	asset.SetBasicAuth("admin", "yell-yell-yum")
 	assetRR := httptest.NewRecorder()
 	svc.Handler().ServeHTTP(assetRR, asset)
@@ -1722,7 +1722,7 @@ func TestAdminReportsRequireBasicAndCasbinAuthorization(t *testing.T) {
 		}
 	}
 
-	css := httptest.NewRequest(http.MethodGet, "/admin/static/admin.css", nil)
+	css := httptest.NewRequest(http.MethodGet, "/admin/reports/static/admin.css", nil)
 	css.SetBasicAuth("admin", "yell-yell-yum")
 	cssRR := httptest.NewRecorder()
 	svc.Handler().ServeHTTP(cssRR, css)
@@ -1735,7 +1735,7 @@ func TestAdminReportsRequireBasicAndCasbinAuthorization(t *testing.T) {
 		}
 	}
 
-	js := httptest.NewRequest(http.MethodGet, "/admin/static/admin.js", nil)
+	js := httptest.NewRequest(http.MethodGet, "/admin/reports/static/admin.js", nil)
 	js.SetBasicAuth("admin", "yell-yell-yum")
 	jsRR := httptest.NewRecorder()
 	svc.Handler().ServeHTTP(jsRR, js)
@@ -1761,7 +1761,7 @@ func TestAdminReportsRequireBasicAndCasbinAuthorization(t *testing.T) {
 		}
 	}
 
-	logo := httptest.NewRequest(http.MethodGet, "/admin/static/metrum_logo_white_new.png", nil)
+	logo := httptest.NewRequest(http.MethodGet, "/admin/reports/static/metrum_logo_white_new.png", nil)
 	logo.SetBasicAuth("admin", "yell-yell-yum")
 	logoRR := httptest.NewRecorder()
 	svc.Handler().ServeHTTP(logoRR, logo)

@@ -3334,7 +3334,7 @@ func TestSecretRedactorScrubsCallerTokenVerifiers(t *testing.T) {
 
 func TestCleanAdminReportsPrefixRejectsOffsiteRedirectTargets(t *testing.T) {
 	for _, tc := range []struct{ in, want string }{
-		{"", "/admin"},
+		{"", "/admin/reports"},
 		{"/admin/reports", "/admin/reports"},
 		{"admin/reports/team", "/admin/reports/team"},
 		{"/admin/reports/team/", "/admin/reports/team"},

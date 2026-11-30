@@ -290,7 +290,7 @@ server:
     # timestamp_window: 5m
   admin_reports:
     enabled: true
-    path_prefix: /admin
+    path_prefix: /admin/reports
     default_since: 24h
     max_range: 31d
     max_rows: 500

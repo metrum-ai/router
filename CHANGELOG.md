@@ -18,10 +18,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Secure honeytoken output before activating the caller in file or database configuration.
 
-### Changed
-
-- Move the default browser console to `/admin/`, where authorized users open the assistant when enabled and other users open the reports overview. Explicit `server.admin_reports.path_prefix` values retain their root. Moved bookmarks receive HTTP 308, and legacy browser JSON endpoints return a `Deprecation` header. See the [upgrade guide](docs-site/docs/release-notes/upgrade-guide.md).
-
 ## [5.0.0] - 2026-11-18
 
 Security release. Review the [upgrade guide](docs-site/docs/release-notes/upgrade-guide.md)

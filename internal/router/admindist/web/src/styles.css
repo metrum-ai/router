@@ -5,7 +5,7 @@
   Metrum AI Router admin reports: Tailwind CSS 4 CSS-first configuration.
   The theme tokens below replace the former tailwind.config.ts.
 */
-@import "tailwindcss" source(".");
+@import "tailwindcss";
 @import "tw-animate-css";
 
 @custom-variant dark (&:is(.dark *));
