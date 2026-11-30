@@ -62,6 +62,7 @@ type Service struct {
 	assistantServiceTransport http.RoundTripper
 
 	assistantLimits    assistantLimits
+	assistantRPCHealth *assistantRPCHealth
 	identifiers        IdentifierTransform
 	cfg                *Config
 	mux                *http.ServeMux
@@ -639,6 +640,9 @@ func newServiceWithUsageStore(cfg *Config, openUsageStore func(UsageDBConfig) (*
 	if cfg.Server.ProviderUsageReconciliation.Enabled {
 		s.startProviderUsageReconciliation()
 	}
+	if assistant := cfg.Server.AdminReports.Assistant; assistant.Enabled && assistant.Backend.Mode == "external_process" {
+		s.assistantRPCHealth = startAssistantRPCHealth(cfg.InstanceBaseDir(), assistant)
+	}
 	return s, nil
 }
 
@@ -670,6 +674,11 @@ func (s *Service) TLSManager() *tlsacme.Manager {
 }
 
 func (s *Service) Close() {
+	if h := s.assistantRPCHealth; h != nil {
+		h.cancel()
+		<-h.done
+	}
+
 	s.closeAdminCredentialAuditCounters()
 	if s.adminClientMonitorStop != nil {
 		close(s.adminClientMonitorStop)

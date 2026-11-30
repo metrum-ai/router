@@ -44,6 +44,7 @@ server:
     security: {enabled: true}
     assistant:
       enabled: true
+      backend: {mode: embedded}
       model: gpt-6-luna
       provider: openai
       api_key_env: OPENAI_API_KEY

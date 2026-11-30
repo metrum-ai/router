@@ -13,6 +13,8 @@ Check the active configuration for every caller, including suspended and expired
 
 Confirmed console writes default to off. Set `server.admin_reports.assistant.allow_console_writes` to true on a database-backed router with the assistant enabled. Restart the router after first enabling this setting so it mounts the confirmation routes. To disable writes, set it to false and activate the configuration. On reload the running router rejects new proposals and pending confirmations, even for operators who retain the write grant. Plan for a restart when enabling writes again.
 
+Operators using external Pi must install Pi 1.6.0 and select its absolute CLI path and operator model configuration. Discovery can return HTTP 202 during the capability probe. Clients should honor the retry interval and check readiness before sending a turn.
+
 The console assistant continues to use the embedded Go backend by default. To enable an external AG-UI service, configure an HTTPS endpoint and a dedicated request-signing key under `server.admin_reports.assistant.backend`. The existing console login, CSRF and report grants apply. To switch back, remove the backend block.
 
 ## Caller metadata and scoped edits

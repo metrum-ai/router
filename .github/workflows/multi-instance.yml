@@ -46,3 +46,19 @@ jobs:
         run: |
           sudo python3 -B tests/multi_instance/two_users.py "$RUNNER_TEMP/router" router-test-a router-test-b relative
           sudo python3 -B tests/multi_instance/two_users.py "$RUNNER_TEMP/router" router-test-a router-test-b absolute
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24.22.3"
+      - name: Install operator Pi for both accounts
+        run: |
+          operator_dir=$(mktemp -d /tmp/router-operator-pi.XXXXXXXX)
+          chmod 755 "$operator_dir"
+          cp tests/multi_instance/operator_pi/package{,-lock}.json "$operator_dir/"
+          npm ci --prefix "$operator_dir" --ignore-scripts --omit=dev --no-audit --no-fund
+          echo "OPERATOR_PI=$(realpath "$operator_dir/node_modules/.bin/pi")" >> "$GITHUB_ENV"
+          echo "SYSTEM_NODE=$(realpath "$(command -v node)")" >> "$GITHUB_ENV"
+      - name: Verify external Pi with absolute instance paths
+        run: sudo python3 -B tests/multi_instance/two_users_external_pi.py "$RUNNER_TEMP/router" router-test-a router-test-b "$SYSTEM_NODE" "$OPERATOR_PI" absolute
+      - name: Verify external Pi with config-relative instance paths
+        run: |
+          sudo python3 -B tests/multi_instance/two_users_external_pi.py "$RUNNER_TEMP/router" router-test-a router-test-b "$SYSTEM_NODE" "$OPERATOR_PI"
