@@ -15,7 +15,7 @@ import (
 
 const assistantInputTool = "request_input"
 
-var assistantInputFormOperations = []string{"issueCaller", "putProjectEnvironmentMembership", "putProvider", "updateCaller", "updateCallerQuota"}
+var assistantInputFormOperations = []string{"issueCaller", "putProject", "putProjectEnvironmentMembership", "putProvider", "putRetentionPolicy", "updateCaller", "updateCallerQuota"}
 
 type assistantInputRequest struct {
 	Operation   string                     `json:"operation"`
@@ -32,6 +32,9 @@ func (s *Service) assistantInputOperations(r *http.Request, sub adminAuthSubject
 	for _, id := range assistantInputFormOperations {
 		op, ok := registry.Lookup(id)
 		if !ok || assistantOperationPolicies[id].Class != assistantPropose {
+			continue
+		}
+		if partialConfigOperation(id) && !s.partialReadAllowed(r, sub, registry, id) {
 			continue
 		}
 		if id == "issueCaller" {
@@ -61,6 +64,13 @@ func assistantInputDefinition(operations []string) map[string]any {
 	if slices.Contains(operations, "putProjectEnvironmentMembership") {
 		operationHints += "For an environment membership supply project and environment in params and request user_id, role and optionally status. "
 		params["project"], params["environment"] = text, text
+	}
+	if slices.Contains(operations, "putProject") {
+		operationHints += "For putProject supply project and request name, description, status, budget fields or an existing environment field. "
+		params["project"] = text
+	}
+	if slices.Contains(operations, "putRetentionPolicy") {
+		operationHints += "For putRetentionPolicy supply empty params and request retention fields or a class field by data class. "
 	}
 	if slices.Contains(operations, "putProvider") {
 		operationHints += "For putProvider supply provider in params. Request base_url, dialect and api_key_env to create a provider, or api_key_env to edit its credential reference. The operator enters the host reference name in the form. "

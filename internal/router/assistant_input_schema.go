@@ -32,6 +32,7 @@ type assistantFormSchema struct {
 	Fields     []assistantFormField `json:"fields"`
 	operation  Operation
 	quota      QuotaConfig
+	partial    *partialConfigForm
 	issueScope map[string]string
 }
 
@@ -84,6 +85,9 @@ func (s *Service) assistantInputSchema(r *http.Request, sub adminAuthSubject, op
 		return schema, unavailableTool
 	}
 	op, ok := reg.Lookup(operation)
+	if ok && partialConfigOperation(operation) && assistantOperationPolicies[operation].Class == assistantPropose {
+		return s.partialConfigSchema(r, sub, reg, op, params, fields, suggestions)
+	}
 	if ok && operation == "putProjectEnvironmentMembership" && op.Domain == AdminDomainProjectEnvironment && len(op.ExtraChecks) == 0 {
 		if _, _, err := s.inputTarget(r, sub, assistantInputRequest{Operation: operation, Params: params}); err != nil {
 			return schema, err
@@ -385,6 +389,13 @@ func (f assistantFormField) value(raw json.RawMessage) (any, string) {
 		}
 		return v, ""
 	case "number":
+		if strings.HasPrefix(f.Name, "budget.") {
+			var v float64
+			if json.Unmarshal(raw, &v) != nil || v < 0 || f.Max == nil || v > float64(*f.Max) {
+				return nil, "invalid-number"
+			}
+			return v, ""
+		}
 		var n int64
 		if json.Unmarshal(raw, &n) != nil || f.Min != nil && n < *f.Min || f.Max != nil && n > *f.Max {
 			return nil, "invalid-number"
@@ -392,7 +403,7 @@ func (f assistantFormField) value(raw json.RawMessage) (any, string) {
 		return n, ""
 	case "multi-choice":
 		var values []string
-		if json.Unmarshal(raw, &values) != nil || len(values) == 0 || len(values) > 256 {
+		if json.Unmarshal(raw, &values) != nil || (len(values) == 0 && f.Name != "budget.alert_thresholds") || len(values) > 256 {
 			return nil, "invalid-choice"
 		}
 		seen := map[string]bool{}
@@ -450,6 +461,9 @@ func (schema assistantFormSchema) hasSecretField() bool {
 func (schema assistantFormSchema) validate(values map[string]json.RawMessage) (json.RawMessage, map[string]string) {
 	if schema.hasSecretField() {
 		return nil, map[string]string{"form": "private-input-required"}
+	}
+	if schema.partial != nil {
+		return schema.partial.validate(schema, values)
 	}
 	body := map[string]any{}
 	for k, v := range schema.issueScope {

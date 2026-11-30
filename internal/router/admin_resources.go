@@ -199,7 +199,7 @@ func (h *configAdminHandler) handlePutProject(w http.ResponseWriter, r *http.Req
 		writeConfigAdminError(w, http.StatusServiceUnavailable, "audit-unavailable", "the audit store is unavailable")
 		return
 	}
-	project := ProjectConfig{ID: id, Name: strings.TrimSpace(body.Name), Status: normalizeStatusDefault(body.Status), Description: strings.TrimSpace(body.Description), Environments: body.Environments}
+	project := ProjectConfig{ID: id, Name: strings.TrimSpace(body.Name), Status: normalizeStatusDefault(body.Status), Description: strings.TrimSpace(body.Description), Environments: slices.Clone(body.Environments)}
 	if body.Budget != nil {
 		project.Budget = *body.Budget
 	}
@@ -207,13 +207,38 @@ func (h *configAdminHandler) handlePutProject(w http.ResponseWriter, r *http.Req
 		project.Environments[i].ID = normalizeAccountID(project.Environments[i].ID)
 		project.Environments[i].Status = normalizeStatusDefault(project.Environments[i].Status)
 	}
-	result, err := writeAdminConfigRevision(h.deps.DB, h.deps.RuntimeScope, subject.subject, *expected, audit, "admin-api:project:"+id, h.now(), func(cfg *Config) error {
+	result, err := writeScopedResourceRevision(h.deps.DB, h.deps.RuntimeScope, subject.subject, *expected, audit, "admin-api:project:"+id, projectRevisionFields, h.now(), func(cfg *Config) error {
 		materializeSyntheticAccounts(cfg)
 		for i := range cfg.Projects {
 			if normalizeAccountID(cfg.Projects[i].ID) == id {
+				old := cfg.Projects[i]
+				project.ID = old.ID
+				if body.Status == old.Status {
+					project.Status = old.Status
+				}
+				if body.Name == old.Name {
+					project.Name = old.Name
+				}
+				if body.Description == old.Description {
+					project.Description = old.Description
+				}
+				byID := make(map[string]ProjectEnvironmentConfig, len(old.Environments))
+				for _, prior := range old.Environments {
+					byID[normalizeAccountID(prior.ID)] = prior
+				}
+				for j, env := range body.Environments {
+					if prior, ok := byID[normalizeAccountID(env.ID)]; ok {
+						project.Environments[j].ID = prior.ID
+						if env.Status == prior.Status {
+							project.Environments[j].Status = prior.Status
+						}
+					}
+				}
 				if body.Budget == nil {
 					project.Budget = cfg.Projects[i].Budget
 				}
+				project.QuotaDefaults = cfg.Projects[i].QuotaDefaults
+				project.ShareCacheWithinProject = cfg.Projects[i].ShareCacheWithinProject
 				project.ForbidLongLivedKeys = cfg.Projects[i].ForbidLongLivedKeys
 				cfg.Projects[i] = project
 				return nil
@@ -626,9 +651,12 @@ func (h *configAdminHandler) handlePutRetention(w http.ResponseWriter, r *http.R
 		return
 	}
 	shortened := false
-	result, err := writeAdminConfigRevision(h.deps.DB, h.deps.RuntimeScope, subject.subject, *expected, audit, "admin-api:retention", h.now(), func(cfg *Config) error {
-		shortened = retentionPolicyShortened(cfg.Server.Retention, body.Retention)
-		if shortened && (h.deps.Authorize == nil || !h.deps.Authorize(subject, adminPermissionRetentionForce)) {
+	result, err := writeScopedResourceRevision(h.deps.DB, h.deps.RuntimeScope, subject.subject, *expected, audit, "admin-api:retention", retentionRevisionFields, h.now(), func(cfg *Config) error {
+		if err := validateRetentionUpdate(cfg.Server.Retention, body.Retention); err != nil {
+			return configAdminError(422, "config-invalid", "the proposed retention policy is invalid")
+		}
+		shortened = retentionPolicyShortened(effectiveRetentionConfig(cfg.Server.Retention), effectiveRetentionConfig(body.Retention))
+		if shortened && ((!body.Force && subject.source == "console") || h.deps.Authorize == nil || !h.deps.Authorize(subject, adminPermissionRetentionForce)) {
 			return configAdminError(http.StatusForbidden, "retention-destructive-permission-required", "a retention change that can delete more data requires admin:retention force permission")
 		}
 		cfg.Server.Retention = body.Retention

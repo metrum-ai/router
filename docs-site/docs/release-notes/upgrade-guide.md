@@ -1537,3 +1537,5 @@ For deployments using managed usage database migrations and confirmed console wr
 Before changing a provider credential reference through the console, provision the named environment variable on every router replica. Restart replicas when necessary to load the updated process environment.
 
 Environment membership changes in chat use the existing target-domain membership write grant and the confirmed console write flag.
+
+Project and retention forms read the current declaration to prepare partial edits. Project operators need the corresponding project and budget read grants. Retention operators need configuration read access, retention write access and the force grant when shortening retention.

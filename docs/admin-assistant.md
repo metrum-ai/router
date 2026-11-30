@@ -43,3 +43,7 @@ To issue a caller, specify its project and environment, then fill in the owner a
 To configure a provider, ask for its provider ID and open the form. Enter the base URL, dialect and name of the environment variable that holds its credential. For an existing provider, you can change just the variable name. Review the destination and variable name before confirming. This operation requires global provider write access. Global provider read access enables prefilling the URL and dialect.
 
 To change an environment membership, specify the project and environment. Review the user ID, role and optional status, then confirm the change. Removal requires typing the displayed confirmation phrase. Both actions require membership write access for that environment.
+
+To edit a project, specify the project ID and the fields to change. The form supports the project name, description, status, budget limits and alert thresholds, and fields on existing environments. It requires project and budget read access as well as the grants for the change. Changes involving a budget or a non-active status require typed confirmation.
+
+To edit retention, select the policy fields or existing data class to change. The form uses configuration read access to prefill the declaration. A change that permits more deletion requires the retention force grant and typed confirmation. Unedited declarations keep their configured values and inheritance.

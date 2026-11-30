@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Confirmed console forms support partial edits to project metadata, budgets and retention policies while preserving unrelated declarations.
+
 - Operators with membership write access can add, update or remove a member in a specific project environment through the console.
 
 - Operators with global provider write access can create a provider or change its credential reference through a confirmed console form.

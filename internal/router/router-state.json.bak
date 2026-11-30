@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "state": {
+    "callers": {
+      "alice": {
+        "day_start": "2026-11-30T00:00:00Z",
+        "month_start": "2026-11-01T00:00:00Z",
+        "day_requests": 0,
+        "day_tokens": 0,
+        "month_requests": 0,
+        "month_tokens": 0,
+        "lifetime_tokens": 0,
+        "disabled": false
+      }
+    }
+  },
+  "integrity": {
+    "algorithm": "hmac-sha256",
+    "key_id": "sha256:33a16faba0056a11",
+    "value": "e59e5f292805510d3e5fd05d2e36e6fe2409c47905e355ab80efe70501a849d3"
+  }
+}

@@ -116,10 +116,13 @@ func (s *Service) reviewApproval(r *http.Request, sub adminAuthSubject, row cons
 	}
 	op, ok := reg.Lookup(p.Operation)
 	policy := assistantOperationPolicies[p.Operation]
-	if !ok || op.ETagSource != AdminETagConfig || policy.Class != assistantPropose || policy.Destructive != p.Destructive || !adminOperationMutates(op) || op.Concurrency != AdminConcurrencyRevision || (op.SensitiveResponse != (consoleCredentialStatus(op.ID) != 0)) || op.Method != p.Method {
+	if !ok || op.ETagSource != AdminETagConfig || policy.Class != assistantPropose || (policy.Destructive || partialTypedConfirmation(op.ID, p.Body)) != p.Destructive || !adminOperationMutates(op) || op.Concurrency != AdminConcurrencyRevision || (op.SensitiveResponse != (consoleCredentialStatus(op.ID) != 0)) || op.Method != p.Method {
 		return p, false
 	}
-	if op.ID == "putProjectEnvironmentMembership" || op.ID == "putProvider" {
+	if p.Destructive && p.Phrase != op.Method+" "+p.Path {
+		return p, false
+	}
+	if partialConfigOperation(op.ID) || op.ID == "putProjectEnvironmentMembership" || op.ID == "putProvider" {
 		if _, ok := consoleWriteBody(op, p.Body); !ok {
 			return p, false
 		}
@@ -141,6 +144,9 @@ func (s *Service) reviewApproval(r *http.Request, sub adminAuthSubject, row cons
 		} else if part != actual[i] {
 			return p, false
 		}
+	}
+	if partialConfigOperation(op.ID) && (!s.partialReadAllowed(r, sub, reg, op.ID) || !partialProjectDomain(sub, op.ID, target.PathValue("project"))) {
+		return p, false
 	}
 	switch op.Domain {
 	case AdminDomainCallerTarget, AdminDomainProjectEnvironment:

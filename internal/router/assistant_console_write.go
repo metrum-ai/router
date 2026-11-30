@@ -141,6 +141,12 @@ func validIssueSlug(v string) bool {
 	return consoleResourceID.MatchString(v) && slugify(v) == v && !strings.HasPrefix(v, "sk-")
 }
 func validInputParams(op string, params map[string]string) bool {
+	if op == "putProject" {
+		return len(params) == 1 && validIssueSlug(params["project"])
+	}
+	if op == "putRetentionPolicy" {
+		return len(params) == 0
+	}
 	if op == "putProvider" {
 		return len(params) == 1 && consoleResourceID.MatchString(params["provider"])
 	}
@@ -156,6 +162,9 @@ func formWritePath(op Operation, params map[string]string) (string, bool) {
 	return consoleWritePath(op.Path, params)
 }
 func consoleWriteBody(op Operation, raw json.RawMessage) (json.RawMessage, bool) {
+	if partialConfigOperation(op.ID) {
+		return partialRequestBody(op, raw)
+	}
 	if op.Request == nil {
 		return nil, len(raw) == 0 || string(raw) == "null" || string(raw) == "{}"
 	}
@@ -295,7 +304,7 @@ func (s *Service) consoleQuotaDeclaration(r *http.Request, id string, raw json.R
 }
 
 func (s *Service) proposeConsoleWrite(r *http.Request, sub adminAuthSubject, operationID string, params map[string]string, body json.RawMessage) (consoleWriteProposal, error) {
-	if operationID == "issueCaller" || operationID == "putProvider" || operationID == "putProjectEnvironmentMembership" {
+	if partialConfigOperation(operationID) || operationID == "issueCaller" || operationID == "putProvider" || operationID == "putProjectEnvironmentMembership" {
 		return consoleWriteProposal{}, forbiddenTool
 	}
 	p, domain, err := s.prepareConsoleWrite(r, sub, operationID, params, body)
@@ -327,6 +336,9 @@ func (s *Service) prepareConsoleWrite(r *http.Request, sub adminAuthSubject, ope
 	}
 	op, ok := registry.Lookup(operationID)
 	policy := assistantOperationPolicies[operationID]
+	if partialConfigOperation(operationID) && (!s.partialReadAllowed(r, sub, registry, operationID) || !partialProjectDomain(sub, operationID, params["project"])) {
+		return empty, "", forbiddenTool
+	}
 	if !ok || op.ETagSource != AdminETagConfig || policy.Class != assistantPropose || !adminOperationMutates(op) || op.Concurrency != AdminConcurrencyRevision || (op.SensitiveResponse != (consoleCredentialStatus(op.ID) != 0)) {
 		return empty, "", forbiddenTool
 	}
@@ -366,6 +378,15 @@ func (s *Service) prepareConsoleWrite(r *http.Request, sub adminAuthSubject, ope
 	if _, _, denied := s.reportsAuthorize(r, scoped, op.Object, op.Action, false); denied {
 		return empty, "", forbiddenTool
 	}
+	var flags map[string]any
+	if len(canonical) > 0 && json.Unmarshal(canonical, &flags) != nil {
+		return empty, "", invalidToolArgs
+	}
+	for _, check := range op.ChecksFor(flags) {
+		if _, _, denied := s.reportsAuthorize(r, scoped, check.Object, check.Action, false); denied {
+			return empty, "", forbiddenTool
+		}
+	}
 	etag, _, err := s.adminV1CurrentETag(target)
 	if err != nil || etag == "" {
 		return empty, "", unavailableTool
@@ -383,7 +404,7 @@ func (s *Service) prepareConsoleWrite(r *http.Request, sub adminAuthSubject, ope
 			return empty, "", unavailableTool
 		}
 	}
-	p := consoleWriteProposal{ID: consoleRandomID(), Operation: op.ID, Path: path, Method: op.Method, Body: canonical, ETag: etag, Destructive: policy.Destructive}
+	p := consoleWriteProposal{ID: consoleRandomID(), Operation: op.ID, Path: path, Method: op.Method, Body: canonical, ETag: etag, Destructive: policy.Destructive || partialTypedConfirmation(op.ID, canonical)}
 	if p.Destructive {
 		p.Phrase = op.Method + " " + path
 	}
