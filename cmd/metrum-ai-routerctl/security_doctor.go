@@ -44,7 +44,7 @@ type securityDoctorReport struct {
 func securityDoctorCommand(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("doctor", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	configPath := fs.String("config", "", "router configuration file")
+	configPath := routerConfigFlag(fs, "router configuration file")
 	security := fs.Bool("security", false, "run security posture checks")
 	format := fs.String("format", "text", "output format: text or json")
 	failOn := fs.String("fail-on", "fail", "exit non-zero on: fail or warn")
