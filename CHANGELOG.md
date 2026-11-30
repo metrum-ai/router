@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Added the isolated assistant conversation storage scope and authenticated thread lifecycle, including seven-day idle expiry.
+
 - Authorized console input forms can be restored on another device and submitted for separate confirmation. Managed deployments can provision the optional `assistant-inputs` migration on SQLite or PostgreSQL.
 
 - With console writes enabled, authenticated operators can review and confirm assistant proposals for caller edits, quota changes and revocation through the admin v1 API.

@@ -153,6 +153,7 @@ type Service struct {
 	adminCredentialAuditFlushDone   chan struct{}
 	adminCredentialAuditReplicaIDMu sync.Mutex
 	adminCredentialAuditReplicaID   string
+	stopConversationRetention       func()
 	adminClientMonitorStop          chan struct{}
 	adminClientMonitorDone          chan struct{}
 	configReloadStop                func()
@@ -625,6 +626,14 @@ func newServiceWithUsageStore(cfg *Config, openUsageStore func(UsageDBConfig) (*
 			return nil, fmt.Errorf("mount admin v1: %w", mountErr)
 		}
 	}
+	if cfg.Server.AdminReports.Enabled && cfg.Server.AdminReports.Assistant.Enabled && s.usage != nil && s.usage.db != nil {
+		if err := prepareConversationStore(s.usage.db, cfg.Server.UsageDB.MigrationPolicy); err != nil {
+			s.Close()
+			return nil, err
+		}
+		lifetime, _ := time.ParseDuration(cfg.Server.AdminReports.Assistant.IdleRetention)
+		s.stopConversationRetention = startConversationRetention(s.usage.db, max(time.Second, min(time.Minute, lifetime)))
+	}
 	if cfg.Server.AdminReports.Enabled && cfg.Server.AdminReports.Assistant.AllowConsoleWrites && cfg.Server.AdminReports.Assistant.Enabled {
 		if err := s.mountConsoleWrites(); err != nil {
 			s.Close()
@@ -668,6 +677,9 @@ func (s *Service) TLSManager() *tlsacme.Manager {
 }
 
 func (s *Service) Close() {
+	if s.stopConversationRetention != nil {
+		s.stopConversationRetention()
+	}
 	s.closeAdminCredentialAuditCounters()
 	if s.adminClientMonitorStop != nil {
 		close(s.adminClientMonitorStop)

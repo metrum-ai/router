@@ -89,7 +89,7 @@ func (s *Service) handleConsole(w http.ResponseWriter, r *http.Request, root str
 		route, redirect = "/", root+"/"
 	case (r.Method == http.MethodGet && rel == "/api/assistant/forms") || (r.Method == http.MethodPost && (rel == "/api/assistant/forms/submit" || rel == "/api/assistant/forms/cancel")):
 		route = rel
-	case rel == "/api/assistant/approvals" && (r.Method == http.MethodGet || r.Method == http.MethodDelete):
+	case (rel == "/api/assistant/thread" || rel == "/api/assistant/approvals") && (r.Method == http.MethodGet || r.Method == http.MethodDelete):
 		route = rel
 	case read && (rel == "/api/assistant/info" || rel == "/api/assistant/csrf"), r.Method == http.MethodPost && (rel == "/api/assistant/apply" || rel == "/api/assistant/run" || rel == "/api/assistant/agent/default/run"):
 		route = rel
