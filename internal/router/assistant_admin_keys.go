@@ -5,6 +5,7 @@ package router
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -103,6 +104,38 @@ func splitAdminKeyTag(tag string) (string, int64, bool) {
 	return first + `"`, revision, ok && err == nil && revision > 0 && strings.HasSuffix(tag, `"`)
 }
 
+type adminKeyPolicyViewKey struct{}
+
+// Policy writers and client lifecycle writers acquire the usage policy lock
+// before opening the control-plane transaction. Hold it through the key commit.
+func (store *adminKeyStore) mutate(ctx context.Context, action string, change func(*gorm.DB) error) error {
+	actor, _ := PrincipalFrom(ctx)
+	if store.owner == nil || (actor.Kind != "console" && action != "revoke") {
+		if actor.Kind == "console" {
+			return ErrAdminForbidden
+		}
+		return auditTransaction(store.db.WithContext(ctx), change)
+	}
+	s := store.owner
+	return s.withLockedPolicyView(ctx, func(view *Service) error {
+		bound := context.WithValue(ctx, adminKeyPolicyViewKey{}, view.authorizer)
+		return auditTransaction(store.db.WithContext(bound), func(tx *gorm.DB) error {
+			if err := change(tx); err != nil {
+				return err
+			}
+			if action != "revoke" {
+				return nil
+			}
+			base := generationInventory{generation: s.machineGeneration.Load(), keyTx: tx}
+			var inventory policyAdminInventory = base
+			if s.adminClients != nil {
+				inventory = adminClientPolicyInventory{base: base, store: &adminClientStore{db: tx}, now: store.now().UTC()}
+			}
+			return s.guardPolicyAdministrationLockoutAgainst(view, view.configSnapshot.Load(), inventory)
+		})
+	})
+}
+
 // Run inside the key transaction after its revision increment. A failed check
 // rolls back the verifier, metadata, handler idempotency record and audit event.
 func (s *Service) checkConsoleAdminKeyEvent(tx *gorm.DB, event adminKeyLifecycleEvent, actor Principal) error {
@@ -111,7 +144,10 @@ func (s *Service) checkConsoleAdminKeyEvent(tx *gorm.DB, event adminKeyLifecycle
 	if !ok || dispatch.svc != s || !s.usage.consolePolicyActor(ctx, actor) {
 		return ErrAdminForbidden
 	}
-	a := s.currentAuthorizer()
+	a, ok := ctx.Value(adminKeyPolicyViewKey{}).(*authorizer)
+	if !ok || a == nil {
+		return ErrAuthorizationUnavailable
+	}
 	if !a.enforceConsoleGovernance(authorizationSubject{subject: actor.Subject, domain: AdminGlobalDomain}, adminKeyObject, event.Action) {
 		return ErrAdminForbidden
 	}

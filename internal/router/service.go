@@ -6882,6 +6882,7 @@ func (s *Service) initAdminKeys() error {
 	// #869: every issue, rotate and revoke writes its credential event inside the
 	// key mutation's own transaction, so a failed audit insert rolls the key
 	// change back instead of leaving an unaudited credential.
+	store.owner = s
 	store.recorder = s.adminKeyLifecycleRecorder
 	s.adminKeys = store
 	return nil

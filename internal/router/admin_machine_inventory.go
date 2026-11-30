@@ -10,6 +10,8 @@ package router
 
 import (
 	"sort"
+
+	"gorm.io/gorm"
 )
 
 // generationInventory answers the inventory for one prepared generation. It is
@@ -17,10 +19,8 @@ import (
 // candidate built from the same catalogs it is about to publish.
 type generationInventory struct {
 	generation *adminMachineGeneration
-	// excludeCredential removes one credential from the inventory. A revocation
-	// evaluates the administrators the store would leave, not the ones still
-	// published.
-	excludeCredential string
+	// For a lifecycle guard, intersect the local publication with the live rows in its locked transaction.
+	keyTx *gorm.DB
 }
 
 func (g generationInventory) enabledPolicyAdmins(_ *Config) ([]Principal, error) {
@@ -29,9 +29,6 @@ func (g generationInventory) enabledPolicyAdmins(_ *Config) ([]Principal, error)
 	}
 	seen := map[string]Principal{}
 	add := func(p Principal) {
-		if g.excludeCredential != "" && p.CredentialID == g.excludeCredential {
-			return
-		}
 		key := p.Kind + "\x00" + p.Subject + "\x00" + p.CredentialID
 		seen[key] = p
 	}
@@ -76,6 +73,16 @@ func (g generationInventory) enabledPolicyAdmins(_ *Config) ([]Principal, error)
 	if g.generation.storeKeys != nil {
 		for _, entries := range g.generation.storeKeys.keys {
 			for _, entry := range entries {
+				if g.keyTx != nil {
+					store := adminKeyStore{db: g.keyTx, now: g.generation.storeKeys.store.now}
+					live, err := store.accepts(g.keyTx.Statement.Context, entry.keyID, entry.generation, entry.runtime.verifier)
+					if err != nil {
+						return nil, err
+					}
+					if !live {
+						continue
+					}
+				}
 				add(Principal{Subject: entry.runtime.subject, Kind: "adminkey", CredentialID: entry.keyID, Issuer: "local"})
 			}
 		}

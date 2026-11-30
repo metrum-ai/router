@@ -69,6 +69,7 @@ type adminKeyEventRecorder func(tx *gorm.DB, event adminKeyLifecycleEvent) error
 
 // adminKeyStore reads and mutates only the authoritative rows.
 type adminKeyStore struct {
+	owner    *Service
 	db       *gorm.DB
 	now      func() time.Time
 	recorder adminKeyEventRecorder // nil = no lifecycle events configured
@@ -113,7 +114,7 @@ func (s *adminKeyStore) issueIdempotent(ctx context.Context, idempotencyKey, req
 		return adminKeySecret{}, err
 	}
 	out := adminKeySecret{ID: id, Subject: "adminkey:" + id, Generation: 1, ExpiresAt: req.ExpiresAt.UTC()}
-	err = auditTransaction(s.db.WithContext(ctx), func(tx *gorm.DB) error {
+	err = s.mutate(ctx, "issue", func(tx *gorm.DB) error {
 		if idempotencyKey != "" {
 			var existing []struct {
 				RequestHash string
@@ -159,7 +160,7 @@ func (s *adminKeyStore) rotate(ctx context.Context, id string, req adminKeyRotat
 	}
 	now := s.now().UTC()
 	var out adminKeySecret
-	err := auditTransaction(s.db.WithContext(ctx), func(tx *gorm.DB) error {
+	err := s.mutate(ctx, "rotate", func(tx *gorm.DB) error {
 		var meta []struct {
 			Subject   string
 			Status    string
@@ -215,12 +216,15 @@ func (s *adminKeyStore) rotate(ctx context.Context, id string, req adminKeyRotat
 		out = adminKeySecret{ID: id, Subject: row.Subject, Secret: secret, Generation: nextGeneration, ExpiresAt: row.ExpiresAt.UTC()}
 		return s.recordInTx(tx, adminKeyLifecycleEvent{KeyID: id, Subject: row.Subject, Generation: fmt.Sprint(nextGeneration), Action: "rotate"})
 	})
-	return out, err
+	if err != nil {
+		return adminKeySecret{}, err
+	}
+	return out, nil
 }
 
 func (s *adminKeyStore) revoke(ctx context.Context, id string) error {
 	now := s.now().UTC()
-	return auditTransaction(s.db.WithContext(ctx), func(tx *gorm.DB) error {
+	return s.mutate(ctx, "revoke", func(tx *gorm.DB) error {
 		result := tx.Exec("UPDATE "+adminKeyMetadataTable+
 			" SET status = 'revoked', revoked_at = ?, revision = revision + 1 WHERE id = ? AND revoked_at IS NULL", now, id)
 		if result.Error != nil {

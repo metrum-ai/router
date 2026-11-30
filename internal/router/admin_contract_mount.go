@@ -613,11 +613,28 @@ func (m *adminV1Mount) wrap(op Operation, handler http.HandlerFunc) http.Handler
 		if !capture.Written() {
 			responseStatus = http.StatusOK
 		}
+		outcome, reason := "allowed", ""
 		if responseStatus >= 400 {
 			adminRewriteHandlerProblem(capture, r, responseStatus)
-			// A handler-side refusal (for example a conditional force check) is a
-			// denial too: record it, and refuse silently if that is impossible.
-			if responseStatus == http.StatusForbidden || responseStatus == http.StatusUnauthorized {
+			// A console key mutation can lose its grant after the mount check,
+			// or refuse the removal of the last recovery administrator.
+			if principal.Kind == "console" && op.Object == adminKeyObject {
+				var problem AdminProblem
+				if json.Unmarshal([]byte(capture.BodyString()), &problem) == nil &&
+					(responseStatus == http.StatusForbidden || problem.Code == "last-policy-administrator") {
+					code := problem.Code
+					if !m.recordDenial(ctx, AdminDenialRecord{
+						At: started, PrincipalKind: principal.Kind, PrincipalSubject: principal.Subject,
+						CredentialID: principal.CredentialID, Issuer: principal.Issuer, Domain: audit.Domain,
+						Object: op.Object, Action: op.Action, OperationID: op.ID, RequestID: requestIDValue,
+						ReasonCode: code, Path: op.Path, Status: responseStatus, Method: r.Method,
+						ClientIPHash: adminClientIPHash(adminSourceAddress(r)), SourceIP: adminSourceAddress(r),
+					}) {
+						responseStatus, code = http.StatusServiceUnavailable, "unavailable"
+						capture.ReplaceBody(responseStatus, "application/problem+json", adminProblemBytes(capture, r, responseStatus, code, ""))
+					}
+					outcome, reason = "denied", code
+				}
 			}
 		}
 		if idempotencyActive && idempotencyScope.Key != "" {
@@ -649,7 +666,7 @@ func (m *adminV1Mount) wrap(op Operation, handler http.HandlerFunc) http.Handler
 		}
 		_ = page
 		capture.Flush()
-		finish(responseStatus, "allowed", "")
+		finish(responseStatus, outcome, reason)
 	})
 }
 

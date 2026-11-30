@@ -199,7 +199,7 @@ func (s *adminClientStore) mutate(ctx context.Context, op, id, credential string
 					}
 					now := s.now().UTC()
 					if candidate == nil || candidate.ExpiresAt.Before(now.Add(30*24*time.Hour)) {
-						inventory := adminClientPolicyInventory{base: generationInventory{generation: dispatch.svc.machineGeneration.Load()}, store: &adminClientStore{db: tx}, now: now, clientID: id, credentialID: credential, candidate: candidate}
+						inventory := adminClientPolicyInventory{base: generationInventory{generation: dispatch.svc.machineGeneration.Load(), keyTx: tx}, store: &adminClientStore{db: tx}, now: now, clientID: id, credentialID: credential, candidate: candidate}
 						if candidate != nil {
 							inventory.minimumExpiryTime = candidate.ExpiresAt
 						}
@@ -238,12 +238,19 @@ func (s *adminClientStore) mutate(ctx context.Context, op, id, credential string
 	}
 	// Hold the authoritative policy revision until the separate control-plane
 	// transaction commits. SQLite auditTransaction obtains its write lock first.
-	return auditTransaction(dispatch.svc.usage.db.WithContext(ctx), func(tx *gorm.DB) error {
+	return dispatch.svc.withLockedPolicyView(ctx, write)
+}
+
+func (s *Service) withLockedPolicyView(ctx context.Context, write func(*Service) error) error {
+	if s.usage == nil || s.usage.db == nil {
+		return ErrAuthorizationUnavailable
+	}
+	return auditTransaction(s.usage.db.WithContext(ctx), func(tx *gorm.DB) error {
 		var revision policyMutationRevision
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&revision, 1).Error; err != nil {
 			return ErrAuthorizationUnavailable
 		}
-		view, err := dispatch.svc.policyAuthorizerService(tx, dispatch.svc.configSnapshot.Load(), nil)
+		view, err := s.policyAuthorizerService(tx, s.configSnapshot.Load(), nil)
 		if err != nil {
 			return err
 		}

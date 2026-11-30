@@ -6,6 +6,7 @@ package router
 import (
 	"bytes"
 	"encoding/json"
+	"gorm.io/gorm"
 	"net/http/httptest"
 	"slices"
 	"strings"
@@ -20,7 +21,8 @@ func TestMountedAssistantAdminKeys(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("RECOVERY_KEY_HASH", recovery.TokenHash)
-	s, _ := newMountedConsoleFixtureWithConfig(t, func(c string) string {
+	s, cfg := newMountedConsoleFixtureWithConfig(t, func(c string) string {
+		c = strings.Replace(c, "  admin_auth:", "  admin_api: {rate_limit: {write_burst: 64}}\n  admin_auth:", 1)
 		c = strings.Replace(c, "    basic:", `    api_keys:
       - {key_id: recovery,key_hash_env: RECOVERY_KEY_HASH,domain: "*",permissions: ["config:read"]}
     basic:`, 1)
@@ -109,14 +111,66 @@ func TestMountedAssistantAdminKeys(t *testing.T) {
 	read("listAdminKeys", "{}")
 	read("getAdminKey", `{"id":"`+id+`"}`)
 	blocked := form("rotateAdminKey", params, "overlap", "0s")
-	auth := s.currentAuthorizer()
-	if _, err := auth.enforcer.AddPolicy("adminkey:"+id, "*", "admin:policy", "activate"); err != nil {
+	// A second service writes policy using its own connection. The first
+	// replica keeps its already-published mount authorizer throughout.
+	peer, err := New(cfg)
+	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { peer.Close() })
+	const set = "key-policy"
+	lines := cfg.Server.AdminAuth.Authorization.Policy
+	if err := peer.usage.db.Create(&authzPolicySetRecord{ID: set, Name: set, Status: authzPolicyStatusActive, Version: 1}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := insertAuthzPolicyLines(peer.usage.db, set, lines); err != nil {
+		t.Fatal(err)
+	}
+	durableCfg := *cfg
+	durableCfg.Server.AdminAuth.Authorization.Source = "db"
+	s.configSnapshot.Store(&durableCfg)
+	peer.configSnapshot.Store(&durableCfg)
+	update := func(fn func(*gorm.DB) error) {
+		t.Helper()
+		err := peer.usage.db.Transaction(func(tx *gorm.DB) error {
+			if err := tx.Model(&policyMutationRevision{}).Where("id=?", 1).Updates(map[string]any{"active_set_id": set, "revision": gorm.Expr("revision+1")}).Error; err != nil {
+				return err
+			}
+			return fn(tx)
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	rule := authzPolicyRuleRecord{PolicySetID: set, Sequence: len(lines) + 1, PType: "p", SubjectOrRole: "adminkey:" + id, Domain: "*", Object: "admin:policy", Action: "activate"}
+	update(func(tx *gorm.DB) error { return tx.Create(&rule).Error })
 	apply(blocked, blocked.Phrase, 403)
-	if _, err := auth.enforcer.RemovePolicy("adminkey:"+id, "*", "admin:policy", "activate"); err != nil {
-		t.Fatal(err)
+	update(func(tx *gorm.DB) error {
+		return tx.Where("policy_set_id=? AND sequence=?", set, rule.Sequence).Delete(&authzPolicyRuleRecord{}).Error
+	})
+	revokedGrant := form("rotateAdminKey", params, "overlap", "0s")
+	setActions := func(actions string) {
+		update(func(tx *gorm.DB) error {
+			return tx.Model(&authzPolicyRuleRecord{}).Where("policy_set_id=? AND subject_or_role=? AND object=?", set, "basic:admin", adminKeyObject).Update("action", actions).Error
+		})
 	}
+	deniedIssue := form("issueAdminKey", nil, "expires_at", time.Now().UTC().Add(time.Hour).Format(time.RFC3339))
+	setActions("list|get|revoke")
+	apply(deniedIssue, deniedIssue.Phrase, 403)
+	keys, err := peer.adminKeys.list(r.Context(), adminKeyListRequest{})
+	if err != nil || len(keys.Keys) != 1 {
+		t.Fatal("denied issue changed key inventory", err)
+	}
+	var rejectedIssues int64
+	if err := s.usage.db.Model(&securityAccessEventRecord{}).Where("operation_id=? AND action=? AND status_code=? AND admin_subject=? AND reason_code=?", "issueAdminKey", "issue", 403, "basic:admin", "admin-forbidden").Count(&rejectedIssues).Error; err != nil || rejectedIssues != 1 {
+		t.Fatalf("issue denial audit %d: %v", rejectedIssues, err)
+	}
+	apply(revokedGrant, revokedGrant.Phrase, 403)
+	var denied int64
+	if err := s.usage.db.Model(&securityAccessEventRecord{}).Where("event_type=? AND status_code=? AND operation_id=? AND action=? AND object=? AND credential_kind=? AND admin_subject=? AND path_template=? AND reason_code=? AND request_id<>''", "admin_access", 403, "rotateAdminKey", "rotate", adminKeyObject, "console", "basic:admin", "/admin/v1/admin-keys/{id}/rotate", "admin-forbidden").Count(&denied).Error; err != nil || denied != 2 {
+		t.Fatalf("rotation denial audit count %d: %v", denied, err)
+	}
+	setActions("list|get|issue|rotate|revoke")
 	rotate := form("rotateAdminKey", params, "overlap", "0s")
 	stale := form("rotateAdminKey", params, "overlap", "0s")
 	_, next := secret(rotate)
@@ -146,4 +200,54 @@ func TestMountedAssistantAdminKeys(t *testing.T) {
 	if err := s.configControlPlane.Table(adminCredentialEventsTable).Where("kind=? AND actor=? AND credential_id=? AND lifecycle IN ?", "console", "basic:admin", id, []string{"issue", "rotate", "revoke"}).Count(&count).Error; err != nil || count != 3 {
 		t.Fatal("console lifecycle audit", count, err)
 	}
+	// Publish both recovery credentials on both replicas, then revoke the
+	// first on the peer. The unrefreshed catalog still contains both.
+	issueRecovery := func() adminKeySecret {
+		key, err := peer.adminKeys.issue(r.Context(), adminKeyIssueRequest{ExpiresAt: time.Now().UTC().Add(time.Hour)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return key
+	}
+	first, last := issueRecovery(), issueRecovery()
+	for _, replica := range []*Service{s, peer} {
+		if err := replica.reloadMachineCredentials(); err != nil {
+			t.Fatal(err)
+		}
+		catalog := replica.machineGeneration.Load().storeKeys
+		if catalog == nil || len(catalog.keys) != 2 {
+			t.Fatal("replica did not publish both recovery keys")
+		}
+	}
+	update(func(tx *gorm.DB) error {
+		if err := tx.Where("policy_set_id=? AND subject=?", set, "adminkey:recovery").Delete(&authzRoleLinkRecord{}).Error; err != nil {
+			return err
+		}
+		for i, key := range []adminKeySecret{first, last} {
+			if err := tx.Create(&authzPolicyRuleRecord{PolicySetID: set, Sequence: 100 + i, PType: "p", SubjectOrRole: key.Subject, Domain: "*", Object: "admin:policy", Action: "write|activate"}).Error; err != nil {
+				return err
+			}
+			if err := tx.Create(&authzRoleLinkRecord{PolicySetID: set, Sequence: 200 + i, Subject: key.Subject, Domain: "*", Role: "security-admin"}).Error; err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	raw, _ = json.Marshal(map[string]any{"operation": "revokeAdminKey", "params": map[string]string{"id": last.ID}})
+	lastProposal, err := s.prepareRegistryProposal(r, sub, s.assistantRegistryProposals(r, sub, reg), raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := peer.adminKeys.revoke(r.Context(), first.ID); err != nil {
+		t.Fatal(err)
+	}
+	apply(lastProposal, lastProposal.Phrase, 409)
+	remaining, err := peer.adminKeys.get(r.Context(), last.ID)
+	if err != nil || remaining.Status != "active" || remaining.Revision != 1 {
+		t.Fatal("last recovery key changed", err)
+	}
+	if err := s.usage.db.Model(&securityAccessEventRecord{}).Where("operation_id=? AND admin_subject=? AND status_code=? AND reason_code=?", "revokeAdminKey", "basic:admin", 409, "last-policy-administrator").Count(&denied).Error; err != nil || denied != 1 {
+		t.Fatalf("last administrator denial audit %d: %v", denied, err)
+	}
+
 }

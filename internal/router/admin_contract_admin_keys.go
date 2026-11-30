@@ -289,38 +289,16 @@ func (s *Service) handleAdminKeyRevoke(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := r.PathValue("id")
-	// #866 reverse guard: revoking the last enabled normal policy administrator
-	// is refused before the mutation commits, under the same governance lock the
-	// reload path uses. The inventory must be the CANDIDATE's: the published
-	// generation still contains the credential this request is about to revoke,
-	// so evaluating the published inventory would always pass and the fleet could
-	// revoke its own last administrator.
-	publishedCfg := s.configSnapshot.Load()
-	if s.usage != nil && s.usage.db != nil && publishedCfg != nil {
+	if s.usage != nil {
 		s.usage.policyMutationMu.Lock()
 		defer s.usage.policyMutationMu.Unlock()
-		// A guard that cannot be evaluated must refuse the mutation: fail open and
-		// a broken policy store would let the fleet revoke its last administrator.
-		candidate, guardErr := s.policyAuthorizerService(s.usage.db, publishedCfg, nil)
-		if guardErr != nil {
-			adminKeyProblem(w, r, http.StatusServiceUnavailable, "admin-key-guard-unavailable")
-			return
-		}
-		generation := s.machineGeneration.Load()
-		if generation == nil {
-			adminKeyProblem(w, r, http.StatusServiceUnavailable, "admin-key-guard-unavailable")
-			return
-		}
-		inventory := generationInventory{generation: generation, excludeCredential: id}
-		if guardErr := s.guardPolicyAdministrationLockoutAgainst(candidate, publishedCfg, inventory); guardErr != nil {
+	}
+	if err := store.revoke(r.Context(), id); err != nil {
+		if errors.Is(err, ErrLastPolicyAdmin) {
 			if metrics := s.adminMetrics(); metrics != nil {
 				metrics.RecordPolicyGuardRefusal()
 			}
-			adminKeyProblem(w, r, http.StatusConflict, "last-policy-administrator")
-			return
 		}
-	}
-	if err := store.revoke(r.Context(), id); err != nil {
 		adminKeyStoreProblem(w, r, err)
 		return
 	}
@@ -342,6 +320,8 @@ func (s *Service) handleAdminKeyRevoke(w http.ResponseWriter, r *http.Request) {
 // (database unavailable, corrupt row) and must answer 503, never 400.
 func adminKeyStoreProblem(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
+	case errors.Is(err, ErrLastPolicyAdmin):
+		adminKeyProblem(w, r, http.StatusConflict, "last-policy-administrator")
 	case errors.Is(err, ErrAdminForbidden):
 		adminKeyProblem(w, r, 403, "admin-forbidden")
 	case errors.Is(err, errPolicyPreconditionFailed):
