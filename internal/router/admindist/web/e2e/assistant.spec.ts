@@ -188,3 +188,113 @@ for (const kind of ["bar", "grouped_bar", "stacked_bar", "line", "area", "pie", 
     expect(errors).toEqual([]);
   });
 }
+
+const destructiveProposal = {
+  proposal_id: "server-issued-test-reference",
+  operation_id: "revokeCaller", method: "POST", path: "/admin/v1/callers/example/revoke",
+  etag: '"version-5"', destructive: true, confirmation_text: "POST /admin/v1/callers/example/revoke",
+};
+
+async function proposeChange(page: import("@playwright/test").Page, proposal: Record<string, unknown> = destructiveProposal) {
+  const turns: unknown[] = [];
+  let tokens = 0;
+  await page.route("**/api/assistant/csrf", route => route.fulfill({ json: { csrf_token: "session-csrf-" + (++tokens) } }));
+  await page.route("**/api/assistant/agent/default/run", route => {
+    const input = route.request().postDataJSON();
+    turns.push(input);
+    const { threadId, runId } = input;
+    const events = [
+      { type: "RUN_STARTED", threadId, runId },
+      ...(turns.length === 1 ? [{ type: "CUSTOM", name: "proposal", value: proposal }] : []),
+      { type: "RUN_FINISHED", threadId, runId },
+    ];
+    return route.fulfill({ contentType: "text/event-stream", body: events.map(e => "data: " + JSON.stringify(e) + "\n\n").join("") });
+  });
+  await page.goto(prefix + "/");
+  await page.getByLabel("Message to assistant").fill("Propose the change");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  return turns;
+}
+
+test("destructive confirmation sends only the reviewed reference and typed text with session CSRF", async ({ page, baseURL }) => {
+  const applies: unknown[] = [];
+  await page.route("**/api/assistant/apply", route => {
+    const request = route.request();
+    expect(request.url()).toBe(baseURL + prefix + "/api/assistant/apply");
+    expect(request.method()).toBe("POST");
+    expect(request.headers()["x-csrf-token"]).toBe("session-csrf-2");
+    applies.push(request.postDataJSON());
+    return route.fulfill({ json: { ok: true, privateValue: "browser-result-fixture" } });
+  });
+  const turns = await proposeChange(page);
+  const card = page.getByRole("region", { name: "Proposed change" });
+  await expect(card).toContainText("POST /admin/v1/callers/example/revoke");
+  await expect(card).toContainText('"version-5"');
+  const confirm = card.getByRole("button", { name: "Confirm change" });
+  await expect(confirm).toBeDisabled();
+  const input = card.getByLabel("Destructive confirmation");
+  await input.fill("post /admin/v1/callers/example/revoke");
+  await expect(confirm).toBeDisabled();
+  await input.fill(destructiveProposal.confirmation_text + " ");
+  await expect(confirm).toBeDisabled();
+  await input.fill(destructiveProposal.confirmation_text);
+  await expect(confirm).toBeEnabled();
+  expect(applies).toHaveLength(0);
+  await confirm.click();
+  await expect(card.getByRole("status")).toHaveText("Change applied.");
+  await expect(confirm).toHaveCount(0);
+  expect(applies).toEqual([{ proposal_id: destructiveProposal.proposal_id, confirmation: destructiveProposal.confirmation_text }]);
+  await page.getByLabel("Message to assistant").fill("Show current usage");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await expect.poll(() => turns.length).toBe(2);
+  expect(JSON.stringify(turns[1])).not.toContain("browser-result-fixture");
+  expect(JSON.stringify(turns[1])).not.toContain(destructiveProposal.proposal_id);
+});
+
+test("canceling a proposal never sends an apply request", async ({ page }) => {
+  const applies: string[] = [];
+  page.on("request", req => { if (req.url().endsWith("/apply")) applies.push(req.url()); });
+  await proposeChange(page);
+  const card = page.getByRole("region", { name: "Proposed change" });
+  await card.getByRole("button", { name: "Cancel" }).click();
+  await expect(card.getByRole("status")).toHaveText("Proposal canceled.");
+  await expect(card.getByRole("button", { name: "Confirm change" })).toHaveCount(0);
+  expect(applies).toEqual([]);
+});
+
+test("a stale ordinary proposal shows the conflict and requires a fresh review", async ({ page }) => {
+  await page.route("**/api/assistant/apply", route => route.fulfill({ status: 412, body: "internal-diagnostic-fixture" }));
+  await proposeChange(page, { ...destructiveProposal, operation_id: "updateCaller", method: "PATCH", path: "/admin/v1/callers/example", body:{rate:{rpm:77}}, destructive: false, confirmation_text: "" });
+  const card = page.getByRole("region", { name: "Proposed change" });
+  await expect(card.getByLabel("Destructive confirmation")).toHaveCount(0);
+  await card.getByRole("button", { name: "Confirm change" }).click();
+  await expect(card.getByRole("alert")).toContainText("proposal is stale");
+  await expect(card).not.toContainText("internal-diagnostic-fixture");
+  await expect(card.getByRole("button", { name: "Confirm change" })).toHaveCount(0);
+});
+
+test("normal quota proposal reviews body and applies only the issued reference once", async ({ page }) => {
+  const posts: unknown[] = [];
+  await page.route("**/api/assistant/apply", route => {
+    expect(route.request().headers()["x-csrf-token"]).toBe("session-csrf-2");
+    posts.push(route.request().postDataJSON());
+    return route.fulfill({status:204});
+  });
+  await proposeChange(page, {...destructiveProposal, proposal_id:"quota-ref", operation_id:"updateCallerQuota",
+    method:"POST",path:"/admin/v1/callers/example/quota",body:{quota:{day:{requests:250}}},destructive:false,confirmation_text:""});
+  const card = page.getByRole("region",{name:"Proposed change"});
+  await expect(card).toContainText("updateCallerQuota");
+  await expect(card).toContainText("POST /admin/v1/callers/example/quota");
+  await expect(card).toContainText('"requests": 250');
+  await expect(card.getByRole("textbox")).toHaveCount(0);
+  expect(posts).toEqual([]);
+  await card.getByRole("button",{name:"Confirm change"}).click();
+  await expect(card.getByRole("status")).toHaveText("Change applied.");
+  expect(posts).toEqual([{proposal_id:"quota-ref", confirmation:""}]);
+});
+
+test("malformed destructive proposal never offers confirmation", async ({page}) => {
+  await proposeChange(page, {...destructiveProposal, confirmation_text:""});
+  await expect(page.getByRole("button",{name:"Send",exact:true})).toBeVisible();
+  await expect(page.getByRole("region",{name:"Proposed change"})).toHaveCount(0);
+});
