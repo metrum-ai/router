@@ -428,16 +428,40 @@ func TestTrustedFileDriver(t *testing.T) {
 		if err := db.Table("assistant_transcripts").Where("thread_id = ?", threadID).Find(&rows).Error; err != nil || len(rows) != 1 {
 			t.Fatal("expected one transcript row")
 		}
-		var turn struct{ Question, Answer string }
-		if json.Unmarshal(rows[0].Event, &turn) != nil || turn.Question != "Summarize my file preview." || turn.Answer != "Preview complete." {
+		// Assert the on-disk journal independently of the product replay decoder.
+		var frames []struct {
+			Type, ThreadID, RunID, MessageID, Role, Delta string
+			Messages                                      []struct{ ID, Role, Content string }
+		}
+		if json.Unmarshal(rows[0].Event, &frames) != nil || len(frames) < 6 {
+			t.Fatal("missing persisted event journal")
+		}
+		userID := frames[0].RunID
+		if frames[0].Type != "RUN_STARTED" || frames[0].ThreadID != threadID || userID == "" ||
+			frames[1].Type != "MESSAGES_SNAPSHOT" || len(frames[1].Messages) != 1 ||
+			frames[1].Messages[0].ID != userID || frames[1].Messages[0].Role != "user" ||
+			frames[2].Type != "TEXT_MESSAGE_START" || frames[2].Role != "assistant" || frames[2].MessageID != userID+"-answer" {
+			t.Fatal("unexpected persisted turn start")
+		}
+		turn := struct{ Question, Answer string }{Question: frames[1].Messages[0].Content}
+		for _, f := range frames[3 : len(frames)-2] {
+			if f.Type != "TEXT_MESSAGE_CONTENT" || f.MessageID != frames[2].MessageID {
+				t.Fatal("unexpected persisted answer frame")
+			}
+			turn.Answer += f.Delta
+		}
+		end, finish := frames[len(frames)-2], frames[len(frames)-1]
+		if end.Type != "TEXT_MESSAGE_END" || end.MessageID != frames[2].MessageID || finish.Type != "RUN_FINISHED" ||
+			finish.ThreadID != threadID || finish.RunID != userID || turn.Question != "Summarize my file preview." || turn.Answer != "Preview complete." {
 			t.Fatal("persisted turn mismatch")
 		}
 		leaks := bytes.Count(rows[0].Event, []byte(marker))
 		var state struct {
 			Backend    string
 			Checkpoint []byte
+			Native     []byte
 		}
-		if err := db.Table("assistant_agent_states").Where("thread_id = ?", threadID).Take(&state).Error; err != nil || state.Backend != "embedded" && !(external && state.Backend == "external_process") {
+		if err := db.Table("assistant_agent_states").Where("thread_id = ?", threadID).Take(&state).Error; err != nil || state.Backend != os.Getenv("FILE_EVAL_BACKEND") {
 			t.Fatal("missing or unexpected checkpoint backend")
 		}
 		var messages []assistantMessage
@@ -466,7 +490,7 @@ func TestTrustedFileDriver(t *testing.T) {
 		if !reflect.DeepEqual(messages, []assistantMessage{{Role: "user", Content: turn.Question}, {Role: "assistant", Content: turn.Answer}}) {
 			t.Fatal("checkpoint does not match this turn")
 		}
-		if bytes.Contains(state.Checkpoint, []byte(marker)) {
+		if bytes.Contains(state.Checkpoint, []byte(marker)) || bytes.Contains(state.Native, []byte(marker)) {
 			t.Fatal("file value in checkpoint")
 		}
 		_, restored := d.request(t, "writer", "POST", "assistant/agent/default/connect", `{"threadId":"`+threadID+`","runId":"reconnect"}`, nil, 200)
