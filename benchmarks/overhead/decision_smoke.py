@@ -102,6 +102,7 @@ def main():
                         token_hash = f"pbkdf2-sha3-512:i=20000:{encode(salt)}:{encode(derived)}"
                         config = {"admin": {"enabled": False},
                                   "server": {"listen": f"127.0.0.1:{port}", "default_model_group": "chat",
+                                             "quota_defaults": {"day": {"requests": 5000, "tokens": 20000000}},
                                              "cache": {"enabled": False}, "logging": {"path": str(work / "requests.jsonl")},
                                              "identifiers": {"mode": "passthrough"}, "decision_telemetry": {"enabled": True},
                                              "usage_db": {"enabled": True, "driver": "sqlite", "path": str(work / "usage.sqlite"), "migration_policy": "auto-safe"}},

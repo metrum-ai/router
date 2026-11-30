@@ -13,6 +13,13 @@ class ChangesTest(unittest.TestCase):
         self.assertEqual(select(['README.md', 'docs/guide.md']), (False, False))
         self.assertEqual(select(['examples/case-studies/readme.md']), (False, True))
 
+    def test_quota_configuration_and_cli_run_go_and_examples(self):
+        for path in ('internal/router/config.go', 'internal/router/quota_policy.go',
+                     'cmd/metrum-ai-routerctl/main.go', 'internal/smartrouterctl/caller.go',
+                     'config.minimal.example.yaml', 'deploy/kubernetes/base/configmap.yaml'):
+            with self.subTest(path=path):
+                self.assertEqual(select([path]), (True, True))
+
     def test_mixed_and_ci_changes(self):
         self.assertEqual(select(['README.md', 'internal/router/route.go']), (True, False))
         self.assertEqual(select(['Makefile']), (True, True))
