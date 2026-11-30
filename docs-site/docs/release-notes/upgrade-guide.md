@@ -13,6 +13,8 @@ Check the active configuration for every caller, including suspended and expired
 
 Confirmed console writes default to off. Set `server.admin_reports.assistant.allow_console_writes` to true on a database-backed router with the assistant enabled. Restart the router after first enabling this setting so it mounts the confirmation routes. To disable writes, set it to false and activate the configuration. On reload the running router rejects new proposals and pending confirmations, even for operators who retain the write grant. Plan for a restart when enabling writes again.
 
+The console assistant continues to use the embedded Go backend by default. To enable an external AG-UI service, configure an HTTPS endpoint and a dedicated request-signing key under `server.admin_reports.assistant.backend`. The existing console login, CSRF and report grants apply. To switch back, remove the backend block.
+
 ## Caller metadata and scoped edits
 
 Existing callers load with empty descriptive labels. To delegate caller edits, grant the operator `admin:callers` action `update` on the intended project/environment and, for scoped API keys, enable `admin:callers:update`. Existing credentials continue to work. No database migration is required.

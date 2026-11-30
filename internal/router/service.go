@@ -58,7 +58,9 @@ var defaultImageURLLookup egressLookupIPFunc = func(ctx context.Context, host st
 }
 
 type Service struct {
-	consoleWrites      consoleWriteRuntime
+	consoleWrites             consoleWriteRuntime
+	assistantServiceTransport http.RoundTripper
+
 	assistantLimits    assistantLimits
 	identifiers        IdentifierTransform
 	cfg                *Config

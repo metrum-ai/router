@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/metrum-ai/router/internal/router/embeddedagent"
 )
@@ -132,14 +133,6 @@ func (s *Service) runAssistantModelWithReads(ctx context.Context, cfg AssistantC
 
 func (s *Service) runAssistantModelWithTools(ctx context.Context, cfg AssistantConfig, messages []assistantMessage, defs []any, writeTurn *consoleProposalTurn, read func(string, string) (string, error), publish func(string, any) error) (string, int, error) {
 	cfg.defaults()
-	if cfg.Provider != "openai" && cfg.Provider != "openrouter" {
-		return "", 0, errAssistantConfig
-	}
-	endpoint, err := upstreamEndpoint(cfg.BaseURL, "openai-chat", Target{})
-	key := os.Getenv(cfg.APIKeyEnv)
-	if err != nil || key == "" || s.httpClient == nil {
-		return "", 0, errAssistantConfig
-	}
 	remaining := cfg.MaxTokens
 	if remaining <= 0 || remaining > 32768 {
 		return "", 0, errAssistantLimit
@@ -163,133 +156,179 @@ func (s *Service) runAssistantModelWithTools(ctx context.Context, cfg AssistantC
 		if size > assistantModelBytes {
 			return "", 0, errAssistantLimit
 		}
-		m.Content, err = assistantFilterText(m.Content)
+		content, err := assistantFilterText(m.Content)
 		if err != nil {
 			return "", 0, err
 		}
+		m.Content = content
 		history = append(history, m)
 	}
+	var complete assistantCompleteRound
 	var used int
-	answer, err := embeddedagent.RunText(ctx, history, func(ctx context.Context, history []embeddedagent.Message) (string, error) {
-		payload := map[string]any{"model": cfg.Model, "messages": history, "max_completion_tokens": remaining}
-		if len(defs) > 0 {
-			payload["tools"] = defs
-			payload["parallel_tool_calls"] = false
+	switch cfg.Backend.Mode {
+	case "external_service":
+		var err error
+		complete, err = s.newAssistantServiceRound(cfg.Backend.ExternalService)
+		if err != nil {
+			return "", 0, err
 		}
-		var ref, sourceName string
-		var source json.RawMessage
-		for round := 0; round < 2; round++ {
-			turn, total, completion, err := s.assistantChatTurn(ctx, endpoint, key, payload)
+		if cfg.Backend.ExternalService.Timeout != "" {
+			timeout, err := time.ParseDuration(cfg.Backend.ExternalService.Timeout)
 			if err != nil {
-				return "", err
+				return "", 0, errAssistantConfig
 			}
-			if total < completion || completion < 0 || completion > remaining || total > assistantModelBytes*2 {
-				return "", errAssistantLimit
+			var cancel context.CancelFunc
+			ctx, cancel = context.WithTimeout(ctx, timeout)
+			defer cancel()
+		}
+	case "", "embedded":
+		if cfg.Provider != "openai" && cfg.Provider != "openrouter" {
+			return "", 0, errAssistantConfig
+		}
+		endpoint, err := upstreamEndpoint(cfg.BaseURL, "openai-chat", Target{})
+		key := os.Getenv(cfg.APIKeyEnv)
+		if err != nil || key == "" || s.httpClient == nil {
+			return "", 0, errAssistantConfig
+		}
+		complete = func(ctx context.Context, payload map[string]any) (assistantModelTurn, int, int, error) {
+			return s.assistantChatTurn(ctx, endpoint, key, payload)
+		}
+	default:
+		return "", 0, errAssistantConfig
+	}
+	generate := func(ctx context.Context, history []assistantMessage) (string, error) {
+		return runAssistantRounds(ctx, history, cfg, defs, writeTurn, read, publish, complete, &used)
+	}
+	if cfg.Backend.Mode == "external_service" {
+		answer, err := generate(ctx, history)
+		return answer, used, err
+	}
+	answer, err := embeddedagent.RunText(ctx, history, generate)
+	return answer, used, err
+}
+
+type assistantCompleteRound func(context.Context, map[string]any) (assistantModelTurn, int, int, error)
+
+// All transports use the same grant-scoped reader and chart source validation.
+func runAssistantRounds(ctx context.Context, history []assistantMessage, cfg AssistantConfig, defs []any, writeTurn *consoleProposalTurn, read func(string, string) (string, error), publish func(string, any) error, complete assistantCompleteRound, used *int) (string, error) {
+	remaining := cfg.MaxTokens
+	payload := map[string]any{"model": cfg.Model, "messages": history, "max_completion_tokens": remaining}
+	if len(defs) > 0 {
+		payload["tools"] = defs
+		payload["parallel_tool_calls"] = false
+	}
+	var ref, sourceName string
+	var source json.RawMessage
+	for round := 0; round < 2; round++ {
+		turn, total, completion, err := complete(ctx, payload)
+		if err != nil {
+			return "", err
+		}
+		if total < completion || completion < 0 || completion > remaining || total > assistantModelBytes*2 {
+			return "", errAssistantLimit
+		}
+		*used += total
+		if len(turn.ToolCalls) == 1 && len(defs) > 0 {
+			var call struct {
+				ID       string
+				Type     string
+				Function struct{ Name, Arguments string }
 			}
-			used += total
-			if len(turn.ToolCalls) == 1 && len(defs) > 0 {
-				var call struct {
-					ID       string
-					Type     string
-					Function struct{ Name, Arguments string }
+			if json.Unmarshal(turn.ToolCalls[0], &call) != nil || call.Type != "function" || call.ID == "" || len(call.ID) > 128 || len(call.Function.Name) > 64 {
+				return "", errAssistantModel
+			}
+			if assistantProposalOperation(call.Function.Name) != "" {
+				if writeTurn == nil || (round == 1 && (call.Function.Name != proposeCallerQuota || writeTurn.quotaCaller == "")) {
+					return "", errAssistantInput
 				}
-				if json.Unmarshal(turn.ToolCalls[0], &call) != nil || call.Type != "function" || call.ID == "" || len(call.ID) > 128 || len(call.Function.Name) > 64 {
+				if err := writeTurn.prepare(call.Function.Name, call.Function.Arguments); err != nil {
+					return "", err
+				}
+				return "Review the proposed change in the confirmation card.", nil
+			}
+			if round == 1 {
+				if publish == nil || call.Function.Name != "render_chart" {
 					return "", errAssistantModel
 				}
-				if assistantProposalOperation(call.Function.Name) != "" {
-					if writeTurn == nil || (round == 1 && (call.Function.Name != proposeCallerQuota || writeTurn.quotaCaller == "")) {
-						return "", errAssistantInput
-					}
-					if err := writeTurn.prepare(call.Function.Name, call.Function.Arguments); err != nil {
-						return "", err
-					}
-					return "Review the proposed change in the confirmation card.", nil
+				var encoding struct {
+					Ref string `json:"source_tool_call_id"`
 				}
-				if round == 1 {
-					if publish == nil || call.Function.Name != "render_chart" {
-						return "", errAssistantModel
-					}
-					var encoding struct {
-						Ref string `json:"source_tool_call_id"`
-					}
-					args := json.RawMessage(call.Function.Arguments)
-					if len(args) > 8192 || json.Unmarshal(args, &encoding) != nil || encoding.Ref != ref || ref == "" {
-						return "", errAssistantInput
-					}
-					chart, err := renderAssistantChart(sourceName, source, args)
-					if err != nil {
-						return "", err
-					}
-					if err := publish(sourceName, chart); err != nil {
-						return "", err
-					}
-					return "Chart prepared.", nil
+				args := json.RawMessage(call.Function.Arguments)
+				if len(args) > 8192 || json.Unmarshal(args, &encoding) != nil || encoding.Ref != ref || ref == "" {
+					return "", errAssistantInput
 				}
-				remaining -= completion
-				if remaining <= 0 {
-					return "", errAssistantLimit
-				}
-				var result string
-				quotaRead := writeTurn != nil && writeTurn.tools["getCallerQuota"] && call.Function.Name == "getCallerQuota"
-				form := writeTurn != nil && writeTurn.tools[assistantInputTool] && call.Function.Name == assistantInputTool
-				if form {
-					outcome, formErr := writeTurn.service.assistantRequestInput(writeTurn.request, writeTurn.subject, writeTurn.inputOps, []byte(call.Function.Arguments), writeTurn.event)
-					if formErr != nil {
-						return "", formErr
-					}
-					encoded, encErr := json.Marshal(outcome)
-					if encErr != nil {
-						return "", encErr
-					}
-					result = string(encoded)
-				} else if quotaRead {
-					result, err = writeTurn.readQuota(call.Function.Arguments)
-				} else {
-					result, err = read(call.Function.Name, call.Function.Arguments)
-				}
+				chart, err := renderAssistantChart(sourceName, source, args)
 				if err != nil {
 					return "", err
 				}
-				if publish != nil && !quotaRead && !form {
-					ref = rand.Text()
-					sourceName = call.Function.Name
-					source = json.RawMessage(result)
-					var envelope map[string]json.RawMessage
-					if json.Unmarshal(source, &envelope) != nil || envelope == nil {
-						return "", errAssistantModel
-					}
-					envelope["toolCallId"], _ = json.Marshal(ref)
-					enriched, err := json.Marshal(envelope)
-					if err != nil {
-						return "", errAssistantModel
-					}
-					result = string(enriched)
+				if err := publish(sourceName, chart); err != nil {
+					return "", err
 				}
-				transcript := make([]any, 0, len(history)+2)
-				for _, m := range history {
-					transcript = append(transcript, m)
-				}
-				transcript = append(transcript, map[string]any{"role": "assistant", "tool_calls": turn.ToolCalls}, map[string]string{"role": "tool", "tool_call_id": call.ID, "content": result})
-				payload["messages"] = transcript
-				payload["max_completion_tokens"] = remaining
-				if quotaRead {
-					payload["tools"] = []any{assistantProposalDefinition(proposeCallerQuota)}
-				} else if publish != nil && !form {
-					payload["tools"] = []any{assistantChartDefinition()}
-				} else {
-					delete(payload, "tools")
-				}
-				delete(payload, "parallel_tool_calls")
-				continue
+				return "Chart prepared.", nil
 			}
-			if len(turn.ToolCalls) > 0 || strings.TrimSpace(turn.Content) == "" {
-				return "", errAssistantModel
+			remaining -= completion
+			if remaining <= 0 {
+				return "", errAssistantLimit
 			}
-			return turn.Content, nil
+			var result string
+			quotaRead := writeTurn != nil && writeTurn.tools["getCallerQuota"] && call.Function.Name == "getCallerQuota"
+			form := writeTurn != nil && writeTurn.tools[assistantInputTool] && call.Function.Name == assistantInputTool
+			if form {
+				outcome, formErr := writeTurn.service.assistantRequestInput(writeTurn.request, writeTurn.subject, writeTurn.inputOps, []byte(call.Function.Arguments), writeTurn.event)
+				if formErr != nil {
+					return "", formErr
+				}
+				encoded, encErr := json.Marshal(outcome)
+				if encErr != nil {
+					return "", encErr
+				}
+				result = string(encoded)
+			} else if quotaRead {
+				result, err = writeTurn.readQuota(call.Function.Arguments)
+			} else {
+				result, err = read(call.Function.Name, call.Function.Arguments)
+			}
+			if err != nil {
+				return "", err
+			}
+			if publish != nil && !quotaRead && !form {
+				ref = rand.Text()
+				sourceName = call.Function.Name
+				source = json.RawMessage(result)
+				var envelope map[string]json.RawMessage
+				if json.Unmarshal(source, &envelope) != nil || envelope == nil {
+					return "", errAssistantModel
+				}
+				envelope["toolCallId"], _ = json.Marshal(ref)
+				enriched, err := json.Marshal(envelope)
+				if err != nil {
+					return "", errAssistantModel
+				}
+				result = string(enriched)
+			}
+			transcript := make([]any, 0, len(history)+2)
+			for _, m := range history {
+				transcript = append(transcript, m)
+			}
+			transcript = append(transcript, map[string]any{"role": "assistant", "tool_calls": turn.ToolCalls}, map[string]string{"role": "tool", "tool_call_id": call.ID, "content": result})
+			payload["messages"] = transcript
+			payload["max_completion_tokens"] = remaining
+			if quotaRead {
+				payload["tools"] = []any{assistantProposalDefinition(proposeCallerQuota)}
+			} else if publish != nil && !form {
+				payload["tools"] = []any{assistantChartDefinition()}
+			} else {
+				delete(payload, "tools")
+			}
+			delete(payload, "parallel_tool_calls")
+			continue
 		}
-		return "", errAssistantLimit
-	})
-	return answer, used, err
+		if len(turn.ToolCalls) > 0 || strings.TrimSpace(turn.Content) == "" {
+			return "", errAssistantModel
+		}
+		return turn.Content, nil
+	}
+	return "", errAssistantLimit
 }
 
 func (s *Service) assistantChatTurn(ctx context.Context, endpoint, key string, payload map[string]any) (assistantModelTurn, int, int, error) {
