@@ -543,7 +543,9 @@ func TestUsageSchemaContractPostgresFullStore(t *testing.T) {
 	if os.Getenv("SMART_ROUTER_POSTGRES_TEST_ALLOW") != "issue-713" || !strings.Contains(strings.ToLower(dsn), "smart_router_issue_713") {
 		t.Fatal("PostgreSQL usage-store coverage requires the explicit issue-713 disposable database guard")
 	}
-	store, err := OpenUsageStore(UsageDBConfig{Driver: "postgres", DSN: dsn})
+	cfg := UsageDBConfig{Driver: "postgres", DSN: dsn}
+	prepareDisposableUsagePostgres(t, cfg)
+	store, err := OpenUsageStore(cfg)
 	if err != nil {
 		t.Fatalf("OpenUsageStore PostgreSQL contract rejected: %v", err)
 	}

@@ -42,28 +42,35 @@ func TestGovernanceLoadAuditExportPostgres(t *testing.T) {
 	_, cleanup, schema := configAdminPostgresTestDB(t)
 	defer cleanup()
 	cfg := UsageDBConfig{Driver: "postgres", DSN: pgDSNWithSearchPath(base, schema), MigrationPolicy: usageDBMigrationPolicyDeploymentJob}
+	prepareDisposableUsagePostgres(t, cfg)
+	runGovernanceLoadAuditExport(t, &cfg)
+}
+
+// Complete the normal offline migration sequence on a test-owned database
+// before exercising a store that requires a serving-compatible ledger.
+func prepareDisposableUsagePostgres(t *testing.T, cfg UsageDBConfig) {
+	t.Helper()
 	runner, closeUsageDB, err := UsageMigrationRunner(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer closeUsageDB()
-	if err := runner.ApplyPending("governance-load-test"); err != nil {
+	if err := runner.ApplyPending("disposable-postgres-test"); err != nil {
 		t.Fatal(err)
 	}
-	if err := runner.ApplyMaintenancePendingWithEvidence("governance-load-test", "empty-disposable-test-schema"); err != nil {
+	if err := runner.ApplyMaintenancePendingWithEvidence("disposable-postgres-test", "empty-disposable-test-schema"); err != nil {
 		t.Fatal(err)
 	}
-	if err := runner.ApplyPending("governance-load-test"); err != nil {
+	if err := runner.ApplyPending("disposable-postgres-test"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := runner.RunDataJob(context.Background(), "historical-usage-validation-v1", "governance-load-test", DataJobCheckpoint{Ordinal: 0}); err != nil {
+	if _, err := runner.RunDataJob(context.Background(), "historical-usage-validation-v1", "disposable-postgres-test", DataJobCheckpoint{Ordinal: 0}); err != nil {
 		t.Fatal(err)
 	}
 	status, err := runner.Verify()
 	if err != nil || !UsageMigrationServingCompatible(status) {
 		t.Fatalf("usage schema not serving-compatible: state=%s err=%v", status.State, err)
 	}
-	runGovernanceLoadAuditExport(t, &cfg)
 }
 
 func runGovernanceLoadAuditExport(t *testing.T, usageCfg *UsageDBConfig) {
