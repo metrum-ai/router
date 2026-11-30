@@ -51,6 +51,17 @@ func managementRoleMatch(args ...any) (any, error) {
 	return object == securityAdministratorCapability && (role == securityAdministratorRole || role == emergencyAuthorizationRole), nil
 }
 
+// Only the internal guard evaluates a console actor against transaction-local
+// views. Preserve its verified principal and bind each check to its exact view.
+func pinConsolePolicyView(ctx context.Context, actor Principal, view *Service, domain string) context.Context {
+	dispatch, ok := ctx.Value(consoleDispatchKey{}).(consoleDispatch)
+	if !ok || actor.Kind != "console" || dispatch.actor != actor {
+		return ctx
+	}
+	dispatch.svc, dispatch.targetDomain = view, domain
+	return context.WithValue(ctx, consoleDispatchKey{}, dispatch)
+}
+
 // simulatePolicyGuard is the private, audit-free entry point for synthetic
 // checks. Only this file may call it; no handler can select simulation via the
 // public Authorizer. Reauthentication of the actual mutation actor is separate.
@@ -64,7 +75,7 @@ func simulatePolicyGuard(ctx context.Context, snapshot *authorizer, principal Pr
 	ctx = WithPrincipal(ctx, principal)
 	ctx = context.WithValue(ctx, authorizationGuardKey{}, true)
 	ctx = context.WithValue(ctx, authorizationRevisionKey{}, pinnedAuthorizationRevision{simulator, snapshot})
-	return simulator.Authorize(ctx, principal, domain, object, action)
+	return simulator.Authorize(pinConsolePolicyView(ctx, principal, simulator, domain), principal, domain, object, action)
 }
 
 // The caller must supply authoritative current/candidate snapshots built under
@@ -87,7 +98,7 @@ func authorizePolicyMutationActor(ctx context.Context, actor Principal, current 
 		return denied, ErrAuthorizationUnavailable
 	}
 	authenticated, present := PrincipalFrom(ctx)
-	if !present || authenticated != actor || !validMachinePrincipal(actor) {
+	if !present || authenticated != actor || !(validMachinePrincipal(actor) || current.usage.consolePolicyActor(ctx, actor)) {
 		return denied, ErrAdminForbidden
 	}
 	before := current.currentAuthorizer()
@@ -98,6 +109,7 @@ func authorizePolicyMutationActor(ctx context.Context, actor Principal, current 
 		return denied, ErrInvalidPolicy
 	}
 	current = &Service{authorizer: before, authorizationAudit: current.authorizationAudit, configSnapshot: current.configSnapshot, policyFreshness: current.policyFreshness, usage: current.usage}
+	ctx = pinConsolePolicyView(ctx, actor, current, AdminGlobalDomain)
 	// Override request pins, retaining real audit and freshness for this actor.
 	ctx = context.WithValue(ctx, authorizationRevisionKey{}, pinnedAuthorizationRevision{current, before})
 	ctx = context.WithValue(ctx, authorizationGuardKey{}, true)
@@ -258,6 +270,25 @@ func guardCeilingDecision(err error) error {
 
 func guardCeilingCheck(ctx context.Context, actor Principal, current *Service, policies [][]string, domain, object, pattern string) error {
 	actions, literal := guardLiteralActions(pattern)
+	// An object wildcard includes governance permissions the console itself
+	// can exercise only through literal grants. Never delegate it as a bundle.
+	if actor.Kind == "console" {
+		if object == "*" {
+			return ErrPrivilegeEscalation
+		}
+		if consoleGovernanceObject(object) {
+			if !literal {
+				return ErrPrivilegeEscalation
+			}
+			subject := authorizationSubject{subject: actor.Subject, domain: domain, source: actor.Kind}
+			for _, action := range actions {
+				if !current.currentAuthorizer().enforceConsoleGovernance(subject, object, action) {
+					return ErrPrivilegeEscalation
+				}
+			}
+			return nil
+		}
+	}
 	if literal && domain != "*" && object != "*" {
 		for _, action := range actions {
 			if err := guardCeilingDecision(simulatePolicyGuard(ctx, current.currentAuthorizer(), actor, domain, object, action)); err != nil {

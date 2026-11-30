@@ -12,6 +12,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/metrum-ai/router/internal/router/embeddedagent"
@@ -250,7 +251,7 @@ func (s *Service) runAssistantModelWithTools(ctx context.Context, cfg AssistantC
 				if err != nil {
 					return "", err
 				}
-				if publish != nil && !quotaRead && !form {
+				if publish != nil && !quotaRead && !form && !slices.Contains(policyPreviewOperations, call.Function.Name) {
 					ref = rand.Text()
 					sourceName = call.Function.Name
 					source = json.RawMessage(result)
@@ -274,7 +275,7 @@ func (s *Service) runAssistantModelWithTools(ctx context.Context, cfg AssistantC
 				payload["max_completion_tokens"] = remaining
 				if quotaRead {
 					payload["tools"] = []any{assistantProposalDefinition(proposeCallerQuota)}
-				} else if publish != nil && !form {
+				} else if publish != nil && !form && !slices.Contains(policyPreviewOperations, call.Function.Name) {
 					payload["tools"] = []any{assistantChartDefinition()}
 				} else {
 					delete(payload, "tools")

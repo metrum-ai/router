@@ -59,7 +59,7 @@ func (s *Service) inputTarget(r *http.Request, sub adminAuthSubject, in assistan
 		return "", "", unavailableTool
 	}
 	op, ok := reg.Lookup(in.Operation)
-	if !ok || assistantOperationPolicies[in.Operation].Class != assistantPropose {
+	if !ok || !s.policyProposalAllowed(r, sub, op) || assistantOperationPolicies[in.Operation].Class != assistantPropose {
 		return "", "", forbiddenTool
 	}
 	path, ok := formWritePath(op, in.Params)
@@ -86,22 +86,29 @@ func (s *Service) inputTarget(r *http.Request, sub adminAuthSubject, in assistan
 	if _, _, denied := s.reportsAuthorize(r, sub, op.Object, op.Action, false); denied {
 		return "", "", forbiddenTool
 	}
-	rev, _, err := s.adminV1CurrentETag(target)
+	rev, _, err := s.consoleProposalETag(op.ID, target)
 	if err != nil || rev == "" {
 		return "", "", unavailableTool
 	}
 	return domain, rev, nil
 }
 
-// A model run can outlive its initial session or authorization revision.
 func (s *Service) freshInputSubject(r *http.Request, original adminAuthSubject) (adminAuthSubject, error) {
-	initial, ok := s.consoleBinding(r, original)
+	if !s.consoleWriteEnabled() {
+		return adminAuthSubject{}, forbiddenTool
+	}
+	return s.freshConsoleSubject(r, original)
+}
+
+// A model run can outlive its initial session or authorization revision.
+func (s *Service) freshConsoleSubject(r *http.Request, original adminAuthSubject) (adminAuthSubject, error) {
+	initial, ok := s.consoleSessionBinding(r, original)
 	if !ok {
 		return adminAuthSubject{}, forbiddenTool
 	}
 	ctx := context.WithValue(r.Context(), authorizationRevisionKey{}, pinnedAuthorizationRevision{s, s.currentAuthorizer()})
 	fresh, ok := s.authenticateAdminSubject(&consoleWriteOutcome{header: make(http.Header)}, r.WithContext(ctx))
-	current, bound := s.consoleBinding(r, fresh)
+	current, bound := s.consoleSessionBinding(r, fresh)
 	if !ok || !bound || current != initial {
 		return adminAuthSubject{}, forbiddenTool
 	}

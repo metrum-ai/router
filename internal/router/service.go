@@ -58,6 +58,7 @@ var defaultImageURLLookup egressLookupIPFunc = func(ctx context.Context, host st
 }
 
 type Service struct {
+	consoleAdminMux    *http.ServeMux
 	consoleWrites      consoleWriteRuntime
 	assistantLimits    assistantLimits
 	identifiers        IdentifierTransform
@@ -623,6 +624,13 @@ func newServiceWithUsageStore(cfg *Config, openUsageStore func(UsageDBConfig) (*
 		if mountErr != nil {
 			s.Close()
 			return nil, fmt.Errorf("mount admin v1: %w", mountErr)
+		}
+	}
+	if cfg.Server.AdminReports.Enabled && cfg.Server.AdminReports.Assistant.Enabled && s.usage != nil {
+		s.consoleAdminMux = http.NewServeMux()
+		if err := s.MountAdminV1(s.consoleAdminMux, consoleWriteAuthenticator{s}, s.Authorize); err != nil {
+			s.Close()
+			return nil, err
 		}
 	}
 	if cfg.Server.AdminReports.Enabled && cfg.Server.AdminReports.Assistant.AllowConsoleWrites && cfg.Server.AdminReports.Assistant.Enabled {
@@ -1692,6 +1700,9 @@ func (s *Service) handleContentCaptureDelete(w http.ResponseWriter, r *http.Requ
 		s.writeError(w, rc, http.StatusServiceUnavailable, "content-store-disabled")
 		return
 	}
+	if adminPlane && s.confirmedCaptureMaintenance(w, r, rc, requestID) {
+		return
+	}
 	authorizationContext := s.PinAuthorization(r.Context())
 	targetDomains, err := s.contentCaptureTargetDomains(requestID)
 	if err != nil {
@@ -1761,6 +1772,9 @@ func (s *Service) handleContentCapturePurgeExpired(w http.ResponseWriter, r *htt
 		return
 	}
 	if adminPlane {
+		if s.confirmedCaptureMaintenance(w, r, rc, "") {
+			return
+		}
 		if s.usage == nil {
 			s.writeError(w, rc, http.StatusServiceUnavailable, "content-store-disabled")
 			return

@@ -88,6 +88,12 @@ func (s *Service) assistantInputSchema(r *http.Request, sub adminAuthSubject, op
 	if ok && catalogInputOperation(operation) && consoleProposalContract(op) && assistantOperationPolicies[op.ID].Class == assistantPropose {
 		return s.catalogInputSchema(r, sub, reg, op, params, fields, suggestions)
 	}
+	if _, form := policyFormFields[operation]; form {
+		if !s.policyProposalAllowed(r, sub, op) {
+			return schema, forbiddenTool
+		}
+		return policyInputSchema(op, fields, suggestions)
+	}
 	if ok && partialConfigOperation(operation) && assistantOperationPolicies[operation].Class == assistantPropose {
 		return s.partialConfigSchema(r, sub, reg, op, params, fields, suggestions)
 	}
@@ -505,6 +511,9 @@ func (schema assistantFormSchema) hasSecretField() bool {
 func (schema assistantFormSchema) validate(values map[string]json.RawMessage) (json.RawMessage, map[string]string) {
 	if schema.hasSecretField() {
 		return nil, map[string]string{"form": "private-input-required"}
+	}
+	if _, form := policyFormFields[schema.operation.ID]; form {
+		return schema.policyFormBody(values)
 	}
 	if schema.partial != nil {
 		return schema.partial.validate(schema, values)

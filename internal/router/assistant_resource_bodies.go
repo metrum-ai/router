@@ -13,7 +13,7 @@ import (
 // body fields stay at their default, including force on shadow promotion.
 func fixedConsoleBody(op Operation) bool {
 	switch op.ID {
-	case "validatePolicySet":
+	case "activatePolicySet", "rollbackPolicySet":
 		_, ok := op.Request.(struct{})
 		return ok
 	case "activateConfigSet", "stopConfigGroupShadow":

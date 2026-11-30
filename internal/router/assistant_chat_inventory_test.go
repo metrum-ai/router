@@ -40,6 +40,11 @@ func TestEveryAdminOperationHasAChatPath(t *testing.T) {
 		t.Fatal("write tools are disabled in the inventory fixture")
 	}
 	reader := assistantReportReader{service: s, request: r, subject: sub}
+	readTools := map[string]bool{}
+	for _, def := range reader.definitions() {
+		spec := def.(map[string]any)["function"].(map[string]any)
+		readTools[spec["name"].(string)] = true
+	}
 	for _, op := range reg.Operations() {
 		if op.ID == "containCallerWebhook" {
 			continue
@@ -56,10 +61,8 @@ func TestEveryAdminOperationHasAChatPath(t *testing.T) {
 			if op.ID == "getCallerQuota" && turn.tools[op.ID] {
 				continue
 			}
-			if slices.Contains(assistantAggregateReads, op.ID) {
-				if _, ok := reader.allowed(op.ID); ok {
-					continue
-				}
+			if readTools[op.ID] {
+				continue
 			}
 		}
 		t.Errorf("%s: no discoverable chat path (registry classification %s)", op.ID, policy.Class)

@@ -56,7 +56,7 @@ func (reader assistantReportReader) allowed(name string) (Operation, bool) {
 }
 
 func (reader assistantReportReader) definitions() []any {
-	var defs []any
+	defs := reader.policyDefinitions()
 	for _, name := range assistantAggregateReads {
 		if op, ok := reader.allowed(name); ok {
 			scope := " The report covers the global report scope."
@@ -89,6 +89,14 @@ func (reader assistantReportReader) read(name, args string) (string, error) {
 	defer func() {
 		s.recordAdminSecurityAccess(r, sub, status, reason, authzObjectAdminReports, authzActionRead)
 	}()
+	if slices.Contains(policyPreviewOperations, name) {
+		data, err := reader.service.assistantRegistryRead(reader.request, reader.subject, name, json.RawMessage(args))
+		if err != nil {
+			return "", err
+		}
+		raw, err := json.Marshal(data)
+		return string(raw), err
+	}
 	op, ok := reader.allowed(name)
 	if !ok {
 		return "", errAssistantInput

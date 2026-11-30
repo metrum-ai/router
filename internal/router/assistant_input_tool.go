@@ -16,7 +16,7 @@ import (
 
 const assistantInputTool = "request_input"
 
-var assistantInputFormOperations = []string{"addConfigGroupTarget", "replaceConfigGroupTargets", "bulkConfigGroupTargets", "startConfigGroupShadow", "rollbackConfigGroup", "rollbackConfigSet", "issueCaller", "putProject", "putProjectEnvironmentMembership", "putProvider", "putRetentionPolicy", "updateCaller", "updateCallerQuota", "validateConfigGroupTargets", "validateProvider"}
+var assistantInputFormOperations = []string{"createPolicySet", "replacePolicySet", "createPolicyRule", "replacePolicyRule", "createPolicyRoleMembership", "replacePolicyRoleMembership", "addConfigGroupTarget", "replaceConfigGroupTargets", "bulkConfigGroupTargets", "startConfigGroupShadow", "rollbackConfigGroup", "rollbackConfigSet", "issueCaller", "putProject", "putProjectEnvironmentMembership", "putProvider", "putRetentionPolicy", "updateCaller", "updateCallerQuota", "validateConfigGroupTargets", "validateProvider"}
 
 type assistantInputRequest struct {
 	Operation   string                     `json:"operation"`
@@ -32,7 +32,7 @@ func (s *Service) assistantInputOperations(r *http.Request, sub adminAuthSubject
 	var allowed []string
 	for _, id := range assistantInputFormOperations {
 		op, ok := registry.Lookup(id)
-		if !ok || assistantOperationPolicies[id].Class != assistantPropose {
+		if !ok || !s.policyProposalAllowed(r, sub, op) || assistantOperationPolicies[id].Class != assistantPropose {
 			continue
 		}
 		if catalogInputOperation(id) && !s.catalogReadAllowed(r, sub, registry, id) {
@@ -90,6 +90,12 @@ func assistantInputDefinition(operations []string) map[string]any {
 				params["group"] = text
 			}
 			operationHints += "For " + operation + " " + scope + " and request " + strings.Join(fields, ", ") + ". "
+		}
+	}
+	for _, op := range operations {
+		if fields, ok := policyFormFields[op]; ok {
+			params["set_id"], params["record_id"] = text, text
+			operationHints += "For " + op + " use the exact reviewed policy target and request " + strings.Join(fields, ", ") + ". "
 		}
 	}
 	if slices.Contains(operations, "putProject") {
