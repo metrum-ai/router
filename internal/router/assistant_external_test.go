@@ -132,7 +132,7 @@ exec "$TEST_NODE" "$TEST_CLI" "$@"
 			for _, def := range tools {
 				defs = append(defs, def)
 			}
-			reply, used, err := s.runAssistantModelWithReads(context.Background(), cfg, []assistantMessage{{"user", "Hello"}}, defs, func(name string, args string) (string, error) {
+			reply, used, err := s.runAssistantModelWithReads(context.Background(), cfg, []assistantMessage{{Role: "user", Content: "Hello"}}, defs, func(name string, args string) (string, error) {
 				called++
 				if name != "requestedModels" {
 					t.Error("unexpected tool call")
