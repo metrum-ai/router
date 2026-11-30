@@ -555,6 +555,9 @@ func (s *Service) StartAdminAuditJanitors() chan struct{} {
 	}
 	if s.usage != nil && s.usage.db != nil {
 		s.adminAuditJanitorDone = append(s.adminAuditJanitorDone, StartAdminAuditJanitor(s.usage.db, time.Hour, retentionDays, stop))
+		if s.consoleWrites.mux != nil && s.usage.db.Migrator().HasTable(&consoleApproval{}) {
+			s.adminAuditJanitorDone = append(s.adminAuditJanitorDone, startExpiryJanitor(time.Hour, stop, s.pruneConsoleApprovals))
+		}
 	}
 	s.adminAuditJanitorStop = stop
 	return stop
@@ -563,17 +566,22 @@ func (s *Service) StartAdminAuditJanitors() chan struct{} {
 // StartAdminIdempotencyJanitor prunes expired idempotency and webhook nonce
 // records in bounded batches immediately and then on the supplied interval.
 func StartAdminIdempotencyJanitor(store AdminIdempotencyKeyStore, interval time.Duration, stop <-chan struct{}) <-chan struct{} {
-	done := make(chan struct{})
 	if store == nil {
+		done := make(chan struct{})
 		close(done)
 		return done
 	}
+	return startExpiryJanitor(interval, stop, store.PruneExpired)
+}
+
+func startExpiryJanitor(interval time.Duration, stop <-chan struct{}, pruneBatch func(time.Time) (int64, error)) <-chan struct{} {
+	done := make(chan struct{})
 	if interval <= 0 {
 		interval = time.Hour
 	}
 	prune := func() {
 		for i := 0; i < 20; i++ {
-			n, err := store.PruneExpired(time.Now().UTC())
+			n, err := pruneBatch(time.Now().UTC())
 			if err != nil || n == 0 {
 				return
 			}

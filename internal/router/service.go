@@ -625,7 +625,7 @@ func newServiceWithUsageStore(cfg *Config, openUsageStore func(UsageDBConfig) (*
 			return nil, fmt.Errorf("mount admin v1: %w", mountErr)
 		}
 	}
-	if cfg.Server.AdminReports.Assistant.AllowConsoleWrites && cfg.Server.AdminReports.Assistant.Enabled {
+	if cfg.Server.AdminReports.Enabled && cfg.Server.AdminReports.Assistant.AllowConsoleWrites && cfg.Server.AdminReports.Assistant.Enabled {
 		if err := s.mountConsoleWrites(); err != nil {
 			s.Close()
 			return nil, err
