@@ -4,9 +4,11 @@
 package router
 
 import (
+	"bytes"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -190,4 +192,81 @@ func openMountedQuotaForm(t *testing.T, s *Service) string {
 		t.Fatal(err)
 	}
 	return id
+}
+
+func TestMountedIssueCallerForm(t *testing.T) {
+	s, cfg := newMountedConsoleFixtureWithConfig(t, func(cfg string) string {
+		return strings.Replace(cfg, "update|revoke", "update|revoke|issue\"\n        - \"p, basic:admin, *, admin:config, read", 1)
+	})
+	form := assistantInputRequest{Operation: "issueCaller", Params: map[string]string{"project": "search", "environment": "dev"}, Fields: []string{"owner_user", "allow"}}
+	open := func(user string) (string, error) {
+		r := httptest.NewRequest("POST", "http://localhost/admin/api/assistant/run", nil)
+		r.RemoteAddr = "127.0.0.1:1234"
+		r.SetBasicAuth(user, "fixture")
+		sub, ok := s.authenticateAdminSubject(httptest.NewRecorder(), r)
+		if !ok {
+			t.Fatal("login")
+		}
+		return s.openAssistantInputForm(r, sub, form)
+	}
+	if _, err := open("other"); err == nil {
+		t.Fatal("missing issue grant accepted")
+	}
+	form.Params["environment"] = "prod"
+	if _, err := open("admin"); err == nil {
+		t.Fatal("cross-domain form accepted")
+	}
+	form.Params["environment"] = "dev"
+	id, err := open("admin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	post := func(user, path, body string, csrf bool) *httptest.ResponseRecorder {
+		return mountedInputDevice(t, s, user, "POST", path, body, csrf)
+	}
+	submit := func(extra string) *httptest.ResponseRecorder {
+		return post("admin", "forms/submit", `{"form_id":"`+id+`","values":{"owner_user":"alice","allow":["agent-default"]`+extra+`}}`, true)
+	}
+	if w := submit(`,"metrics_admin":true`); w.Code != 422 {
+		t.Fatalf("unexpected field status %d", w.Code)
+	}
+	w := submit("")
+	var reply struct{ Proposal consoleWriteProposal }
+	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &reply) != nil || reply.Proposal.ID == "" {
+		t.Fatalf("submit status %d", w.Code)
+	}
+	body := `{"proposal_id":"` + reply.Proposal.ID + `","confirmation":""}`
+	if w := post("other", "apply", body, true); w.Code != 404 {
+		t.Fatalf("foreign apply %d", w.Code)
+	}
+	if w := post("admin", "apply", body, false); w.Code != 403 {
+		t.Fatalf("csrf %d", w.Code)
+	}
+	w = post("admin", "apply", body, true)
+	var secret struct{ Token string }
+	if w.Code != 201 || json.Unmarshal(w.Body.Bytes(), &secret) != nil || secret.Token == "" || w.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("initial delivery status %d", w.Code)
+	}
+	if replay := post("admin", "apply", body, true); replay.Code != 201 || replay.Body.Len() != 0 {
+		t.Fatal("unexpected replay")
+	}
+	for _, path := range []string{"forms", "approvals"} {
+		w := mountedInputDevice(t, s, "admin", "GET", path, "", false)
+		if strings.Contains(w.Body.String(), secret.Token) {
+			t.Fatal("credential visible on restore")
+		}
+	}
+	for _, suffix := range []string{"", "-wal", "-journal"} {
+		data, err := os.ReadFile(cfg.Server.UsageDB.Path + suffix)
+		if suffix != "" && os.IsNotExist(err) {
+			continue
+		}
+		if err != nil {
+			t.Fatal("could not inspect usage database")
+		}
+		if bytes.Contains(data, []byte(secret.Token)) {
+			t.Fatal("issued credential present in usage database")
+		}
+	}
+
 }

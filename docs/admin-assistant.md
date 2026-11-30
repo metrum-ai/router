@@ -38,4 +38,6 @@ Console input forms use schema version 2 of the independent `assistant-inputs` m
 
 In the conversation, the form shows the current values and identifies suggestions separately. Choose **Review change** to prepare a proposal or **Cancel form** to end the request. If a field fails validation, the form focuses the first invalid field. Reopening the console with the same identity restores the form and its current state.
 
+To issue a caller, specify its project and environment, then fill in the owner and allowed model groups. Issuance requires the target caller issue grant and permission to read the model group catalog. After confirmation, save the token from the one-time notice in your credential store before dismissing it. Reloading the console or retrying the confirmation cannot recover it. If delivery was interrupted, use the authorized caller rotation operation to obtain a replacement.
+
 Provider credentials use an environment variable or secret reference provisioned on the router host. Secret controls are private browser inputs. Durable forms accept references only and never send secret values to the model.

@@ -4,6 +4,7 @@
 package router
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -33,6 +34,23 @@ func (s *Service) inputOwner(r *http.Request, sub adminAuthSubject) (consoleWrit
 	return owner, nil
 }
 
+func formTargetRequest(r *http.Request, op Operation, path string, params map[string]string) (*http.Request, error) {
+	if op.ID == "issueCaller" {
+		scope, err := json.Marshal(params)
+		if err != nil {
+			return nil, err
+		}
+		return http.NewRequestWithContext(r.Context(), op.Method, path, bytes.NewReader(scope))
+	}
+	target, err := http.NewRequestWithContext(r.Context(), op.Method, path, nil)
+	if err == nil {
+		for k, v := range params {
+			target.SetPathValue(k, v)
+		}
+	}
+	return target, err
+}
+
 // Resolve the resource again on every open, restore and submission. Compare
 // its current domain with the one that was authorized when the form opened.
 func (s *Service) inputTarget(r *http.Request, sub adminAuthSubject, in assistantInputRequest) (string, string, error) {
@@ -44,16 +62,13 @@ func (s *Service) inputTarget(r *http.Request, sub adminAuthSubject, in assistan
 	if !ok || assistantOperationPolicies[in.Operation].Class != assistantPropose {
 		return "", "", forbiddenTool
 	}
-	path, ok := consoleWritePath(op.Path, in.Params)
+	path, ok := formWritePath(op, in.Params)
 	if !ok {
 		return "", "", invalidToolArgs
 	}
-	target, err := http.NewRequestWithContext(r.Context(), op.Method, path, nil)
+	target, err := formTargetRequest(r, op, path, in.Params)
 	if err != nil {
 		return "", "", invalidToolArgs
-	}
-	for k, v := range in.Params {
-		target.SetPathValue(k, v)
 	}
 	var domain string
 	switch op.Domain {

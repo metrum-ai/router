@@ -116,7 +116,7 @@ func (s *Service) reviewApproval(r *http.Request, sub adminAuthSubject, row cons
 	}
 	op, ok := reg.Lookup(p.Operation)
 	policy := assistantOperationPolicies[p.Operation]
-	if !ok || policy.Class != assistantPropose || policy.Destructive != p.Destructive || !adminOperationMutates(op) || op.Concurrency != AdminConcurrencyRevision || op.SensitiveResponse || op.Method != p.Method {
+	if !ok || policy.Class != assistantPropose || policy.Destructive != p.Destructive || !adminOperationMutates(op) || op.Concurrency != AdminConcurrencyRevision || (op.SensitiveResponse != (op.ID == "issueCaller")) || op.Method != p.Method {
 		return p, false
 	}
 	var pattern, actual = strings.Split(op.Path, "/"), strings.Split(p.Path, "/")

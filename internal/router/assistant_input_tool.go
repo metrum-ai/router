@@ -15,7 +15,7 @@ import (
 
 const assistantInputTool = "request_input"
 
-var assistantInputFormOperations = []string{"updateCaller", "updateCallerQuota"}
+var assistantInputFormOperations = []string{"issueCaller", "updateCaller", "updateCallerQuota"}
 
 type assistantInputRequest struct {
 	Operation   string                     `json:"operation"`
@@ -34,6 +34,15 @@ func (s *Service) assistantInputOperations(r *http.Request, sub adminAuthSubject
 		if !ok || assistantOperationPolicies[id].Class != assistantPropose {
 			continue
 		}
+		if id == "issueCaller" {
+			groups, ok := registry.Lookup("listConfigGroups")
+			if !ok {
+				continue
+			}
+			if _, _, denied := s.reportsAuthorize(r, sub, groups.Object, groups.Action, true); denied {
+				continue
+			}
+		}
 		if _, _, denied := s.reportsAuthorize(r, sub, op.Object, op.Action, op.Domain == AdminDomainGlobal); !denied {
 			allowed = append(allowed, id)
 		}
@@ -45,10 +54,10 @@ func assistantInputDefinition(operations []string) map[string]any {
 	text := map[string]any{"type": "string", "minLength": 1, "maxLength": 128}
 	return map[string]any{"type": "function", "function": map[string]any{
 		"name":        assistantInputTool,
-		"description": "Open a trusted console form when a supported change needs operator input. Use the exact target resource ID in params and requested request-body field paths in fields. Do not ask for credentials in chat or suggest secrets. The router supplies fields, choices and current values. Wait for the status. Submitted means the operator may review a proposal; it does not mean the change was applied.",
+		"description": "Open a trusted console form when a supported change needs operator input. For issueCaller supply project and environment in params and request owner_user, allow and optionally key_slug. For edits use the exact target resource ID in params and requested request-body field paths in fields. Do not ask for credentials in chat or suggest secrets. The router supplies fields, choices and current values. Wait for the status. Submitted means the operator may review a proposal; it does not mean the change was applied.",
 		"parameters": map[string]any{"type": "object", "additionalProperties": false, "required": []string{"operation", "params", "fields"}, "properties": map[string]any{
 			"operation":   map[string]any{"type": "string", "enum": operations},
-			"params":      map[string]any{"type": "object", "properties": map[string]any{"id": text}, "required": []string{"id"}, "additionalProperties": false},
+			"params":      map[string]any{"type": "object", "properties": map[string]any{"id": text, "project": text, "environment": text}, "additionalProperties": false},
 			"fields":      map[string]any{"type": "array", "items": text, "minItems": 1, "maxItems": 64, "uniqueItems": true},
 			"suggestions": map[string]any{"type": "object", "description": "Optional non-secret suggestions for requested fields only."},
 		}},
@@ -77,7 +86,7 @@ func (s *Service) assistantRequestInput(r *http.Request, sub adminAuthSubject, a
 	var in assistantInputRequest
 	d := json.NewDecoder(bytes.NewReader(args))
 	d.DisallowUnknownFields()
-	if len(args) > 8192 || d.Decode(&in) != nil || d.Decode(&struct{}{}) != io.EOF || len(in.Params) != 1 || !consoleResourceID.MatchString(in.Params["id"]) || len(in.Fields) == 0 || len(in.Fields) > 64 {
+	if len(args) > 8192 || d.Decode(&in) != nil || d.Decode(&struct{}{}) != io.EOF || !validInputParams(in.Operation, in.Params) || len(in.Fields) == 0 || len(in.Fields) > 64 {
 		return nil, invalidToolArgs
 	}
 	if !slices.Contains(allowed, in.Operation) {

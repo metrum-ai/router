@@ -62,6 +62,25 @@ async function run() {
     await input.fill("POST /admin/v1/callers/alice/revoke");
     await confirm.press("Enter");
     await expect(revoke.getByRole("status")).toHaveText("Change applied.");
+    await ask(first,"Please issue a caller");
+    await pending.getByLabel("Owner user").fill("alice");
+    await pending.getByLabel("Allowed model groups").selectOption("agent-default");
+    await pending.getByRole("button",{name:"Review change"}).click();
+    const issue = first.getByRole("region",{name:"Proposed change"}).filter({hasText:"issueCaller"});
+    await issue.getByRole("button",{name:"Confirm change"}).click();
+    // Only assert booleans here so failure diagnostics cannot serialize the credential.
+    const notice = first.getByRole("complementary",{name:"Issued caller token"});
+    try {
+      await notice.waitFor();
+      if (!await notice.locator("code").evaluate(el => el.textContent.startsWith("rtr_"))) throw Error();
+      await second.reload();
+      await second.getByRole("region",{name:"Proposed change"}).filter({hasText:"issueCaller"}).waitFor();
+      if (await second.getByLabel("Issued caller token").count()) throw Error();
+      await notice.getByRole("button",{name:"Dismiss token"}).click();
+      await first.reload();
+      await first.getByRole("region",{name:"Proposed change"}).filter({hasText:"issueCaller"}).waitFor();
+      if (await first.getByLabel("Issued caller token").count()) throw Error();
+    } catch { throw Error("One-time browser delivery failed"); }
   } finally { await browser.close(); }
 }
 run().catch(error=>{console.error(error);process.exitCode=1;});

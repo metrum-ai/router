@@ -29,9 +29,10 @@ type assistantFormField struct {
 	Source     string          `json:"source,omitempty"`
 }
 type assistantFormSchema struct {
-	Fields    []assistantFormField `json:"fields"`
-	operation Operation
-	quota     QuotaConfig
+	Fields     []assistantFormField `json:"fields"`
+	operation  Operation
+	quota      QuotaConfig
+	issueScope map[string]string
 }
 
 // Follow the same request prototype and JSON tags used to generate the public
@@ -69,10 +70,10 @@ func (s *Service) assistantInputSchema(r *http.Request, sub adminAuthSubject, op
 	if _, _, denied := s.reportsAuthorize(r, sub, "admin:assistant", "use", false); denied {
 		return schema, forbiddenTool
 	}
-	if operation != "updateCaller" && operation != "updateCallerQuota" {
+	if !slices.Contains(assistantInputFormOperations, operation) {
 		return schema, forbiddenTool
 	}
-	if len(params) != 1 || !consoleResourceID.MatchString(params["id"]) || len(fields) == 0 || len(fields) > 64 {
+	if !validInputParams(operation, params) || len(fields) == 0 || len(fields) > 64 {
 		return schema, invalidToolArgs
 	}
 	reg, err := s.adminV1ProductionRegistry()
@@ -83,15 +84,15 @@ func (s *Service) assistantInputSchema(r *http.Request, sub adminAuthSubject, op
 	if !ok || op.Domain != AdminDomainCallerTarget || len(op.ExtraChecks) != 0 || assistantOperationPolicies[operation].Class != assistantPropose {
 		return schema, forbiddenTool
 	}
-	path, ok := consoleWritePath(op.Path, params)
+	path, ok := formWritePath(op, params)
 	if !ok {
 		return schema, invalidToolArgs
 	}
-	target, err := http.NewRequestWithContext(r.Context(), op.Method, path, nil)
+	target, err := formTargetRequest(r, op, path, params)
 	if err != nil {
 		return schema, invalidToolArgs
 	}
-	target.SetPathValue("id", params["id"])
+
 	if s.configControlPlane == nil {
 		return schema, unavailableTool
 	}
@@ -130,7 +131,12 @@ func (s *Service) assistantInputSchema(r *http.Request, sub adminAuthSubject, op
 			break
 		}
 	}
-	if caller == nil {
+	if operation == "issueCaller" {
+		if !slices.Contains(fields, "owner_user") || !slices.Contains(fields, "allow") {
+			return schema, invalidToolArgs
+		}
+		schema.issueScope = params
+	} else if caller == nil {
 		return schema, forbiddenTool
 	}
 	var policy ResolvedCallerQuota
@@ -153,6 +159,21 @@ func (s *Service) assistantInputSchema(r *http.Request, sub adminAuthSubject, op
 		if operation == "updateCallerQuota" {
 			if !field.quotaField(t, policy) {
 				return assistantFormSchema{}, invalidToolArgs
+			}
+		} else if operation == "issueCaller" {
+			switch path {
+			case "owner_user", "key_slug":
+				if t.Kind() != reflect.String {
+					return schema, invalidToolArgs
+				}
+				field.Type = "text"
+				field.Label = map[string]string{"owner_user": "Owner user", "key_slug": "Key slug"}[path]
+			case "allow":
+				if !field.callerField(t, cfg, CallerConfig{}, false, true) {
+					return schema, invalidToolArgs
+				}
+			default:
+				return schema, invalidToolArgs
 			}
 		} else {
 			if caller.Honeytoken != nil && path != "labels" {
@@ -318,6 +339,9 @@ func (f assistantFormField) value(raw json.RawMessage) (any, string) {
 		if json.Unmarshal(raw, &v) != nil || v == "" || len(v) > 4096 {
 			return nil, "invalid"
 		}
+		if (f.Name == "key_slug" || f.Name == "owner_user") && !validIssueSlug(v) {
+			return nil, "invalid"
+		}
 		if f.Type == "secret" {
 			return v, ""
 		}
@@ -410,6 +434,9 @@ func (schema assistantFormSchema) validate(values map[string]json.RawMessage) (j
 		return nil, map[string]string{"form": "private-input-required"}
 	}
 	body := map[string]any{}
+	for k, v := range schema.issueScope {
+		body[k] = v
+	}
 	if schema.operation.ID == "updateCallerQuota" {
 		q := schema.quota
 		body["quota"] = map[string]any{"day": map[string]any{"requests": q.Day.Requests, "tokens": q.Day.Tokens}, "month": map[string]any{"requests": q.Month.Requests, "tokens": q.Month.Tokens}, "soft_pct": q.SoftPct}
