@@ -190,13 +190,25 @@ def main():
                         directory = trial.enter_context(tempfile.TemporaryDirectory(dir=private))
                         trial_env = trial.enter_context(fixture(binary, Path(directory), meter, env))
                     observation = trial.enter_context(meter.trial()) if meter else None
+                    started = time.monotonic()
                     result = browser_trial(path, args.mode, destination, trial_env)
+                    latency_ms = round((time.monotonic() - started) * 1000)
                 if observation:
                     usage = observation.result
                     if not usage["requests"] and case["render"]["type"] not in ("none", "refusal"):
                         result["failures"].append("no-model-request")
                         result["passed"] = False
-                    result.update(input_tokens=usage["prompt_tokens"], output_tokens=usage["completion_tokens"],
+                    if usage["relay_attempts"]:
+                        result["failures"].append("external-used-router-relay")
+                        result["passed"] = False
+                    result.update(model_requests=usage["requests"], latency_ms=latency_ms,
+                                  transports=usage["transports"], reasoning_efforts=usage["reasoning_efforts"],
+                                  provider_http_statuses=[call.get("status") for call in usage["calls"]],
+                                  provider_reported_cost=usage["cost"], cost_currency=usage.get("cost_currency"),
+                                  reasoning_tokens=usage["reasoning_tokens"], cached_tokens=usage["cached_tokens"],
+                                  operator_provider_requests=usage["requests"] if args.backend == "external_process" else 0,
+                                  router_relay_requests=usage["relay_attempts"] if args.backend == "external_process" else usage["requests"],
+                                  input_tokens=usage["prompt_tokens"], output_tokens=usage["completion_tokens"],
                                   estimated_cost_usd=estimated_cost(usage["calls"], rates))
                 result.update(case=case["id"],trial=n)
                 trials.append(result)

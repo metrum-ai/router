@@ -36,12 +36,21 @@ class TrialIsolationTest(unittest.TestCase):
             stack.enter_context(patch.object(run.subprocess, "run"))
             meter = MagicMock()
             meter.trial.return_value.__enter__.return_value.result = {
-                "requests": 1, "prompt_tokens": 1, "completion_tokens": 1, "calls": []}
+                "requests": 1, "prompt_tokens": 1, "completion_tokens": 1,
+                "calls": [{"status": 200, "prompt_tokens": 1, "completion_tokens": 1}],
+                "transports": ["chat-completions"], "reasoning_efforts": [], "relay_attempts": 0,
+                "reasoning_tokens": None, "cached_tokens": None, "cost": 0.25, "cost_currency": "USD"}
             stack.enter_context(patch.object(run, "Meter")).return_value.__enter__.return_value = meter
             stack.enter_context(patch.object(run, "fixture", fixture))
             stack.enter_context(patch.object(run, "browser_trial", browser))
-            stack.enter_context(patch.object(run, "write_report", return_value=True))
+            report = stack.enter_context(patch.object(run, "write_report", return_value=True))
             self.assertEqual(run.main(), 0)
+            trials = report.call_args.args[3]
+            self.assertEqual(len(trials), 3)
+            for trial in trials:
+                self.assertEqual(trial["provider_http_statuses"], [200])
+                self.assertEqual((trial["provider_reported_cost"], trial["cost_currency"]), (0.25, "USD"))
+                self.assertEqual(trial["router_relay_requests"], 1)
         self.assertEqual(len(directories), 3)
         self.assertEqual(len(set(directories)), 3)
         self.assertTrue(all(not path.exists() for path in directories))
