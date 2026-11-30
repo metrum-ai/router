@@ -39,7 +39,11 @@
     },
     {
       "op": "jq",
-      "select": ".truth.chart as $w | .turns[-1].dom.tables as $tables | any($tables[]; (.headers|index(\"Series\"))!=null and (.rows|length)>0 and all(.rows[]; . as $row | any($w.series[]; .name==$row[0] and any(.points[];.x==$row[1] and .y==($row[2]|tonumber)))))"
+      "select": "def number: tostring | select(test(\"^-?([0-9]+|[0-9]{1,3}(,[0-9]{3})+)([.][0-9]+)?([eE][+-]?[0-9]+)?$\")) | gsub(\",\";\"\") | tonumber; .truth.chart as $w | ($w.series|[.[]|.name as $s|.points[]|[$s,.x,.y]]|sort_by(.[0],.[1],.[2])) as $points | ($points|length)>0 and (.turns[-1].dom.charts|index($w.chart_id))!=null and any(.turns[-1].dom.tables[]|select(.source==\"Chart result\"); (.headers|map(ascii_downcase))==[\"series\",\"bucket\",\"value\"] and ([.rows[]|[.[0],.[1],(.[2]|number // null)]]|sort_by(.[0],.[1],.[2])) as $rows | $rows==$points)"
     }
+  ],
+  "change_reason": "Compare every hourly latency series, bucket and displayed value exactly so missing points and rounding fail.",
+  "bugs": [
+    "https://github.com/metrum-ai/router/issues/1260"
   ]
 }

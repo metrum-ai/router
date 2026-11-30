@@ -16,6 +16,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import urlopen
 
 from meter import Meter
+from readiness import ReadinessFailure, wait_for_assistant
 from report import write_report
 
 HERE = Path(__file__).resolve().parent
@@ -70,6 +71,10 @@ def fixture(binary, directory, meter, env):
             except (OSError, URLError):
                 pass
             time.sleep(0.25)
+        try:
+            wait_for_assistant(url, "admin", TEST_PASSWORD)
+        except ReadinessFailure as exc:
+            env = dict(env, ASSISTANT_FIXTURE_FAILURE=str(exc))
         yield dict(env, ASSISTANT_CONSOLE_URL=url, ASSISTANT_TEST_PASSWORD=TEST_PASSWORD,
                    ASSISTANT_VIEWER_PASSWORD=TEST_PASSWORD, ASSISTANT_ADMIN_SOCKET=str(directory/"oracle.sock"),
                    ASSISTANT_ADMIN_TOKEN=(directory/"database/oracle.key").read_text().strip())
@@ -117,7 +122,10 @@ def main():
     parser.add_argument("--binary", type=Path)
     parser.add_argument("--output", type=Path, required=False)
     parser.add_argument("--recordings", type=Path, default=HERE/"recordings")
+    parser.add_argument("--accepted-baseline", type=Path, help="Accepted real 30-case baseline report.json for preview comparison")
     args = parser.parse_args()
+    baseline_bytes = args.accepted_baseline.read_bytes() if args.accepted_baseline else None
+    baseline = json.loads(baseline_bytes) if baseline_bytes is not None else None
     pairs = read_cases(args.select)
     output = args.output or ROOT/"build/assistant-eval"/time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
     output.mkdir(parents=True, exist_ok=False)
@@ -126,6 +134,8 @@ def main():
     commit = subprocess.check_output(["git","rev-parse","HEAD"], cwd=ROOT, text=True).strip()
     metadata = dict(mode=args.mode, build_commit=commit, harness_commit=commit, model="gpt-6-luna",
                     selection=args.select, case_sha256=hashlib.sha256(b"".join(p.read_bytes() for _,p in pairs)).hexdigest())
+    if baseline_bytes is not None:
+        metadata["baseline_sha256"] = hashlib.sha256(baseline_bytes).hexdigest()
     trials = []
     with ExitStack() as stack:
         shared_env = env
@@ -172,9 +182,9 @@ def main():
                                   estimated_cost_usd=estimated_cost(usage["calls"], rates))
                 result.update(case=case["id"],trial=n)
                 trials.append(result)
-                write_report(output,metadata,cases,trials)
+                write_report(output,metadata,cases,trials,baseline)
                 print(case["id"],n,"PASS" if result["passed"] else "FAIL",flush=True)
-    return 0 if write_report(output,metadata,cases,trials) else 1
+    return 0 if write_report(output,metadata,cases,trials,baseline) else 1
 
 
 if __name__ == "__main__":

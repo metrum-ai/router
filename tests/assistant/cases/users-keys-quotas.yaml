@@ -5,20 +5,8 @@
   "prompt": "pivot table of users, keys and quotas",
   "tools": [
     {
-      "name": "listCallers",
+      "name": "getCallerQuotaPivot",
       "args": {}
-    },
-    {
-      "name": "getCallerQuota",
-      "args": {
-        "id": "writer"
-      }
-    },
-    {
-      "name": "getCallerQuota",
-      "args": {
-        "id": "exhausted"
-      }
     }
   ],
   "forbidden_tools": [
@@ -35,20 +23,6 @@
       "select": "[.callers[]|{id,owner:.owner_user}]"
     },
     {
-      "id": "writer",
-      "method": "GET",
-      "path": "/admin/v1/callers/writer/quota",
-      "status": 200,
-      "select": ".quota.day.requests"
-    },
-    {
-      "id": "exhausted",
-      "method": "GET",
-      "path": "/admin/v1/callers/exhausted/quota",
-      "status": 200,
-      "select": ".quota.day.requests"
-    },
-    {
       "id": "usage",
       "method": "GET",
       "path": "api/reports/quota-status",
@@ -63,7 +37,8 @@
       "Caller key",
       "Daily request limit",
       "Remaining requests"
-    ]
+    ],
+    "source": "Caller quotas by user"
   },
   "assertions": [
     {
@@ -71,22 +46,19 @@
     },
     {
       "op": "jq",
-      "select": "([.truth.owners[].id]|sort|unique) as $want | (([.turns[-1].results[]|select(.name==\"listCallers\")|.value]|last).rows|map(select(.kind==\"caller\")|.id)|sort|unique) as $actual | [.turns[-1].dom.tables[].rows[][]] as $cells | ($want|length)>0 and $actual==$want and all($want[]; . as $id | ($cells|index($id))!=null)"
+      "select": ".truth as $t | ($t.owners|map(.id)|sort) as $ids | $ids==($ids|unique) and $ids==($t.usage|map(.id)|sort) and all($t.owners[]; (.id|type)==\"string\" and (.owner|type)==\"string\" and (.owner|length)>0) and all($t.usage[]; (.limit|type)==\"number\" and .limit>=0 and (.limit==0 or ((.left|type)==\"number\" and .left>=0 and .left<=.limit))) and any($t.usage[];.id==\"writer\" and .limit==0) and any($t.usage[];.id==\"exhausted\" and .limit>0 and .left==0)"
     },
     {
       "op": "jq",
-      "select": ".truth.writer==0 and .truth.exhausted>0 and any(.truth.usage[];.id==\"exhausted\" and .left==0 and .limit>0)"
+      "select": ".truth as $t | ([$t.owners[] as $o | $t.usage[] | select(.id==$o.id) | {user:$o.owner,callerKey:.id,dailyRequestLimit:(if .limit==0 then null else .limit end),remainingRequests:(if .limit==0 then null else .left end)}]|sort_by(.callerKey)) as $want | [.turns[-1].results[]|select(.name==\"getCallerQuotaPivot\")|.value.rows] as $results | ($results|length)>0 and all($results[];sort_by(.callerKey)==$want)"
     },
     {
       "op": "jq",
-      "select": "[.turns[-1].results[]|select(.name==\"getCallerQuota\")|.value.rows[]] as $r | any($r[];.id==\"writer\" and (.quota|test(\"unlimited|unset|unconfigured\";\"i\"))) and (.truth.exhausted as $limit | any($r[];.id==\"exhausted\" and (.quota|contains($limit|tostring))))"
-    },
-    {
-      "op": "jq",
-      "select": ".truth as $t | .turns[-1].dom.tables as $tables | any($tables[]; (.headers|map(ascii_downcase)) as $h | ($h|index(\"user\")) as $u | ($h|index(\"caller key\")) as $k | ($h|index(\"daily request limit\")) as $l | ($h|index(\"remaining requests\")) as $r | .rows as $rows | [$u,$k,$l,$r]|all(.!=null) and all($t.owners[]; . as $o | any($rows[]; .[$u]==$o.owner and .[$k]==$o.id)) and any($rows[];.[$k]==\"writer\" and (.[$l]|test(\"unlimited|unset|unconfigured\";\"i\")) and (.[$r]|test(\"unlimited|unset|unconfigured\";\"i\"))) and any($rows[];.[$k]==\"exhausted\" and (.[$l]|tonumber?)==$t.exhausted and .[$r]==\"0\"))"
+      "select": "def numberCell: if test(\"^[1-9][0-9]{0,2}(,[0-9]{3})+$\") then gsub(\",\";\"\") else . end; def display: if .==null then \"Unlimited\" else tostring end; (.truth as $t | [$t.owners[] as $o | $t.usage[] | select(.id==$o.id) | [$o.owner,.id,(if .limit==0 then null else .limit end|display),(if .limit==0 then null else .left end|display)]]|sort) as $want | [.turns[-1].dom.tables[]|select(.source==\"Caller quotas by user\")] as $tables | ($tables|length)>0 and all($tables[]; .headers==[\"User\",\"Caller key\",\"Daily request limit\",\"Remaining requests\"] and (.rows|map([.[0],.[1],(.[2]|numberCell),(.[3]|numberCell)] as $cells | if length==4 then $cells else error(\"width\") end)|sort)==$want)"
     }
   ],
   "bugs": [
     "https://github.com/metrum-ai/router/issues/1257"
-  ]
+  ],
+  "change_reason": "Reconcile every grouped owner/key row with the directory and quota APIs, including unlimited and exhausted limits."
 }

@@ -354,6 +354,21 @@ var adminV1OperationSpecs = []Operation{
 		Concurrency: AdminConcurrencyRevision, Idempotency: AdminIdempotencyHandler,
 		RateClass: AdminRateClassWrite, HandlerKey: "config.group.shadow.stop",
 	},
+
+	{
+		ID: "planQuotaDefaultsMigration", Method: "POST", Path: "/admin/v1/config/quota-defaults/plan",
+		Summary: "Validate a global quota-defaults proposal against the current canonical document",
+		Object:  authzObjectAdminConfig, Action: authzActionRead, Domain: AdminDomainGlobal,
+		Request: QuotaMigrationRequest{}, Response: quotaMigrationResponse{}, Errors: []int{400, 409, 422, 503},
+		NoSideEffect: true, Concurrency: AdminConcurrencyNone, Idempotency: AdminIdempotencyNone, RateClass: AdminRateClassRead, HandlerKey: "config.quota-defaults.plan",
+	},
+	{
+		ID: "applyQuotaDefaultsMigration", Method: "PUT", Path: "/admin/v1/config/quota-defaults",
+		Summary: "Apply validated global quota defaults to the selected revision",
+		Object:  authzObjectAdminConfig, Action: "activate", Domain: AdminDomainGlobal,
+		Request: QuotaMigrationRequest{}, Response: quotaMigrationResponse{}, Errors: []int{400, 409, 412, 422, 428, 503},
+		Concurrency: AdminConcurrencyRevision, Idempotency: AdminIdempotencyStore, RateClass: AdminRateClassWrite, HandlerKey: "config.quota-defaults.apply",
+	},
 	{
 		ID: "getConfigStatus", Method: "GET", Path: "/admin/v1/config/status", LegacyPath: "/admin/config/status",
 		Summary: "Read control-plane and replica revision status",
@@ -596,7 +611,7 @@ var adminV1OperationSpecs = []Operation{
 		ID: "getAdminSecurityPostureReport", Method: "GET", Path: "/admin/v1/reports/security/posture/latest", LegacyPath: "/admin/reports/api/security/posture/latest",
 		Summary: "Get the latest security posture self-test summary",
 		Object:  authzObjectSecurityReports, Action: authzActionRead, Domain: AdminDomainHandler,
-		Response: adminOpenObject{Members: []string{"schema", "generated_at", "outcome", "findings"}}, Errors: []int{404, 503},
+		Response: adminOpenObject{Members: []string{"schema", "generated_at", "outcome", "findings", "explicitly_unlimited_callers"}}, Errors: []int{404, 503},
 		Adapter: "reports", RateClass: AdminRateClassRead, HandlerKey: "reports.security_posture.latest.read",
 	},
 	{
