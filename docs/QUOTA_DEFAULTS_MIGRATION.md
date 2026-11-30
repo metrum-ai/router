@@ -87,3 +87,14 @@ previous release binary.
 Use `--canonical-export` only for the copy produced by offline export. This
 mode preserves unexpanded deployment references and validates for import
 without requiring the deployment credentials in the operator's process.
+
+## Online database migration
+
+Use `routerctl config migrate --quota-defaults --api --dry-run` with the same
+policy flags or usage report. The global config read permission permits planning.
+Inspect the returned plan and pass its exact `etag` (including the quotes)
+to `--if-match` with `--api --write` and identical proposal inputs.
+Applying requires global config activation permission. A stale revision
+requires another plan. A repeated migration with the same policy preserves
+the active revision. The operation response contains only the quota plan, set
+ID, ETag and revision.

@@ -6,6 +6,8 @@ package router
 import (
 	"errors"
 	"fmt"
+	"sort"
+	"strings"
 )
 
 // ResolvedCallerQuota describes an effective enforcement policy. Config.Callers
@@ -175,17 +177,21 @@ func (c *Config) resolveCallerQuotas() (map[string]ResolvedCallerQuota, error) {
 		}
 	}
 	effective := make(map[string]ResolvedCallerQuota, len(c.Callers))
+	var missing []string
 	for _, caller := range c.Callers {
 		r, err := c.ResolveCallerQuota(caller)
 		if errors.Is(err, errMissingCallerQuota) {
-			// Keep legacy callers usable until both migration entry points ship.
-			effective[caller.ID] = r
+			missing = append(missing, caller.ID)
 			continue
 		}
 		if err != nil {
 			return nil, fmt.Errorf("caller %q: %w", caller.ID, err)
 		}
 		effective[caller.ID] = r
+	}
+	if len(missing) > 0 {
+		sort.Strings(missing)
+		return nil, fmt.Errorf("%w for callers %s: set quota or run routerctl config migrate --quota-defaults", errMissingCallerQuota, strings.Join(missing, ", "))
 	}
 	return effective, nil
 }
