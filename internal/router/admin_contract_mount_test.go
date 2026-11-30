@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -1634,7 +1635,12 @@ func newAdminV1DBHarness(t *testing.T) *adminV1DBHarness {
 // newAdminV1DBHarnessWith mounts the DB harness with extra handler bindings.
 func newAdminV1DBHarnessWith(t *testing.T, extraHandlers map[string]http.HandlerFunc) *adminV1DBHarness {
 	t.Helper()
-	db := configAdminTestDB(t)
+	return newAdminV1DBHarnessForDB(t, configAdminTestDB(t), extraHandlers)
+}
+
+func newAdminV1DBHarnessForDB(t *testing.T, db *gorm.DB, extraHandlers map[string]http.HandlerFunc) *adminV1DBHarness {
+	t.Helper()
+
 	harness := &adminV1DBHarness{db: db, mux: http.NewServeMux(), authorize: &fakeAuthorizer{deny: map[string]bool{}}}
 	registry, err := AdminV1DefaultRegistry()
 	if err != nil {
@@ -2005,5 +2011,35 @@ func TestAdminV1UnrecordedHandlerGateCallsAuthorizer(t *testing.T) {
 	}
 	if forceCalls != 0 {
 		t.Fatalf("the handler repeated a decision the mount already took (%d extra calls)", forceCalls)
+	}
+}
+
+func TestAdminV1EffectiveQuotaReadsAgree(t *testing.T) {
+	raw := strings.Replace(configAdminTestYAML, "  quota_defaults: {unlimited: true}\n", "", 1)
+	raw = strings.Replace(raw, "  listen:", "  quota_defaults: {day: {requests: 70}, lifetime_tokens: 10000}\n  listen:", 1)
+	raw = strings.Replace(raw, "    owner_user: alice", "    quota: {month: {tokens: 800}}\n    owner_user: alice", 1)
+	h := newAdminV1DBHarnessForDB(t, configAdminTestDBWithYAML(t, raw), nil)
+	read := func(path string, out any) {
+		t.Helper()
+		rec := h.do(t, http.MethodGet, path, nil, nil)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s HTTP %d: %s", path, rec.Code, rec.Body)
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), out); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var list callerAdminPublicListResponse
+	read("/admin/v1/callers", &list)
+	var quota callerQuotaReadResponse
+	read("/admin/v1/callers/alice/quota", &quota)
+	if len(list.Callers) != 1 || list.Callers[0].ID != "alice" || list.Callers[0].EffectiveQuota == nil || !reflect.DeepEqual(*list.Callers[0].EffectiveQuota, quota.EffectiveQuota) {
+		t.Fatal("directory and quota operation disagree")
+	}
+	policy := quota.EffectiveQuota
+	if quota.Quota != policy.Quota || policy.Quota.Day.Requests != 70 || policy.Quota.Month.Tokens != 800 || policy.Quota.LifetimeTokens != 10000 || policy.Quota.Unlimited || policy.Source != "key" || policy.Scope != "alice" ||
+		policy.Origins["day.requests"] != (QuotaOrigin{Source: "global_default", Scope: "global"}) ||
+		policy.Origins["month.tokens"] != (QuotaOrigin{Source: "key", Scope: "alice"}) {
+		t.Fatalf("incorrect effective quota: %+v", policy)
 	}
 }
