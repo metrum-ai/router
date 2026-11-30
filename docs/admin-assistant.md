@@ -37,3 +37,14 @@ The same signed-in subject, identity source and domain can review and confirm th
 Console input forms use schema version 1 of the independent `assistant-inputs` migration. An authenticated browser retrieves its forms at `GET /admin/api/assistant/forms`. Submitting or cancelling uses a fresh same-origin CSRF token. Submission stores a proposal bound to the configuration revision at form creation. A separate browser confirmation applies it through the mounted admin operation. The owner, issuer, login mechanism, domain and runtime scope must match on restore. Forms expire after at most five minutes.
 
 Provider credentials use an environment variable or secret reference provisioned on the router host. Secret controls are private browser inputs. Durable forms accept references only and never send secret values to the model.
+
+### Conversation storage
+
+When the assistant is enabled, the router prepares the dedicated
+`assistant-conversations` migration scope. With validate-only policy, explicitly
+apply that scope before enabling the assistant. The authenticated thread endpoint
+isolates each subject and domain. Deleting the thread requires a valid console
+CSRF token and removes its transcript and backend checkpoint. The idle retention
+default is 168 hours. Usage reports and exports exclude the conversation tables.
+A full database backup includes them; rotate or expire backup copies according
+to the operator's retention policy after purging live data.

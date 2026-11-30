@@ -4181,6 +4181,12 @@ func (s *usageStore) runRetentionJob(opts RetentionStatusOptions) (RetentionStat
 		mode = "status"
 	}
 	result := RetentionStatusResult{Status: "completed", StartedAt: now, CompletedAt: now}
+	if !dryRun && s.db.Migrator().HasTable(&assistantConversation{}) {
+		err := purgeIdleConversations(s.db, now)
+		if err != nil {
+			return result, err
+		}
+	}
 	err := s.db.Transaction(func(tx *gorm.DB) error {
 		policy, err := ensureActiveRetentionPolicy(tx, cfg, now)
 		if err != nil {
