@@ -3,6 +3,12 @@
 admin:
   enabled: false
 server:
+  quota_defaults:
+    day: {requests: 1000, tokens: 4000000}
+    month: {requests: 31000, tokens: 80000000}
+    lifetime_tokens: 400000000
+    soft_pct: 80
+    key_soft_pct: 90
   listen: 127.0.0.1:8080
   default_model_group: summary
   identifiers: {mode: passthrough}
