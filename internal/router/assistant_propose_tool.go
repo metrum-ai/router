@@ -107,6 +107,7 @@ var (
 
 // consoleProposalTurn keeps discovery and dispatch tied to the same authenticated run.
 type consoleProposalTurn struct {
+	registryOps []string
 	inputOps    []string
 	event       func(string, map[string]any)
 	service     *Service
@@ -127,6 +128,11 @@ func (s *Service) newConsoleProposalTurn(r *http.Request, sub adminAuthSubject) 
 	}
 	turn := &consoleProposalTurn{service: s, request: r, subject: sub, tools: make(map[string]bool)}
 	var defs []any
+	turn.registryOps = s.assistantRegistryProposals(r, sub, registry)
+	if len(turn.registryOps) > 0 {
+		defs = append(defs, assistantRegistryProposalDefinition(turn.registryOps, registry))
+		turn.tools[assistantRegistryProposalTool] = true
+	}
 	turn.inputOps = s.assistantInputOperations(r, sub, registry)
 	if len(turn.inputOps) > 0 {
 		defs = append(defs, assistantInputDefinition(turn.inputOps))
@@ -207,7 +213,13 @@ func (t *consoleProposalTurn) prepare(name, raw string) error {
 			return invalidToolArgs
 		}
 	}
-	proposal, err := t.service.assistantPrepareProposal(t.request, t.subject, name, []byte(raw))
+	var proposal consoleWriteProposal
+	var err error
+	if name == assistantRegistryProposalTool {
+		proposal, err = t.service.prepareRegistryProposal(t.request, t.subject, t.registryOps, []byte(raw))
+	} else {
+		proposal, err = t.service.assistantPrepareProposal(t.request, t.subject, name, []byte(raw))
+	}
 	if err == nil {
 		t.emit(proposal)
 	}

@@ -74,7 +74,8 @@ export function ConfirmationCard({ proposal }: { proposal: WriteProposal }) {
         body: cancel ? undefined : JSON.stringify({ proposal_id: proposal.id, confirmation: typed }),
       }), signal);
       if (!response.ok) throw new AssistantHTTPError(response.status);
-      if (!cancel && proposal.operation === "issueCaller" && response.status === 201) {
+      if (!cancel && ((proposal.operation === "issueCaller" && response.status === 201) ||
+          (proposal.operation === "rotateCaller" && response.status === 200))) {
         const body = await response.text();
         if (body) {
           const { token } = JSON.parse(body);

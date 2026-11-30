@@ -51,6 +51,24 @@ async function run() {
     await expect(quota).toContainText("743");
     await quota.getByRole("button",{name:"Confirm change"}).click();
     await expect(quota.getByRole("status")).toHaveText("Change applied.");
+    await ask(first,"Please rotate the caller");
+    const rotation = first.getByRole("region",{name:"Proposed change"}).filter({hasText:"rotateCaller"});
+    const rotate = rotation.getByRole("button",{name:"Confirm change"});
+    await expect(rotate).toBeDisabled();
+    await rotation.getByLabel("Destructive confirmation").fill("POST /admin/v1/callers/alice/rotate");
+    await rotate.click();
+    // Never serialize a credential or a credential-containing element into a test failure.
+    try {
+      const token = first.getByRole("complementary",{name:"Issued caller token"});
+      await token.waitFor();
+      if (!await token.locator("code").evaluate(el => {
+        const transcript = document.querySelector('[role="log"]');
+        return transcript && el.textContent.startsWith("rtr_") && !transcript.textContent.includes(el.textContent);
+      })) throw Error();
+      await token.getByRole("button",{name:"Dismiss token"}).click();
+      await second.reload();
+      if (await second.getByLabel("Issued caller token").count()) throw Error();
+    } catch { throw Error("One-time rotation delivery failed"); }
     await ask(first,"Please revoke the caller");
     const revoke = first.getByRole("region",{name:"Proposed change"}).filter({hasText:"revokeCaller"});
     await expect(revoke).toBeVisible({timeout:30000});
@@ -64,6 +82,7 @@ async function run() {
     await expect(revoke.getByRole("status")).toHaveText("Change applied.");
     await ask(first,"Please issue a caller");
     await pending.getByLabel("Owner user").fill("alice");
+    await pending.getByLabel("Key slug").fill("browser-issue");
     await pending.getByLabel("Allowed model groups").selectOption("agent-default");
     await pending.getByRole("button",{name:"Review change"}).click();
     const issue = first.getByRole("region",{name:"Proposed change"}).filter({hasText:"issueCaller"});

@@ -196,7 +196,7 @@ func (s *Service) runAssistantModelWithTools(ctx context.Context, cfg AssistantC
 				if json.Unmarshal(turn.ToolCalls[0], &call) != nil || call.Type != "function" || call.ID == "" || len(call.ID) > 128 || len(call.Function.Name) > 64 {
 					return "", errAssistantModel
 				}
-				if assistantProposalOperation(call.Function.Name) != "" {
+				if assistantProposalOperation(call.Function.Name) != "" || call.Function.Name == assistantRegistryProposalTool {
 					if writeTurn == nil || (round == 1 && (call.Function.Name != proposeCallerQuota || writeTurn.quotaCaller == "")) {
 						return "", errAssistantInput
 					}

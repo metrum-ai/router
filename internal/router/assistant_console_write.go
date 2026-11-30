@@ -318,7 +318,7 @@ func (s *Service) prepareConsoleWrite(r *http.Request, sub adminAuthSubject, ope
 	}
 	op, ok := registry.Lookup(operationID)
 	policy := assistantOperationPolicies[operationID]
-	if !ok || policy.Class != assistantPropose || !adminOperationMutates(op) || op.Concurrency != AdminConcurrencyRevision || (op.SensitiveResponse != (op.ID == "issueCaller")) {
+	if !ok || op.ETagSource != AdminETagConfig || policy.Class != assistantPropose || !adminOperationMutates(op) || op.Concurrency != AdminConcurrencyRevision || (op.SensitiveResponse != (consoleCredentialStatus(op.ID) != 0)) {
 		return empty, "", forbiddenTool
 	}
 	path, ok := formWritePath(op, params)
@@ -381,10 +381,24 @@ func (s *Service) prepareConsoleWrite(r *http.Request, sub adminAuthSubject, ope
 	return p, scoped.domain, nil
 }
 
+// Only these mounted success responses can deliver a credential to the
+// confirming browser. Other operations discard the internal response body.
+func consoleCredentialStatus(operation string) int {
+	switch operation {
+	case "issueCaller":
+		return http.StatusCreated
+	case "rotateCaller":
+		return http.StatusOK
+	default:
+		return 0
+	}
+}
+
 type consoleWriteOutcome struct {
-	header http.Header
-	status int
-	issued *bytes.Buffer
+	credentialStatus int
+	header           http.Header
+	status           int
+	issued           *bytes.Buffer
 }
 
 func (w *consoleWriteOutcome) Header() http.Header { return w.header }
@@ -395,7 +409,7 @@ func (w *consoleWriteOutcome) WriteHeader(status int) {
 }
 func (w *consoleWriteOutcome) Write(data []byte) (int, error) {
 	w.WriteHeader(200)
-	if w.issued != nil && w.status == http.StatusCreated {
+	if w.issued != nil && w.status == w.credentialStatus {
 		return w.issued.Write(data)
 	}
 	return len(data), nil
@@ -484,8 +498,8 @@ func (s *Service) handleConsoleWriteApply(w http.ResponseWriter, r *http.Request
 	internal.Header.Set("Content-Type", "application/json")
 	internal.Header.Set("If-Match", p.ETag)
 	internal.Header.Set("Idempotency-Key", entry.ReplayKey)
-	result := consoleWriteOutcome{header: make(http.Header)}
-	if p.Operation == "issueCaller" {
+	result := consoleWriteOutcome{header: make(http.Header), credentialStatus: consoleCredentialStatus(p.Operation)}
+	if result.credentialStatus != 0 {
 		result.issued = new(bytes.Buffer)
 		defer func() { clear(result.issued.Bytes()) }()
 	}
@@ -511,7 +525,7 @@ func (s *Service) handleConsoleWriteApply(w http.ResponseWriter, r *http.Request
 			return
 		}
 	}
-	if result.issued != nil && result.status == http.StatusCreated {
+	if result.issued != nil && result.status == result.credentialStatus {
 		var issued struct {
 			Token string `json:"token"`
 		}

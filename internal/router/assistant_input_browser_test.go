@@ -73,7 +73,10 @@ func TestMountedAssistantInputBrowser(t *testing.T) {
 		default:
 			name, args := "request_input", `{"operation":"updateCallerQuota","params":{"id":"alice"},"fields":["quota.day.requests"]}`
 			if strings.Contains(question, "issue a caller") {
-				args = `{"operation":"issueCaller","params":{"project":"search","environment":"dev"},"fields":["owner_user","allow"]}`
+				args = `{"operation":"issueCaller","params":{"project":"search","environment":"dev"},"fields":["owner_user","allow","key_slug"]}`
+			}
+			if strings.Contains(question, "rotate") {
+				name, args = "propose_change", `{"operation":"rotateCaller","params":{"id":"alice"}}`
 			}
 			if strings.Contains(question, "revoke") {
 				name, args = "proposeCallerRevocation", `{"id":"alice"}`
@@ -89,7 +92,7 @@ func TestMountedAssistantInputBrowser(t *testing.T) {
 	s, _ := newMountedConsoleFixtureWithConfig(t, func(c string) string {
 		c = strings.Replace(c, "allow_console_writes: true", "allow_console_writes: true, base_url: "+model.URL+"/v1, timeout: 90s", 1)
 		c = strings.Replace(c, "      policy:\n", "      policy:\n        - \"p, basic:admin, search/dev, admin:reports, read\"\n        - \"p, basic:other, search/dev, admin:reports, read\"\n", 1)
-		c = strings.Replace(c, "update|revoke", "update|revoke|issue\"\n        - \"p, basic:admin, *, admin:config, read", 1)
+		c = strings.Replace(c, "update|revoke", "update|revoke|issue|rotate\"\n        - \"p, basic:admin, *, admin:config, read", 1)
 		return strings.Replace(c, "basic:other, search/dev, admin:quotas, read|write", "basic:other, search/dev, admin:quotas, read", 1)
 	})
 	server := httptest.NewServer(s.Handler())

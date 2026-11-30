@@ -31,6 +31,10 @@ func TestAssistantInputToolMounted(t *testing.T) {
 	if !reflect.DeepEqual(allowed, []string{"updateCallerQuota"}) {
 		t.Fatalf("unexpected operations %v", allowed)
 	}
+	definition, err := json.Marshal(assistantInputDefinition(allowed))
+	if err != nil || strings.Contains(string(definition), "issueCaller") || strings.Contains(string(definition), "putProvider") {
+		t.Fatal("tool instructions included unauthorized operations")
+	}
 	args := json.RawMessage(`{"operation":"updateCallerQuota","params":{"id":"alice"},"fields":["quota.day.requests"]}`)
 	ctx, cancel := context.WithTimeout(r.Context(), 7*time.Second)
 	defer cancel()

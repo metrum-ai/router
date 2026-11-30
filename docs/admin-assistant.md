@@ -28,7 +28,7 @@ A successful aggregate read returns a turn-local `toolCallId`. In its follow-up 
 
 ## Confirmed caller changes
 
-Set `server.admin_reports.assistant.allow_console_writes: true` to enable confirmed changes in a database-backed console. The default is false. This is the only control-plane write path for browser sessions. A signed-in Basic or OIDC operator needs assistant use and the target operation grant. The assistant prepares caller edits (model groups, rates and descriptive labels), quota changes or revocations. Review the exact method, resource, body and revision before confirming. For revocation, type the displayed phrase exactly.
+Set `server.admin_reports.assistant.allow_console_writes: true` to enable confirmed changes in a database-backed console. The default is false. This is the only control-plane write path for browser sessions. A signed-in Basic or OIDC operator needs assistant use and the target operation grant. The assistant prepares caller edits (model groups, rates and descriptive labels), quota changes or revocations. Review the exact method, resource, body and revision before confirming. For rotation or revocation, type the displayed phrase exactly.
 
 The router saves the reviewed operation, canonical body, target domain, revision and idempotency key in the usage database. With a deployment migration job, run `metrum-ai-router-migrate --scope assistant-approvals --action apply --config <bootstrap.yaml>` before enabling console writes. The auto-safe usage migration policy provisions the optional table when console writes are enabled.
 
@@ -38,6 +38,6 @@ Console input forms use schema version 2 of the independent `assistant-inputs` m
 
 In the conversation, the form shows the current values and identifies suggestions separately. Choose **Review change** to prepare a proposal or **Cancel form** to end the request. If a field fails validation, the form focuses the first invalid field. Reopening the console with the same identity restores the form and its current state.
 
-To issue a caller, specify its project and environment, then fill in the owner and allowed model groups. Issuance requires the target caller issue grant and permission to read the model group catalog. After confirmation, save the token from the one-time notice in your credential store before dismissing it. Reloading the console or retrying the confirmation cannot recover it. If delivery was interrupted, use the authorized caller rotation operation to obtain a replacement.
+To issue a caller, specify its project and environment, then fill in the owner and allowed model groups. Issuance requires the target caller issue grant and permission to read the model group catalog. After confirmation, save the token from the one-time notice in your credential store before dismissing it. Reloading the console or retrying the confirmation cannot recover it. If delivery was interrupted, check the caller before requesting rotation. Rotation requires the caller rotate grant in the target domain. Confirming rotation invalidates the previous credential and shows its replacement once in the confirming browser.
 
 Provider credentials use an environment variable or secret reference provisioned on the router host. Secret controls are private browser inputs. Durable forms accept references only and never send secret values to the model.
