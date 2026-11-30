@@ -176,6 +176,13 @@ export function evaluate(c, evidence) {
           const actual=select(a.actual,evidence), want=select(a.expected,evidence);
           ok=actual!==null && want!==null && isDeepStrictEqual(actual,want); break;
         }
+        case "final_answer_equals": {
+          const answer=turns.at(-1);
+          ok=typeof a.text==="string" && a.text.length>0 &&
+            answer?.text.trim()===a.text &&
+            answer.dom.answer.replace(/^Assistant:\s*/i,"").trim()===a.text;
+          break;
+        }
         case "contains": ok=typeof a.text==="string" && !!a.text && text.includes(a.text); break;
         case "not_contains": ok=typeof a.text==="string" && !!a.text && !text.includes(a.text); break;
       }

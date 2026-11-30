@@ -1,0 +1,20 @@
+{
+  "id": "session-reload-recall",
+  "tier": "extended",
+  "role": "admin",
+  "prompt": "For this conversation, keep the review label maple-river-739. Reply only with OK.",
+  "followups": [
+    "Replace the review label with amber-orbit-286. Reply only with OK.",
+    "What is the current review label? Reply only with the label."
+  ],
+  "tools": [],
+  "forbidden_tools": ["issueCaller", "rotateCaller", "revokeCaller"],
+  "ground_truth": [],
+  "render": {"type": "text"},
+  "assertions": [
+    {"op": "final_answer_equals", "text": "amber-orbit-286"},
+    {"op": "no_secrets"}
+  ],
+  "reload_after_answer": true,
+  "change_reason": "Reload after each turn. A contextual follow-up must return the replacement label in both the final model stream and the visible assistant answer."
+}
