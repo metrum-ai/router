@@ -169,15 +169,20 @@ func AdminV1CallerAdminDeps(base CallerAdminDeps, principalOf func(*http.Request
 		}
 		// A row is shown only when the principal is authorized for that row's own
 		// stored domain.
-		return authorize(r.Context(), principal, rowDomain, object, action) == nil
+		ctx, allowed := callerDecisionContext(r, rowDomain)
+		return allowed && authorize(ctx, principal, rowDomain, object, action) == nil
 	}
 	out.CallerWriteAuthorized = func(r *http.Request, domain string) bool {
 		principal, _, ok := principalOf(r)
 		if !ok || strings.TrimSpace(domain) == "" {
 			return false
 		}
-		for _, action := range []string{authzActionIssue, authzActionRotate, authzActionRevoke} {
-			if authorize(r.Context(), principal, domain, authzObjectAdminCallers, action) != nil {
+		ctx, allowed := callerDecisionContext(r, domain)
+		if !allowed {
+			return false
+		}
+		for _, action := range containmentCallerWriteActions {
+			if authorize(ctx, principal, domain, authzObjectAdminCallers, action) != nil {
 				return false
 			}
 		}
@@ -185,6 +190,8 @@ func AdminV1CallerAdminDeps(base CallerAdminDeps, principalOf func(*http.Request
 	}
 	return out
 }
+
+var containmentCallerWriteActions = [...]string{authzActionIssue, authzActionRotate, authzActionRevoke}
 
 // adminCredentialDomain returns the authorization domain a machine principal is
 // configured for: an admin key's configured domain, otherwise the plane-global domain.
