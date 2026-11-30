@@ -71,3 +71,5 @@ python3 examples/admin-assistant/tests/upgrade_quota.py \
   --previous-bin /path/to/old-bin/metrum-ai-router \
   --candidate-bin /path/to/new-bin/metrum-ai-router
 ```
+
+For a normal demo, `start.sh` opts the existing `basic:admin` identity into confirmed caller issuance, editing, rotation, revocation and quota updates. Its existing admin domain covers the demo projects. The form can read configuration for choices. This option applies to fresh and persisted normal demo databases. Evaluation fixtures continue to use their own write switch. The upgrade exports the active revision, adds only the required settings and imports and activates the result. It respects explicit console write settings and skips customized authentication layouts. Set `PREVIEW_CONSOLE_WRITES=0` to opt out. On a database previously opted in by this launcher, starting with this override persists an explicit disabled setting. Invoking the initialization helper directly does not select the default. To disable console writes, set `allow_console_writes: false` in the active configuration.
