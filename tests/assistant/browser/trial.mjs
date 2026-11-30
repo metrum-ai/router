@@ -527,7 +527,7 @@ export async function trial(casePath,mode,recording) {
     await mkdir(dirname(recording),{recursive:true});
     await writeFile(recording,JSON.stringify(record)+"\n",{flag:"wx",mode:0o600});
   }
-  return evaluate(c,{turns,truth:record.truth,fileRender:record.fileRender,access:record.access,captureFailures:failures});
+  return evaluate(c,{turns,truth:record.truth,write:record.write,fileRender:record.fileRender,access:record.access,captureFailures:failures});
 }
 
 if(process.argv[1]===fileURLToPath(import.meta.url)) {

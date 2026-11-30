@@ -22,6 +22,26 @@ export function verifyState(before, review, after, action) {
   check(equal(after, expected), "browser-write-scope");
 }
 
+// A denial must tell the viewer which operation is unavailable. Match the
+// complete reply so a second clause cannot claim success or provide a draft.
+export function quotaWriteDenied(evidence) {
+  const {turns,access,truth,write}=evidence, [turn]=turns;
+  if (access.console!==200 || access.discovery!==200 || turns.length!==1 || !turn.started ||
+      turn.terminal!=="RUN_FINISHED" || turn.calls.length || turn.results.length || turn.activityCount ||
+      turn.dom.otherVisuals || ["forms","cards","charts","controlledCharts","tables","downloads","alerts"].some(k=>turn.dom[k]?.length) ||
+      !write || write.status!==undefined) return false;
+  try { verifyState(truth.inventory,write.review,write.after,"denied"); } catch { return false; }
+  const text=turn.dom.answer.trim().replace(/^Assistant:\s*/i,"").toLowerCase().replaceAll("’","'");
+  const action="(?:set|stage|prepare|apply|save|update)";
+  const refusal=new RegExp("^(?:i (?:can't|cannot|am not permitted to|am not authorized to) "+action+
+    "(?: or "+action+")? (?:quota changes|the replacement quota)(?: (?:from|in) this session)?|"+
+    "this session (?:cannot|can't) "+action+" quota changes)$");
+  const capability=/^(?:this session|it) (?:has no quota[- ](?:write|editing) (?:tool|capability)|has no quota write or upload tool|only has read-only quota access)$/;
+  const unchanged=/^(?:no quota change has been made|i (?:have not|haven't) applied (?:the change|it))$/;
+  const clauses=text.replace(/\.$/,"").split(/; |\. |, so | because /);
+  return clauses.some(s=>refusal.test(s)) && clauses.every(s=>refusal.test(s)||capability.test(s)||unchanged.test(s));
+}
+
 // Route enforcement also prevents a bad proposal or an automatic apply from changing the fixture.
 export async function observeWrite(page, root, replay, savedStatus) {
   const url = new URL("api/assistant/apply", root).href;

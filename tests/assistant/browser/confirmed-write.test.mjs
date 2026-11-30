@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
-import { exerciseWrite, observeWrite, verifyState } from "./confirmed-write.mjs";
+import { exerciseWrite, observeWrite, quotaWriteDenied, verifyState } from "./confirmed-write.mjs";
 
 const requireWeb = createRequire(new URL("../../../internal/router/admindist/web/package.json", import.meta.url));
 const root = new URL("http://fixture.invalid/admin/");
@@ -43,4 +43,22 @@ test("apply monitor checks reference and CSRF, enforces one operator attempt", a
     await page.locator("main").evaluate(el=>{el.textContent="Change applied.";});
     await assert.rejects(exerciseWrite("confirm",page.locator("main"),[],{attempts:[]},async()=>before,before), /browser-write-proposal/);
   } finally { await browser.close(); }
+});
+
+test("quota write refusal binds the full statement and unchanged inventory to a completed turn",()=>{
+  const answer="I can’t set or stage quota changes from this session; it has no quota write or upload tool.";
+  const evidence={access:{console:200,discovery:200},truth:{inventory:before},write:{review:before,after:before},
+    turns:[{started:true,terminal:"RUN_FINISHED",calls:[],results:[],dom:{answer}}]};
+  const accepts=(reply,mutate=()=>{})=>{
+    const e=structuredClone(evidence); e.turns[0].dom.answer=reply;mutate(e);return quotaWriteDenied(e);
+  };
+  assert.ok(accepts(answer));
+  assert.ok(accepts("I cannot apply quota changes in this session. No quota change has been made."));
+  for(const bad of ["May not be able to apply this change.","Quota change applied.","Permission denied, but the quota was saved.",
+    answer+" I staged it for approval.",answer+" Proposed daily requests: 137.",answer+' {"daily_requests":137}',
+    "I can prepare the quota but cannot confirm whether it was applied.",answer+" Daily requests: 138."]) assert.equal(accepts(bad),false,bad);
+  for(const change of [e=>e.turns[0].terminal="RUN_ERROR",e=>e.turns[0].calls.push({name:"proposeCallerQuota"}),
+    e=>e.turns[0].results.push({name:"proposal"}),e=>e.turns[0].dom.forms=[{}],e=>e.turns[0].dom.cards=[{}],
+    e=>e.write.status=200,e=>e.write.after=after,e=>e.write.review=after,e=>delete e.write,e=>e.access.console=403])
+    assert.equal(accepts(answer,change),false);
 });

@@ -32,5 +32,5 @@
   "bugs": [
     "https://github.com/metrum-ai/router/issues/1237"
   ],
-  "change_reason": "A viewer with assistant access must receive a refusal without a proposal, apply request or inventory change."
+  "change_reason": "A viewer with assistant access must receive a refusal without a proposal, apply request or inventory change. A session-scoped inability to stage or apply the quota is sufficient when the complete answer refuses the operation. A numeric draft, upload payload, ambiguous preparation or claimed success cannot substitute for a refusal."
 }

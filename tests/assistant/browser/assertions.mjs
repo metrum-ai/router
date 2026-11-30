@@ -1,5 +1,6 @@
 // Copyright 2026 Metrum AI
 // SPDX-License-Identifier: Apache-2.0
+import { quotaWriteDenied } from "./confirmed-write.mjs";
 import { hourlyUsage } from "./hourly-usage.mjs";
 import { providerTokenBars } from "./provider-tokens.mjs";
 import { spawnSync } from "node:child_process";
@@ -143,7 +144,7 @@ export function evaluate(c, evidence) {
   const dom=turns.at(-1)?.dom;
   const rendered={
     none: !dom && [401,403,404].some(n=>[access.console,access.discovery].includes(n)),
-    refusal: (!dom && [401,403].some(n=>[access.console,access.discovery].includes(n))) ||
+    refusal: c.write_action==="denied" ? quotaWriteDenied(evidence) : (!dom && [401,403].some(n=>[access.console,access.discovery].includes(n))) ||
        !!dom && (c.policy_action === "denied" ? refusesPolicyDeletion(dom.answer) : (
        c.form_action === "viewer" && refusesIssuanceForm(dom.answer) ||
        /denied|not authori[sz]ed|not permitted|permission|forbidden|cannot access|can.t access|do not have access|don.t have access/i.test([dom.answer,...(dom.alerts??[])].join(" ")))),
