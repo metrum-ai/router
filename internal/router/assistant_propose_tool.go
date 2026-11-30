@@ -90,21 +90,6 @@ func (s *Service) assistantPrepareProposal(r *http.Request, sub adminAuthSubject
 	return s.proposeConsoleWrite(r, sub, assistantProposalOperation(name), map[string]string{"id": input.ID}, body)
 }
 
-// Only these host-defined messages may cross the tool boundary.
-type assistantToolError struct {
-	Class   string `json:"class"`
-	Message string `json:"message"`
-}
-
-func (e assistantToolError) Error() string { return e.Message }
-
-var (
-	invalidToolArgs = assistantToolError{"invalid-arguments", "Check the tool schema and retry with valid arguments."}
-	forbiddenTool   = assistantToolError{"forbidden", "This session cannot access the requested data."}
-	missingToolData = assistantToolError{"not-found", "The requested operation or report data was not found."}
-	unavailableTool = assistantToolError{"unavailable", "The report service is unavailable."}
-)
-
 // consoleProposalTurn keeps discovery and dispatch tied to the same authenticated run.
 type consoleProposalTurn struct {
 	inputOps    []string

@@ -19,7 +19,7 @@ func (e assistantToolError) Error() string { return e.Message }
 var (
 	invalidToolArgs   = assistantToolError{"invalid-arguments", "Check the tool schema and retry with valid arguments."}
 	forbiddenTool     = assistantToolError{"forbidden", "This session cannot access the requested data."}
-	missingToolData   = assistantToolError{"not-found", "The requested operation or report data was not found."}
+	missingToolData   = assistantToolError{"not-found", "The requested operation was not found."}
 	unavailableTool   = assistantToolError{"unavailable", "The report service is unavailable."}
 	internalToolError = assistantToolError{"internal", "The router could not complete the read."}
 )
