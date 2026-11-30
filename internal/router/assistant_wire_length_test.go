@@ -68,17 +68,46 @@ exec "$TEST_NODE" "$TEST_CLI" "$@"
 					t.Error("wrong operator credential")
 				}
 				var req struct {
-					Max   int `json:"max_output_tokens"`
-					Input []struct {
-						Type   string
-						CallID string `json:"call_id"`
-						Output string
+					Instructions string
+					Max          int `json:"max_output_tokens"`
+					Input        []struct {
+						Role    string
+						Content json.RawMessage
+						Type    string
+						CallID  string `json:"call_id"`
+						Output  string
 					}
 					Tools []json.RawMessage
 				}
 				if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 					t.Error(err)
 					return
+				}
+				if complete && observed == 1 {
+					trusted := req.Instructions
+					var history []string
+					for _, item := range req.Input {
+						switch item.Role {
+						case "system", "developer":
+							trusted += string(item.Content)
+						case "user", "assistant":
+							var value string
+							if json.Unmarshal(item.Content, &value) != nil {
+								var parts []struct{ Text string }
+								if err := json.Unmarshal(item.Content, &parts); err != nil {
+									t.Error(err)
+									return
+								}
+								for _, part := range parts {
+									value += part.Text
+								}
+							}
+							history = append(history, item.Role+"="+value)
+						}
+					}
+					if !strings.Contains(trusted, assistantFollowupInstruction) || strings.Join(history, "|") != "user=Use the previous calendar week.|assistant=The count was seven.|user=Show another measure for that period." {
+						t.Error("follow-up instruction or scoped conversation history missing from provider input")
+					}
 				}
 				caps := []int{96, 95, 32}
 				if complete {
@@ -157,7 +186,11 @@ exec "$TEST_NODE" "$TEST_CLI" "$@"
 			}
 			s := Service{instanceBaseDir: root, httpClient: upstream.Client()}
 			var reply strings.Builder
-			used, err := s.runAssistantTurn(t.Context(), cfg, []assistantMessage{{"user", "Hello"}}, tools, func(name string, args json.RawMessage) (any, error) {
+			history := []assistantMessage{{"user", "Hello"}}
+			if complete {
+				history = []assistantMessage{{"user", "Use the previous calendar week."}, {"assistant", "The count was seven."}, {"user", "Show another measure for that period."}}
+			}
+			used, err := s.runAssistantTurn(t.Context(), cfg, history, tools, func(name string, args json.RawMessage) (any, error) {
 				called++
 				if name != toolName {
 					t.Error("unexpected tool call")

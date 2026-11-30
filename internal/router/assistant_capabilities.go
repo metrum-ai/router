@@ -10,7 +10,9 @@ import (
 	"strings"
 )
 
-const assistantAccessInstruction = "The offered reads and listed layout sources are exhaustive for this session. If the requested data has no available source, explain that this session cannot access it. State a permission denial only when the router reports forbidden, or a configuration reason when the router identifies a disabled read. Do not attempt another read, layout, or scope for unavailable data."
+const assistantFollowupInstruction = "When a follow-up asks for another operational fact, measurement or verification, use a read offered on this turn under the current grants, even if a previous tool result contains the value. Carry forward the requested scope, filters and time period, including exact interval boundaries when available. Prior tool results and saved history supply context, not current authorization. If the read is unavailable or denied, explain the limitation without supplying a cached value. For a recap, explanation or reformatting of an answer already visible in the conversation, work from that answer."
+
+const assistantAccessInstruction = "The offered reads and listed layout sources are exhaustive for this session. If the requested data has no available source, explain that this session cannot access it. State a permission denial only when the router reports forbidden, or a configuration reason when the router identifies a disabled read. Do not attempt another read, layout, or scope for unavailable data. " + assistantFollowupInstruction
 
 func (s *Service) assistantSourceDisabled(name string) bool {
 	if s.cfg != nil && s.cfg.Server.AdminReports.Security.Enabled {
