@@ -6,20 +6,18 @@ package router
 import (
 	"bytes"
 	"context"
-	"crypto/hmac"
 	"crypto/rand"
-	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"io"
 	"net/http"
 	"regexp"
 	"strings"
-	"sync"
 	"time"
 )
 
 type consoleWriteProposal struct {
+	State       string          `json:"state,omitempty"`
 	ID          string          `json:"proposal_id"`
 	Operation   string          `json:"operation_id"`
 	Method      string          `json:"method"`
@@ -30,21 +28,10 @@ type consoleWriteProposal struct {
 	Phrase      string          `json:"confirmation_text"`
 }
 type consoleWriteBinding struct {
-	subject, source, domain, credential string
-	session                             [32]byte
-}
-type consoleWriteEntry struct {
-	proposal     consoleWriteProposal
-	owner        consoleWriteBinding
-	targetDomain string
-	expires      time.Time
-	key          string
+	subject, source, issuer, domain, credential string
 }
 type consoleWriteRuntime struct {
-	cookieKey [32]byte
-	mux       *http.ServeMux
-	mu        sync.Mutex
-	entries   map[string]consoleWriteEntry
+	mux *http.ServeMux
 }
 type consoleDispatchKey struct{}
 type consoleDispatch struct {
@@ -66,12 +53,34 @@ func (s *Service) validConsoleDecision(ctx context.Context, p Principal, domain 
 	return ok && p.Kind == "console" && p == d.actor && d.svc == s && domain == d.targetDomain
 }
 func (s *Service) mountConsoleWrites() error {
+	if s.usage == nil || s.configControlPlane == nil {
+		return nil
+	}
+	runner, err := newApprovalRunner(s.usage.db)
+	if err != nil {
+		return err
+	}
+	if s.cfg.Server.UsageDB.MigrationPolicy == usageDBMigrationPolicyAutoSafe {
+		if err := runner.ApplyPending("router-startup"); err != nil {
+			return err
+		}
+	}
+	status, err := runner.StatusReadOnly()
+	if err != nil || status.State != "current" || !status.Compatible {
+		return nil
+	}
+	if err := verifyApprovalTable(s.usage.db); err != nil {
+		return nil
+	}
+	// Independent replicas must share the admin replay record as well as the proposal.
+	store, _ := s.adminIdempotencyStore()
+	if _, durable := store.(*sqlAdminIdempotencyStore); !durable {
+		return nil
+	}
 	mux := http.NewServeMux()
 	if err := s.MountAdminV1(mux, consoleWriteAuthenticator{s}, s.Authorize); err != nil {
 		return err
 	}
-	rand.Read(s.consoleWrites.cookieKey[:])
-	s.consoleWrites.entries = make(map[string]consoleWriteEntry)
 	s.consoleWrites.mux = mux
 	return nil
 }
@@ -83,59 +92,28 @@ func (s *Service) consoleWriteEnabled() bool {
 	return cfg != nil && cfg.Server.AdminReports.Enabled && cfg.Server.AdminReports.Assistant.Enabled && cfg.Server.AdminReports.Assistant.AllowConsoleWrites
 }
 
-const consoleBindingCookie = "router_console_session"
-
 func consoleRandomID() string { var v [32]byte; rand.Read(v[:]); return hex.EncodeToString(v[:]) }
-func (s *Service) basicConsoleMAC(nonce string, sub adminAuthSubject) []byte {
-	mac := hmac.New(sha256.New, s.consoleWrites.cookieKey[:])
-	for _, part := range []string{nonce, sub.subject, sub.domain, sub.credentialID} {
-		mac.Write([]byte(part))
-		mac.Write([]byte{0})
-	}
-	return mac.Sum(nil)
-}
-func (s *Service) validBasicConsoleCookie(value string, sub adminAuthSubject) bool {
-	nonce, signature, ok := strings.Cut(value, ".")
-	if !ok || len(nonce) != 64 {
-		return false
-	}
-	sig, err := hex.DecodeString(signature)
-	return err == nil && hmac.Equal(sig, s.basicConsoleMAC(nonce, sub))
-}
-func (s *Service) setConsoleBindingCookie(w http.ResponseWriter, r *http.Request, prefix string, sub adminAuthSubject) {
-	if s.consoleWrites.mux == nil {
-		return
-	}
-	if c, err := r.Cookie(consoleBindingCookie); err == nil && s.validBasicConsoleCookie(c.Value, sub) {
-		return
-	}
-	nonce := consoleRandomID()
-	value := nonce + "." + hex.EncodeToString(s.basicConsoleMAC(nonce, sub))
-	http.SetCookie(w, &http.Cookie{Name: consoleBindingCookie, Value: value, HttpOnly: true, Secure: requestIsHTTPS(r, s.cfg.Server.AdminAuth.Basic.TrustedProxyCIDRs), SameSite: http.SameSiteStrictMode, Path: prefix})
-}
 func (s *Service) consoleBinding(r *http.Request, sub adminAuthSubject) (consoleWriteBinding, bool) {
 	if !s.consoleWriteEnabled() || sub.subject == "" || sub.domain == "" || sub.principal != nil || r.Header.Get("X-API-Key") != "" || bearerTokenFromRequest(r) != "" {
 		return consoleWriteBinding{}, false
 	}
-	name := consoleBindingCookie
 	switch sub.source {
 	case "basic":
+		if _, _, ok := r.BasicAuth(); !ok {
+			return consoleWriteBinding{}, false
+		}
 	case "oidc_session":
 		if s.adminSession == nil {
 			return consoleWriteBinding{}, false
 		}
-		name = s.adminSession.cookieName()
+		cookie, err := r.Cookie(s.adminSession.cookieName())
+		if err != nil || cookie.Value == "" {
+			return consoleWriteBinding{}, false
+		}
 	default:
 		return consoleWriteBinding{}, false
 	}
-	cookie, err := r.Cookie(name)
-	if err != nil || cookie.Value == "" {
-		return consoleWriteBinding{}, false
-	}
-	if sub.source == "basic" && !s.validBasicConsoleCookie(cookie.Value, sub) {
-		return consoleWriteBinding{}, false
-	}
-	return consoleWriteBinding{sub.subject, sub.source, sub.domain, sub.credentialID, sha256.Sum256([]byte(cookie.Value))}, true
+	return consoleWriteBinding{subject: sub.subject, source: sub.source, issuer: sub.issuer, domain: sub.domain, credential: sub.credentialID}, true
 }
 
 var consoleResourceID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$`)
@@ -347,21 +325,9 @@ func (s *Service) proposeConsoleWrite(r *http.Request, sub adminAuthSubject, ope
 	if p.Destructive {
 		p.Phrase = op.Method + " " + path
 	}
-	now := time.Now()
-	w := &s.consoleWrites
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	for id, e := range w.entries {
-		if !e.expires.After(now) {
-			delete(w.entries, id)
-		}
-	}
-	if len(w.entries) >= 1024 {
+	if err := s.saveApproval(r, owner, scoped.domain, p); err != nil {
 		return empty, unavailableTool
 	}
-	stored := p
-	stored.Body = bytes.Clone(p.Body)
-	w.entries[p.ID] = consoleWriteEntry{stored, owner, scoped.domain, now.Add(5 * time.Minute), consoleRandomID()}
 	return p, nil
 }
 
@@ -410,21 +376,51 @@ func (s *Service) handleConsoleWriteApply(w http.ResponseWriter, r *http.Request
 		w.WriteHeader(400)
 		return
 	}
-	rt := &s.consoleWrites
-	rt.mu.Lock()
-	entry, exists := rt.entries[input.ID]
-	rt.mu.Unlock()
-	if !exists || entry.owner != owner || !time.Now().Before(entry.expires) {
+	if s.usage == nil {
+		w.WriteHeader(503)
+		return
+	}
+	var entry consoleApproval
+	q := s.ownedApprovals(r, owner).Where("id = ? AND expires > ?", input.ID, time.Now().UnixMilli())
+	resultRow := q.Limit(1).Find(&entry)
+	if resultRow.Error != nil {
+		w.WriteHeader(503)
+		return
+	}
+	if resultRow.RowsAffected != 1 || entry.State == "canceled" {
 		w.WriteHeader(404)
 		return
 	}
-	p := entry.proposal
+	reg, err := s.adminV1ProductionRegistry()
+	if err != nil {
+		w.WriteHeader(503)
+		return
+	}
+	p, allowed := s.reviewApproval(r, sub, entry, reg)
+	if !allowed {
+		w.WriteHeader(403)
+		return
+	}
+
 	if *input.Confirmation != p.Phrase {
 		w.WriteHeader(400)
 		return
 	}
+	if entry.State == "confirmed" || entry.State == "stale" {
+		w.WriteHeader(entry.Status)
+		return
+	}
+	claimed, err := s.claimApproval(r, owner, entry.ID)
+	if err != nil {
+		w.WriteHeader(503)
+		return
+	}
+	if !claimed {
+		w.WriteHeader(409)
+		return
+	}
 	actor := Principal{Kind: "console", Subject: owner.subject, Issuer: owner.source, CredentialID: owner.credential, consoleDomain: owner.domain}
-	ctx := context.WithValue(r.Context(), consoleDispatchKey{}, consoleDispatch{s, actor, p.Method, p.Path, entry.targetDomain})
+	ctx := context.WithValue(r.Context(), consoleDispatchKey{}, consoleDispatch{s, actor, p.Method, p.Path, entry.TargetDomain})
 	internal, err := http.NewRequestWithContext(ctx, p.Method, p.Path, bytes.NewReader(p.Body))
 	if err != nil {
 		w.WriteHeader(500)
@@ -433,12 +429,29 @@ func (s *Service) handleConsoleWriteApply(w http.ResponseWriter, r *http.Request
 	internal.RemoteAddr = r.RemoteAddr
 	internal.Header.Set("Content-Type", "application/json")
 	internal.Header.Set("If-Match", p.ETag)
-	internal.Header.Set("Idempotency-Key", entry.key)
+	internal.Header.Set("Idempotency-Key", entry.ReplayKey)
 	result := consoleWriteOutcome{header: make(http.Header)}
-	rt.mux.ServeHTTP(&result, internal)
+	s.consoleWrites.mux.ServeHTTP(&result, internal)
+	if result.status == http.StatusConflict && result.header.Get("Retry-After") != "" {
+		w.Header().Set("Retry-After", result.header.Get("Retry-After"))
+		w.WriteHeader(http.StatusServiceUnavailable)
+		return
+	}
 	if result.status < 200 || result.status >= 500 {
 		w.WriteHeader(503)
 		return
+	}
+	state := ""
+	if result.status >= 200 && result.status < 300 {
+		state = "confirmed"
+	} else if result.status == 412 {
+		state = "stale"
+	}
+	if state != "" {
+		if err := s.ownedApprovals(r, owner).Where("id = ? AND state = ?", entry.ID, "applying").Updates(map[string]any{"state": state, "status": result.status}).Error; err != nil {
+			w.WriteHeader(503)
+			return
+		}
 	}
 	w.WriteHeader(result.status)
 }
