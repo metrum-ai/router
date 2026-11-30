@@ -1795,3 +1795,11 @@ and
 [`tqdm@4.70.0`](https://files.pythonhosted.org/packages/source/t/tqdm/tqdm-4.70.0.tar.gz).
 The `modernc.org/mathutil` disposition uses the `LICENSE` included in the local
 Go module cache for the version authenticated by `go.sum`.
+
+## Admin assistant preview
+
+The admin console uses the headless v2 entry point of
+`@copilotkit/react-core` and `@copilotkit/core` 1.90.2 (MIT), and
+`@ag-ui/client` and `@ag-ui/core` 1.0.5 (MIT). The console build emits the
+bundled dependency notices in
+[third-party-licenses.md](internal/router/admindist/static/assets/third-party-licenses.md).
