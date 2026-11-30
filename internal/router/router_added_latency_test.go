@@ -19,7 +19,6 @@ func TestRouterAddedLatencyTraceHappyPath(t *testing.T) {
 	var calls atomic.Int64
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls.Add(1)
-		time.Sleep(25 * time.Millisecond)
 		writeJSON(w, http.StatusOK, map[string]any{
 			"id": "chatcmpl_latency",
 			"choices": []map[string]any{{
@@ -40,11 +39,31 @@ func TestRouterAddedLatencyTraceHappyPath(t *testing.T) {
 	}
 	defer svc.Close()
 
+	// Hold the completed upstream response at the transport boundary. WroteRequest
+	// has fired by then, regardless of scheduling or authentication latency.
+	transport := svc.httpClient.Transport
+	if transport == nil {
+		transport = http.DefaultTransport
+	}
+	var started time.Time
+	var beforeHoldMS int64
+	svc.httpClient.Transport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		resp, err := transport.RoundTrip(req)
+		beforeHold := time.Since(started)
+		beforeHoldMS = beforeHold.Milliseconds()
+		// Even if receiving the request started late, a measurement taken after
+		// the response is released must exceed the upper bound recorded above.
+		time.Sleep(beforeHold + 5*time.Millisecond)
+		return resp, err
+	})
+
 	req := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(
 		`{"model":"default","messages":[{"role":"user","content":"hi"}],"max_tokens":8}`))
 	req.Header.Set("Authorization", "Bearer "+testToken)
 	rr := httptest.NewRecorder()
-	svc.Handler().ServeHTTP(rr, req)
+	handler := svc.Handler()
+	started = time.Now()
+	handler.ServeHTTP(rr, req)
 	if rr.Code != http.StatusOK {
 		t.Fatalf("status=%d body=%s", rr.Code, rr.Body.String())
 	}
@@ -61,9 +80,9 @@ func TestRouterAddedLatencyTraceHappyPath(t *testing.T) {
 	if wrote.DurationMS < 0 {
 		t.Fatalf("wrote_request duration_ms=%d", wrote.DurationMS)
 	}
-	// Upstream sleep must not inflate receive-to-WroteRequest.
-	if wrote.DurationMS >= 25 {
-		t.Fatalf("router-added latency %dms includes upstream wait; want receive-to-send only", wrote.DurationMS)
+	// The write occurred before the transport released the response.
+	if wrote.DurationMS > beforeHoldMS {
+		t.Fatalf("receive-to-write took %dms, beyond the pre-response-hold bound of %dms", wrote.DurationMS, beforeHoldMS)
 	}
 	if wrote.Message != "router_added_latency receive_to_wrote_request" {
 		t.Fatalf("unexpected wrote_request message %q", wrote.Message)
