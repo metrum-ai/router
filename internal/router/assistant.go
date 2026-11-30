@@ -20,6 +20,7 @@ import (
 )
 
 type AssistantConfig struct {
+	IdleRetention      string `yaml:"idle_retention" json:"idle_retention"`
 	AllowConsoleWrites bool   `yaml:"allow_console_writes" json:"allow_console_writes"`
 	Enabled            bool   `yaml:"enabled" json:"enabled"`
 	Provider           string `yaml:"provider" json:"provider"`
@@ -66,6 +67,9 @@ func (a *AssistantConfig) defaults() {
 	if a.DailyTokenBudget == 0 {
 		a.DailyTokenBudget = 500000
 	}
+	if a.IdleRetention == "" {
+		a.IdleRetention = "168h"
+	}
 	if a.Timeout == "" {
 		a.Timeout = "50s"
 	}
@@ -75,6 +79,9 @@ func (a AssistantConfig) validate() error {
 	a.defaults()
 	if !a.Enabled {
 		return nil
+	}
+	if d, err := time.ParseDuration(a.IdleRetention); err != nil || d <= 0 {
+		return errors.New("invalid assistant idle retention")
 	}
 	timeout, err := time.ParseDuration(a.Timeout)
 	u, e := url.Parse(a.BaseURL)
@@ -231,6 +238,20 @@ func (s *Service) handleAssistant(w http.ResponseWriter, r *http.Request, prefix
 		return
 	}
 	switch path {
+	case "/api/assistant/thread":
+		if sub.subject == "" || sub.domain == "" {
+			http.Error(w, "assistant forbidden", http.StatusForbidden)
+			return
+		}
+		if r.Method != http.MethodGet && r.Method != http.MethodDelete {
+			w.Header().Set("Allow", "GET, DELETE")
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+		if r.Method == http.MethodDelete && !s.validAdminReportsCSRF(w, r, prefix+path) {
+			return
+		}
+		s.handleAssistantThread(w, r, sub)
 	case "/api/assistant/forms", "/api/assistant/forms/submit", "/api/assistant/forms/cancel":
 		s.handleAssistantInput(w, r, sub, path)
 	case "/api/assistant/approvals":

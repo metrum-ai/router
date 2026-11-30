@@ -63,10 +63,10 @@ func TestAssistantConsoleTurn(t *testing.T) {
 	cfg.Server.AdminReports = AdminReportsConfig{Enabled: true, PathPrefix: "/admin/reports/ops", DefaultSince: "24h", MaxRange: "31d", MaxRows: 100, Assistant: AssistantConfig{Enabled: true, BaseURL: provider.URL, APIKeyEnv: "ASSISTANT_TEST_MODEL_KEY", RequestsPerMinute: 1}}
 	cfg.Server.AdminReports.Assistant.defaults()
 	cfg.Server.AdminAuth.Basic = AdminBasicAuthConfig{Enabled: true, AllowInsecureHTTP: true, TrustedProxyCIDRs: []string{"127.0.0.1/32"}}
-	for _, user := range []string{"admin", "viewer"} {
+	for _, user := range []string{"admin", "viewer", "peer"} {
 		cfg.Server.AdminAuth.Basic.Users = append(cfg.Server.AdminAuth.Basic.Users, AdminBasicAuthUser{Username: user, Subject: "basic:" + user, Domain: "local/test", PasswordHashEnv: "ASSISTANT_TEST_HASH"})
 	}
-	cfg.Server.AdminAuth.Authorization = AdminAuthorizationConfig{Enabled: true, Policy: []string{"p, basic:admin, local/test, admin:assistant, use", "p, basic:admin, local/test, admin:reports, read", "p, basic:viewer, local/test, admin:reports, read", "p, basic:chatonly, local/test, admin:assistant, use"}}
+	cfg.Server.AdminAuth.Authorization = AdminAuthorizationConfig{Enabled: true, Policy: []string{"p, basic:admin, local/test, admin:assistant, use", "p, basic:peer, local/test, admin:assistant, use", "p, basic:admin, local/test, admin:reports, read", "p, basic:viewer, local/test, admin:reports, read", "p, basic:chatonly, local/test, admin:assistant, use"}}
 	svc, err := New(cfg)
 	if err != nil {
 		t.Fatal(err)
@@ -146,6 +146,56 @@ func TestAssistantConsoleTurn(t *testing.T) {
 	}
 	if err := json.Unmarshal([]byte(call("admin", "GET", api+"csrf", "", 200)), &csrf); err != nil {
 		t.Fatal(err)
+	}
+	currentThread := func() string {
+		t.Helper()
+		var thread struct {
+			ID string `json:"threadId"`
+		}
+		if err := json.Unmarshal([]byte(call("admin", "GET", api+"thread", "", 200)), &thread); err != nil || thread.ID == "" {
+			t.Fatal("missing current thread", err)
+		}
+		return thread.ID
+	}
+	first := currentThread()
+	browser := client.Jar
+	client.Jar, err = cookiejar.New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if currentThread() != first {
+		t.Fatal("second device received a different thread")
+	}
+	client.Jar = browser
+	var peer struct {
+		ID string `json:"threadId"`
+	}
+	if err := json.Unmarshal([]byte(call("peer", "GET", api+"thread", "", 200)), &peer); err != nil || peer.ID == "" || peer.ID == first {
+		t.Fatalf("distinct subject thread isolation failed: %v", err)
+	}
+	call("viewer", "GET", api+"thread", "", 403)
+	call("admin", "DELETE", api+"thread", "", 403)
+	if currentThread() != first {
+		t.Fatal("current thread changed across requests")
+	}
+	for _, row := range []any{
+		&assistantTranscript{ThreadID: first, Sequence: 1, Event: []byte("fixture")},
+		&assistantAgentState{ThreadID: first, Backend: "embedded", Checkpoint: []byte("fixture")},
+	} {
+		if err := svc.usage.db.Create(row).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	call("admin", "DELETE", api+"thread", csrf.Token, 204)
+	for _, row := range []any{&assistantTranscript{}, &assistantAgentState{}} {
+		var count int64
+		if err := svc.usage.db.Model(row).Where("thread_id = ?", first).Count(&count).Error; err != nil || count != 0 {
+			t.Fatalf("conversation data after delete: %d, %v", count, err)
+		}
+	}
+	second := currentThread()
+	if second == first {
+		t.Fatal("deleted conversation reused")
 	}
 	stream := call("admin", "POST", api+"agent/default/run", csrf.Token, 200)
 	for _, marker := range []string{"RUN_STARTED", "TEXT_MESSAGE_CONTENT", "render_chart", "visible-model", "Chart prepared.", "RUN_FINISHED"} {
