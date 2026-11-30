@@ -295,7 +295,7 @@ response and do not reach an upstream. Unsupported features still return the
 usual feature validation error. The config-control-plane migration advances
 schema 17 → 18 with ID `2026111611`, depending on admin-client migration `2026111610`, to
 persist honeytoken label and planting time. Database-mode issuance and canary
-group grants use the active canonical config store. See
+group grants use the active canonical config store. Rebuilding a configuration revision now copies each caller’s honeytoken label and planting time from canonical configuration into the caller inventory. See
 [Honeytokens and canary groups](/docs/security-governance/honeytokens) for
 setup, reporting, and key handling.
 
