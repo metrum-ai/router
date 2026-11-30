@@ -94,7 +94,7 @@ def configure(work, mock_port):
                 "skill_dirs": skills}}
             config = config.replace("      provider: openai", "      provider: openai\n      backend: " + json.dumps(backend))
         elif os.getenv("ASSISTANT_EVAL_BACKEND") == "embedded":
-            config = config.replace("      provider: openai", "      provider: openai\n      backend: {mode: embedded}")
+            config = config.replace("      provider: openai", "      provider: openai\n      api: openai-responses\n      reasoning_effort: medium\n      backend: {mode: embedded}")
         if model_url:
             config = config.replace("      api_key_env: OPENAI_API_KEY", "      api_key_env: ASSISTANT_EVAL_RELAY_TOKEN")
             parsed = urlsplit(model_url)
