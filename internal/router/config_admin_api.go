@@ -130,7 +130,7 @@ func (h *configAdminHandler) adminConfigHandlerPatterns() []struct {
 
 // handlerKeys maps each config handler to the registry's HandlerKey.
 func (h *configAdminHandler) handlerKeys() map[string]http.HandlerFunc {
-	out := map[string]http.HandlerFunc{"callers.update": h.handleUpdateCaller}
+	out := map[string]http.HandlerFunc{"callers.delete": h.handleDeleteCaller, "callers.update": h.handleUpdateCaller}
 	for _, entry := range h.adminConfigHandlerPatterns() {
 		out[entry.key] = entry.handler
 	}

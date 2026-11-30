@@ -1020,9 +1020,21 @@ func recordOfflineConfigOperation(db *gorm.DB, command, scope, actor string) err
 
 func callersCommand(args []string) {
 	if len(args) == 0 {
-		die("usage: metrum-ai-routerctl callers <list|update|generate|revoke|rotate|migrate-legacy|hash|verify> [flags]")
+		die("usage: metrum-ai-routerctl callers <list|update|delete|generate|revoke|rotate|migrate-legacy|hash|verify> [flags]")
 	}
 	switch args[0] {
+	case "delete":
+		fs, api := addAdminAPIFlags("callers delete")
+		fs.Parse(args[1:])
+		id := fs.Arg(0)
+		if fs.NArg() != 1 || id == "." || id == ".." || strings.Contains(id, "/") || strings.TrimSpace(id) == "" {
+			die("usage: callers delete [admin flags] CALLER_ID")
+		}
+		body, _, err := mustAdminAPIClient(api).Do(http.MethodDelete, "/admin/v1/callers/"+url.PathEscape(id), nil, api.revisionMutationHeaders())
+		if err != nil {
+			dieAdmin(err)
+		}
+		fmt.Println(string(body))
 	case "update":
 		fs, api := addAdminAPIFlags("callers update")
 		file := fs.String("file", "", "JSON patch document")

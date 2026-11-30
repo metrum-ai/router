@@ -9,6 +9,8 @@ doc_type: reference
 
 Existing callers load with empty descriptive labels. To delegate caller edits, grant the operator `admin:callers` action `update` on the intended project/environment and, for scoped API keys, enable `admin:callers:update`. Existing credentials continue to work. No database migration is required.
 
+To delegate retired caller deletion, grant `admin:callers` action `delete` in the caller’s project/environment and enable `admin:callers:delete` for scoped API keys. Revoke the caller before running `metrum-ai-routerctl callers delete [admin flags] CALLER_ID`.
+
 ## Upgrading a former Compose installation to v5.1.0
 
 The source tree no longer includes the Compose bundles or their upgrade scripts. Before retiring an existing stack, record the configuration and database locations, drain traffic, and back up the configuration, credentials and usage database. Install the [release binary](/docs/installation/binary) and point it at the existing configuration and persistent storage. Complete the migration checks and verify readiness before switching traffic. Kubernetes deployments continue to supply their own router image.
