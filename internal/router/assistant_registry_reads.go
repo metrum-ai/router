@@ -49,7 +49,7 @@ func assistantRegistryReadOperation(name string) bool {
 func (p assistantReadProjection) definition(op Operation) map[string]any {
 	props := map[string]any{}
 	for _, id := range slices.Concat(p.IDs, p.OptionalIDs) {
-		props[id] = map[string]any{"type": "string", "pattern": visualRequestID.String(), "description": "Exact " + id + " identifier from the corresponding inventory."}
+		props[id] = map[string]any{"type": "string", "pattern": visualRequestID.String(), "description": "Exact " + id + " identifier supplied by the user or returned by an authorized inventory."}
 	}
 	if p.Window {
 		props["since"] = map[string]any{"type": "string", "pattern": visualSince.String(), "description": "Lookback duration ending now, for example 24h. Use from/to for an absolute window."}
@@ -81,6 +81,8 @@ func (s *Service) assistantRegistryReadDefinitions(r *http.Request, sub adminAut
 		return nil
 	}
 	var defs []map[string]any
+	lists := map[string]map[string]any{}
+	details := map[string]string{}
 	for _, op := range reg.Operations() {
 		p, ok := assistantReadProjections[op.ID]
 		if !ok || !assistantReviewedRead(op) || !s.assistantReadAllowed(r, sub, op) {
@@ -91,7 +93,23 @@ func (s *Service) assistantRegistryReadDefinitions(r *http.Request, sub adminAut
 				continue
 			}
 		}
-		defs = append(defs, p.definition(op))
+		def := p.definition(op)
+		fn := def["function"].(map[string]any)
+		if strings.HasPrefix(op.ID, "list") {
+			lists[op.Path] = fn
+		}
+		if strings.HasPrefix(op.ID, "get") && len(p.IDs) == 1 {
+			if collection, ok := strings.CutSuffix(op.Path, "/{"+p.IDs[0]+"}"); ok {
+				details[collection] = op.ID
+				fn["description"] = fn["description"].(string) + " For a known identifier, read this record directly without listing the collection."
+			}
+		}
+		defs = append(defs, def)
+	}
+	for path, fn := range lists {
+		if detail := details[path]; detail != "" {
+			fn["description"] = fn["description"].(string) + " Use this collection to browse or find identifiers. For one identified record, use " + detail + "."
+		}
 	}
 	return defs
 }
