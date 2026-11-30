@@ -30,6 +30,7 @@ func TestConfigApplyModesInventory(t *testing.T) {
 		got[item.Path] = item.Mode
 	}
 	for path, want := range map[string]string{
+		"server.admin_reports.assistant.allow_console_writes": "restart_required",
 		"server.listen":                   "restart_required",
 		"server.usage_db.path":            "restart_required",
 		"server.tls.min_version":          "restart_required",

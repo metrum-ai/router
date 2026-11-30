@@ -844,6 +844,7 @@ var configApplyModeInventory = map[string]string{
 	"server.admin_auth.sessions.same_site":                                                            "restart_required",
 	"server.admin_auth.sessions.secure_cookies":                                                       "restart_required",
 	"server.admin_auth.sessions.ttl":                                                                  "restart_required",
+	"server.admin_reports.assistant.allow_console_writes":                                             "restart_required",
 	"server.admin_reports.assistant.enabled":                                                          "hot_reload",
 	"server.admin_reports.assistant.provider":                                                         "hot_reload",
 	"server.admin_reports.assistant.base_url":                                                         "hot_reload",
