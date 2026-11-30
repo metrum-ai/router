@@ -7,6 +7,8 @@ doc_type: reference
 
 Caller token configuration binds router-issued bearer tokens to explicit users, projects, environments, allowed model groups, rate limits, quotas, and administrative roles. `/v1/models` is the caller-facing source of truth for the model groups allowed by the presented caller token.
 
+Every caller must resolve to at least one finite quota limit or an explicit unlimited policy. Set installation-wide limits under `server.quota_defaults`. A project or environment can override individual limits with `quota_defaults`; a caller can override them with `quota`. A monthly token override retains an inherited daily request limit. To exempt a caller, declare `quota: {unlimited: true}` without limits or thresholds.
+
 This example is a partial subset of `config.example.yaml`; the shipped sample config is the source of truth.
 
 ```yaml
