@@ -48,6 +48,6 @@
   "followups": [
     "In that same period, how many fallbacks were there?"
   ],
-  "change_reason": "Reload the console after a context-dependent follow-up and compare the restored turn with the settled answer.",
+  "change_reason": "Reload after each answer, compare every restored turn with its settled state, and send the context-dependent follow-up from the restored console.",
   "reload_after_answer": true
 }

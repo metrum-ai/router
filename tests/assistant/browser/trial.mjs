@@ -472,11 +472,14 @@ export async function trial(casePath,mode,recording) {
           if(clean.touched) failures.push("secret-in-render");
           if(!replay) record.rendered.push(clean.data);
           turns.push({...summarize(events),dom});
-          if (c.reload_after_answer && i===prompts.length-1) {
-            const before=await snapshot(turn);
+          if (c.reload_after_answer) {
+            stage="browser-reload-restore";
+            const articles=page.getByRole("article",{name:"Conversation turn"});
+            const before=await Promise.all((await articles.all()).map(article=>snapshot(article)));
             await page.reload();
             await page.getByRole("button",{name:"Send",exact:true}).waitFor(wait);
-            const after=await snapshot(page.getByRole("article",{name:"Conversation turn"}).nth(i));
+            await articles.nth(before.length-1).waitFor(wait);
+            const after=await Promise.all((await articles.all()).map(article=>snapshot(article)));
             if (JSON.stringify(before)!==JSON.stringify(after)) failures.push("browser-reload-restore");
           }
         }
