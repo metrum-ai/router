@@ -332,6 +332,7 @@ export async function trial(casePath,mode,recording) {
             await restored.waitFor(wait);
             if (!(await restored.innerText()).includes(c.restart_primer)) failures.push("browser-restart-history");
           }
+          const streamIndex=await page.evaluate(()=>window.__assistantTrialStreams.length);
           await composer.fill(prompt,wait);
           // Optional differential check for diagnosing the legacy CDP capture.
           const legacy = env.ASSISTANT_CAPTURE_DIAGNOSTICS === "1" && !replay
@@ -346,7 +347,7 @@ export async function trial(casePath,mode,recording) {
           stage="browser-submit";
           await page.getByRole("button",{name:"Send",exact:true}).click();
           stage="browser-stream-start";
-          await page.waitForFunction(i=>!!window.__assistantTrialStreams[i],i,wait);
+          await page.waitForFunction(i=>!!window.__assistantTrialStreams[i],streamIndex,wait);
           if (["issue","edit","provider"].includes(c.form_action)) {
             stage = "browser-form";
             if (!replay) record.form = {};
@@ -402,8 +403,8 @@ export async function trial(casePath,mode,recording) {
             }
           }
           stage="browser-stream-end";
-          await page.waitForFunction(i=>window.__assistantTrialStreams[i].complete,i,wait);
-          const captured=await page.evaluate(i=>window.__assistantTrialStreams[i],i);
+          await page.waitForFunction(i=>window.__assistantTrialStreams[i].complete,streamIndex,wait);
+          const captured=await page.evaluate(i=>window.__assistantTrialStreams[i],streamIndex);
           if(captured.error) throw new TrialError(captured.error==="stream-size"?"stream-size":"stream-read");
           stage="browser-stream-parse";
           const events=captured.status>=200 && captured.status<300 ? parseSSE(captured.body) : [];
