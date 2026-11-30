@@ -169,44 +169,36 @@ func (s *Service) consoleTargetETag(r *http.Request, op Operation, params map[st
 // needs a key lock even for an absent create target. SQLite serializes writes
 // and refuses to upgrade a stale read transaction.
 func (s *adminClientStore) mutate(ctx context.Context, op, id, credential string, candidate *adminClientCredential, change func(*gorm.DB) error) error {
-	write := func(view *Service) error {
-		return auditTransaction(s.db.WithContext(ctx), func(tx *gorm.DB) error {
+	principal, authenticated := PrincipalFrom(ctx)
+	console := authenticated && principal.Kind == "console"
+	checkClientAuthority := op == "disableAdminClient" || op == "deleteAdminClient" || op == "revokeAdminClientCredential" ||
+		candidate != nil
+	service := s.owner
+	if console {
+		dispatch, ok := ctx.Value(consoleDispatchKey{}).(consoleDispatch)
+		if !ok || dispatch.svc == nil || dispatch.svc.adminClients != s {
+			return ErrAdminForbidden
+		}
+		service = dispatch.svc
+	}
+	write := func(view *Service, control *gorm.DB) error {
+		return auditTransaction(control.WithContext(ctx), func(tx *gorm.DB) error {
 			if tx.Dialector.Name() == "postgres" {
 				if err := tx.Exec("SELECT pg_advisory_xact_lock(hashtext(?))", "router-admin-client:"+id).Error; err != nil {
 					return err
 				}
 			}
-			if principal, ok := PrincipalFrom(ctx); ok && principal.Kind == "console" {
-				dispatch, ok := ctx.Value(consoleDispatchKey{}).(consoleDispatch)
-				if !ok || dispatch.svc == nil || dispatch.svc.adminClients != s || !dispatch.svc.usage.consolePolicyActor(ctx, principal) {
+			if console {
+				if !service.usage.consolePolicyActor(ctx, principal) {
 					return ErrAdminForbidden
 				}
-				registry, err := dispatch.svc.adminV1ProductionRegistry()
+				registry, err := service.adminV1ProductionRegistry()
 				if err != nil {
 					return ErrAuthorizationUnavailable
 				}
 				operation, ok := registry.Lookup(op)
 				if !ok || !consoleClientGrants(view.authorizer, principal.Subject, operation.Action) {
 					return ErrAdminForbidden
-				}
-				if candidate != nil && !dispatch.svc.adminClientCredentialExists(*candidate) {
-					return ErrAdminForbidden
-				}
-				switch op {
-				case "registerAdminClientCredential", "revokeAdminClientCredential", "deleteAdminClient", "disableAdminClient":
-					if err := dispatch.svc.adminClientCoverage(ctx, tx, view.authorizer, principal.Subject, id, candidate); err != nil {
-						return err
-					}
-					now := s.now().UTC()
-					if candidate == nil || candidate.ExpiresAt.Before(now.Add(30*24*time.Hour)) {
-						inventory := adminClientPolicyInventory{base: generationInventory{generation: dispatch.svc.machineGeneration.Load(), keyTx: tx}, store: &adminClientStore{db: tx}, now: now, clientID: id, credentialID: credential, candidate: candidate}
-						if candidate != nil {
-							inventory.minimumExpiryTime = candidate.ExpiresAt
-						}
-						if err := dispatch.svc.guardPolicyAdministrationLockoutAgainst(view, dispatch.svc.configSnapshot.Load(), inventory); err != nil {
-							return err
-						}
-					}
 				}
 				expected, _ := ctx.Value(clientApprovalGuardKey{}).(string)
 				if expected == "" || !consoleClientOperation(op) {
@@ -220,42 +212,86 @@ func (s *adminClientStore) mutate(ctx context.Context, op, id, credential string
 					return errClientTargetChanged
 				}
 			}
+			if view != nil && checkClientAuthority {
+				if err := service.adminClientCoverage(ctx, tx, view.authorizer, principal.Subject, id, candidate); err != nil {
+					return err
+				}
+				now := s.now().UTC()
+				if candidate == nil || candidate.ExpiresAt.Before(now.Add(30*24*time.Hour)) {
+					inventory := adminClientPolicyInventory{base: generationInventory{generation: service.machineGeneration.Load(), keyTx: tx}, store: &adminClientStore{db: tx}, now: now, clientID: id, credentialID: credential, candidate: candidate}
+					if candidate != nil {
+						inventory.minimumExpiryTime = candidate.ExpiresAt
+					}
+					if err := service.guardPolicyAdministrationLockoutAgainst(view, service.configSnapshot.Load(), inventory); err != nil {
+						return err
+					}
+				}
+			}
 			return change(tx)
 		})
 	}
-	principal, ok := PrincipalFrom(ctx)
-	if !ok || principal.Kind != "console" {
-		return write(nil)
+	if !console && (!authenticated || !checkClientAuthority || service == nil) {
+		return write(nil, s.db)
 	}
-	dispatch, ok := ctx.Value(consoleDispatchKey{}).(consoleDispatch)
-	if !ok || dispatch.svc == nil || dispatch.svc.usage == nil || dispatch.svc.usage.db == nil {
-		return ErrAdminForbidden
-	}
-	switch op {
-	case "createAdminClient", "updateAdminClient", "enableAdminClient":
-		dispatch.svc.usage.policyMutationMu.Lock()
-		defer dispatch.svc.usage.policyMutationMu.Unlock()
+	if console && (op == "createAdminClient" || op == "updateAdminClient" || op == "enableAdminClient") {
+		if service.usage == nil {
+			return ErrAuthorizationUnavailable
+		}
+		service.usage.policyMutationMu.Lock()
+		defer service.usage.policyMutationMu.Unlock()
 	}
 	// Hold the authoritative policy revision until the separate control-plane
 	// transaction commits. SQLite auditTransaction obtains its write lock first.
-	return dispatch.svc.withLockedPolicyView(ctx, write)
+	return service.withLockedPolicyView(ctx, s.db, !console, write)
 }
 
-func (s *Service) withLockedPolicyView(ctx context.Context, write func(*Service) error) error {
+func (s *Service) withLockedPolicyView(ctx context.Context, control *gorm.DB, legacyMachineRecovery bool, write func(*Service, *gorm.DB) error) error {
 	if s.usage == nil || s.usage.db == nil {
 		return ErrAuthorizationUnavailable
 	}
+	shared, err := sharedPolicyDatabase(ctx, s.usage.db, control)
+	if err != nil {
+		return err
+	}
 	return auditTransaction(s.usage.db.WithContext(ctx), func(tx *gorm.DB) error {
-		var revision policyMutationRevision
-		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&revision, 1).Error; err != nil {
-			return ErrAuthorizationUnavailable
+		// Legacy SQLite machine revocation predates the policy runtime migration.
+		// auditTransaction already reserves the database's single writer before
+		// this read, serializing it with both migrated and legacy policy writers.
+		if !legacyMachineRecovery || tx.Dialector.Name() != "sqlite" {
+			var revision policyMutationRevision
+			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&revision, 1).Error; err != nil {
+				return ErrAuthorizationUnavailable
+			}
 		}
 		view, err := s.policyAuthorizerService(tx, s.configSnapshot.Load(), nil)
 		if err != nil {
 			return err
 		}
-		return write(view)
+		if shared {
+			return write(view, tx)
+		}
+		return write(view, control)
 	})
+}
+
+// A second writer reservation on the same SQLite file would wait on our own
+// policy lock. SQLite reports the resolved main filename even for URI DSNs.
+func sharedPolicyDatabase(ctx context.Context, policy, control *gorm.DB) (bool, error) {
+	if policy.Statement.ConnPool == control.Statement.ConnPool {
+		return true, nil
+	}
+	if policy.Dialector.Name() != "sqlite" || control.Dialector.Name() != "sqlite" {
+		return false, nil
+	}
+	const mainFile = "SELECT file FROM pragma_database_list WHERE name='main'"
+	var policyFile, controlFile string
+	if err := policy.WithContext(ctx).Raw(mainFile).Row().Scan(&policyFile); err != nil {
+		return false, err
+	}
+	if err := control.WithContext(ctx).Raw(mainFile).Row().Scan(&controlFile); err != nil {
+		return false, err
+	}
+	return policyFile != "" && policyFile == controlFile, nil
 }
 
 func publicCredentialField(value string, max int) bool {

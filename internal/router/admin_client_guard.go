@@ -223,7 +223,7 @@ func (s *Service) adminClientCoverage(ctx context.Context, db *gorm.DB, authoriz
 		return err
 	}
 	generation := s.machineGeneration.Load()
-	principals, err := (generationInventory{generation: generation}).enabledPolicyAdmins(s.configSnapshot.Load())
+	principals, err := (generationInventory{generation: generation, keyTx: db.WithContext(ctx)}).enabledPolicyAdmins(s.configSnapshot.Load())
 	if err != nil {
 		return err
 	}
@@ -243,10 +243,15 @@ func (s *Service) adminClientCoverage(ctx context.Context, db *gorm.DB, authoriz
 		checked[credential.Subject] = true
 	}
 	if candidate != nil {
+		matched := false
 		for _, principal := range principals {
 			if adminPrincipalMatchesClientBinding(principal, candidate.Kind, candidate.ID, candidate.Identity, candidate.Subject) {
 				checked[principal.Subject] = true
+				matched = true
 			}
+		}
+		if !matched {
+			return ErrAdminForbidden
 		}
 	}
 	return s.actorCoversAdminSubjects(ctx, authorizer, actorSubject, checked)

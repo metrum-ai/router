@@ -132,13 +132,28 @@ func TestAdminIssuedKeyAuthenticatesThroughPublishedGeneration(t *testing.T) {
 	}
 }
 
+func (fixture *storeKeyFixture) publishWithRecoveryAdmin(t *testing.T, grants ...string) {
+	t.Helper()
+	// Publish a configured recovery administrator before exercising the
+	// production store. Its configuration adds no issued-key lifecycle events.
+	recovery := generateTestAdminKey(t, "recovery")
+	t.Setenv("TEST_AUDIT_RECOVERY_HASH", recovery.TokenHash)
+	fixture.svc.cfg.Server.AdminAuth.APIKeys = []AdminAPIKeyConfig{{
+		KeyID: recovery.KeyID, KeyHashEnv: "TEST_AUDIT_RECOVERY_HASH", Domain: "*", Permissions: []string{"config:read"}, Status: "active",
+	}}
+	fixture.publishWithGrant(t, append(grants,
+		"g, adminkey:recovery, security-admin, *",
+		"p, adminkey:recovery, *, admin:policy, write|activate",
+	))
+}
+
 func TestAdminRevokedAndExpiredKeysStopAuthenticating(t *testing.T) {
 	fixture, _ := newStoreKeyFixture(t, nil)
 	issued, err := fixture.store.issue(context.Background(), adminKeyIssueRequest{ExpiresAt: fixture.now.Add(time.Hour)})
 	if err != nil {
 		t.Fatal(err)
 	}
-	fixture.publishWithGrant(t, []string{"p, " + issued.Subject + ", *, admin:config, read"})
+	fixture.publishWithRecoveryAdmin(t, "p, "+issued.Subject+", *, admin:config, read")
 	if code := machineAuthorizeRequest(fixture.svc, issued.Secret); code != http.StatusNoContent {
 		t.Fatalf("issued key = %d, want 204", code)
 	}
@@ -232,6 +247,28 @@ func TestAdminFileModeHasNoIssuedKeys(t *testing.T) {
 // it.
 func TestAdminRevokeLastAdministratorIsRefusedBeforeMutation(t *testing.T) {
 	fixture, _ := newStoreKeyFixture(t, nil)
+	checkLastAdministratorRevoke(t, fixture)
+}
+
+func TestAdminRevokeLastAdministratorWithSeparateSQLitePools(t *testing.T) {
+	fixture, _ := newStoreKeyFixture(t, nil)
+	// The usage store opens the same main file through an independent pool.
+	dsn := fixture.events.Dialector.(*sqliteDriver.Dialector).DSN
+	usage, err := gorm.Open(sqliteDriver.Open(dsn), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool, err := usage.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = pool.Close() })
+	fixture.svc.usage.db = usage
+	checkLastAdministratorRevoke(t, fixture)
+}
+
+func checkLastAdministratorRevoke(t *testing.T, fixture *storeKeyFixture) {
+	t.Helper()
 	issued, err := fixture.store.issue(context.Background(), adminKeyIssueRequest{ExpiresAt: fixture.now.Add(time.Hour)})
 	if err != nil {
 		t.Fatal(err)
@@ -327,6 +364,7 @@ func TestAdminKeyLifecycleAuditInProductionInit(t *testing.T) {
 	if fixture.store.recorder == nil {
 		t.Fatal("production init did not install the credential-event recorder")
 	}
+	fixture.publishWithRecoveryAdmin(t)
 	issued, err := fixture.store.issue(context.Background(), adminKeyIssueRequest{ExpiresAt: fixture.now.Add(time.Hour)})
 	if err != nil {
 		t.Fatal(err)

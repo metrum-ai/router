@@ -6,10 +6,12 @@ package router
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"gorm.io/gorm"
 	"net/http/httptest"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -32,6 +34,19 @@ func TestMountedAssistantAdminKeys(t *testing.T) {
         - "p, basic:other, *, *, .*"
   identifiers:`, 1)
 	})
+	// Keep replica publication paused so the test deterministically exercises
+	// the interval between a peer commit and a local poll.
+	pausePublication := func(replica *Service) {
+		if replica.policySyncStop != nil {
+			replica.policySyncStop()
+			replica.policySyncStop = nil
+		}
+		if replica.configReloadStop != nil {
+			replica.configReloadStop()
+			replica.configReloadStop = nil
+		}
+	}
+	pausePublication(s)
 	r := httptest.NewRequest("POST", "http://localhost/admin/api/assistant/run", nil)
 	r.RemoteAddr = "127.0.0.1:1234"
 	login := func(user string) adminAuthSubject {
@@ -118,6 +133,7 @@ func TestMountedAssistantAdminKeys(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { peer.Close() })
+	pausePublication(peer)
 	const set = "key-policy"
 	lines := cfg.Server.AdminAuth.Authorization.Policy
 	if err := peer.usage.db.Create(&authzPolicySetRecord{ID: set, Name: set, Status: authzPolicyStatusActive, Version: 1}).Error; err != nil {
@@ -238,8 +254,69 @@ func TestMountedAssistantAdminKeys(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := peer.adminKeys.revoke(r.Context(), first.ID); err != nil {
+	// Bind the other recovery key to a client while both replicas still count
+	// both keys. The peer's key commit must fence a subsequent machine client
+	// revocation even before this service republishes its credential generation.
+	const clientID = "peer-recovery"
+	if err := s.adminClients.create(r.Context(), adminClient{ID: clientID, Name: "Recovery"}); err != nil {
 		t.Fatal(err)
+	}
+	binding := adminClientCredential{ID: last.ID, Identity: last.ID, Kind: "adminkey", Subject: last.Subject, ExpiresAt: time.Now().UTC().Add(90 * 24 * time.Hour)}
+	if err := s.adminClients.registerCredential(r.Context(), clientID, binding); err != nil {
+		t.Fatal(err)
+	}
+	// Hold the peer's transaction open until the client request is dispatched.
+	keyInTransaction := make(chan struct{})
+	clientStarted := make(chan struct{})
+	var started sync.Once
+	// Let the key commit only after the machine request has reached its
+	// client-coverage preflight on the other control-plane connection.
+	callbacks := s.adminClients.db.Callback().Row()
+	const callback = "test:peer-client-coverage"
+	if err := callbacks.Before("gorm:row").Register(callback, func(tx *gorm.DB) {
+		if strings.Contains(tx.Statement.SQL.String(), "SELECT x.id,x.kind,x.identity,x.subject") {
+			started.Do(func() { close(clientStarted) })
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	defer callbacks.Remove(callback)
+	keyResult := make(chan error, 1)
+	store := *peer.adminKeys
+	record := store.recorder
+	store.recorder = func(tx *gorm.DB, event adminKeyLifecycleEvent) error {
+		close(keyInTransaction)
+		select {
+		case <-clientStarted:
+		case <-time.After(10 * time.Second):
+			return fmt.Errorf("client preflight did not start")
+		}
+		return record(tx, event)
+	}
+	machine := Principal{Kind: "adminkey", Subject: last.Subject, CredentialID: last.ID, Issuer: "local"}
+	go func() { keyResult <- store.revoke(WithPrincipal(r.Context(), machine), first.ID) }()
+	select {
+	case <-keyInTransaction:
+	case err := <-keyResult:
+		t.Fatalf("peer key did not reach its commit: %v", err)
+	case <-time.After(10 * time.Second):
+		started.Do(func() { close(clientStarted) })
+		t.Fatal("peer key transaction timed out")
+	}
+	revokeBinding := httptest.NewRequest("DELETE", "/admin/v1/clients/"+clientID+"/credentials/"+last.ID, nil)
+	revokeBinding.SetPathValue("client", clientID)
+	revokeBinding.SetPathValue("credential", last.ID)
+	recorder := httptest.NewRecorder()
+	s.handleAdminClientCredentialRevoke(recorder, revokeBinding.WithContext(WithPrincipal(revokeBinding.Context(), machine)))
+	if err := <-keyResult; err != nil {
+		t.Fatal(err)
+	}
+	if recorder.Code != 409 || !strings.Contains(recorder.Body.String(), "last-policy-administrator") {
+		t.Fatalf("peer client revocation returned %d", recorder.Code)
+	}
+	client, err := peer.adminClients.get(r.Context(), clientID)
+	if err != nil || len(client.Credentials) != 1 || client.Credentials[0].Status != "active" {
+		t.Fatal("peer client lost its recovery binding", err)
 	}
 	apply(lastProposal, lastProposal.Phrase, 409)
 	remaining, err := peer.adminKeys.get(r.Context(), last.ID)

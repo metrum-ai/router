@@ -117,9 +117,9 @@ func (store *adminKeyStore) mutate(ctx context.Context, action string, change fu
 		return auditTransaction(store.db.WithContext(ctx), change)
 	}
 	s := store.owner
-	return s.withLockedPolicyView(ctx, func(view *Service) error {
+	return s.withLockedPolicyView(ctx, store.db, actor.Kind != "console" && action == "revoke", func(view *Service, control *gorm.DB) error {
 		bound := context.WithValue(ctx, adminKeyPolicyViewKey{}, view.authorizer)
-		return auditTransaction(store.db.WithContext(bound), func(tx *gorm.DB) error {
+		return auditTransaction(control.WithContext(bound), func(tx *gorm.DB) error {
 			if err := change(tx); err != nil {
 				return err
 			}

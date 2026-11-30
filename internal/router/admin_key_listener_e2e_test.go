@@ -56,6 +56,11 @@ func newAdminKeyE2E(t *testing.T, includeBackupAdmin ...bool) *adminKeyE2E {
 
 func newAdminKeyE2EWithSocket(t *testing.T, socket string, includeBackupAdmin ...bool) *adminKeyE2E {
 	t.Helper()
+	return newAdminKeyE2EWithStores(t, socket, false, includeBackupAdmin...)
+}
+
+func newAdminKeyE2EWithStores(t *testing.T, socket string, colocated bool, includeBackupAdmin ...bool) *adminKeyE2E {
+	t.Helper()
 	withBackup := len(includeBackupAdmin) == 0 || includeBackupAdmin[0]
 	narrowBootstrap := len(includeBackupAdmin) > 1 && includeBackupAdmin[1]
 	db := callerAdminTestDB(t) // production config-control-plane migrations + active set
@@ -65,7 +70,13 @@ func newAdminKeyE2EWithSocket(t *testing.T, socket string, includeBackupAdmin ..
 	if err := db.Exec(`INSERT INTO router_config_runtime (runtime_scope, config_revision, active_set_id) VALUES ('staging', 7, 'set-1')`).Error; err != nil {
 		t.Fatal(err)
 	}
-	usage, err := openTestUsageStorePath(filepath.Join(t.TempDir(), "usage.sqlite"))
+	usagePath := filepath.Join(t.TempDir(), "usage.sqlite")
+	if colocated {
+		if err := db.Raw("SELECT file FROM pragma_database_list WHERE name='main'").Scan(&usagePath).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	usage, err := openTestUsageStorePath(usagePath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -156,7 +167,7 @@ func newAdminKeyE2EWithSocket(t *testing.T, socket string, includeBackupAdmin ..
 	if err := applyAdminClientSchema(db); err != nil {
 		t.Fatal(err)
 	}
-	svc.adminClients = &adminClientStore{db: db, now: time.Now}
+	svc.adminClients = &adminClientStore{owner: svc, db: db, now: time.Now}
 	svc.adminClients.recorder = svc.adminClientLifecycleRecorder
 	if err := svc.initAdminMachineRuntime(); err != nil {
 		t.Fatal(err)
@@ -284,6 +295,18 @@ func TestAdminClientPolicyInventoryExcludesNonWorkingBindings(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestAdminClientDisableColocatedSQLite(t *testing.T) {
+	e2e := newAdminKeyE2EWithStores(t, "", true)
+	create, _ := e2e.do(t, http.MethodPost, "/admin/v1/clients", e2e.token, map[string]any{"id": "colocated", "name": "Colocated"}, nil)
+	if create.StatusCode != http.StatusCreated {
+		t.Fatalf("create status %d", create.StatusCode)
+	}
+	disable, _ := e2e.do(t, http.MethodPost, "/admin/v1/clients/colocated/disable", e2e.token, nil, nil)
+	if disable.StatusCode != http.StatusOK {
+		t.Fatalf("disable status %d", disable.StatusCode)
 	}
 }
 

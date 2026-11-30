@@ -6896,7 +6896,7 @@ func (s *Service) initAdminClients() error {
 		log.Printf("admin client lifecycle store unavailable; client endpoints return unavailable until the control-plane client migration is applied")
 		return nil
 	}
-	s.adminClients = &adminClientStore{db: s.configControlPlane, now: time.Now}
+	s.adminClients = &adminClientStore{owner: s, db: s.configControlPlane, now: time.Now}
 	s.adminClients.recorder = s.adminClientLifecycleRecorder
 	s.adminClientMonitorStop = make(chan struct{})
 	s.adminClientMonitorDone = make(chan struct{})

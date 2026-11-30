@@ -49,6 +49,7 @@ type adminClient struct {
 }
 
 type adminClientStore struct {
+	owner    *Service
 	db       *gorm.DB
 	now      func() time.Time
 	recorder func(*gorm.DB, adminClientLifecycleEvent) error

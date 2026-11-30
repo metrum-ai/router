@@ -325,7 +325,11 @@ func (s *Service) handleAdminClientCredentialRegister(w http.ResponseWriter, r *
 			return
 		}
 		defer unlock()
-	} else if principal.Kind == "console" {
+	} else if principal.Kind == "console" || store.owner != nil {
+		if s.usage == nil {
+			adminClientGuardFailure(w, r, ErrAuthorizationUnavailable)
+			return
+		}
 		s.usage.policyMutationMu.Lock()
 		defer s.usage.policyMutationMu.Unlock()
 	}
