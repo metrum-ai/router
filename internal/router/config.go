@@ -188,8 +188,24 @@ type ToolFirewallSequenceRule struct {
 	Action         string `yaml:"action" json:"action"`
 }
 
+// InstanceBaseDir returns the absolute filesystem base of this instance.
+// For database configurations the bootstrap file owns the base across reloads.
+func (c *Config) InstanceBaseDir() string {
+	if c == nil {
+		return ""
+	}
+	if filepath.IsAbs(c.Server.DataDir) {
+		return filepath.Clean(c.Server.DataDir)
+	}
+	if c.baseDir == "" {
+		return ""
+	}
+	return filepath.Join(c.baseDir, c.Server.DataDir)
+}
+
 type ServerConfig struct {
 	QuotaDefaults   *QuotaConfig          `yaml:"quota_defaults,omitempty" json:"quota_defaults,omitempty"`
+	DataDir         string                `yaml:"data_dir,omitempty" json:"data_dir,omitempty"`
 	Detectors       []DetectorConfig      `yaml:"detectors,omitempty" json:"detectors,omitempty"`
 	AutoContainment AutoContainmentConfig `yaml:"auto_containment,omitempty" json:"auto_containment,omitempty"`
 	Streaming       StreamingConfig       `yaml:"streaming" json:"streaming"`
@@ -1599,7 +1615,11 @@ func loadConfigFile(path string, redactor *secretRedactor) (*Config, error) {
 		return nil, err
 	}
 	cfg.setDefaults()
-	cfg.baseDir = filepath.Dir(path)
+	cfg.baseDir, err = filepath.Abs(filepath.Dir(path))
+	if err != nil {
+		return nil, fmt.Errorf("resolve config directory: %w", err)
+	}
+	cfg.setTLSInstanceBase(cfg.InstanceBaseDir())
 	cfg.secretEnvRefs = envRefs
 	return &cfg, cfg.Validate()
 }
