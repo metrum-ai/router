@@ -16,7 +16,16 @@ With persistent sessions enabled, run all seven cases on each local backend.
 
 Both runs use a TLS console and its assigned thread. The fixture checks the preview, completed stream, SQLite transcript, checkpoint messages, and reconnect response. The embedded run inspects the request at a loopback model stub. The external run requires system Node and uses a deterministic Pi RPC child with a private home. At prompt receipt it checks the command-line arguments, session seed, and incoming RPC lines for the synthetic marker pattern, and requires the expected user question. Only verdicts are recorded. This child returns a fixed answer without contacting a provider. The fixture verifies ordered user and assistant messages in the embedded JSON checkpoint and in the native Pi JSONL checkpoint. The fixture enables `allow_console_writes` on checkouts that support it. The write cases require the product to dispatch confirmed operations under the console principal.
 
-This command covers trusted HTTP and persisted state. For the shared browser suite, run `make assistant-eval BACKEND=embedded ASSISTANT_EVAL_ARGS="--select structured-files"` and repeat with `BACKEND=external_process`. Each trial opens the console file page. It uploads a synthetic file, inspects the visible result or receives a download, and checks stored quota state through the read-only oracle where applicable. The privacy trial also checks the metered model request and the stored transcript. The shared evaluator scores the assistant turn and the trusted file controls together. The command does not generate browser recordings or exercise a hosted backend.
+## Hosted browser evaluation
+
+Run the seven browser cases on the integration checkout with the writes path and persisted sessions mounted. Run each command to completion before starting the next.
+
+```sh
+make assistant-eval BACKEND=embedded ASSISTANT_EVAL_ARGS="--select structured-files"
+make assistant-eval BACKEND=external_process ASSISTANT_EVAL_ARGS="--select structured-files"
+```
+
+The default real-mode suite runs five trials per case and writes its report and browser recordings under the run’s output directory. Each trial opens the console file page. It uploads a synthetic file, inspects the visible result or receives a download, and checks stored quota state through the read-only oracle where applicable. The privacy trial also checks the metered model request and the stored transcript. The shared evaluator scores the assistant turn and the trusted file controls together.
 
 | Case suffix | Fixture action and observation |
 | --- | --- |
