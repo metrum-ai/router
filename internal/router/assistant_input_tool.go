@@ -77,37 +77,41 @@ func (s *Service) assistantInputOperations(r *http.Request, sub adminAuthSubject
 	return allowed
 }
 
+// Each signature lists params in parentheses followed by browser field paths.
+const policySetRows = "one full row: rules.0.{subject_or_role,domain,object,action} or role_memberships.0.{subject,role,domain}"
+
 var assistantInputHints = map[string]string{
-	"issueAdminKey": "Supply empty params and request expires_at (RFC 3339).", "rotateAdminKey": "Supply id and request overlap (a duration such as 0s or 5m).",
-	"createPolicySet":                 "Supply empty params; request id,name,version and at least one complete indexed row: rules.0.subject_or_role, rules.0.domain, rules.0.object, rules.0.action or role_memberships.0.subject, role_memberships.0.role, role_memberships.0.domain.",
-	"createPolicyRule":                "Supply set_id. Request subject_or_role, domain, object, action.",
-	"createPolicyRoleMembership":      "Supply set_id. Request subject, role, domain.",
-	"replacePolicySet":                "Supply set_id; request at least one complete indexed row: rules.0.subject_or_role, rules.0.domain, rules.0.object, rules.0.action or role_memberships.0.subject, role_memberships.0.role, role_memberships.0.domain.",
-	"replacePolicyRule":               "Supply set_id, record_id. Request subject_or_role, domain, object, action.",
-	"replacePolicyRoleMembership":     "Supply set_id, record_id. Request subject, role, domain.",
-	"registerAdminClientCredential":   "Supply only client. Request kind, id and expires_at. The operator identifies an existing public credential in the trusted form.",
-	"revokeAdminClientCredential":     "Supply only client and request id. The operator selects its registered credential.",
-	"createAdminClient":               "Supply the new client ID and request id and name. The operator enters both fields.",
-	"updateAdminClient":               "Supply the existing client ID and request name. The operator enters the name.",
-	savePostureReport:                 "Supply empty params and request report. The operator enters observed check outcomes. Never suggest results.",
-	"labelTrainingOutcome":            "Supply request_id. Request task_hash, task_success, schema_valid and quality. seed and expected_final are optional. The operator enters label metadata privately. Never request captured text, tool calls or suggestions.",
-	"validateProvider":                "Supply provider. Request base_url and dialect. api_key_env is an optional host reference.",
-	"validateConfigGroupTargets":      "Supply group and request targets.",
-	"putProject":                      "Supply project. Request name, description, status, budget.daily_usd, budget.monthly_usd, budget.alert_thresholds or environments.<existing-id>.name, description or status.",
-	"putRetentionPolicy":              "Supply empty params. Request retention.enabled, retention.dry_run, retention.default_batch_size or retention.classes.<existing-data-class>.<enabled,retention_days,batch_size,require_finalized_rollup>.",
-	"issueCaller":                     "Supply project and environment. Request owner_user and allow. key_slug is optional.",
-	"putConfigGroup":                  "Supply group. Request strategy, attempt_timeout_ms or initial catalog targets for a new group.",
-	"putProjectMembership":            "Supply project. Request user_id and role. status is optional.",
-	"putProjectEnvironmentMembership": "Supply project and environment. Request user_id and role. status is optional.",
-	"putProvider":                     "Supply provider. Request base_url, dialect and api_key_env for creation, or api_key_env for a credential reference edit. The operator enters the host reference name in the form.",
-	"addConfigGroupTarget":            "Supply group and request target.",
-	"replaceConfigGroupTargets":       "Supply group and request targets.",
-	"bulkConfigGroupTargets":          "Supply group and request changes.",
-	"startConfigGroupShadow":          "Supply group and request model_ref, sample_rate and max_requests.",
-	"rollbackConfigGroup":             "Supply group and request set_id.",
-	"rollbackConfigSet":               "Supply empty params and request set_id.",
-	"updateCaller":                    "Supply the caller id.",
-	"updateCallerQuota":               "Supply the caller id. Request the quota fields the operator wants to change.",
+	"issueAdminKey":                   "() expires_at (RFC3339)",
+	"rotateAdminKey":                  "(id) overlap (duration, e.g. 5m)",
+	"createPolicySet":                 "() id,name,version + " + policySetRows,
+	"replacePolicySet":                "(set_id) " + policySetRows,
+	"createPolicyRule":                "(set_id) subject_or_role,domain,object,action",
+	"replacePolicyRule":               "(set_id,record_id) subject_or_role,domain,object,action",
+	"createPolicyRoleMembership":      "(set_id) subject,role,domain",
+	"replacePolicyRoleMembership":     "(set_id,record_id) subject,role,domain",
+	"registerAdminClientCredential":   "(client) kind,id,expires_at (existing public credential)",
+	"revokeAdminClientCredential":     "(client) id (registered credential)",
+	"createAdminClient":               "(client) id,name",
+	"updateAdminClient":               "(client) name",
+	savePostureReport:                 "() report (operator observations; no suggestions)",
+	"labelTrainingOutcome":            "(request_id) task_hash,task_success,schema_valid,quality; optional seed,expected_final. No captured text, calls or suggestions",
+	"validateProvider":                "(provider) base_url,dialect; optional host reference api_key_env",
+	"validateConfigGroupTargets":      "(group) targets",
+	"putProject":                      "(project) name,description,status,budget.{daily_usd,monthly_usd,alert_thresholds},environments.<existing-id>.{name,description,status}",
+	"putRetentionPolicy":              "() retention.{enabled,dry_run,default_batch_size},retention.classes.<existing-class>.{enabled,retention_days,batch_size,require_finalized_rollup}",
+	"issueCaller":                     "(project,environment) owner_user,allow; optional key_slug",
+	"putConfigGroup":                  "(group) strategy,attempt_timeout_ms,targets (catalog; new group)",
+	"putProjectMembership":            "(project) user_id,role; optional status",
+	"putProjectEnvironmentMembership": "(project,environment) user_id,role; optional status",
+	"putProvider":                     "(provider) create: base_url,dialect,api_key_env; edit: api_key_env (operator enters host reference)",
+	"addConfigGroupTarget":            "(group) target",
+	"replaceConfigGroupTargets":       "(group) targets",
+	"bulkConfigGroupTargets":          "(group) changes",
+	"startConfigGroupShadow":          "(group) model_ref,sample_rate,max_requests",
+	"rollbackConfigGroup":             "(group) set_id",
+	"rollbackConfigSet":               "() set_id",
+	"updateCaller":                    "(id) allow,labels,rate.{rpm,tpm,concurrent,remove}",
+	"updateCallerQuota":               "(id) quota.day.{requests,tokens},quota.month.{requests,tokens},quota.soft_pct",
 }
 
 func assistantInputDefinition(operations []string) map[string]any {
@@ -115,12 +119,12 @@ func assistantInputDefinition(operations []string) map[string]any {
 	var instructions []string
 	for _, operation := range operations {
 		if hint := assistantInputHints[operation]; hint != "" {
-			instructions = append(instructions, operation+": "+hint)
+			instructions = append(instructions, operation+hint)
 		}
 	}
 	return map[string]any{"type": "function", "function": map[string]any{
 		"name":        assistantInputTool,
-		"description": "Open a trusted browser form for the requested change. Supply resource identifiers in params and request-body field paths in fields. " + strings.Join(instructions, " ") + " The router supplies choices and current values. Never ask for credentials in chat. Wait for the status. Submitted means the operator can review the proposal. Applying it requires a separate confirmation.",
+		"description": "Open a private browser form. Signatures: operation(params) fields; () means {}. Request only needed field paths; expand braces. Router supplies choices/prefill. Never ask for credentials in chat. Await status; submitted still needs confirmation.\n" + strings.Join(instructions, "\n"),
 		"parameters": map[string]any{"type": "object", "additionalProperties": false, "required": []string{"operation", "params", "fields"}, "properties": map[string]any{
 			"operation":   map[string]any{"type": "string", "enum": operations},
 			"params":      map[string]any{"type": "object", "properties": map[string]any{"client": text, "request_id": text, "set_id": text, "record_id": text, "group": text, "provider": text, "id": text, "project": text, "environment": text}, "additionalProperties": false},

@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -61,14 +62,28 @@ func (s *Service) assistantRegistryProposals(r *http.Request, sub adminAuthSubje
 }
 
 func assistantRegistryProposalDefinition(ids []string, reg *AdminV1Registry) map[string]any {
-	var routes []string
+	// Group granted operations that take the same identifiers. The router
+	// resolves method and path, so the model only needs the parameter keys.
+	groups := make(map[string][]string)
 	for _, id := range ids {
 		op, _ := reg.Lookup(id)
-		routes = append(routes, id+" "+op.Path)
+		params := adminPathParameterNames(op.Path)
+		switch id {
+		case "containCaller":
+			params = []string{"id", "action=suspend|resume"}
+		case "removeConfigGroupTarget":
+			params = []string{"group", "target_id=provider/model"}
+		}
+		signature := strings.Join(params, ",")
+		groups[signature] = append(groups[signature], id)
+	}
+	var lines []string
+	for _, signature := range slices.Sorted(maps.Keys(groups)) {
+		lines = append(lines, "("+signature+") "+strings.Join(groups[signature], ","))
 	}
 	return map[string]any{"type": "function", "function": map[string]any{
 		"name":        assistantRegistryProposalTool,
-		"description": "Prepare an operation for console confirmation. Supply only the named resource identifiers in params. For containCaller supply id and action (suspend or resume). For removeConfigGroupTarget use group and target_id (provider/model reference). Available routes: " + strings.Join(routes, "; "),
+		"description": "Prepare for console confirmation. Supply params by operation; () means {}.\n" + strings.Join(lines, "\n"),
 		"parameters": map[string]any{"type": "object", "required": []string{"operation", "params"}, "additionalProperties": false,
 			"properties": map[string]any{"operation": map[string]any{"type": "string", "enum": ids}, "params": map[string]any{"type": "object", "maxProperties": 8, "additionalProperties": map[string]any{"type": "string", "maxLength": 128}}}},
 	}}
