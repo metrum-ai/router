@@ -159,7 +159,14 @@ func validateStoredQuotaPolicies(tx *gorm.DB, setID string) error {
 	var doc configControlPlaneDocumentRow
 	docErr := tx.Where("config_set_id = ?", setID).Take(&doc).Error
 	if errors.Is(docErr, gorm.ErrRecordNotFound) {
-		return nil
+		// Relational-only legacy sets have no quota declarations.
+		var ids []string
+		if err := tx.Model(&callerRow{}).Where("config_set_id = ?", setID).Order("caller_id").Pluck("caller_id", &ids).Error; err != nil {
+			return err
+		}
+		if len(ids) > 0 {
+			return fmt.Errorf("%w for callers %s: run routerctl config migrate --quota-defaults", errMissingCallerQuota, strings.Join(ids, ", "))
+		}
 	} else if docErr != nil {
 		return docErr
 	} else if err := validateDocumentQuotaPolicies([]byte(doc.CanonicalYAML)); err != nil {

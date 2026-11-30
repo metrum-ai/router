@@ -5,6 +5,7 @@ package router
 
 import (
 	"encoding/json"
+	"errors"
 	"reflect"
 	"strings"
 	"testing"
@@ -39,16 +40,24 @@ func TestResolvedCallerQuotaMixedOrigins(t *testing.T) {
 	}
 }
 
+func TestMissingCallerQuotaRejected(t *testing.T) {
+	cfg := Config{Callers: []CallerConfig{{ID: "zed"}, {ID: "alice"}}}
+	_, err := cfg.resolveCallerQuotas()
+	if !errors.Is(err, errMissingCallerQuota) || !strings.Contains(err.Error(), "alice, zed") {
+		t.Fatalf("missing declarations: %v", err)
+	}
+}
+
 func TestQuotaStartupAndAdmissionUseDeclaredDefaults(t *testing.T) {
 	cfg := testConfig(t, "http://localhost", "test", t.TempDir())
 	cfg.Callers[0].Quota = QuotaConfig{}
 	cfg.Callers[0].Key = KeyConfig{}
 	cfg.Server.QuotaDefaults = nil
-	if err := cfg.ValidateForImport(); err != nil {
-		t.Fatalf("legacy config cannot be imported before migration ships: %v", err)
+	if err := cfg.ValidateForImport(); !errors.Is(err, errMissingCallerQuota) {
+		t.Fatalf("import accepted missing policy or returned unexpected error: %v", err)
 	}
-	if _, err := newQuotaStore(cfg.StatePath, cfg); err != nil {
-		t.Fatalf("legacy quota store cannot start before migration ships: %v", err)
+	if _, err := newQuotaStore(cfg.StatePath, cfg); !errors.Is(err, errMissingCallerQuota) {
+		t.Fatalf("startup error = %v", err)
 	}
 	cfg.Server.QuotaDefaults = &QuotaConfig{Day: BudgetConfig{Requests: 1}}
 	cfg.Callers[0].Quota.Month.Requests = 9
@@ -68,12 +77,28 @@ func TestQuotaStartupAndAdmissionUseDeclaredDefaults(t *testing.T) {
 	}
 }
 
+func TestQuotaActivationRechecksStampedValidDocument(t *testing.T) {
+	db := callerAdminTestDB(t)
+	configControlPlaneSeedSet(t, db, "stale", "staging", "old", "draft", "valid")
+	if err := db.Exec("INSERT INTO router_config_documents (config_set_id,canonical_yaml,content_sha256,updated_at) VALUES (?,?,?,?)", "stale", "callers: [{id: legacy}]", "old", "2026-01-01T00:00:00Z").Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := ActivateConfigSet(db, "staging", "stale", "test"); !errors.Is(err, errMissingCallerQuota) {
+		t.Fatalf("activation error = %v", err)
+	}
+	var id string
+	if err := db.Raw("SELECT id FROM router_config_sets WHERE status='active' AND runtime_scope='staging'").Scan(&id).Error; err != nil || id != "set-1" {
+		t.Fatalf("active set %q, error %v", id, err)
+	}
+}
+
 func TestQuotaIssuePreservesCanonicalPartialDeclaration(t *testing.T) {
 	db := callerAdminTestDB(t)
 	var doc configControlPlaneDocumentRow
 	if err := db.First(&doc).Error; err != nil {
 		t.Fatal(err)
 	}
+	// A missing declaration must reject issuance before either representation changes.
 	bare := strings.Replace(doc.CanonicalYAML, "  quota_defaults: {unlimited: true}\n", "", 1)
 	update := func(raw string) {
 		t.Helper()
@@ -81,8 +106,16 @@ func TestQuotaIssuePreservesCanonicalPartialDeclaration(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	update(bare)
 	mux := callerAdminTestMux(t, db, nil)
 	req := map[string]any{"owner_user": "alice", "project": "search", "allow": []string{"default"}}
+	if got := callerAdminRequest(t, mux, "POST", "/admin/callers/issue", req, true).Code; got != 400 {
+		t.Fatalf("unresolved issue status %d", got)
+	}
+	var n int64
+	if err := db.Model(&callerRow{}).Count(&n).Error; err != nil || n != 0 {
+		t.Fatalf("caller rows = %d, err = %v", n, err)
+	}
 	update(strings.Replace(bare, "server:\n", "server:\n  quota_defaults: {day: {requests: 11}}\n", 1))
 	req["quota"] = QuotaConfig{Month: BudgetConfig{Requests: 50}}
 	if got := callerAdminRequest(t, mux, "POST", "/admin/callers/issue", req, true).Code; got != 201 {

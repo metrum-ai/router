@@ -1115,6 +1115,9 @@ func callersCommand(args []string) {
 				generated.Caller.Key = existing.Key
 				break
 			}
+			if _, err := cfg.ResolveCallerQuota(generated.Caller); err != nil {
+				die("caller %q quota: %v", generated.Caller.ID, err)
+			}
 		}
 		if err := writeNewPrivateFile(*tokenOut, []byte(generated.Token+"\n")); err != nil {
 			die("write token: %v", err)
