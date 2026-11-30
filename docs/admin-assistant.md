@@ -25,3 +25,21 @@ Enable admin authorization and grant the authenticated Basic or OIDC console sub
 With an available usage database and the additional `admin:reports` / `read` grant, the router offers four aggregate reads: `requestedModels`, `providerModelMix`, `latencyThroughput` and `errorsFallbacks`. They take an empty argument object, use the configured default report window, and return up to 25 rows. The router checks grants again on dispatch and applies the authenticated project and environment in the report handler. A turn can perform one read and one follow-up completion within its original timeout and output-token allowance. The follow-up reservation covers repeated input and the bounded report result.
 
 A successful aggregate read returns a turn-local `toolCallId`. In its follow-up completion the model can send a `render_chart` encoding referencing that result. The router rechecks the source grant, validates the encoding against the projected columns and emits the structured chart as an AG-UI `CUSTOM` event. Chart values come from the filtered report result. The renderer accepts bar, grouped bar, stacked bar, line, area, pie, donut, scatter, heatmap and table encodings. This transport does not install a browser renderer.
+
+### External AG-UI service
+
+The embedded Go backend is the default. To delegate assistant turns to an operator-managed service, set the following fields under `server.admin_reports.assistant` and provide the signing secret in the router environment.
+
+```yaml
+enabled: true
+backend:
+  mode: external_service
+  external_service:
+    url: https://assistant.example.org/run
+    signing_key_env: ROUTER_AGUI_SIGNING_KEY
+    timeout: 30s
+```
+
+Use a dedicated, randomly generated secret of at least 32 bytes. The service must validate the HS256 bearer assertion against that key. Verify the issuer `router-assistant`, audience equal to the full endpoint URL, scope `ag-ui:run`, thread ID in the subject, run ID in the token ID, expiry, and SHA-256 of the exact request body in `body_sha256`. Reject reused run IDs until expiry. The router signs each round separately and refuses redirects. Rotate the shared key on both sides together.
+
+The router authenticates the console session and sends filtered conversation messages and the tools available for the current round. The service returns AG-UI events over SSE. The router validates the complete round before reading a report or publishing a chart. Scoped report results are sent to the service for continuation. The router retains its daily admission reservation for external turns because the service supplies no trusted token count. Discovery identifies the selected backend. Set `backend.mode: disabled` to turn off assistant routes.

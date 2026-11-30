@@ -5,6 +5,8 @@ doc_type: reference
 
 # Upgrade Guide
 
+The console assistant continues to use the embedded Go backend by default. To enable an external AG-UI service, configure an HTTPS endpoint and a dedicated request-signing key under `server.admin_reports.assistant.backend`. The existing console login, CSRF and report grants apply. To switch back, remove the backend block.
+
 ## Caller metadata and scoped edits
 
 Existing callers load with empty descriptive labels. To delegate caller edits, grant the operator `admin:callers` action `update` on the intended project/environment and, for scoped API keys, enable `admin:callers:update`. Existing credentials continue to work. No database migration is required.
