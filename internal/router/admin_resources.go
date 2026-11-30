@@ -938,7 +938,30 @@ func writeAdminConfigRevision(db *gorm.DB, runtimeScope, actor string, expected 
 }
 
 func writeAdminConfigRevisionWithEncoder(db *gorm.DB, runtimeScope, actor string, expected int64, audit AdminAuditMeta, name string, now time.Time, mutate func(*Config) error, encode func([]byte, *Config) ([]byte, error)) (adminConfigWriteResult, error) {
-	if db == nil || mutate == nil {
+	if mutate == nil {
+		return adminConfigWriteResult{}, configAdminError(http.StatusConflict, "config_source_mode_file", "configuration writes require database mode")
+	}
+	return writeAdminDocumentRevision(db, runtimeScope, actor, expected, audit, name, now, func(raw []byte) ([]byte, *Config, error) {
+		var cfg Config
+		if err := yaml.Unmarshal(raw, &cfg); err != nil {
+			return nil, nil, configAdminError(http.StatusBadRequest, "config-invalid", "the active configuration cannot be decoded")
+		}
+		if err := mutate(&cfg); err != nil {
+			return nil, nil, err
+		}
+		if err := cfg.validate(false); err != nil {
+			return nil, nil, configAdminError(http.StatusUnprocessableEntity, "config-invalid", "the proposed resource is invalid")
+		}
+		patched, err := encode(raw, &cfg)
+		if err != nil {
+			return nil, nil, fmt.Errorf("encode updated configuration: %w", err)
+		}
+		return patched, &cfg, nil
+	})
+}
+
+func writeAdminDocumentRevision(db *gorm.DB, runtimeScope, actor string, expected int64, audit AdminAuditMeta, name string, now time.Time, patch func([]byte) ([]byte, *Config, error)) (adminConfigWriteResult, error) {
+	if db == nil {
 		return adminConfigWriteResult{}, configAdminError(http.StatusConflict, "config_source_mode_file", "configuration writes require database mode")
 	}
 	var result adminConfigWriteResult
@@ -961,21 +984,15 @@ func writeAdminConfigRevisionWithEncoder(db *gorm.DB, runtimeScope, actor string
 			if err != nil {
 				return err
 			}
-			var cfg Config
-			if err := yaml.Unmarshal(raw, &cfg); err != nil {
-				return configAdminError(http.StatusBadRequest, "config-invalid", "the active configuration cannot be decoded")
-			}
-			if err := mutate(&cfg); err != nil {
+			patched, cfg, err := patch(raw)
+			if err != nil {
 				return err
 			}
-			if err := cfg.validate(false); err != nil {
-				return configAdminError(http.StatusUnprocessableEntity, "config-invalid", "the proposed resource is invalid")
+			if cfg == nil {
+				result = adminConfigWriteResult{SetID: state.ActiveSetID, Revision: state.Revision}
+				return nil
 			}
-			patched, err := encode(raw, &cfg)
-			if err != nil {
-				return fmt.Errorf("encode updated configuration: %w", err)
-			}
-			setID, err := importCanonicalDocumentTx(tx, runtimeScope, name, patched, &cfg, actor, now)
+			setID, err := importCanonicalDocumentTx(tx, runtimeScope, name, patched, cfg, actor, now)
 			if err != nil {
 				return err
 			}
