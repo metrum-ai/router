@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Operators with global provider write access can create a provider or change its credential reference through a confirmed console form.
+
 - Operators can issue a caller through a scoped console form or rotate an existing credential with typed confirmation. The confirming browser receives the token once.
 
 - Authorized console input forms can be restored on another device and submitted for separate confirmation. Managed deployments can provision the optional `assistant-inputs` migration on SQLite or PostgreSQL.

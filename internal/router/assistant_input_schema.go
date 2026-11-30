@@ -70,6 +70,9 @@ func (s *Service) assistantInputSchema(r *http.Request, sub adminAuthSubject, op
 	if _, _, denied := s.reportsAuthorize(r, sub, "admin:assistant", "use", false); denied {
 		return schema, forbiddenTool
 	}
+	if operation == "putProvider" {
+		return s.providerInputSchema(r, sub, params, fields, suggestions)
+	}
 	if !slices.Contains(assistantInputFormOperations, operation) {
 		return schema, forbiddenTool
 	}
@@ -338,6 +341,12 @@ func (f assistantFormField) value(raw json.RawMessage) (any, string) {
 		var v string
 		if json.Unmarshal(raw, &v) != nil || v == "" || len(v) > 4096 {
 			return nil, "invalid"
+		}
+		if f.Name == "api_key_env" && (!validEnvName(v) || len(v) > 128 || jsonContainsSecretShape(v)) {
+			return nil, "invalid-reference"
+		}
+		if f.Name == "base_url" && !providerFormURL(v) {
+			return nil, "invalid-url"
 		}
 		if (f.Name == "key_slug" || f.Name == "owner_user") && !validIssueSlug(v) {
 			return nil, "invalid"

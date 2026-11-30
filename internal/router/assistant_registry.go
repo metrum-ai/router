@@ -51,7 +51,7 @@ var assistantOperationPolicies = map[string]assistantOperationPolicy{
 	"applyQuotaDefaultsMigration":         dedicatedWorkflow,
 	"planQuotaDefaultsMigration":          dedicatedWorkflow,
 	"importConfigSet":                     dedicatedWorkflow,
-	"putProvider":                         dedicatedWorkflow,
+	"putProvider":                         confirmedProposal,
 	"registerAdminClientCredential":       dedicatedWorkflow,
 	"resolveToolApproval":                 dedicatedWorkflow,
 	"startControlPlaneRestore":            dedicatedWorkflow,

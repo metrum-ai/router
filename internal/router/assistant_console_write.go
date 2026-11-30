@@ -141,6 +141,9 @@ func validIssueSlug(v string) bool {
 	return consoleResourceID.MatchString(v) && slugify(v) == v && !strings.HasPrefix(v, "sk-")
 }
 func validInputParams(op string, params map[string]string) bool {
+	if op == "putProvider" {
+		return len(params) == 1 && consoleResourceID.MatchString(params["provider"])
+	}
 	if op == "issueCaller" {
 		return len(params) == 2 && validIssueSlug(params["project"]) && validIssueSlug(params["environment"])
 	}
@@ -155,6 +158,9 @@ func formWritePath(op Operation, params map[string]string) (string, bool) {
 func consoleWriteBody(op Operation, raw json.RawMessage) (json.RawMessage, bool) {
 	if op.Request == nil {
 		return nil, len(raw) == 0 || string(raw) == "null" || string(raw) == "{}"
+	}
+	if op.ID == "putProvider" {
+		return providerFormBody(op, raw)
 	}
 	if op.ID == "issueCaller" {
 		var input struct {
@@ -286,7 +292,7 @@ func (s *Service) consoleQuotaDeclaration(r *http.Request, id string, raw json.R
 }
 
 func (s *Service) proposeConsoleWrite(r *http.Request, sub adminAuthSubject, operationID string, params map[string]string, body json.RawMessage) (consoleWriteProposal, error) {
-	if operationID == "issueCaller" {
+	if operationID == "issueCaller" || operationID == "putProvider" {
 		return consoleWriteProposal{}, forbiddenTool
 	}
 	p, domain, err := s.prepareConsoleWrite(r, sub, operationID, params, body)

@@ -792,18 +792,29 @@ func (h *configAdminHandler) handlePutProvider(w http.ResponseWriter, r *http.Re
 		return
 	}
 	provider := ProviderConfig{BaseURL: body.BaseURL, Dialect: body.Dialect, UpstreamKind: body.UpstreamKind, APIKeyEnv: body.APIKeyEnv, KeyID: body.KeyID, AuthScheme: body.AuthScheme, Headers: body.Headers, Models: body.Models}
-	result, err := writeAdminConfigRevision(h.deps.DB, h.deps.RuntimeScope, subject.subject, *expected, audit, "admin-api:provider:"+name, h.now(), func(cfg *Config) error {
-		if cfg.Provider == nil {
-			cfg.Provider = map[string]ProviderConfig{}
-		}
-		if existing, found := cfg.Provider[name]; found {
-			provider.TrafficShape = existing.TrafficShape
-			provider.SpendBreaker = existing.SpendBreaker
-			provider.PropagateTrace = existing.PropagateTrace
-		}
-		cfg.Provider[name] = provider
-		return nil
-	})
+	var result adminConfigWriteResult
+	if principal, ok := PrincipalFrom(r.Context()); ok && principal.Kind == "console" {
+		result, err = writeAdminDocumentRevision(h.deps.DB, h.deps.RuntimeScope, subject.subject, *expected, audit, "admin-api:provider:"+name, h.now(), func(raw []byte) ([]byte, *Config, error) {
+			patched, cfg, err := patchProviderReference(raw, name, body)
+			if err == nil {
+				provider = cfg.Provider[name]
+			}
+			return patched, cfg, err
+		})
+	} else {
+		result, err = writeAdminConfigRevision(h.deps.DB, h.deps.RuntimeScope, subject.subject, *expected, audit, "admin-api:provider:"+name, h.now(), func(cfg *Config) error {
+			if cfg.Provider == nil {
+				cfg.Provider = map[string]ProviderConfig{}
+			}
+			if existing, found := cfg.Provider[name]; found {
+				provider.TrafficShape = existing.TrafficShape
+				provider.SpendBreaker = existing.SpendBreaker
+				provider.PropagateTrace = existing.PropagateTrace
+			}
+			cfg.Provider[name] = provider
+			return nil
+		})
+	}
 	if err != nil {
 		h.mapWriteError(w, err)
 		return
@@ -935,6 +946,22 @@ type adminConfigWriteResult struct {
 func writeAdminConfigRevision(db *gorm.DB, runtimeScope, actor string, expected int64, audit AdminAuditMeta, name string, now time.Time, mutate func(*Config) error) (adminConfigWriteResult, error) {
 	return writeAdminConfigRevisionWithEncoder(db, runtimeScope, actor, expected, audit, name, now, mutate,
 		func(_ []byte, cfg *Config) ([]byte, error) { return yaml.Marshal(cfg) })
+}
+
+// Validate the exact document that will be stored, with the same defaults as canonical import.
+func validateAdminDocument(raw []byte) (*Config, error) {
+	var cfg Config
+	if err := yaml.Unmarshal(raw, &cfg); err != nil {
+		return nil, err
+	}
+	if err := applyV5AdminConfig(raw, &cfg); err != nil {
+		return nil, err
+	}
+	cfg.setDefaults()
+	if err := cfg.ValidateForImport(); err != nil {
+		return nil, configAdminError(http.StatusUnprocessableEntity, "config-invalid", "the proposed resource is invalid")
+	}
+	return &cfg, nil
 }
 
 func writeAdminConfigRevisionWithEncoder(db *gorm.DB, runtimeScope, actor string, expected int64, audit AdminAuditMeta, name string, now time.Time, mutate func(*Config) error, encode func([]byte, *Config) ([]byte, error)) (adminConfigWriteResult, error) {

@@ -100,6 +100,20 @@ async function run() {
       await first.getByRole("region",{name:"Proposed change"}).filter({hasText:"issueCaller"}).waitFor();
       if (await first.getByLabel("Issued caller token").count()) throw Error();
     } catch { throw Error("One-time browser delivery failed"); }
+    await ask(first,"Please add a provider");
+    await expect(pending.getByText(/router service environment on every replica/)).toBeVisible();
+    await pending.getByLabel("Provider base URL").fill("https://gamma.example/v1");
+    await pending.getByLabel("Provider dialect").selectOption("openai");
+    const reference = pending.getByLabel("Credential environment variable");
+    await reference.fill("sk-fixture-browser");
+    await pending.getByRole("button",{name:"Review change"}).click();
+    await expect(reference).toHaveAttribute("aria-invalid","true");
+    await reference.fill("BROWSER_PROVIDER_KEY");
+    await pending.getByRole("button",{name:"Review change"}).click();
+    const provider = first.getByRole("region",{name:"Proposed change"}).filter({hasText:"putProvider"});
+    await expect(provider).toContainText("BROWSER_PROVIDER_KEY");
+    await provider.getByRole("button",{name:"Confirm change"}).click();
+    await expect(provider.getByRole("status")).toHaveText("Change applied.");
   } finally { await browser.close(); }
 }
 run().catch(error=>{console.error(error);process.exitCode=1;});

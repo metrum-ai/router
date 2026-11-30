@@ -119,6 +119,11 @@ func (s *Service) reviewApproval(r *http.Request, sub adminAuthSubject, row cons
 	if !ok || op.ETagSource != AdminETagConfig || policy.Class != assistantPropose || policy.Destructive != p.Destructive || !adminOperationMutates(op) || op.Concurrency != AdminConcurrencyRevision || (op.SensitiveResponse != (consoleCredentialStatus(op.ID) != 0)) || op.Method != p.Method {
 		return p, false
 	}
+	if op.ID == "putProvider" {
+		if _, ok := providerFormBody(op, p.Body); !ok {
+			return p, false
+		}
+	}
 	var pattern, actual = strings.Split(op.Path, "/"), strings.Split(p.Path, "/")
 	if len(pattern) != len(actual) {
 		return p, false
