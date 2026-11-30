@@ -98,3 +98,42 @@ func TestValidateSecurityPostureReport(t *testing.T) {
 		t.Fatal("invalid check identifier accepted")
 	}
 }
+
+func TestUnlimitedQuotaPostureIsLiveScopedAndMetadataOnly(t *testing.T) {
+	store, err := OpenUsageStore(freshSQLiteUsageDBConfigForTest(filepath.Join(t.TempDir(), "usage.sqlite")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	cfg := &Config{Server: ServerConfig{QuotaDefaults: &QuotaConfig{Unlimited: true}}, Callers: []CallerConfig{
+		{ID: "inherited", Project: "alpha", Environment: "prod", TokenHash: "PRIVATE-VERIFIER"},
+		{ID: "revoked", Status: "revoked", Project: "alpha", Environment: "prod", Quota: QuotaConfig{Unlimited: true}},
+		{ID: "finite", Project: "alpha", Environment: "prod", Quota: QuotaConfig{Day: BudgetConfig{Requests: 10}}},
+		{ID: "private-other", Project: "beta", Environment: "prod"},
+	}}
+	s := &Service{usage: store, cfg: cfg}
+	read := func() *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		s.handleAdminSecurityPostureReport(w, httptest.NewRequest(http.MethodGet, "/", nil), adminAuthSubject{domain: "alpha/prod"}, false)
+		return w
+	}
+	w := read()
+	if w.Code != http.StatusOK || strings.Contains(w.Body.String(), "PRIVATE-VERIFIER") || strings.Contains(w.Body.String(), "private-other") {
+		t.Fatalf("posture status %d or unsafe fields", w.Code)
+	}
+	var live struct {
+		Outcome string
+		Keys    []UnlimitedCaller `json:"explicitly_unlimited_callers"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &live); err != nil {
+		t.Fatal(err)
+	}
+	if live.Outcome != "warn" || len(live.Keys) != 2 || live.Keys[0].ID != "inherited" || live.Keys[0].Source != "global_default" || live.Keys[1].ID != "revoked" || live.Keys[1].Source != "key" {
+		t.Fatalf("unexpected quota findings: %+v", live)
+	}
+	cfg.Server.QuotaDefaults = &QuotaConfig{Day: BudgetConfig{Requests: 5}}
+	cfg.Callers[1].Quota = QuotaConfig{}
+	if got := read().Code; got != http.StatusNotFound {
+		t.Fatalf("stale quota posture after changing limits: %d", got)
+	}
+}
