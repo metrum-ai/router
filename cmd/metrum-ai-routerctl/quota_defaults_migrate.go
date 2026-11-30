@@ -35,13 +35,14 @@ func migrateQuotaDefaults(args []string) error {
 	fs.BoolVar(&q.Unlimited, "unlimited", false, "declare a whole-policy explicit unlimited quota")
 	report := fs.String("usage-report", "", "JSON array of per-day maximum caller totals")
 	headroom := fs.Int64("headroom-percent", 0, "percent of observed p99, default 125")
+	online, api := addAPIFlag(fs)
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 	if !*migrate || fs.NArg() != 0 || *dry == *write {
 		return errors.New("select --quota-defaults and exactly one of --dry-run or --write")
 	}
-	if *path == "" {
+	if !*online && *path == "" {
 		return errors.New("offline migration requires explicit --config FILE")
 	}
 	req := router.QuotaMigrationRequest{HeadroomPercent: *headroom}
@@ -65,6 +66,26 @@ func migrateQuotaDefaults(args []string) error {
 		}
 	} else {
 		req.Defaults = &q
+	}
+	if *online {
+		if *path != "" || *canonical {
+			return errors.New("choose --api or --config")
+		}
+		method, url := "POST", "/admin/v1/config/quota-defaults/plan"
+		var headers map[string]string
+		if *write {
+			if *api.ifMatch == "" {
+				return errors.New("online --write requires --if-match from the reviewed plan")
+			}
+			method, url = "PUT", "/admin/v1/config/quota-defaults"
+			headers = api.mutationHeaders()
+		}
+		body, _, err := mustAdminAPIClient(api).Do(method, url, req, headers)
+		if err != nil {
+			return err
+		}
+		writeRawJSON(body)
+		return nil
 	}
 	plan, err := migrateQuotaFile(*path, req, *write, *canonical)
 	if err != nil {
