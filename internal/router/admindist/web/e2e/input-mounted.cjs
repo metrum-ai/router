@@ -21,6 +21,11 @@ async function run() {
     const first = await device("admin");
     const viewer = await device("other");
     const pending = first.getByRole("form",{name:"Requested input"});
+    for (const [i,question] of ["set up a graph","list keys and draw a chart","how do I change the quota?"].entries()) {
+      await ask(first,question);
+      await expect(first.getByText("Read-only request completed.",{exact:true})).toHaveCount(i+1);
+      await expect(pending).toHaveCount(0);
+    }
     await ask(first,"Please revoke the caller");
     await expect(first.getByRole("region",{name:"Proposed change"})).toBeVisible();
     await ask(first,"Open a form to expire");
@@ -51,7 +56,7 @@ async function run() {
     else expect(list.status()).toBe(403);
     await pending.getByRole("button",{name:"Cancel form"}).press("Enter");
     await expect(first.getByText("Operator cancelled the form.",{exact:true})).toBeVisible({timeout:30000});
-    await ask(first,"Set a quota using a form");
+    await ask(first,"show me the form to edit this caller");
     await expect(pending).toBeVisible({timeout:30000});
     const second = await device("admin");
     await second.reload();

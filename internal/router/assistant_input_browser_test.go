@@ -59,14 +59,28 @@ func TestMountedAssistantInputBrowser(t *testing.T) {
 		finish := "stop"
 		last := in.Messages[len(in.Messages)-1]
 		switch {
+		case strings.Contains(question, "set up a graph") || strings.Contains(question, "list keys and draw a chart") || strings.Contains(question, "how do I change the quota"):
+			found := false
+			for _, tool := range in.Tools {
+				switch tool.Function.Name {
+				case assistantChangeTool:
+					found = true
+				case assistantInputTool, assistantRegistryProposalTool, proposeCallerEdit, proposeCallerQuota, proposeCallerRevocation:
+					t.Error("unexpected eager write schema")
+				}
+			}
+			if !found {
+				t.Error("authorized discovery missing")
+			}
+			delta["content"] = "Read-only request completed."
 		case strings.Contains(question, "viewer"):
 			for _, tool := range in.Tools {
-				if tool.Function.Name == "request_input" {
+				if tool.Function.Name == "request_input" || tool.Function.Name == assistantChangeTool {
 					t.Error("viewer received write form tool")
 				}
 			}
 			delta["content"] = "Viewer has no write form."
-		case last.Role == "tool":
+		case last.Role == "tool" && !strings.Contains(string(last.Content), "Available routes:") && !strings.Contains(string(last.Content), "Open a trusted browser form"):
 			out := string(last.Content)
 			var content string
 			if json.Unmarshal(last.Content, &content) == nil {
@@ -116,7 +130,16 @@ func TestMountedAssistantInputBrowser(t *testing.T) {
 			if strings.Contains(question, "revoke") {
 				name, args = "proposeCallerRevocation", `{"id":"alice"}`
 			}
-			delta["tool_calls"] = []any{map[string]any{"index": 0, "id": "call_fixture", "type": "function", "function": map[string]string{"name": name, "arguments": args}}}
+			envelope := "{}"
+			if last.Role == "tool" {
+				if !strings.Contains(string(last.Content), name) {
+					t.Errorf("discovery omitted %s", name)
+				}
+				raw, _ := json.Marshal(map[string]any{"tool": name, "arguments": json.RawMessage(args)})
+				envelope = string(raw)
+			}
+			name, args = assistantChangeTool, envelope
+			delta["tool_calls"] = []any{map[string]any{"index": 0, "id": fmt.Sprintf("call_fixture_%d", len(in.Messages)), "type": "function", "function": map[string]string{"name": name, "arguments": args}}}
 			finish = "tool_calls"
 		}
 		w.Header().Set("Content-Type", "text/event-stream")
@@ -129,7 +152,7 @@ func TestMountedAssistantInputBrowser(t *testing.T) {
 		c = strings.Replace(c, "    path_prefix: /admin", "    path_prefix: /admin\n    security: {enabled: true}", 1)
 		c = strings.Replace(c, "  identifiers:", "        - \"p, basic:admin, search/dev, admin:security_reports, write\"\n  identifiers:", 1)
 		c = strings.Replace(c, "  identifiers:", "        - \"p, basic:admin, *, admin:keys, issue\"\n  identifiers:", 1)
-		c = strings.Replace(c, "allow_console_writes: true", "allow_console_writes: true, backend: {mode: embedded}, provider: fixture, api: openai-completions, api_key_env: FORM_FIXTURE_KEY, base_url: "+model.URL+"/v1, timeout: 90s", 1)
+		c = strings.Replace(c, "allow_console_writes: true", "allow_console_writes: true, requests_per_minute: 30, backend: {mode: embedded}, provider: fixture, api: openai-completions, api_key_env: FORM_FIXTURE_KEY, base_url: "+model.URL+"/v1, timeout: 90s", 1)
 		c = strings.Replace(c, "update|revoke", "update|revoke|issue|rotate\"\n        - \"p, basic:admin, *, admin:config, read|write\"\n        - \"p, basic:admin, *, admin:catalog, read", 1)
 		return strings.Replace(c, "basic:other, search/dev, admin:quotas, read|write", "basic:other, search/dev, admin:quotas, read", 1)
 	})

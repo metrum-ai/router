@@ -18,14 +18,18 @@ import (
 )
 
 func TestAssistantResponsesLengthParity(t *testing.T) {
-	testAssistantResponsesWire(t, false)
+	testAssistantResponsesWire(t, "length")
 }
 
 func TestAssistantResponsesTableCompletionParity(t *testing.T) {
-	testAssistantResponsesWire(t, true)
+	testAssistantResponsesWire(t, "table")
 }
 
-func testAssistantResponsesWire(t *testing.T, complete bool) {
+func TestAssistantChangeDiscoveryWire(t *testing.T) { testAssistantResponsesWire(t, "change") }
+
+func testAssistantResponsesWire(t *testing.T, scenario string) {
+	complete := scenario == "table"
+	change := scenario == "change"
 	cli := os.Getenv("ROUTER_TEST_PI_CLI")
 	if cli == "" {
 		t.Skip("set ROUTER_TEST_PI_CLI to the installed Pi CLI entry")
@@ -62,6 +66,11 @@ exec "$TEST_NODE" "$TEST_CLI" "$@"
 				tools = []map[string]any{{"type": "function", "function": map[string]any{"name": toolName, "description": "Read the catalog", "parameters": map[string]any{"type": "object", "properties": map[string]any{}}}}}
 				answer = "The catalog lists 24 models. The table shows their prices."
 			}
+			manifestTools := assistantChangeManifest{definitions: []map[string]any{assistantInputDefinition([]string{"putProvider"})}}
+			if change {
+				toolName = assistantChangeTool
+				tools = []map[string]any{assistantChangeDefinition()}
+			}
 			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				observed++
 				if r.Header.Get("Authorization") != "Bearer "+key {
@@ -84,15 +93,27 @@ exec "$TEST_NODE" "$TEST_CLI" "$@"
 				if complete {
 					caps = []int{1536, 1535}
 				}
-				if observed > len(caps) || req.Max != caps[observed-1] || (len(req.Tools) == 0) != (observed == 3) {
+				if change {
+					caps = []int{1536, 1535, 1534}
+				}
+				if observed > len(caps) || req.Max != caps[observed-1] || (len(req.Tools) == 0) != (observed == 3 && !change) {
 					t.Errorf("unexpected round %d cap %d tools %d", observed, req.Max, len(req.Tools))
 					return
+				}
+				if change && observed == 1 {
+					catalog, _ := json.Marshal(req.Tools)
+					if !strings.Contains(string(catalog), assistantChangeTool) || strings.Contains(string(catalog), "putProvider") || strings.Contains(string(catalog), assistantInputTool) {
+						t.Error("expected only the discovery interface for changes")
+					}
 				}
 				if observed > 1 {
 					found := false
 					for _, item := range req.Input {
 						if item.Type == "function_call_output" && item.CallID == "scoped1" {
 							found = true
+							if change && !strings.Contains(item.Output, "putProvider") {
+								t.Error("missing discovered form")
+							}
 							if complete && (!strings.Contains(item.Output, "table_blocks") || !strings.Contains(item.Output, "model-23")) {
 								t.Error("compact table missing from provider request")
 							}
@@ -100,6 +121,17 @@ exec "$TEST_NODE" "$TEST_CLI" "$@"
 					}
 					if !found {
 						t.Error("missing completed read")
+					}
+				}
+				if change && observed == 3 {
+					found := false
+					for _, item := range req.Input {
+						if item.Type == "function_call_output" && item.CallID == "scoped2" {
+							found = strings.Contains(item.Output, "cancelled") && !strings.Contains(item.Output, "putProvider")
+						}
+					}
+					if !found {
+						t.Error("missing correlated status-only result")
 					}
 				}
 				w.Header().Set("Content-Type", "text/event-stream")
@@ -110,11 +142,15 @@ exec "$TEST_NODE" "$TEST_CLI" "$@"
 				}
 				send("response.created", map[string]any{"response": map[string]any{"id": "gpt-6-luna", "model": "gpt-6-luna"}})
 				item := map[string]any{"type": "function_call", "id": fmt.Sprint("fc_", observed), "name": toolName, "call_id": fmt.Sprint("scoped", observed), "arguments": "{}"}
-				if observed >= 2 {
+				if change && observed == 2 {
+					item["arguments"] = `{"tool":"request_input","arguments":{"operation":"putProvider","params":{},"fields":["dialect"]}}`
+				}
+				textRound := observed >= 2 && (!change || observed == 3)
+				if textRound {
 					item = map[string]any{"type": "message", "id": "msg_3", "role": "assistant", "content": []any{map[string]any{"type": "output_text", "text": answer, "annotations": []any{}}}}
 				}
 				send("response.output_item.added", map[string]any{"output_index": 0, "item": item})
-				if observed >= 2 {
+				if textRound {
 					send("response.output_text.delta", map[string]any{"delta": answer, "output_index": 0, "content_index": 0})
 				}
 				send("response.output_item.done", map[string]any{"output_index": 0, "item": item})
@@ -123,7 +159,7 @@ exec "$TEST_NODE" "$TEST_CLI" "$@"
 					n = 128
 				}
 				var details map[string]string
-				if observed >= 2 && !complete {
+				if observed >= 2 && scenario == "length" {
 					kind, status = "response.incomplete", "incomplete"
 					n = req.Max
 					details = map[string]string{"reason": "max_output_tokens"}
@@ -144,11 +180,14 @@ exec "$TEST_NODE" "$TEST_CLI" "$@"
 			cfg := AssistantConfig{Enabled: true, Provider: "operator", Model: "gpt-6-luna", Backend: AssistantBackendConfig{Mode: "external_process", ExternalProcess: &AssistantExternalProcessConfig{Executable: exe, PassEnv: pass}}}
 			cfg.API = "openai-responses"
 			cfg.MaxTokens = 128
-			if complete {
+			if complete || change {
 				cfg.MaxTokens = 2048
 			}
 			cfg.MaxRounds = 2
 			cfg.MaxToolCalls = 2
+			if change {
+				cfg.MaxRounds, cfg.MaxToolCalls = 4, 4
+			}
 			if backend == "embedded" {
 				cfg.Backend = AssistantBackendConfig{}
 				cfg.APIKeyEnv = "EXTERNAL_FIXTURE_KEY"
@@ -162,6 +201,19 @@ exec "$TEST_NODE" "$TEST_CLI" "$@"
 				if name != toolName {
 					t.Error("unexpected tool call")
 				}
+				if change {
+					resolved, nested, err := manifestTools.resolve(args)
+					if err != nil {
+						return nil, err
+					}
+					if called == 1 && resolved == "" {
+						return map[string]any{"tools": manifestTools.definitions}, nil
+					}
+					if resolved != assistantInputTool || !strings.Contains(string(nested), "putProvider") {
+						t.Error("lost nested operation")
+					}
+					return map[string]string{"status": "cancelled"}, nil
+				}
 				if complete {
 					rows := make([]map[string]any, 24)
 					for i := range rows {
@@ -172,6 +224,12 @@ exec "$TEST_NODE" "$TEST_CLI" "$@"
 				return map[string]int{"count": 7341}, nil
 			}, func(delta string) { reply.WriteString(delta) })
 			t.Logf("observed=%d called=%d usage=%d err=%v", observed, called, used, err)
+			if change {
+				if err != nil || observed != 3 || called != 2 || reply.String() != answer {
+					t.Fatal("deferred dispatch failed")
+				}
+				return
+			}
 			if complete {
 				if err != nil || called != 1 || observed != 2 || used != 147 || !strings.Contains(reply.String(), answer) {
 					t.Fatal("missing completed table answer")

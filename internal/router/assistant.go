@@ -562,27 +562,12 @@ func (s *Service) serveAssistantRun(w http.ResponseWriter, r *http.Request, sub 
 	if len(disabled) > 0 {
 		ctx = context.WithValue(ctx, assistantDisabledReadsKey{}, disabled)
 	}
-	var inputOps, registryProposals []string
-	if registry, err := s.adminV1ProductionRegistry(); err == nil && available != nil && s.consoleWriteEnabled() && s.consoleWrites.mux != nil {
-		registryProposals = s.assistantRegistryProposals(r, sub, registry)
-		if len(registryProposals) > 0 {
-			available[assistantRegistryProposalTool] = true
-			tools = append(tools, assistantRegistryProposalDefinition(registryProposals, registry))
-		}
-		inputOps = s.assistantInputOperations(r, sub, registry)
-		if len(inputOps) > 0 {
-			available[assistantInputTool] = true
-			tools = append(tools, assistantInputDefinition(inputOps))
-		}
-		for _, name := range []string{proposeCallerEdit, proposeCallerQuota, proposeCallerRevocation} {
-			op, ok := registry.Lookup(assistantProposalOperation(name))
-			if !ok {
-				continue
-			}
-			if _, _, denied := s.reportsAuthorize(r, sub, op.Object, op.Action, op.Domain == AdminDomainGlobal); !denied {
-				available[name] = true
-				tools = append(tools, assistantProposalDefinition(name))
-			}
+	var changes assistantChangeManifest
+	if available != nil {
+		changes = s.consoleChangeManifest(r, sub)
+		if len(changes.definitions) > 0 {
+			available[assistantChangeTool] = true
+			tools = append(tools, assistantChangeDefinition())
 		}
 	}
 	inventory := make(map[string]string) // Source read status for this run.
@@ -657,13 +642,35 @@ func (s *Service) serveAssistantRun(w http.ResponseWriter, r *http.Request, sub 
 		if !available[name] {
 			return nil, assistantToolError{"unavailable", "This operation is unavailable in this session."}
 		}
+		if name == assistantChangeTool {
+			var resolved string
+			var nested json.RawMessage
+			err := changes.refresh(s, r.WithContext(ctx), sub)
+			if err == nil {
+				resolved, nested, err = changes.resolve(args)
+			}
+			if err != nil {
+				status := 400
+				if errors.Is(err, forbiddenTool) {
+					status = 403
+				}
+				s.recordAdminSecurityAccess(r, sub, status, "", "admin:assistant", name)
+				slog.Warn("assistant_tool_failed", "tool", name, "class", classifyAssistantToolError(err).Class)
+				return nil, err
+			}
+			if resolved == "" {
+				s.recordAdminSecurityAccess(r, sub, 200, "", "admin:assistant", name)
+				return map[string]any{"tools": changes.definitions}, nil
+			}
+			name, args = resolved, nested
+		}
 		sequence++
 		id := fmt.Sprintf("%s-tool-%d", input.RunID, sequence)
 		event("TOOL_CALL_START", map[string]any{"toolCallId": id, "toolCallName": name})
 		var result any
 		var err error
 		if name == assistantInputTool {
-			result, err = s.assistantRequestInput(r.WithContext(ctx), sub, inputOps, args, event)
+			result, err = s.assistantRequestInput(r.WithContext(ctx), sub, changes.inputOps, args, event)
 		} else if name == "generateSandboxedUi" {
 			err = s.emitAuthorizedVisual(r.WithContext(ctx), sub, args, id+"-activity", event)
 			result = map[string]string{"status": "rendered"}
@@ -687,7 +694,7 @@ func (s *Service) serveAssistantRun(w http.ResponseWriter, r *http.Request, sub 
 		} else if name == assistantRegistryProposalTool || assistantProposalOperation(name) != "" {
 			var proposal consoleWriteProposal
 			if name == assistantRegistryProposalTool {
-				proposal, err = s.prepareRegistryProposal(r.WithContext(ctx), sub, registryProposals, args)
+				proposal, err = s.prepareRegistryProposal(r.WithContext(ctx), sub, changes.registryProposals, args)
 			} else {
 				proposal, err = s.assistantPrepareProposal(r.WithContext(ctx), sub, name, args)
 			}
