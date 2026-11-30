@@ -428,9 +428,24 @@ func TestTrustedFileDriver(t *testing.T) {
 		if err := db.Table("assistant_transcripts").Where("thread_id = ?", threadID).Find(&rows).Error; err != nil || len(rows) != 1 {
 			t.Fatal("expected one transcript row")
 		}
-		var turn struct{ Question, Answer string }
-		if json.Unmarshal(rows[0].Event, &turn) != nil || turn.Question != "Summarize my file preview." || turn.Answer != "Preview complete." {
-			t.Fatal("persisted turn mismatch")
+		const question = "Summarize my file preview."
+		const answer = "Preview complete."
+		rawTurn := bytes.TrimSpace(rows[0].Event)
+		if !json.Valid(rawTurn) {
+			t.Fatal("invalid persisted turn")
+		}
+		if rawTurn[0] == '[' {
+			var frames []struct{ Type, ThreadID string }
+			if json.Unmarshal(rawTurn, &frames) != nil || len(frames) < 2 ||
+				frames[0].Type != "RUN_STARTED" || frames[0].ThreadID != threadID ||
+				frames[len(frames)-1].Type != "RUN_FINISHED" || !bytes.Contains(rawTurn, []byte(question)) {
+				t.Fatal("incomplete persisted event journal")
+			}
+		} else {
+			var turn struct{ Question, Answer string }
+			if json.Unmarshal(rawTurn, &turn) != nil || turn.Question != question || turn.Answer != answer {
+				t.Fatal("persisted turn mismatch")
+			}
 		}
 		leaks := bytes.Count(rows[0].Event, []byte(marker))
 		var state struct {
@@ -463,14 +478,14 @@ func TestTrustedFileDriver(t *testing.T) {
 		} else if json.Unmarshal(state.Checkpoint, &messages) != nil {
 			t.Fatal("invalid embedded checkpoint")
 		}
-		if !reflect.DeepEqual(messages, []assistantMessage{{Role: "user", Content: turn.Question}, {Role: "assistant", Content: turn.Answer}}) {
+		if !reflect.DeepEqual(messages, []assistantMessage{{Role: "user", Content: question}, {Role: "assistant", Content: answer}}) {
 			t.Fatal("checkpoint does not match this turn")
 		}
 		if bytes.Contains(state.Checkpoint, []byte(marker)) {
 			t.Fatal("file value in checkpoint")
 		}
 		_, restored := d.request(t, "writer", "POST", "assistant/agent/default/connect", `{"threadId":"`+threadID+`","runId":"reconnect"}`, nil, 200)
-		if !bytes.Contains(restored, []byte(turn.Question)) || !bytes.Contains(restored, []byte(turn.Answer)) || bytes.Contains(restored, []byte(marker)) {
+		if !bytes.Contains(restored, []byte(question)) || !bytes.Contains(restored, []byte(answer)) || bytes.Contains(restored, []byte(marker)) {
 			t.Fatal("reconnected transcript mismatch")
 		}
 		observed["transcripts_checked"] = len(rows)
