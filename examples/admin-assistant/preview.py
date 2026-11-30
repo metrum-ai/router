@@ -82,7 +82,7 @@ def configure(work, mock_port):
             f"        - p, adminkey:oracle, *, admin:{obj}, {actions}" for obj, actions in grants.items()))
         if os.getenv("ASSISTANT_EVAL_CONSOLE_WRITES") == "1":
             config = config.replace("      provider: openai", "      allow_console_writes: true\n      provider: openai")
-            config = config.replace("admin:callers, list\n", "admin:callers, list|issue|rotate|revoke\n")
+            config = config.replace("basic:admin, *, admin:callers, list\n", "basic:admin, *, admin:callers, list|update|issue|rotate|revoke\n")
             config = config.replace("basic:admin, *, admin:quotas, read", "basic:admin, *, admin:quotas, read|write")
         model_url = os.getenv("ASSISTANT_EVAL_MODEL_URL")
         if model_url:

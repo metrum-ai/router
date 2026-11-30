@@ -20,15 +20,16 @@ import (
 )
 
 type AssistantConfig struct {
-	Enabled           bool   `yaml:"enabled" json:"enabled"`
-	Provider          string `yaml:"provider" json:"provider"`
-	BaseURL           string `yaml:"base_url" json:"base_url"`
-	Model             string `yaml:"model" json:"model"`
-	APIKeyEnv         string `yaml:"api_key_env" json:"api_key_env"`
-	MaxTokens         int    `yaml:"max_tokens" json:"max_tokens"`
-	RequestsPerMinute int    `yaml:"requests_per_minute" json:"requests_per_minute"`
-	DailyTokenBudget  int    `yaml:"daily_token_budget" json:"daily_token_budget"`
-	Timeout           string `yaml:"timeout" json:"timeout"`
+	AllowConsoleWrites bool   `yaml:"allow_console_writes" json:"allow_console_writes"`
+	Enabled            bool   `yaml:"enabled" json:"enabled"`
+	Provider           string `yaml:"provider" json:"provider"`
+	BaseURL            string `yaml:"base_url" json:"base_url"`
+	Model              string `yaml:"model" json:"model"`
+	APIKeyEnv          string `yaml:"api_key_env" json:"api_key_env"`
+	MaxTokens          int    `yaml:"max_tokens" json:"max_tokens"`
+	RequestsPerMinute  int    `yaml:"requests_per_minute" json:"requests_per_minute"`
+	DailyTokenBudget   int    `yaml:"daily_token_budget" json:"daily_token_budget"`
+	Timeout            string `yaml:"timeout" json:"timeout"`
 }
 
 func (a *AssistantConfig) defaults() {
@@ -71,6 +72,7 @@ func (a *AssistantConfig) defaults() {
 }
 
 func (a AssistantConfig) validate() error {
+	a.defaults()
 	if !a.Enabled {
 		return nil
 	}
@@ -229,6 +231,8 @@ func (s *Service) handleAssistant(w http.ResponseWriter, r *http.Request, prefix
 		return
 	}
 	switch path {
+	case "/api/assistant/apply":
+		s.handleConsoleWriteApply(w, r, sub)
 	case "/api/assistant/info", "/api/assistant/csrf":
 		if r.Method != "GET" {
 			w.Header().Set("Allow", "GET")
@@ -236,6 +240,9 @@ func (s *Service) handleAssistant(w http.ResponseWriter, r *http.Request, prefix
 			return
 		}
 		if path == "/api/assistant/csrf" {
+			if sub.source == "basic" && a.AllowConsoleWrites {
+				s.setConsoleBindingCookie(w, r, prefix, sub)
+			}
 			s.handleAdminSecurityCSRFToken(w, r, prefix)
 			return
 		}
@@ -294,7 +301,8 @@ func (s *Service) serveAssistantRun(w http.ResponseWriter, r *http.Request, a As
 		return
 	}
 	reader := assistantReportReader{s, r, sub}
-	defs := reader.definitions()
+	writeTurn, proposalDefs := s.newConsoleProposalTurn(r, sub)
+	defs := append(reader.definitions(), proposalDefs...)
 	reserve := size + a.MaxTokens
 	if len(defs) > 0 {
 		reserve += size + assistantReadBytes + 4096
@@ -316,7 +324,13 @@ func (s *Service) serveAssistantRun(w http.ResponseWriter, r *http.Request, a As
 		_ = http.NewResponseController(w).Flush()
 	}
 	event("RUN_STARTED", map[string]any{"threadId": input.ThreadID, "runId": input.RunID})
-	text, used, err := s.runAssistantModelWithReads(ctx, a, messages, defs, reader.read, func(name string, chart any) error {
+	if writeTurn != nil {
+		writeTurn.request = r.WithContext(ctx)
+		writeTurn.emit = func(proposal consoleWriteProposal) {
+			event("CUSTOM", map[string]any{"name": "proposal", "value": proposal})
+		}
+	}
+	text, used, err := s.runAssistantModelWithTools(ctx, a, messages, defs, writeTurn, reader.read, func(name string, chart any) error {
 		if _, ok := reader.allowed(name); !ok {
 			return errAssistantInput
 		}

@@ -5,6 +5,8 @@ import { useEffect, useRef, useState } from "react";
 import { HttpAgent, randomUUID } from "@ag-ui/client";
 import { CopilotKitCoreReact, useAgent } from "@copilotkit/react-core/v2/headless";
 import { CopilotKitContext, EMPTY_SET } from "@copilotkit/react-core/v2/context";
+import { AssistantHTTPError, withAssistantCSRF } from "@/lib/assistantCSRF";
+import { ConfirmationCard, readProposal, type WriteProposal } from "./ConfirmationCard";
 import { AssistantResult, readResult, type ReadResult } from "./AssistantResult";
 import { consoleURL } from "@/lib/consoleRoutes";
 
@@ -32,33 +34,15 @@ const runErrors = new Map<string, string>([
   ["abort", "Assistant request stopped."],
 ]);
 
-class AssistantHTTPError extends Error {
-  constructor(status: number) {
-    const reasons: Record<number, string> = {
-      400: "The assistant rejected the request.",
-      401: "Your console session needs authentication.",
-      403: "Assistant access was denied. Check your session and permissions.",
-      404: "The assistant endpoint is unavailable.",
-      413: "The conversation exceeds the request size limit.",
-      429: "The assistant request limit was reached. Try again later.",
-      503: "The assistant service is unavailable. Try again later.",
-      504: "The assistant request timed out. Try again.",
-    };
-    super(`${reasons[status] ?? "Assistant request failed."} (HTTP ${status})`);
-  }
-}
-
 async function runRequest(_url: RequestInfo | URL, init?: RequestInit) {
   const options = { credentials: "same-origin", redirect: "error", mode: "same-origin", signal: init?.signal } as const;
-  const csrf = await fetch(consoleURL("api/assistant/csrf"), { ...options, cache: "no-store" });
-  if (!csrf.ok) throw new AssistantHTTPError(csrf.status);
-  const csrf_token = await csrf.json().then(body => body?.csrf_token).catch(() => undefined);
-  if (typeof csrf_token !== "string" || !csrf_token) throw new Error("Missing CSRF token");
-  const headers = new Headers(init?.headers);
-  headers.set("X-CSRF-Token", csrf_token);
-  const response = await fetch(consoleURL("api/assistant/agent/default/run"), { ...init, ...options, method: "POST", headers });
-  if (!response.ok) throw new AssistantHTTPError(response.status);
-  return response;
+  return withAssistantCSRF(async token => {
+    const headers = new Headers(init?.headers);
+    headers.set("X-CSRF-Token", token);
+    const response = await fetch(consoleURL("api/assistant/agent/default/run"), { ...init, ...options, method: "POST", headers });
+    if (!response.ok) throw new AssistantHTTPError(response.status);
+    return response;
+  }, init?.signal);
 }
 
 const suggestions = ["Summarize usage over the last 24 hours", "Chart request volume", "Show token usage by provider"];
@@ -68,16 +52,23 @@ function Chat() {
   const [prompt, setPrompt] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [proposals, setProposals] = useState<{ turn: string; proposal: WriteProposal }[]>([]);
   const [results, setResults] = useState<{ turn: string; result: ReadResult }[]>([]);
   const transcript = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
   useEffect(() => {
     if (follow.current && transcript.current) transcript.current.scrollTop = transcript.current.scrollHeight;
-  }, [agent.messages, results, busy]);
+  }, [agent.messages, results, proposals, busy]);
   useEffect(() => {
     const subscription = agent.subscribe({
       onCustomEvent({ event, input }) {
         const turn = [...input.messages].reverse().find(m => m.role === "user")?.id;
+        if (turn && event.name === "proposal") {
+          const proposal = readProposal(event.value);
+          if (proposal) setProposals(current => current.some(item => item.proposal.id === proposal.id)
+            ? current : [...current.slice(-15), { turn, proposal }]);
+          return;
+        }
         const result = readResult(event.name, event.value);
         if (turn && result) setResults(current => [...current.slice(-15), { turn, result }]);
       },
@@ -130,6 +121,7 @@ function Chat() {
       {turns.map(turn => <article key={turn.id} aria-label="Conversation turn" className="mb-8 space-y-3">
         <p className="ml-auto w-fit max-w-[90%] whitespace-pre-wrap wrap-anywhere rounded-2xl bg-white/10 px-4 py-3"><span className="sr-only">You: </span>{turn.question}</p>
         {turn.answers.map((answer, i) => <p key={i} className="whitespace-pre-wrap wrap-anywhere"><span className="sr-only">Assistant: </span>{answer}</p>)}
+        {proposals.filter(item => item.turn === turn.id).map(({ proposal }) => <ConfirmationCard key={proposal.id} proposal={proposal} />)}
         {results.filter(item => item.turn === turn.id).map((item, i) => <AssistantResult key={i} result={item.result} />)}
       </article>)}
       {busy && <p role="status" className="text-sm text-white/65">Working…</p>}
