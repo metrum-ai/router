@@ -237,6 +237,7 @@ func TestL008NoLicenseErrorCodesReachable(t *testing.T) {
 func writeMinimalYAMLConfig(t *testing.T, path, serverExtra string) {
 	t.Helper()
 	content := `server:
+  quota_defaults: {day: {requests: 5000}}
   listen: ":0"
   identifiers:
     mode: passthrough

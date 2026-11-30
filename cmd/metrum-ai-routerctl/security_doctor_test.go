@@ -571,7 +571,7 @@ func writeSecurityDoctorConfig(t *testing.T) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	raw := fmt.Sprintf("state_path: %q\nserver:\n  identifiers:\n    mode: passthrough\n  usage_db:\n    enabled: true\n    driver: sqlite\n    path: %q\n    migration_policy: auto-safe\nproviders:\n  mock:\n    base_url: http://127.0.0.1:1/v1\n    dialect: openai-chat\n    api_key: placeholder\nmodels:\n  local:\n    strategy: weighted\n    targets:\n      - {provider: mock, model: example, weight: 1}\ncallers:\n  - id: alice\n    token_hash: %s\n    token_id: rtr_metrum_security_doctor_test\n    allow: [local]\n    rate:\n      rpm: 30\n", filepath.Join(filepath.Dir(config), "router-state.json"), filepath.Join(filepath.Dir(config), "usage.db"), tokenHash)
+	raw := fmt.Sprintf("state_path: %q\nserver:\n  quota_defaults: {day: {requests: 5000}}\n  identifiers:\n    mode: passthrough\n  usage_db:\n    enabled: true\n    driver: sqlite\n    path: %q\n    migration_policy: auto-safe\nproviders:\n  mock:\n    base_url: http://127.0.0.1:1/v1\n    dialect: openai-chat\n    api_key: placeholder\nmodels:\n  local:\n    strategy: weighted\n    targets:\n      - {provider: mock, model: example, weight: 1}\ncallers:\n  - id: alice\n    token_hash: %s\n    token_id: rtr_metrum_security_doctor_test\n    allow: [local]\n    rate:\n      rpm: 30\n", filepath.Join(filepath.Dir(config), "router-state.json"), filepath.Join(filepath.Dir(config), "usage.db"), tokenHash)
 	if err := os.WriteFile(config, []byte(raw), 0600); err != nil {
 		t.Fatal(err)
 	}
