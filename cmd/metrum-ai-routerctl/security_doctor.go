@@ -85,6 +85,7 @@ func securityDoctorCommand(args []string, stdout, stderr io.Writer) int {
 	} else {
 		report.Findings = append(report.Findings, unlimitedQuotaFinding(quotaConfig))
 	}
+	report.Findings = append(report.Findings, legacyACMECacheFindings(cfg, "/var/lib/metrum-ai-router/tls")...)
 	report.Findings = append(report.Findings, engineAdvisoryFinding(*configPath, *advisories))
 	if strings.TrimSpace(*target) != "" {
 		report.Findings = append(report.Findings, probeSecurityTarget(*target)...)
@@ -357,6 +358,36 @@ func unlimitedQuotaFinding(cfg *router.Config) securityDoctorFinding {
 	finding := doctorFinding("explicitly-unlimited-callers", "warn", fmt.Sprintf("%d caller(s) have explicitly unlimited quotas.", len(keys)), "Review these callers and configure finite quotas where appropriate.")
 	finding.UnlimitedCallers = keys
 	return finding
+}
+
+// Inspect directory metadata only. Never open old account keys or certificates.
+func legacyACMECacheFindings(cfg *router.Config, oldPath string) []securityDoctorFinding {
+	info, err := os.Stat(oldPath)
+	if err != nil || !info.IsDir() {
+		return nil
+	}
+	if strings.EqualFold(strings.TrimSpace(cfg.Server.ConfigSource.Mode), "database") {
+		return []securityDoctorFinding{doctorInfo("legacy-acme-cache",
+			"An ACME cache directory exists at the former default "+oldPath+". Check the active database configuration and explicitly set server.tls.acme.cache_dir or admin.tls.acme.cache_dir to reuse it.")}
+	}
+	var findings []securityDoctorFinding
+	for _, listener := range []struct {
+		key     string
+		tls     router.ListenerTLSConfig
+		enabled bool
+	}{
+		{"server.tls.acme.cache_dir", cfg.Server.TLS.ListenerTLSConfig, true},
+		{"admin.tls.acme.cache_dir", cfg.Admin.TLS.ListenerTLSConfig, cfg.Admin.Enabled},
+	} {
+		if !listener.enabled || !listener.tls.Enabled() || !strings.EqualFold(strings.TrimSpace(listener.tls.CertificateSource), "acme") ||
+			strings.TrimSpace(listener.tls.ACME.CacheDir) != "" {
+			continue
+		}
+		findings = append(findings, doctorFinding("legacy-acme-cache", "warn",
+			"An ACME cache directory exists at the former default "+oldPath+".",
+			"To reuse it, set "+listener.key+" explicitly to "+oldPath+" before restarting."))
+	}
+	return findings
 }
 
 func securityDoctorConfigFindings(cfg *router.Config) []securityDoctorFinding {
