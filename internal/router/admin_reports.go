@@ -1127,7 +1127,7 @@ func (s *Service) handleAdminReports(w http.ResponseWriter, r *http.Request) {
 		if !s.requireAdminReportUsageStore(w) || !s.requireAdminSecurityReports(w) {
 			return
 		}
-		s.handleAdminSecurityPostureReport(w, r)
+		s.handleAdminSecurityPostureReport(w, r, subject, globalReports)
 	case r.URL.Path == prefix+"/api/retention-status":
 		if !s.requireAdminReportUsageStore(w) {
 			return
