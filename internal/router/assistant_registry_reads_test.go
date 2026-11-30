@@ -206,3 +206,30 @@ func TestAssistantRichCatalogRows(t *testing.T) {
 		}
 	}
 }
+
+func TestAssistantRegistryDetailNavigation(t *testing.T) {
+	s := newAdminReportPaginationTestService(t, true)
+	defer s.Close()
+	sub := adminAuthSubject{subject: "basic:reader", domain: "local/test", source: "basic"}
+	r := httptest.NewRequest("POST", "/assistant", nil)
+	grants := []string{"p, basic:reader, local/test, admin:assistant, use", "p, basic:reader, local/test, admin:reports, read", "p, basic:reader, *, admin:providers, read"}
+	for _, drilldown := range []bool{false, true} {
+		if drilldown {
+			grants = append(grants, "p, basic:reader, local/test, admin:reports, drilldown")
+		}
+		setSandboxTestGrants(t, s, grants)
+		descriptions := map[string]string{}
+		for _, def := range s.assistantRegistryReadDefinitions(r, sub) {
+			fn := def["function"].(map[string]any)
+			descriptions[fn["name"].(string)] = fn["description"].(string)
+		}
+		list, ok := descriptions["listAdminReportRequests"]
+		if !ok || strings.Contains(list, "getAdminReportRequest") != drilldown ||
+			strings.Contains(descriptions["getAdminReportRequest"], "known identifier") != drilldown {
+			t.Fatalf("request navigation inconsistent with drilldown grant %v", drilldown)
+		}
+		if !strings.Contains(descriptions["listProviders"], "getProvider.") {
+			t.Fatal("provider collection lacks detail navigation")
+		}
+	}
+}
