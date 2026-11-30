@@ -36,7 +36,7 @@ func main() {
 		return
 	}
 	action := flag.String("action", "status", "migration action: status, plan, verify, verify-serving, apply, maintenance, non-transactional-maintenance, cancel, retry, or resume")
-	scope := flag.String("scope", "usage", "migration scope: usage, assistant-approvals, or router-config")
+	scope := flag.String("scope", "usage", "migration scope: usage, assistant-inputs, assistant-approvals, or router-config")
 	driver := flag.String("driver", "sqlite", "usage DB driver: sqlite or postgres")
 	dbPath := flag.String("db", "usage.sqlite", "path to usage SQLite database")
 	dsnEnv := flag.String("dsn-env", "ROUTER_USAGE_DB_DSN", "environment variable containing the Postgres DSN")
@@ -62,6 +62,8 @@ func main() {
 	switch strings.ToLower(strings.TrimSpace(*scope)) {
 	case "", "usage":
 		r, closeDB, err = router.UsageMigrationRunner(dbCfg)
+	case "assistant-inputs":
+		r, closeDB, err = router.AssistantInputMigrationRunner(dbCfg)
 	case "assistant-approvals":
 		r, closeDB, err = router.AssistantApprovalMigrationRunner(dbCfg)
 	case "router-config":
@@ -73,7 +75,7 @@ func main() {
 		configScope = true
 		r, closeDB, err = router.ConfigControlPlaneMigrationRunner(dbCfg)
 	default:
-		die("unsupported migration scope %q (want usage, assistant-approvals or router-config)", *scope)
+		die("unsupported migration scope %q (want usage, assistant-inputs, assistant-approvals or router-config)", *scope)
 	}
 	if err != nil {
 		die("open migration scope: %v", err)
