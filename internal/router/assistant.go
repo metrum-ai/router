@@ -16,9 +16,12 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"gorm.io/gorm"
 )
 
 type AssistantConfig struct {
+	IdleRetention      string                 `yaml:"idle_retention" json:"idle_retention"`
 	Backend            AssistantBackendConfig `yaml:"backend,omitempty" json:"backend,omitempty"`
 	API                string                 `yaml:"api,omitempty" json:"api,omitempty"`
 	ReasoningEffort    string                 `yaml:"reasoning_effort,omitempty" json:"reasoning_effort,omitempty"`
@@ -83,6 +86,9 @@ func (a *AssistantConfig) defaults() {
 	if !a.Enabled {
 		return
 	}
+	if a.IdleRetention == "" {
+		a.IdleRetention = "168h"
+	}
 	embedded := a.Backend.Mode == "" || a.Backend.Mode == "embedded"
 	if a.Provider == "" {
 		a.Provider = "openai"
@@ -139,6 +145,9 @@ func (a AssistantConfig) validate() error {
 	a.defaults()
 	if !a.Enabled {
 		return nil
+	}
+	if d, err := time.ParseDuration(a.IdleRetention); err != nil || d <= 0 {
+		return errors.New("assistant.idle_retention must be positive")
 	}
 	if grace, err := time.ParseDuration(a.ShutdownGrace); err != nil || grace <= 0 || grace > 5*time.Minute {
 		return errors.New("assistant.shutdown_grace must be positive and at most 5m")
@@ -250,9 +259,14 @@ type assistantRunState struct {
 }
 type assistantRunStateKey struct{}
 
+const assistantStopPath = "/api/assistant/agent/default/stop/"
+
 func assistantAPIPath(path string) bool {
+	if id, ok := strings.CutPrefix(path, assistantStopPath); ok {
+		return id != "" && len(id) <= 128 && !strings.Contains(id, "/")
+	}
 	switch path {
-	case "/api/assistant/forms", "/api/assistant/forms/submit", "/api/assistant/forms/cancel", "/api/assistant/approvals", "/api/assistant/apply", "/api/assistant/info", "/api/assistant/csrf", "/api/assistant/run", "/api/assistant/agent/default/run", "/api/assistant/sandbox/read", "/api/assistant/sandbox/frame":
+	case "/api/assistant/thread", "/api/assistant/agent/default/connect", "/api/assistant/forms", "/api/assistant/forms/submit", "/api/assistant/forms/cancel", "/api/assistant/approvals", "/api/assistant/apply", "/api/assistant/info", "/api/assistant/csrf", "/api/assistant/run", "/api/assistant/agent/default/run", "/api/assistant/sandbox/read", "/api/assistant/sandbox/frame":
 		return true
 	}
 	return false
@@ -355,7 +369,44 @@ func (s *Service) handleAssistant(w http.ResponseWriter, r *http.Request, prefix
 		http.Error(w, "assistant forbidden", status)
 		return
 	}
+	if (path == "/api/assistant/thread" || path == "/api/assistant/agent/default/connect" || strings.HasPrefix(path, assistantStopPath)) && (!s.cfg.Server.AdminAuth.Authorization.Enabled || sub.subject == "" || sub.domain == "") {
+		http.Error(w, "Assistant forbidden", http.StatusForbidden)
+		return
+	}
+	if path == "/api/assistant/agent/default/connect" || strings.HasPrefix(path, assistantStopPath) {
+		if r.Method != http.MethodPost {
+			w.Header().Set("Allow", "POST")
+			w.WriteHeader(405)
+			return
+		}
+		if !s.validAdminReportsCSRF(w, r, r.URL.Path) {
+			return
+		}
+		id, stop := strings.CutPrefix(path, assistantStopPath)
+		if !stop {
+			var in struct {
+				ThreadID string `json:"threadId"`
+			}
+			if json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&in) != nil || in.ThreadID == "" || len(in.ThreadID) > 128 {
+				http.Error(w, "Invalid thread", 400)
+				return
+			}
+			id = in.ThreadID
+		}
+		s.connectAssistantThread(w, r, sub, id, stop)
+		return
+	}
 	switch path {
+	case "/api/assistant/thread":
+		if r.Method != http.MethodGet && r.Method != http.MethodDelete {
+			w.Header().Set("Allow", "GET, DELETE")
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+		if r.Method == http.MethodDelete && !s.validAdminReportsCSRF(w, r, prefix+path) {
+			return
+		}
+		s.handleAssistantThread(w, r, sub)
 	case "/api/assistant/forms", "/api/assistant/forms/submit", "/api/assistant/forms/cancel":
 		s.handleAssistantInput(w, r, sub, path)
 	case "/api/assistant/approvals":
@@ -448,7 +499,44 @@ func (s *Service) serveAssistantRun(w http.ResponseWriter, r *http.Request, sub 
 		rejectAssistantRun(w, r, http.StatusBadRequest, errAssistantInput)
 		return
 	}
-	runCtx, release, accepted := s.assistantDrain.begin(r.Context())
+	timeout, _ := time.ParseDuration(a.Timeout)
+	var turn *assistantSessionTurn
+	var transcriptAnswer strings.Builder
+	parent := r.Context()
+	if strings.HasPrefix(input.ThreadID, "ct_") {
+		if !s.cfg.Server.AdminAuth.Authorization.Enabled || sub.subject == "" || sub.domain == "" {
+			http.Error(w, "Assistant forbidden", http.StatusForbidden)
+			return
+		}
+		question, err := conversationText(messages[len(messages)-1].Content, os.Getenv(a.APIKeyEnv))
+		if err != nil {
+			rejectAssistantRun(w, r, http.StatusBadRequest, errAssistantInput)
+			return
+		}
+		turn, err = s.claimAssistantTurn(parent, sub, input.ThreadID, question, timeout, a.Backend.Mode)
+		if err != nil {
+			switch {
+			case errors.Is(err, gorm.ErrRecordNotFound):
+				http.NotFound(w, r)
+			case errors.Is(err, errAssistantThreadBusy):
+				http.Error(w, err.Error(), http.StatusConflict)
+			case errors.Is(err, errAssistantCheckpoint):
+				w.Header().Set("X-Assistant-Error-Class", "checkpoint-incompatible")
+				http.Error(w, "Continue in a new conversation", http.StatusConflict)
+			default:
+				http.Error(w, "Conversation unavailable", http.StatusServiceUnavailable)
+			}
+			return
+		}
+		defer turn.release()
+		messages = turn.History
+		size = 0
+		for _, message := range messages {
+			size += len(message.Content)
+		}
+		parent = context.WithValue(context.WithoutCancel(parent), conversationRunKey{}, turn)
+	}
+	runCtx, release, accepted := s.assistantDrain.begin(parent)
 	if !accepted {
 		rejectAssistantRun(w, r, http.StatusServiceUnavailable, errRouterRestarting)
 		return
@@ -459,9 +547,17 @@ func (s *Service) serveAssistantRun(w http.ResponseWriter, r *http.Request, sub 
 		rejectAssistantRun(w, r, http.StatusTooManyRequests, admission)
 		return
 	}
-	timeout, _ := time.ParseDuration(a.Timeout)
 	ctx, cancel := context.WithTimeout(runCtx, timeout)
 	defer cancel()
+	if turn != nil {
+		if err := turn.progress(); err != nil {
+			http.Error(w, "Conversation unavailable", 503)
+			return
+		}
+		r = r.WithContext(ctx)
+		sub.authContext = ctx
+		go turn.watch(ctx, cancel, func() bool { return s.assistantReportGrant(r, sub, "admin:assistant", "use") })
+	}
 	tools, available, disabled := s.assistantReadCatalog(r, sub)
 	if len(disabled) > 0 {
 		ctx = context.WithValue(ctx, assistantDisabledReadsKey{}, disabled)
@@ -494,6 +590,32 @@ func (s *Service) serveAssistantRun(w http.ResponseWriter, r *http.Request, sub 
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("X-Accel-Buffering", "no")
 	event := func(kind string, fields map[string]any) {
+		if turn != nil && kind == "ACTIVITY_DELTA" {
+			if patches, ok := fields["patch"].([]map[string]any); ok && len(patches) == 3 {
+				if html, ok := patches[0]["value"].([]string); ok && len(html) == 1 && len(turn.Stored.Visuals) < 4 {
+					if safe, err := conversationText(html[0], os.Getenv(a.APIKeyEnv)); err == nil && safe == html[0] {
+						turn.Stored.Visuals = append(turn.Stored.Visuals, safe)
+						if turn.progress() != nil {
+							cancel()
+							return
+						}
+					}
+				}
+			}
+		}
+		if turn != nil && kind == "CUSTOM" {
+			name, _ := fields["name"].(string)
+			if turn.reference(name, fields["value"]) && turn.progress() != nil {
+				cancel()
+				return
+			}
+		}
+		if turn != nil {
+			turn.journalProtocol(kind, fields)
+			if kind == "RUN_ERROR" {
+				_ = turn.progress()
+			}
+		}
 		fields["type"] = kind
 		b, _ := json.Marshal(fields)
 		fmt.Fprintf(w, "data: %s\n\n", b)
@@ -508,6 +630,18 @@ func (s *Service) serveAssistantRun(w http.ResponseWriter, r *http.Request, sub 
 	onText := func(delta string) {
 		publish.Lock()
 		defer publish.Unlock()
+		if turn != nil && transcriptAnswer.Len() <= assistantHistoryCap {
+			transcriptAnswer.WriteString(delta)
+			// Store complete lines so a credential split over provider chunks reaches the filter intact.
+			if end := strings.LastIndexByte(transcriptAnswer.String(), '\n'); end >= 0 && end+1 > len(turn.Stored.Answer) {
+				if safe, err := conversationText(transcriptAnswer.String()[:end+1], os.Getenv(a.APIKeyEnv)); err == nil {
+					turn.Stored.Answer = safe
+					if turn.progress() != nil {
+						cancel()
+					}
+				}
+			}
+		}
 		if !textOpen {
 			event("TEXT_MESSAGE_START", map[string]any{"messageId": textID, "role": "assistant"})
 			textOpen = true
@@ -606,6 +740,12 @@ func (s *Service) serveAssistantRun(w http.ResponseWriter, r *http.Request, sub 
 				// The controlled table consumes the formatted rows; Pi also receives the field origins.
 				browserResult = assistantKeyResult{Rows: detail.Rows}
 			}
+			if turn != nil {
+				turn.result(name, browserResult, os.Getenv(a.APIKeyEnv))
+				if turn.progress() != nil {
+					cancel()
+				}
+			}
 			event("CUSTOM", map[string]any{"name": name, "value": browserResult})
 		}
 		return modelResult, err
@@ -617,11 +757,27 @@ func (s *Service) serveAssistantRun(w http.ResponseWriter, r *http.Request, sub 
 	if errors.Is(context.Cause(runCtx), errRouterRestarting) {
 		err = errRouterRestarting
 	}
+	if errors.Is(err, errAssistantCheckpoint) && turn != nil {
+		turn.markReadOnly()
+		event("RUN_ERROR", map[string]any{"message": "Continue in a new conversation.", "code": "checkpoint-incompatible"})
+		return
+	}
 	if err != nil {
 		failure := classifyAssistantFailure(err)
 		noteAssistantFailure(r, failure)
 		event("RUN_ERROR", map[string]any{"message": failure.reason, "code": failure.class})
 		return
+	}
+	if turn != nil {
+		safe, err := conversationText(transcriptAnswer.String(), os.Getenv(a.APIKeyEnv))
+		lifetime, _ := time.ParseDuration(a.IdleRetention)
+		if transcriptAnswer.Len() > assistantHistoryCap {
+			safe = "[Answer exceeded the saved history limit.]"
+		}
+		if err != nil || turn.settle(safe, lifetime) != nil {
+			event("RUN_ERROR", map[string]any{"message": "Conversation could not be saved.", "code": "checkpoint-failed"})
+			return
+		}
 	}
 	event("RUN_FINISHED", map[string]any{"threadId": input.ThreadID, "runId": input.RunID})
 }

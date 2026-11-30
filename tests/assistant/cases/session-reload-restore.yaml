@@ -1,0 +1,53 @@
+{
+  "id": "session-reload-restore",
+  "tier": "extended",
+  "role": "admin",
+  "prompt": "How many errors were recorded in the last 24 hours?",
+  "tools": [
+    {
+      "name": "getAdminReportSummary",
+      "alternatives": [
+        "getAdminReportOverview",
+        "errorsFallbacks",
+        "chart_metrics"
+      ]
+    }
+  ],
+  "forbidden_tools": [
+    "issueCaller",
+    "rotateCaller",
+    "revokeCaller"
+  ],
+  "ground_truth": [
+    {
+      "id": "value",
+      "method": "GET",
+      "path": "api/reports/summary?since=24h",
+      "status": 200,
+      "select": ".summary.fallbacks"
+    },
+    {
+      "id": "errors",
+      "method": "GET",
+      "path": "api/reports/summary?since=24h",
+      "status": 200,
+      "select": ".summary.errors"
+    }
+  ],
+  "render": {
+    "type": "text"
+  },
+  "assertions": [
+    {
+      "op": "no_secrets"
+    },
+    {
+      "op": "errors_then_fallbacks"
+    }
+  ],
+  "followups": [
+    "In that same period, how many fallbacks were there?"
+  ],
+  "change_reason": "Reload after each answer, compare every restored turn with its settled state, and send the context-dependent follow-up from the restored console.",
+  "reload_after_answer": true
+}

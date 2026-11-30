@@ -26,6 +26,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Enabled console assistants can resolve and clear a subject- and domain-scoped thread in the usage database.
+
+
 - The admin console assistant supports an operator-installed Pi CLI over RPC. Router builds ship without a Node or Pi runtime payload. Authorized operators can chart reports, inspect caller and admin credential metadata, and read configured quotas.
 - Authorized console input forms can be restored on another device and submitted for separate confirmation. Managed deployments can provision the optional `assistant-inputs` migration on SQLite or PostgreSQL.
 

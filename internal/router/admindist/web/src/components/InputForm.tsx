@@ -16,7 +16,7 @@ const fieldSchema = z.object({
   prefill: z.unknown().optional(), suggestion: z.unknown().optional(), source: name.optional(),
 });
 const schema = z.object({
-  form_id: name, operation: name, state: z.enum(["pending","submitted","cancelled","expired"]),
+  form_id: name, proposal_id: name.optional(), operation: name, state: z.enum(["pending","submitted","cancelled","expired"]),
   fields: z.array(fieldSchema).max(128).nullish(), expires_at: z.string().optional(),
 });
 type Field = z.infer<typeof fieldSchema>;

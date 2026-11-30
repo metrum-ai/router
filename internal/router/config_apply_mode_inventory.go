@@ -858,6 +858,7 @@ var configApplyModeInventory = map[string]string{
 	"server.admin_reports.assistant.base_url":                                                         "hot_reload",
 	"server.admin_reports.assistant.daily_token_budget":                                               "hot_reload",
 	"server.admin_reports.assistant.enabled":                                                          "hot_reload",
+	"server.admin_reports.assistant.idle_retention":                                                   "hot_reload",
 	"server.admin_reports.assistant.max_rounds":                                                       "hot_reload",
 	"server.admin_reports.assistant.api":                                                              "hot_reload",
 	"server.admin_reports.assistant.reasoning_effort":                                                 "hot_reload",

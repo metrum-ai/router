@@ -121,6 +121,21 @@ parser reports unexpected EOF for both. This offline check covers the
 router-facing Messages framing only. Direct embedded Bedrock execution, AWS
 wire framing and SigV4 remain unverified by this replay.
 
+## Conversation data handling
+
+The assistant resolves a console user's current thread from the authenticated subject and domain. Fetch it with `GET api/assistant/thread`. Purge the current conversation with `DELETE api/assistant/thread` using the same Origin, CSRF header, cookie and assistant grant as a run. The next lookup creates a fresh thread ID.
+
+The storage policy permits conversation content only in dedicated conversation, transcript and agent-state tables in the usage database. Request and usage rows, logs, audit, metrics, usage exports and reports must exclude conversation content. A deletion audit may identify the subject, thread and action. A secret-bearing tool result must become a redacted marker before transcript or checkpoint storage. Trusted credential inputs and one-time secret deliveries must bypass both stores.
+
+Whole-database backups can include conversation tables. Purging the current conversation removes its live database records. Existing backup copies follow the database operator's backup retention and disposal policy.
+
+
+Under the console prefix, the client posts its issued thread ID to `api/assistant/agent/default/connect` to restore the conversation. During an active run the same connection follows saved progress across replicas. Stop uses a CSRF-protected POST to `api/assistant/agent/default/stop/{threadId}`. Clearing fences pending writes and cancels the run. The embedded backend retains bounded conversation history and uses the dedicated agent-state store for Eino checkpoints. External Pi uses its private session file with `--session`. Incompatible saved state requires starting a new conversation.
+
+On reload, each saved form or proposal reference is resolved against the current subject and domain. Pending forms remain editable, submitted forms link to their reviewed proposal, and expired cards have no confirmation control. Starting a new conversation removes its references immediately. The independent write records continue under their existing retention and audit policies.
+
+The default idle interval is 168 hours. Configure `server.admin_reports.assistant.idle_retention` with a positive duration. Opening the current thread or settling a turn refreshes its expiry. Lookup removes an expired thread immediately. Enabled routers sweep for idle threads at least once per minute in batches of up to 256. A non-dry-run usage retention job also performs a sweep. The browser transcript retains the 16 most recent turns. Each turn appends sanitized AG-UI events to a journal capped at 1 MiB. Tool arguments and raw tool responses are withheld. Reviewed result cards are stored separately within the same journal. Space is reserved for the final answer and terminal event. On reconnect the router reconstructs the messages and cards, and checks current access before restoring a visual.
+
 ## Confirmed caller changes
 
 Set `server.admin_reports.assistant.allow_console_writes: true` to enable confirmed changes in a database-backed console. The default is false. This is the only control-plane write path for browser sessions. A signed-in Basic or OIDC operator needs assistant use and the target operation grant. The assistant prepares caller edits (model groups, rates and descriptive labels), quota changes or revocations. Review the exact method, resource, body and revision before confirming. For rotation or revocation, type the displayed phrase exactly.

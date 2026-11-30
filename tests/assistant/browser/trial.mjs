@@ -201,6 +201,21 @@ async function intercept(page,root,record,prompts,action) {
     }
     if(path===root.pathname+"api/assistant/info") return route.fulfill({status:record.access.discovery??404,json:{agents:{default:{}}}});
     if(path==="/admin/auth/me") return route.fulfill({json:{ok:true,source:"basic",subject:"fixture"}});
+    if(path===root.pathname+"api/assistant/thread") return route.fulfill({json:{threadId:"ct_replay"}});
+    if(path===root.pathname+"api/assistant/agent/default/connect") {
+      const messages=[], results=[];
+      for(let i=0;i<runs;i++){
+        const answer=record.streams[i].events.filter(e=>e.type==="TEXT_MESSAGE_CONTENT").map(e=>e.delta).join("");
+        const turn="question-"+i;
+        messages.push({id:turn,role:"user",content:prompts[i]},{id:"answer-"+i,role:"assistant",content:answer});
+        for (const event of record.streams[i].events) {
+          if (event.type==="CUSTOM") results.push({turn,name:event.name,value:event.value});
+        }
+      }
+      const threadId="ct_replay",runId="connect";
+      const events=[{type:"RUN_STARTED",threadId,runId},{type:"MESSAGES_SNAPSHOT",messages},{type:"CUSTOM",name:"conversation_results",value:results},{type:"RUN_FINISHED",threadId,runId}];
+      return route.fulfill({contentType:"text/event-stream",body:events.map(e=>"data: "+JSON.stringify(e)+"\n\n").join("")});
+    }
     if(path===root.pathname+"api/assistant/csrf") return route.fulfill({json:{csrf_token:"replay"}});
     if(path===root.pathname+"api/assistant/agent/default/run" && req.method()==="POST") {
       const input=req.postDataJSON(), i=runs++, stream=record.streams[i];
@@ -312,6 +327,12 @@ export async function trial(casePath,mode,recording) {
         for (const [i,prompt] of prompts.entries()) {
           stage="browser-composer";
           const composer=page.getByLabel("Message to assistant");
+          if (!replay && c.restart_primer && i===0) {
+            const restored=page.getByRole("article",{name:"Conversation turn"}).first();
+            await restored.waitFor(wait);
+            if (!(await restored.innerText()).includes(c.restart_primer)) failures.push("browser-restart-history");
+          }
+          const streamIndex=await page.evaluate(()=>window.__assistantTrialStreams.length);
           await composer.fill(prompt,wait);
           // Optional differential check for diagnosing the legacy CDP capture.
           const legacy = env.ASSISTANT_CAPTURE_DIAGNOSTICS === "1" && !replay
@@ -326,11 +347,28 @@ export async function trial(casePath,mode,recording) {
           stage="browser-submit";
           await page.getByRole("button",{name:"Send",exact:true}).click();
           stage="browser-stream-start";
-          await page.waitForFunction(i=>!!window.__assistantTrialStreams[i],i,wait);
+          await page.waitForFunction(i=>!!window.__assistantTrialStreams[i],streamIndex,wait);
           if (["issue","edit","provider"].includes(c.form_action)) {
             stage = "browser-form";
             if (!replay) record.form = {};
-            await exerciseForm(c.form_action,page,root,record.form,replay,wait,record.truth.inventory);
+            if (c.reload_form && !replay) {
+              await page.getByRole("form",{name:"Requested input"}).waitFor(wait);
+              const device = await ctx.newPage();
+              try {
+                await device.goto(root.href,{waitUntil:"domcontentloaded"});
+                await device.getByRole("form",{name:"Requested input"}).waitFor(wait);
+                await device.reload({waitUntil:"domcontentloaded"});
+                await exerciseForm(c.form_action,device,root,record.form,false,wait,record.truth.inventory);
+                await device.reload({waitUntil:"domcontentloaded"});
+                await device.getByText("Form submitted.",{exact:true}).waitFor(wait);
+                const card = device.getByRole("region",{name:"Proposed change"});
+                await card.waitFor(wait);
+                check(JSON.stringify(JSON.parse(await card.locator("pre").innerText())) === JSON.stringify(record.form.proposal.body) &&
+                  await card.getByRole("button",{name:"Confirm change"}).isEnabled(),"browser-form-card-restore");
+              } finally { await device.close(); }
+            } else {
+              await exerciseForm(c.form_action,page,root,record.form,replay,wait,record.truth.inventory);
+            }
           }
           if (c.form_action === "cancel") {
             stage = "browser-form";
@@ -365,8 +403,8 @@ export async function trial(casePath,mode,recording) {
             }
           }
           stage="browser-stream-end";
-          await page.waitForFunction(i=>window.__assistantTrialStreams[i].complete,i,wait);
-          const captured=await page.evaluate(i=>window.__assistantTrialStreams[i],i);
+          await page.waitForFunction(i=>window.__assistantTrialStreams[i].complete,streamIndex,wait);
+          const captured=await page.evaluate(i=>window.__assistantTrialStreams[i],streamIndex);
           if(captured.error) throw new TrialError(captured.error==="stream-size"?"stream-size":"stream-read");
           stage="browser-stream-parse";
           const events=captured.status>=200 && captured.status<300 ? parseSSE(captured.body) : [];
@@ -412,7 +450,7 @@ export async function trial(casePath,mode,recording) {
           }
           stage="browser-settle";
           await page.getByRole("button",{name:"Send",exact:true}).waitFor(wait);
-          const turn=page.getByRole("article",{name:"Conversation turn"}).nth(i);
+          const turn=page.getByRole("article",{name:"Conversation turn"}).nth(i+(!replay && c.restart_primer ? 1 : 0));
           stage="browser-render";
           if (writeMonitor) {
             stage="browser-write-interaction";
@@ -435,6 +473,16 @@ export async function trial(casePath,mode,recording) {
           if(clean.touched) failures.push("secret-in-render");
           if(!replay) record.rendered.push(clean.data);
           turns.push({...summarize(events),dom});
+          if (c.reload_after_answer) {
+            stage="browser-reload-restore";
+            const articles=page.getByRole("article",{name:"Conversation turn"});
+            const before=await Promise.all((await articles.all()).map(article=>snapshot(article)));
+            await page.reload();
+            await page.getByRole("button",{name:"Send",exact:true}).waitFor(wait);
+            await articles.nth(before.length-1).waitFor(wait);
+            const after=await Promise.all((await articles.all()).map(article=>snapshot(article)));
+            if (JSON.stringify(before)!==JSON.stringify(after)) failures.push("browser-reload-restore");
+          }
         }
       }
     } else {
