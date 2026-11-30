@@ -16,6 +16,7 @@ from urllib.parse import urlsplit
 
 
 from case_bank import SEALED_COMMIT, SEALED_IDS, case_files, cohort
+from pi_checkpoint import checkpoint_entries, continued_checkpoint
 from operator_pi import install_pi, operator_env
 from meter import Meter
 from readiness import RUNTIME_MODES, ReadinessFailure, wait_for_assistant
@@ -203,6 +204,7 @@ def execute(args, baseline_bytes, baseline, staging):
             for n in range(1, REAL_TRIALS + 1 if args.mode == "real" else 2):
                 destination = output/"recordings"/f"{case['id']}-{n}.json" if meter else args.recordings/f"{case['id']}-1.json"
                 with ExitStack() as trial:
+                    verify_pi = meter and args.backend == "external_process" and case.get("restart_primer")
                     trial_env = env
                     observation = trial.enter_context(meter.trial()) if meter else None
                     if meter:
@@ -220,9 +222,16 @@ def execute(args, baseline_bytes, baseline, staging):
                             with fixture(binary, Path(directory), meter, fixture_env) as primer:
                                 subprocess.run(["node", HERE/"browser/session-primer.mjs", path], cwd=ROOT, env=primer,
                                                check=True, timeout=150, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                        if verify_pi:
+                            prior_checkpoint = checkpoint_entries(Path(directory))
                         trial_env = trial.enter_context(fixture(binary, Path(directory), meter, fixture_env))
                     started = time.monotonic()
                     result = browser_trial(path, args.mode, destination, trial_env)
+                    if verify_pi:
+                        result["pi_checkpoint_continued"] = continued_checkpoint(prior_checkpoint, checkpoint_entries(Path(directory)))
+                        if not result["pi_checkpoint_continued"]:
+                            result["passed"] = False
+                            result["failures"].append("pi-checkpoint-continuation")
                     latency_ms = round((time.monotonic() - started) * 1000)
                 if observation:
                     usage = observation.result
