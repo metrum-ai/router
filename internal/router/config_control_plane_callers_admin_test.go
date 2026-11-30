@@ -276,6 +276,9 @@ func TestCallerAdminListKeepsDisabledCallerWithEmptyVerifierManageable(t *testin
 	if err := db.Exec(`INSERT INTO router_config_callers (config_set_id, caller_id, owner_user, project, environment, status, token_sha256, token_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, "set-1", "retired-key", "alice", "search", "dev", accountStatusDisabled, "", "").Error; err != nil {
 		t.Fatal(err)
 	}
+	if err := db.Exec("UPDATE router_config_documents SET canonical_yaml=replace(canonical_yaml, 'callers: []', 'callers:') || ? WHERE config_set_id='set-1'", "\n  - {id: retired-key, owner_user: alice, project: search, environment: dev, status: disabled}\n").Error; err != nil {
+		t.Fatal(err)
+	}
 	mux := callerAdminTestMux(t, db, nil)
 	response := callerAdminRequest(t, mux, http.MethodGet, "/admin/v1/callers", nil, true)
 	if response.Code != http.StatusOK {
