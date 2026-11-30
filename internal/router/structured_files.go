@@ -21,6 +21,11 @@ import (
 	"github.com/metrum-ai/router/internal/structuredfile"
 )
 
+// Both assistant backends use the console file page for bulk inputs and downloads.
+const assistantStructuredFileInstruction = " For structured credential or quota files, link to [Structured files](./files). For a template, link to ./api/files/template?kind= followed by the requested kind. " +
+	"Uploads, typed confirmation and one-time credential downloads take place on the file page. When the operator shares a preview, validation error or apply summary, explain the supplied IDs, actions, counts and statuses. " +
+	"Attribute these observations to the shared summary. Pending rows await confirmation. A denied row needs the appropriate grant. Keep file contents and issued credentials on the file page."
+
 const fileAPI = "/api/files/"
 
 func structuredFileRoute(path, method string) bool {
