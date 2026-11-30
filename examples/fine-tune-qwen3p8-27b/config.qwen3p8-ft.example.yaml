@@ -2,6 +2,13 @@
 # SPDX-License-Identifier: Apache-2.0
 # Local/dev only. Fill account/deployment identifiers outside Git.
 server:
+  # Example per-caller defaults. Size these limits for this installation.
+  quota_defaults:
+    day: {requests: 5000, tokens: 20000000}
+    month: {requests: 155000, tokens: 400000000}
+    lifetime_tokens: 2000000000
+    soft_pct: 80
+    key_soft_pct: 90
   listen: 127.0.0.1:18525
   default_model_group: qwen3p8-27b-base
   identifiers: {mode: passthrough}

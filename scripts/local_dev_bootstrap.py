@@ -132,6 +132,25 @@ def high_local_test_limits(text: str) -> str:
         if indent == 0 and stripped.strip():
             in_callers = False
             continue
+        if stripped.startswith('- id:'):
+            # Newly issued callers inherit defaults and omit their quota and key.
+            # This isolated local fixture requires explicit high-capacity budgets.
+            fields = set()
+            for child in lines[index + 1:]:
+                if not child.strip():
+                    continue
+                depth = len(child) - len(child.lstrip())
+                if depth <= indent:
+                    break
+                if depth == indent + 2:
+                    fields.add(child.strip().partition(':')[0])
+            prefix = ' ' * (indent + 2)
+            if 'quota' not in fields:
+                lines[index] += (f'{prefix}quota:\n'
+                                 f'{prefix}  day:\n{prefix}    requests: 10000000\n{prefix}    tokens: 2000000000\n'
+                                 f'{prefix}  month:\n{prefix}    requests: 100000000\n{prefix}    tokens: 20000000000\n')
+            if 'key' not in fields:
+                lines[index] += f'{prefix}key:\n{prefix}  lifetime_tokens: 40000000000\n'
         if section and indent <= section_indent:
             section = period = ''
         if stripped.strip() in ('rate:', 'quota:', 'key:'):
