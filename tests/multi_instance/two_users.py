@@ -99,7 +99,7 @@ def start(stack, parent, binary, user, absolute_files=False):
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
     token_id = "rtr_isolation_" + user.replace("-", "")
-    token = token_id + "_" + secrets.token_urlsafe(32)
+    token = token_id + "_" + secrets.token_hex(32)
     salt = secrets.token_bytes(32)
     digest = hashlib.pbkdf2_hmac("sha3_512", token.encode(), salt, 20000)
     def encode(value):
@@ -149,11 +149,14 @@ def start(stack, parent, binary, user, absolute_files=False):
         raise AssertionError(f"router readiness timed out or process exited ({proc.poll()})")
 
     def run():
-        body = {"model": "chat", "messages": [{"role": "user", "content": "Say complete."}]}
+        body = {"model": "chat", "max_tokens": 8, "messages": [{"role": "user", "content": "Say complete."}]}
         request = Request(origin + "/v1/chat/completions", data=json.dumps(body).encode(),
                           headers={"Content-Type": "application/json", "Authorization": "Bearer " + token})
-        with client.open(request, timeout=100) as response:
-            assert json.load(response)["choices"][0]["message"]["content"] == "Complete."
+        try:
+            with client.open(request, timeout=100) as response:
+                assert json.load(response)["choices"][0]["message"]["content"] == "Complete."
+        except HTTPError as exc:
+            raise AssertionError(f"inference returned HTTP {exc.code}: {exc.read(512)!r}") from exc
     return base, proc, model, run
 
 
@@ -200,8 +203,13 @@ def main(binary, left, right, mode="relative"):
         with concurrent.futures.ThreadPoolExecutor(2) as pool:
             jobs = [pool.submit(instance[3]) for instance in (a,b)]
             try:
-                for instance in (a,b):
-                    assert instance[2].entered.wait(40), "Router did not reach its configured upstream"
+                for instance, job in zip((a, b), jobs):
+                    deadline = time.monotonic() + 40
+                    while not instance[2].entered.wait(.1):
+                        if job.done():
+                            job.result()
+                        if time.monotonic() >= deadline:
+                            raise AssertionError("Router did not reach its configured upstream")
                 for owner, peer in [(a,right),(b,left)]:
                     files, listener = private_resources(owner[0])
                     assert all(p.stat().st_uid == owner[0].stat().st_uid for p in [*files, listener])
