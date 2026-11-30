@@ -129,7 +129,7 @@ func TestMountedAssistantInputBrowser(t *testing.T) {
 		c = strings.Replace(c, "    path_prefix: /admin", "    path_prefix: /admin\n    security: {enabled: true}", 1)
 		c = strings.Replace(c, "  identifiers:", "        - \"p, basic:admin, search/dev, admin:security_reports, write\"\n  identifiers:", 1)
 		c = strings.Replace(c, "  identifiers:", "        - \"p, basic:admin, *, admin:keys, issue\"\n  identifiers:", 1)
-		c = strings.Replace(c, "allow_console_writes: true", "allow_console_writes: true, backend: {mode: embedded}, provider: fixture, api: openai-completions, api_key_env: FORM_FIXTURE_KEY, base_url: "+model.URL+"/v1, timeout: 90s", 1)
+		c = strings.Replace(c, "allow_console_writes: true", "allow_console_writes: true, requests_per_minute: 32, backend: {mode: embedded}, provider: fixture, api: openai-completions, api_key_env: FORM_FIXTURE_KEY, base_url: "+model.URL+"/v1, timeout: 90s", 1)
 		c = strings.Replace(c, "update|revoke", "update|revoke|issue|rotate\"\n        - \"p, basic:admin, *, admin:config, read|write\"\n        - \"p, basic:admin, *, admin:catalog, read", 1)
 		return strings.Replace(c, "basic:other, search/dev, admin:quotas, read|write", "basic:other, search/dev, admin:quotas, read", 1)
 	})
