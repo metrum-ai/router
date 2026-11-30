@@ -645,6 +645,7 @@ func TestDatabaseModeHoneytokenSinkholeEndToEnd(t *testing.T) {
 	defer closeConfigDB()
 	applyConfigControlPlaneMigrationsForTest(t, runner)
 	document := fmt.Sprintf(`server:
+  quota_defaults: {day: {requests: 5000}}
   identifiers:
     mode: passthrough
   default_model_group: default

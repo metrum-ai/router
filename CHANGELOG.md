@@ -20,6 +20,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Secure honeytoken output before activating the caller in file or database configuration.
 
+### Changed
+
+- Resolve caller quotas from global, project, environment and caller settings, with per-limit source information.
+
 ## [5.0.0] - 2026-11-18
 
 Security release. Review the [upgrade guide](docs-site/docs/release-notes/upgrade-guide.md)

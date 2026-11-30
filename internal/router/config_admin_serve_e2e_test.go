@@ -27,6 +27,7 @@ const adminSwapE2ECallerToken = "rtr_admin_swap_e2e_caller_token"
 // the verifier environment variable; the raw key never appears).
 func adminSwapE2ECanonicalYAML(t *testing.T, upstreamURL string) string {
 	return fmt.Sprintf(`server:
+  quota_defaults: {day: {requests: 5000}}
   listen: ':0'
   identifiers:
     mode: passthrough
