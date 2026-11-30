@@ -5,6 +5,7 @@ package router
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/cookiejar"
@@ -72,12 +73,27 @@ func TestAssistantConsoleTurn(t *testing.T) {
 	}
 	defer svc.Close()
 	for _, entry := range []struct{ model, env string }{{"visible-model", "test"}, {"private-model", "other"}} {
-		if err := svc.usage.db.Create(recordFromRow(usageRow{TS: time.Now().UTC(), RequestID: entry.model, CallerProject: "local", CallerEnvironment: entry.env, RequestedModel: entry.model, ResolvedGroup: "group"})).Error; err != nil {
+		if err := svc.usage.db.Create(recordFromRow(usageRow{TS: time.Now().UTC(), RequestID: entry.model, CallerProject: "local", CallerEnvironment: entry.env, RequestedModel: entry.model, ResolvedGroup: "group", InputTokens: 10, OutputTokens: 4, TotalTokens: 14})).Error; err != nil {
 			t.Fatal(err)
 		}
 	}
 	req := httptest.NewRequest("POST", "/console", nil)
 	reader := assistantReportReader{svc, req, adminAuthSubject{source: "basic", subject: "basic:admin", domain: "local/test"}}
+	raw, err := reader.read("requestedModels", "{}")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var projected struct {
+		Scope      map[string]string
+		Period     adminReportPeriod
+		Pagination struct {
+			HasMore *bool `json:"has_more"`
+		}
+		Rows []assistantAggregateRow
+	}
+	if json.Unmarshal([]byte(raw), &projected) != nil || projected.Scope["kind"] != "domain" || projected.Scope["project"] != "local" || projected.Scope["environment"] != "test" || projected.Period.From == "" || projected.Period.To == "" || projected.Pagination.HasMore == nil || *projected.Pagination.HasMore || len(projected.Rows) != 1 || projected.Rows[0].OutputTokens == nil || *projected.Rows[0].OutputTokens != 4 {
+		t.Fatalf("unexpected scoped report: %s", raw)
+	}
 	for _, tc := range []struct{ name, args string }{{"requestedModels", `{"project":"other"}`}, {"deleteProject", "{}"}, {"getCallerQuota", "{}"}} {
 		if _, err := reader.read(tc.name, tc.args); err == nil {
 			t.Fatal("accepted unintended operation or scope")
@@ -138,6 +154,19 @@ func TestAssistantConsoleTurn(t *testing.T) {
 		}
 	}
 	call("admin", "POST", api+"run", csrf.Token, 429)
+	reader.subject = adminAuthSubject{source: "basic", subject: "basic:admin", domain: "local/test"}
+	// A full response page must distinguish a complete census from top-N.
+	for i := 0; i < 25; i++ {
+		model := fmt.Sprintf("page-%02d", i)
+		err := svc.usage.db.Create(recordFromRow(usageRow{TS: time.Now().UTC(), RequestID: model, CallerProject: "local", CallerEnvironment: "test", RequestedModel: model, ResolvedGroup: "group"})).Error
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	page, err := reader.read("requestedModels", "{}")
+	if err != nil || json.Unmarshal([]byte(page), &projected) != nil || projected.Pagination.HasMore == nil || !*projected.Pagination.HasMore || len(projected.Rows) != 25 {
+		t.Fatalf("top-N coverage %v", err)
+	}
 	// The assistant has its own grant and must fail closed without policy enforcement.
 	svc.cfg.Server.AdminAuth.Authorization.Enabled = false
 	call("admin", "GET", api+"info", "", 403)
