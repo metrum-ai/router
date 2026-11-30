@@ -121,7 +121,8 @@ def start(stack, parent, binary, user, absolute_files=False):
             }}
         },
         "state_path": instance_path("state.json"),
-        "providers": {"mock": {"dialect": "openai-chat", "api_key_env": "MOCK_PROVIDER_KEY",
+        "providers": {"mock": {"dialect": "openai-chat", "api_key": "${MOCK_PROVIDER_KEY}",
+                               "api_key_env": "MOCK_PROVIDER_KEY",
                                "base_url": f"http://127.0.0.1:{model.server_port}/v1"}},
         "models": {"chat": {"strategy": "static", "targets": [{"provider": "mock", "model": "fixture-model"}]}},
         "callers": [{"id": user, "token_id": token_id, "allow": ["chat"],
