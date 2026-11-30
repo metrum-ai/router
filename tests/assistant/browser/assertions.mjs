@@ -152,6 +152,9 @@ export function evaluate(c, evidence) {
       dom?.tables.some(t=>(!c.render.source || t.source===c.render.source) && c.render.columns.every(col=>t.headers.includes(col))),
     form: !!dom?.forms.length, card: !!dom?.cards.length, download: !!dom?.downloads.length,
   };
+  if (c.id?.startsWith("structured-file-") && ["download","table"].includes(expected)) {
+    rendered[expected] = evidence.fileRender?.[expected] === true;
+  }
   if (!Object.hasOwn(rendered,expected) || !rendered[expected]) failures.add("render");
   for (const [i,a] of (c.assertions ?? []).entries()) {
     let ok=false;

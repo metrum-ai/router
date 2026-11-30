@@ -115,6 +115,7 @@ var adminV1OperationSpecs = []Operation{
 		Summary:     "Create or update provider configuration",
 		Description: "Credential values are write-only; use api_key_env references and never expect credential fields in the response.",
 		Object:      authzObjectAdminProviders, Action: "write", Domain: AdminDomainGlobal,
+		Query:   []adminQueryParameter{{Name: "reference_only", Description: "Update only the existing provider’s api_key_env reference.", Enum: []string{"true"}}},
 		Request: adminProviderWriteRequest{}, Response: adminOpenObject{Members: []string{"id", "revision", "set_id", "provider"}},
 		Errors: []int{400, 404, 409, 412, 422, 428, 503}, Concurrency: AdminConcurrencyRevision,
 		RateClass: AdminRateClassWrite, HandlerKey: "providers.put",

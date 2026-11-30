@@ -63,6 +63,20 @@ func loadActiveCanonicalConfig(db *gorm.DB, runtimeScope string, redactor *secre
 	if len(identifiers) == 1 {
 		cfg.Server.Identifiers = identifiers[0]
 	}
+	// Resolve references after decoding so deployment values cannot affect YAML structure.
+	// Existing canonical documents with explicit api_key retain their original behavior.
+	for name, provider := range cfg.Provider {
+		if provider.APIKey != "" || provider.APIKeyEnv == "" {
+			continue
+		}
+		key, err := resolveControlPlaneProviderAPIKey(name, provider.APIKeyEnv)
+		if err != nil {
+			return nil, err
+		}
+		redactor.addEnv(provider.APIKeyEnv)
+		provider.APIKey = key
+		cfg.Provider[name] = provider
+	}
 	cfg.setDefaults()
 	warnDetectorSegmentOptIn(cfg.Server.Detectors)
 	cfg.secretEnvRefs = envRefs

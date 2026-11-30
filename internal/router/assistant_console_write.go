@@ -89,6 +89,7 @@ func (s *Service) mountConsoleWrites() error {
 		return nil
 	}
 	s.consoleWrites.mux = s.consoleAdminMux
+	s.structuredFileDispatch = s.dispatchStructuredFile
 	return s.mountInputForms()
 }
 func (s *Service) consoleWriteEnabled() bool {

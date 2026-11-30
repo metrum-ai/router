@@ -89,6 +89,8 @@ func (s *Service) handleConsole(w http.ResponseWriter, r *http.Request, root str
 		route, redirect = "/", root+"/"
 	case assistantAPIPath(rel):
 		route = rel
+	case structuredFileRoute(rel, r.Method):
+		route = rel
 	case read && consolePage(rel):
 		route = rel
 	case read && consoleStaticFile(rel):

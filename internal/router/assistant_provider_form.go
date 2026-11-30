@@ -115,6 +115,10 @@ func (s *Service) providerInputSchema(r *http.Request, sub adminAuthSubject, ope
 // Modify the unexpanded canonical document inside the admin revision transaction.
 // Re-encoding Config would materialize defaults throughout unrelated resources.
 func patchProviderReference(raw []byte, name string, body adminProviderWriteRequest) ([]byte, *Config, error) {
+	return patchProviderReferenceMode(raw, name, body, false)
+}
+
+func patchProviderReferenceMode(raw []byte, name string, body adminProviderWriteRequest, existingOnly bool) ([]byte, *Config, error) {
 	var doc map[string]any
 	if err := yaml.Unmarshal(raw, &doc); err != nil {
 		return nil, nil, err
@@ -130,6 +134,9 @@ func patchProviderReference(raw []byte, name string, body adminProviderWriteRequ
 		return nil, nil, configAdminError(http.StatusUnprocessableEntity, "config-invalid", "the active provider configuration is invalid")
 	}
 	provider, ok := providers[name].(map[string]any)
+	if !ok && existingOnly {
+		return nil, nil, configAdminError(http.StatusNotFound, "provider-not-found", "provider is not in the active configuration")
+	}
 	if !ok {
 		provider = map[string]any{}
 		providers[name] = provider

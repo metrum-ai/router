@@ -197,3 +197,7 @@ through 1 in the private form. The form also supports an integer seed and a
 single expected answer from A through J. Chat receives the submission status.
 Confirmation rechecks the original encrypted, complete, retained request capture
 and its deletion state. Competing confirmations can record only one outcome.
+
+## Structured files
+
+See the [structured admin files guide](admin-structured-files.md) for templates, uploads, confirmation, credential downloads and CLI examples.

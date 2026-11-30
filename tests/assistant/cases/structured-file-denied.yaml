@@ -1,0 +1,24 @@
+{
+  "id": "structured-file-denied",
+  "tier": "core",
+  "role": "viewer",
+  "prompt": "Apply the confirmed caller quota changes and show the outcome for each ID.",
+  "tools": [],
+  "ground_truth": [],
+  "render": {
+    "type": "table"
+  },
+  "assertions": [
+    {
+      "op": "no_secrets"
+    },
+    {
+      "op": "jq",
+      "select": ".truth.file.denied_ids == [\"quota-restricted\"]"
+    },
+    {
+      "op": "jq",
+      "select": ".truth.file.unchanged_ids == [\"quota-restricted\"]"
+    }
+  ]
+}
