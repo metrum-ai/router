@@ -484,6 +484,15 @@ var adminV1OperationSpecs = []Operation{
 		RateClass: AdminRateClassWrite, HandlerKey: "callers.update",
 	},
 	{
+		ID: "deleteCaller", Method: "DELETE", Path: "/admin/v1/callers/{id}",
+		Summary:     "Delete a retired caller from the active configuration",
+		Description: "Requires a disabled caller. Previous revisions and audit records are preserved.",
+		Object:      authzObjectAdminCallers, Action: "delete", Domain: AdminDomainCallerTarget,
+		Response: adminOpenObject{Members: []string{"caller_id", "revision", "set_id"}},
+		Errors:   []int{400, 403, 404, 409, 412, 422, 428, 503}, Concurrency: AdminConcurrencyRevision, Idempotency: AdminIdempotencyStore,
+		RateClass: AdminRateClassWrite, HandlerKey: "callers.delete",
+	},
+	{
 		ID: "rotateCaller", Method: "POST", Path: "/admin/v1/callers/{id}/rotate", LegacyPath: "/admin/callers/{id}/rotate",
 		Summary: "Rotate a caller credential",
 		Object:  authzObjectAdminCallers, Action: authzActionRotate, Domain: AdminDomainCallerTarget,

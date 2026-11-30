@@ -360,8 +360,8 @@ func (m *adminV1Mount) wrap(op Operation, handler http.HandlerFunc) http.Handler
 		if op.Domain != AdminDomainHandler && op.HandlerKey != "callers.list" {
 			for i, domain := range domains {
 				decisionErr := m.deps.Authorize(ctx, principal, domain, op.Object, op.Action)
-				if op.ID == "updateCaller" && errors.Is(decisionErr, ErrAdminForbidden) && domain != AdminGlobalDomain && m.deps.domainFor(principal) == AdminGlobalDomain {
-					// Only an explicit global caller-update grant may edit across caller domains.
+				if (op.ID == "updateCaller" || op.ID == "deleteCaller") && errors.Is(decisionErr, ErrAdminForbidden) && domain != AdminGlobalDomain && m.deps.domainFor(principal) == AdminGlobalDomain {
+					// Only an explicit global grant for this action may write across caller domains.
 					decisionErr = m.deps.Authorize(ctx, principal, AdminGlobalDomain, op.Object, op.Action)
 					if decisionErr == nil {
 						domains[i] = AdminGlobalDomain

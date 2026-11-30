@@ -455,7 +455,7 @@ func TestAdminV1SingleDecisionPoint(t *testing.T) {
 			case AdminDomainCallerTarget, AdminDomainProjectEnvironment, AdminDomainCapturedRow:
 				// These operations resolve a concrete stored domain.
 				switch op.ID {
-				case "issueCaller", "issuePreparedHoneytoken", "rotateCaller", "revokeCaller", "updateCaller", "getCallerQuota", "updateCallerQuota", "deleteContentCapture":
+				case "issueCaller", "issuePreparedHoneytoken", "rotateCaller", "revokeCaller", "deleteCaller", "updateCaller", "getCallerQuota", "updateCallerQuota", "deleteContentCapture":
 					domain = "example/prod"
 				case "listProjectEnvironmentMemberships", "putProjectEnvironmentMembership", "deleteProjectEnvironmentMembership", "deleteProjectEnvironment":
 					domain = authzDomainForProjectEnvironment("project-1", "env-1")
@@ -640,6 +640,7 @@ func TestAdminV1ResourceRoutesDenyTheirSpecificCasbinObjects(t *testing.T) {
 		"validateProvider":                   {authzObjectAdminProviders, "write", AdminGlobalDomain},
 		"listModelCatalog":                   {authzObjectAdminCatalog, authzActionRead, AdminGlobalDomain},
 		"getCallerQuota":                     {authzObjectAdminQuotas, authzActionRead, "example/prod"},
+		"deleteCaller":                       {authzObjectAdminCallers, "delete", "example/prod"},
 		"updateCaller":                       {authzObjectAdminCallers, "update", "example/prod"},
 		"updateCallerQuota":                  {authzObjectAdminQuotas, "write", "example/prod"},
 		"putRetentionPolicy":                 {authzObjectAdminRetention, "write", AdminGlobalDomain},

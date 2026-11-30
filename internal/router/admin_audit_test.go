@@ -1000,6 +1000,11 @@ func prepareAdminAuditFixture(t *testing.T, harness *adminAuditHarness, op Opera
 		})
 	}
 	switch op.ID {
+	case "deleteCaller":
+		recorder := write(http.MethodPost, "/admin/v1/callers/alice/revoke", nil, "pre-delete-caller")
+		if recorder.Code != 200 {
+			t.Fatalf("revoke: %d %s", recorder.Code, recorder.Body)
+		}
 	case "removeConfigGroupTarget":
 		recorder := write(http.MethodPost, "/admin/v1/config/groups/agent-default/targets",
 			map[string]any{"target": map[string]any{"provider": "beta", "model_ref": "b-one"}}, "pre-remove")
@@ -1088,7 +1093,7 @@ func adminAuditFixture(t *testing.T, harness *adminAuditHarness, op Operation) (
 		body = map[string]any{"defaults": map[string]any{"month": map[string]any{"tokens": 7000}}}
 	case "issueCaller":
 		body = map[string]any{"owner_user": "u", "project": "p", "environment": "e", "key_slug": "k", "allow": []string{"agent-default"}}
-	case "rotateCaller", "revokeCaller":
+	case "deleteCaller", "rotateCaller", "revokeCaller":
 		// The seeded caller exists in the harness configuration.
 		target = strings.ReplaceAll(op.Path, "{id}", "alice")
 	case "containCaller":
