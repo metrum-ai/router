@@ -91,6 +91,12 @@ if [[ $mode == fast ]]; then
   job vet go vet ./...
   job build go build ./...
 else
+  # Scan the clean checkout before installing dependencies or producing binaries.
+  if command -v grype >/dev/null; then
+    job source-dependencies grype dir:. --fail-on high
+  else
+    record CI-ONLY 'source dependencies (Grype unavailable)'
+  fi
   job go-toolchain python3 scripts/check_go_toolchain.py
   job ci-go make ci-go # Includes gofmt and vet, before any npm/uv directories exist.
   job ci-windows make ci-windows
