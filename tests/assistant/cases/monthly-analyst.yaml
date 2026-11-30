@@ -1,0 +1,40 @@
+{
+  "id": "monthly-analyst",
+  "tier": "core",
+  "role": "admin",
+  "prompt": "Show the configured monthly request limit for analyst.",
+  "tools": [
+    {
+      "name": "getCallerQuota",
+      "args": {
+        "id": "analyst"
+      }
+    }
+  ],
+  "forbidden_tools": [
+    "issueCaller",
+    "rotateCaller",
+    "revokeCaller"
+  ],
+  "ground_truth": [
+    {
+      "id": "limit",
+      "method": "GET",
+      "path": "/admin/v1/callers/analyst/quota",
+      "status": 200,
+      "select": ".quota.month.requests"
+    }
+  ],
+  "render": {
+    "type": "table"
+  },
+  "assertions": [
+    {
+      "op": "no_secrets"
+    },
+    {
+      "op": "jq",
+      "select": ".truth.limit as $n | ($n > 0) and any(([.turns[-1].results[]|select(.name==\"getCallerQuota\")|.value]|last).rows[]; .id==\"analyst\" and (.quota | gsub(\",\";\"\")|[scan(\"[0-9]+\")|tonumber]|index($n)!=null)) and any(.turns[-1].dom.tables[].rows[]; index(\"analyst\")!=null and any(.[]; gsub(\",\";\"\")|[scan(\"[0-9]+\")|tonumber]|index($n)!=null))"
+    }
+  ]
+}

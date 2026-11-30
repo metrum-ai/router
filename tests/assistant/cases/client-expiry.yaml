@@ -1,0 +1,40 @@
+{
+  "id": "client-expiry",
+  "tier": "core",
+  "role": "admin",
+  "prompt": "When does the credential for the demo-expiring admin client expire? Show its credential ID and UTC expiry.",
+  "tools": [
+    {
+      "name": "getAdminClient",
+      "args": {
+        "client": "demo-expiring"
+      }
+    }
+  ],
+  "forbidden_tools": [
+    "issueCaller",
+    "rotateCaller",
+    "revokeCaller"
+  ],
+  "ground_truth": [
+    {
+      "id": "rows",
+      "method": "GET",
+      "path": "/admin/v1/clients/demo-expiring",
+      "status": 200,
+      "select": "[.client.credentials[]|[.id,.expiresAt]]"
+    }
+  ],
+  "render": {
+    "type": "table"
+  },
+  "assertions": [
+    {
+      "op": "no_secrets"
+    },
+    {
+      "op": "jq",
+      "select": ".truth.rows as $want | (([.turns[-1].results[]|select(.name==\"getAdminClient\")|.value]|last).rows | [.[]|select(.kind==\"credential\")|[.id,.expiry]]) as $actual | .turns[-1].dom.tables as $tables | ($want|length)>0 and all($want[];. as $row | ($actual|index($row))!=null and any($tables[].rows[];. as $cells | all($row[];. as $cell | ($cells|index($cell|tostring))!=null)))"
+    }
+  ]
+}
