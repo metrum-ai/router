@@ -94,3 +94,28 @@ func TestDeleteCallerScopedGrant(t *testing.T) {
 		}
 	}
 }
+
+func TestDeleteCallerPreservesContainment(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		state string
+	}{
+		{"suspended", "status: suspended\n    containment_source: containment\n    containment_expires_at: '2030-01-01T00:00:00Z'"},
+		{"disabled_with_source", "status: disabled\n    containment_source: containment"},
+		{"disabled_with_expiry", "status: disabled\n    containment_expires_at: '2030-01-01T00:00:00Z'"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			seed := strings.Replace(configAdminTestYAML, "    status: active", "    "+tc.state, 1)
+			h := &adminAuditHarness{
+				db: configAdminTestDBWithYAML(t, seed), mux: http.NewServeMux(),
+				authorize: &fakeAuthorizer{deny: map[string]bool{}},
+			}
+			h.mount(t)
+			before := h.currentETag(t)
+			w := h.do(t, "DELETE", "/admin/v1/callers/alice", nil, map[string]string{"If-Match": before})
+			if w.Code != http.StatusConflict || h.currentETag(t) != before {
+				t.Fatalf("contained caller deletion returned %d, body %s", w.Code, w.Body)
+			}
+		})
+	}
+}
