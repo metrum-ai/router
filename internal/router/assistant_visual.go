@@ -26,9 +26,13 @@ const (
 var errVisualLayout = errors.New("invalid assistant visual layout")
 
 func assistantVisualDefinition(sources ...string) map[string]any {
+	return assistantVisualSourcesDefinition("Use only the following sources in this session: " + strings.Join(sources, ", ") + ".")
+}
+
+func assistantVisualSourcesDefinition(sourceDescription string) map[string]any {
 	return map[string]any{"type": "function", "function": map[string]any{
 		"name":        "generateSandboxedUi",
-		"description": "For an explicitly requested custom layout, use section and div containers. Bind an empty div using data-source and optional JSON data-args. Use only the following sources in this session: " + strings.Join(sources, ", ") + ". Use the declared read parameters.",
+		"description": "For an explicitly requested custom layout, use section and div containers. Bind an empty div using data-source and optional JSON data-args. " + sourceDescription + " Use the declared read parameters.",
 		"parameters":  map[string]any{"type": "object", "additionalProperties": false, "required": []string{"html"}, "properties": map[string]any{"html": map[string]any{"type": "string", "minLength": 1, "maxLength": visualHTMLLimit}}},
 	}}
 }

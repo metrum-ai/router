@@ -559,6 +559,7 @@ func (s *Service) serveAssistantRun(w http.ResponseWriter, r *http.Request, sub 
 		go turn.watch(ctx, cancel, func() bool { return s.assistantReportGrant(r, sub, "admin:assistant", "use") })
 	}
 	tools, available, disabled := s.assistantReadCatalog(r, sub)
+	tools, reads := compactAssistantReads(tools, available)
 	if len(disabled) > 0 {
 		ctx = context.WithValue(ctx, assistantDisabledReadsKey{}, disabled)
 	}
@@ -661,6 +662,19 @@ func (s *Service) serveAssistantRun(w http.ResponseWriter, r *http.Request, sub 
 			if resolved == "" {
 				s.recordAdminSecurityAccess(r, sub, 200, "", "admin:assistant", name)
 				return map[string]any{"tools": changes.definitions}, nil
+			}
+			name, args = resolved, nested
+		}
+		if name == assistantDiscoverReads {
+			result, err := reads.discover(s, r.WithContext(ctx), sub, args)
+			s.recordAdminSecurityAccess(r, sub, assistantSandboxStatus(err), "", "admin:assistant", name)
+			return result, err
+		}
+		if name == assistantCallRead {
+			resolved, nested, err := reads.resolve(args)
+			if err != nil {
+				s.recordAdminSecurityAccess(r, sub, assistantSandboxStatus(err), "", "admin:assistant", name)
+				return nil, err
 			}
 			name, args = resolved, nested
 		}

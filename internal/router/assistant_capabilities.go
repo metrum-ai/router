@@ -10,7 +10,7 @@ import (
 	"strings"
 )
 
-const assistantAccessInstruction = "The offered reads and listed layout sources are exhaustive for this session. If the requested data has no available source, explain that this session cannot access it. State a permission denial only when the router reports forbidden, or a configuration reason when the router identifies a disabled read. Do not attempt another read, layout, or scope for unavailable data."
+const assistantAccessInstruction = "Use direct reads when available. If no direct read covers the request, check the relevant category of discover_reads when offered. Direct and discoverable reads together cover this session. If the requested data has no available source, explain that this session cannot access it. State a permission denial only when the router reports forbidden, or a configuration reason when the router identifies a disabled read. Do not attempt another read, layout, or scope for unavailable data."
 
 func (s *Service) assistantSourceDisabled(name string) bool {
 	if s.cfg != nil && s.cfg.Server.AdminReports.Security.Enabled {
@@ -134,7 +134,12 @@ func (s *Service) assistantReadCatalog(r *http.Request, sub adminAuthSubject) ([
 	if available["chart_metrics"] {
 		sources := s.assistantLayoutSources(r, sub, available)
 		if len(sources) > 0 {
-			tools = append(tools, assistantVisualDefinition(sources...))
+			direct := slices.DeleteFunc(slices.Clone(sources), func(name string) bool { return assistantReadCategory(name) != "" })
+			visual := assistantVisualDefinition(direct...)
+			if len(direct) < len(sources) {
+				visual = assistantVisualSourcesDefinition("Direct sources in this session: " + strings.Join(direct, ", ") + ". Additional authorized sources are marked layout_source by discover_reads.")
+			}
+			tools = append(tools, visual)
 			available["generateSandboxedUi"] = true
 		}
 	}
