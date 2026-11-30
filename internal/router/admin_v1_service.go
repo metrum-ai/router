@@ -557,6 +557,9 @@ func (s *Service) StartAdminAuditJanitors() chan struct{} {
 		s.adminAuditJanitorDone = append(s.adminAuditJanitorDone, StartAdminAuditJanitor(s.usage.db, time.Hour, retentionDays, stop))
 		if s.consoleWrites.mux != nil && s.usage.db.Migrator().HasTable(&consoleApproval{}) {
 			s.adminAuditJanitorDone = append(s.adminAuditJanitorDone, startExpiryJanitor(time.Hour, stop, s.pruneConsoleApprovals))
+			if s.consoleWrites.inputReady {
+				s.adminAuditJanitorDone = append(s.adminAuditJanitorDone, startExpiryJanitor(time.Hour, stop, s.pruneInputForms))
+			}
 		}
 	}
 	s.adminAuditJanitorStop = stop

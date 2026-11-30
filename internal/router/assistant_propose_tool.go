@@ -107,6 +107,8 @@ var (
 
 // consoleProposalTurn keeps discovery and dispatch tied to the same authenticated run.
 type consoleProposalTurn struct {
+	inputOps    []string
+	event       func(string, map[string]any)
 	service     *Service
 	request     *http.Request
 	subject     adminAuthSubject
@@ -125,6 +127,11 @@ func (s *Service) newConsoleProposalTurn(r *http.Request, sub adminAuthSubject) 
 	}
 	turn := &consoleProposalTurn{service: s, request: r, subject: sub, tools: make(map[string]bool)}
 	var defs []any
+	turn.inputOps = s.assistantInputOperations(r, sub, registry)
+	if len(turn.inputOps) > 0 {
+		defs = append(defs, assistantInputDefinition(turn.inputOps))
+		turn.tools[assistantInputTool] = true
+	}
 	for _, name := range []string{proposeCallerEdit, proposeCallerQuota, proposeCallerRevocation} {
 		op, ok := registry.Lookup(assistantProposalOperation(name))
 		if !ok {

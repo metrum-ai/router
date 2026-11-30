@@ -231,6 +231,8 @@ func (s *Service) handleAssistant(w http.ResponseWriter, r *http.Request, prefix
 		return
 	}
 	switch path {
+	case "/api/assistant/forms", "/api/assistant/forms/submit", "/api/assistant/forms/cancel":
+		s.handleAssistantInput(w, r, sub, path)
 	case "/api/assistant/approvals":
 		s.handleConsoleApprovals(w, r, sub)
 	case "/api/assistant/apply":
@@ -326,6 +328,7 @@ func (s *Service) serveAssistantRun(w http.ResponseWriter, r *http.Request, a As
 	event("RUN_STARTED", map[string]any{"threadId": input.ThreadID, "runId": input.RunID})
 	if writeTurn != nil {
 		writeTurn.request = r.WithContext(ctx)
+		writeTurn.event = event
 		writeTurn.emit = func(proposal consoleWriteProposal) {
 			event("CUSTOM", map[string]any{"name": "proposal", "value": proposal})
 		}

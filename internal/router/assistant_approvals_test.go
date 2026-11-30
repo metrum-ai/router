@@ -68,8 +68,18 @@ func TestConsoleApprovalStore(t *testing.T) {
 			if db.Migrator().HasTable(&consoleApproval{}) {
 				t.Fatal("expected an empty test database")
 			}
-			runner, err := newApprovalRunner(db)
+			previous, err := newApprovalRunner(db)
 			if err != nil {
+				t.Fatal(err)
+			}
+			runner, err := newInputFormRunner(db)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := previous.ApplyPending("v1"); err != nil {
+				t.Fatal(err)
+			}
+			if err := db.Create(&consoleApproval{ID: "legacy", State: "confirmed", Scope: "legacy", Expires: time.Now().Add(48 * time.Hour).UnixMilli()}).Error; err != nil {
 				t.Fatal(err)
 			}
 			if err = runner.ApplyPending("test"); err != nil {
@@ -83,6 +93,34 @@ func TestConsoleApprovalStore(t *testing.T) {
 			}
 			svc := Service{cfg: &Config{}, usage: &usageStore{db: db}}
 			owner := consoleWriteBinding{source: "basic", subject: "operator", domain: "project/test"}
+			var prior consoleApproval
+			if err := db.Where("id = ?", "legacy").Take(&prior).Error; err != nil || prior.State != "confirmed" {
+				t.Fatal("existing approval lost on upgrade", err)
+			}
+			observed := time.Now()
+			record := assistantInputRecord{ID: consoleRandomID(), Subject: owner.subject, Source: owner.source, Domain: owner.domain, State: "pending", Expires: observed.Add(-time.Second).UnixMilli()}
+			if err := db.Create(&record).Error; err != nil {
+				t.Fatal(err)
+			}
+			probe := httptest.NewRequest("GET", "/", nil)
+			for _, wrong := range []consoleWriteBinding{{subject: "other", source: owner.source, domain: owner.domain}, {subject: owner.subject, source: "oidc_session", domain: owner.domain}, {subject: owner.subject, source: owner.source, domain: "other"}, {subject: owner.subject, source: owner.source, domain: owner.domain, issuer: "other"}} {
+				var n int64
+				if err := svc.ownedInputForms(probe, wrong).Count(&n).Error; err != nil || n != 0 {
+					t.Fatal("cross-owner form access", err)
+				}
+			}
+			svc.cfg.Server.ConfigSource.RuntimeScope = "other"
+			var n int64
+			if err := svc.ownedInputForms(probe, owner).Count(&n).Error; err != nil || n != 0 {
+				t.Fatal("cross-instance form access", err)
+			}
+			svc.cfg.Server.ConfigSource.RuntimeScope = ""
+			if err := expireInputForms(svc.ownedInputForms(probe, owner), observed); err != nil {
+				t.Fatal(err)
+			}
+			if err := db.Where("id = ?", record.ID).Take(&record).Error; err != nil || record.State != "expired" {
+				t.Fatal("durable expiration", err)
+			}
 			p := consoleWriteProposal{ID: consoleRandomID(), Operation: "updateCaller", Method: "PATCH", Path: "/admin/v1/callers/alpha", ETag: "revision"}
 			r := httptest.NewRequest("GET", "/", nil)
 			if err := svc.saveApproval(r, owner, owner.domain, p); err != nil {
