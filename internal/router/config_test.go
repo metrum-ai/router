@@ -3100,7 +3100,8 @@ func minimalConfig(t *testing.T) *Config {
 	}
 	return &Config{
 		Server: ServerConfig{Identifiers: IdentifierConfig{Mode: "passthrough"},
-			Cache: CacheConfig{Enabled: true},
+			QuotaDefaults: &QuotaConfig{Day: BudgetConfig{Requests: 5000}},
+			Cache:         CacheConfig{Enabled: true},
 			// Test fixtures explicitly opt into the bounded single-node path; the
 			// shipped configuration default remains deployment-job validation.
 			UsageDB: UsageDBConfig{MigrationPolicy: usageDBMigrationPolicyAutoSafe},

@@ -5,6 +5,10 @@ doc_type: reference
 
 # Upgrade Guide
 
+## Set caller quotas before upgrading
+
+Check the active configuration for every caller, including suspended and expired callers. Set a finite global, project, environment, or caller quota, or explicitly declare an unlimited policy. Use the installation's required limits. For example, `server.quota_defaults.month.tokens: 2000000` caps each inheriting caller at two million tokens per month. Stage and validate a copy of the configuration before activation. Retain the previous configuration for rollback.
+
 ## Caller metadata and scoped edits
 
 Existing callers load with empty descriptive labels. To delegate caller edits, grant the operator `admin:callers` action `update` on the intended project/environment and, for scoped API keys, enable `admin:callers:update`. Existing credentials continue to work. No database migration is required.
