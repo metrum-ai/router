@@ -395,7 +395,20 @@ func (f assistantFormField) value(raw json.RawMessage) (any, string) {
 	}
 }
 
+// Durable proposals may contain public configuration values and references only.
+func (schema assistantFormSchema) hasSecretField() bool {
+	for _, field := range schema.Fields {
+		if field.Type == "secret" {
+			return true
+		}
+	}
+	return false
+}
+
 func (schema assistantFormSchema) validate(values map[string]json.RawMessage) (json.RawMessage, map[string]string) {
+	if schema.hasSecretField() {
+		return nil, map[string]string{"form": "private-input-required"}
+	}
 	body := map[string]any{}
 	if schema.operation.ID == "updateCallerQuota" {
 		q := schema.quota
