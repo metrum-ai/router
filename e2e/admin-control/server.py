@@ -46,6 +46,22 @@ def port():
         return sock.getsockname()[1]
 
 
+def migrate(bindir, root, env, scope, db):
+    migrator = str(bindir / "metrum-ai-router-migrate")
+    for attempt in range(40):
+        action = "apply" if attempt % 2 == 0 else "maintenance"
+        args = ["--scope", scope, "--db", db, "--action", action, "--runner", "admin-test"]
+        if action == "maintenance":
+            args.extend(["--backup-evidence-ref", "disposable-fixture"])
+        result = subprocess.run([migrator, *args], cwd=root, env=env, capture_output=True)
+        if action == "apply" and result.returncode == 0:
+            break
+        if result.returncode and b"requires explicit maintenance runner" not in result.stderr and b"requires its declared runner mode" not in result.stderr:
+            raise RuntimeError("config database migration failed")
+    else:
+        raise RuntimeError("config database migration did not converge")
+
+
 @contextlib.contextmanager
 def instance(bindir, full=False):
     with tempfile.TemporaryDirectory(prefix="router-admin-") as directory, \
@@ -118,19 +134,7 @@ def instance(bindir, full=False):
         cfg["providers"]["retiring"] = cfg["providers"]["mock"].copy()
         config = root / "config.yaml"
         config.write_text(json.dumps(cfg))
-        migrator = str(bindir / "metrum-ai-router-migrate")
-        for attempt in range(40):
-            action = "apply" if attempt % 2 == 0 else "maintenance"
-            args = ["--scope", "router-config", "--db", db, "--action", action, "--runner", "admin-test"]
-            if action == "maintenance":
-                args.extend(["--backup-evidence-ref", "disposable-fixture"])
-            result = subprocess.run([migrator, *args], cwd=root, env=env, capture_output=True)
-            if action == "apply" and result.returncode == 0:
-                break
-            if result.returncode and b"requires explicit maintenance runner" not in result.stderr and b"requires its declared runner mode" not in result.stderr:
-                raise RuntimeError("config database migration failed")
-        else:
-            raise RuntimeError("config database migration did not converge")
+        migrate(bindir, root, env, "router-config", db)
         common = ["--offline", "--db", db, "--scope", "prod", "--actor", "admin-test"]
         imported = run(cli, "config", "import", "--yaml", config, "--name", "seed", *common)
         run(cli, "config", "activate", "--set-id", json.loads(imported)["set_id"], *common)
@@ -152,7 +156,7 @@ def instance(bindir, full=False):
                     time.sleep(0.1)
             else:
                 raise RuntimeError("local admin listener timed out")
-            yield root, f"http://{addr(serving)}", f"http://{addr(admin)}", key, env
+            yield root, f"http://{addr(serving)}", f"http://{addr(admin)}", key, env, router
         finally:
             router.terminate()
             try:
@@ -183,7 +187,7 @@ if __name__ == "__main__":
                 endpoint.chmod(0o600)
                 control.listen(1)
                 control.settimeout(0.25)
-                with instance(bindir, args.full) as (_, serving, admin, key, _):
+                with instance(bindir, args.full) as (_, serving, admin, key, _, _):
                     print(serving, admin, key, sep="\n", flush=True)
                     while not stop.is_set():
                         try:

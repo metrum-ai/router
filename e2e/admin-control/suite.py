@@ -13,7 +13,7 @@ import urllib.error
 import subprocess
 from pathlib import Path
 
-from server import instance
+from server import instance, migrate
 
 
 def main():
@@ -24,7 +24,7 @@ def main():
     bindir = args.bindir.resolve()
     operations = {op["ID"]: op for op in json.loads((bindir / "inventory.json").read_text())}
     results = {}
-    with instance(bindir, args.full) as (root, serving, url, key, env):
+    with instance(bindir, args.full) as (root, serving, url, key, env, router):
         flags = ["--router-url", url, "--admin-key-file", key]
         def command(case, argv, known=None, expected_error=None):
             result = subprocess.run([bindir / "metrum-ai-routerctl", *argv], cwd=root,
@@ -265,8 +265,8 @@ usageByCaller usageByKey getAdminReportVersion exportAdminAudit
         for case in ["getAdminReportRequestEvidence", "exportAdminSecurityIncidentJSON",
                      "exportAdminSecurityIncidentMarkdown"]:
             resource(case, query="request_id=local", known=(2, "flag provided but not defined: -query"))
-        command("CLI backup", ["control-plane", "backup", *flags, "--out", root / "backup.json"],
-                (1, "control-plane backup integrity check failed"))
+        reference = json.loads(resource("getConfigStatus"))
+        command("CLI backup", ["control-plane", "backup", *flags, "--out", root / "backup.json"])
         command("saveAdminSecurityPostureReport", ["doctor", "--security", "--config", root/"config.yaml",
                 "--report-latest", *flags], (8, "could not submit latest security posture report"))
         resource("getAdminSecurityPostureReport", known=(8, "admin API 404"))
@@ -279,12 +279,52 @@ usageByCaller usageByKey getAdminReportVersion exportAdminAudit
         resource("containCallerWebhook", {"caller_id": "tester-demo-dev", "action": "suspend", "reason": "local-test"},
                  known=(2, "admin API 401"))
         command("startControlPlaneRestore", ["control-plane", "restore", "--in", backup_file, *flags],
-                known=(1, "operation_failed"))
+                expected_error="operation_failed")
         with sqlite3.connect(root/"usage.sqlite") as db:
             reasons = db.execute("SELECT reason_code, count(*) FROM router_admin_audit_events WHERE object='admin:restore' GROUP BY reason_code")
             if dict(reasons).get("restore_target_not_clean") != 1:
                 results["startControlPlaneRestore"] = "FAIL"
                 print("FAIL expected a durable restore_target_not_clean receipt")
+        backup = root/"backup.json"
+        tampered = root/"tampered.json"
+        modified = json.loads(backup.read_bytes())
+        modified["created_at"] = "2000-01-01T00:00:00Z"
+        tampered.touch(mode=0o600)
+        tampered.write_text(json.dumps(modified))
+        offline = ["control-plane", "restore", "--offline", "--config", root/"bootstrap.yaml", "--reason", "drill"]
+        command("tamper rejected", [*offline, "--in", tampered], expected_error="integrity check failed")
+        command("live instance refused", [*offline, "--in", backup], expected_error="exclusive access")
+        router.terminate()
+        router.wait(timeout=10)
+        command("populated instance refused", [*offline, "--in", backup], expected_error="restore target must be clean")
+        for scope, name in [("router-config", "config.sqlite"), ("usage", "usage.sqlite")]:
+            path = root/name
+            for existing in root.glob(name+"*"):
+                existing.rename(root/("source-"+existing.name))
+            migrate(bindir, root, env, scope, path)
+        command("offline restore", [*offline, "--in", backup])
+        if results["offline restore"] == "PASS":
+            with sqlite3.connect(root/"usage.sqlite") as db:
+                receipt = db.execute("SELECT COUNT(*) FROM router_admin_audit_events WHERE operation_id=? AND reason_code=? AND outcome=?",
+                                     ("restoreControlPlaneOffline", "drill", "committed")).fetchone()
+                results["offline restore receipt"] = "PASS" if receipt == (1,) else "FAIL"
+            process = subprocess.Popen([bindir/"metrum-ai-router", "--config", root/"bootstrap.yaml"], env=env,
+                                       cwd=root, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            try:
+                for _ in range(100):
+                    check = subprocess.run([bindir/"metrum-ai-routerctl", "admin-resource", "GET",
+                                            "--path", "/admin/v1/config/status", *flags],
+                                           env=env, cwd=root, capture_output=True)
+                    if not check.returncode or process.poll() is not None:
+                        break
+                    time.sleep(0.1)
+                match = not check.returncode and all(json.loads(check.stdout)[field] == reference[field]
+                                                     for field in ("revision", "active_set_id"))
+                results["restored server"] = "PASS" if match else "FAIL"
+                print(results["restored server"], "restored server")
+            finally:
+                process.terminate()
+                process.wait(timeout=10)
     for case in sorted(operations.keys() - results.keys()):
         results[case] = "MISSING"
         print("MISSING", case)

@@ -384,3 +384,9 @@ defaults.
 Remove `admin.legacy_routes_on_serving_port` and `admin.legacy_sunset` from configuration. Either
 key causes config loading to fail with a migration message. `/admin/reports/*` and `/admin/auth/*`
 remain on the serving port.
+
+Control-plane backups created by v5.0.x retain their original digest format.
+For a stopped, migrated recovery target, use `routerctl control-plane restore
+--offline --config bootstrap.yaml --in backup.json`. The bootstrap selects
+both stores. The default audit reason is `disaster-recovery`. Supply a different
+short reason with `--reason`. Start the instance normally after recovery.
