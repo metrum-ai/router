@@ -551,3 +551,5 @@ The OpenAPI document includes the five managed-key operations. Their
 `x-admin-availability` annotation identifies the authoritative key store
 needed to mount the lifecycle routes and the setting needed to authenticate
 using issued keys.
+
+Named online lists publish the caller-list/v2, provider-list/v2 and model-list/v2 schema versions with the API's public rows under `data`. Provider rows contain `id` and `provider`. Model-group rows include `targets`. Online customer-status/v2 contains the active config status under `config` and reports authority `active-admin-api`. Local reads preserve their v1 schemas and row shapes.

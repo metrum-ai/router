@@ -26,9 +26,9 @@ def main():
     results = {}
     with instance(bindir, args.full) as (root, serving, url, key, env):
         flags = ["--router-url", url, "--admin-key-file", key]
-        def command(case, argv, known=None, expected_error=None):
+        def command(case, argv, known=None, expected_error=None, run_env=None):
             result = subprocess.run([bindir / "metrum-ai-routerctl", *argv], cwd=root,
-                                    capture_output=True, env=env, timeout=30)
+                                    capture_output=True, env=env if run_env is None else run_env, timeout=30)
             if expected_error:
                 status = "PASS" if result.returncode and expected_error.encode() in result.stderr else "FAIL"
                 print(status, case)
@@ -51,6 +51,16 @@ def main():
             if results.get(case) not in ("FAIL", "XPASS"):
                 results[case] = status
             return result.stdout if result.returncode == 0 else b""
+
+        def check_named(case, argv, check, run_env=None):
+            output = command(case, argv, run_env=run_env)
+            try:
+                valid = check(json.loads(output))
+            except (ValueError, KeyError, TypeError):
+                valid = False
+            if not valid:
+                results[case] = "FAIL"
+                print("FAIL", case, "unexpected named command output")
 
         def resource(case, body=None, known=None, query=None, revision=None, **params):
             if case in {"putProject", "putProvider", "putRetentionPolicy", "deleteProject",
@@ -107,9 +117,9 @@ usageByCaller usageByKey getAdminReportVersion exportAdminAudit
         if caller:
             receipt = json.loads(caller)
             cid = receipt["caller"]["id"]
-            named = json.loads(command("online caller list", ["callers", "list", *flags]))
-            if named["source"] != "admin-api" or cid not in [row["id"] for row in named["data"]]:
-                results["online caller list"] = "FAIL"
+            check_named("online caller list", ["callers", "list", *flags],
+                        lambda doc: doc["schema"].endswith("/v2") and doc["source"] == "admin-api"
+                        and cid in [row["id"] for row in doc["data"]])
             for tool in ["lookup", "summarize"]:
                 payload = {"model": "local", "messages": [{"role": "user", "content": "local fixture"}],
                            "tools": [{"type": "function", "function": {"name": tool, "parameters": {"type": "object"}}}]}
@@ -266,15 +276,20 @@ usageByCaller usageByKey getAdminReportVersion exportAdminAudit
             replacement = json.loads(seed)["set_id"]
             resource("activateConfigSet", {}, set_id=replacement)
             for name, field in [("providers", "id"), ("models", "name")]:
-                named = json.loads(command("online "+name, [name, "list", *flags]))
-                if named["source"] != "admin-api" or "online-only" not in [row[field] for row in named["data"]]:
-                    results["online "+name] = "FAIL"
-            online_status = json.loads(command("online status", ["status", *flags]))
-            if online_status["config"]["active_set_id"] != replacement:
-                results["online status"] = "FAIL"
-            local = json.loads(command("offline models", ["models", "list", "--offline", "--config", root/"config.yaml"]))
-            if local["source"] != "local-file" or "online-only" in [row["name"] for row in local["data"]]:
-                results["offline models"] = "FAIL"
+                check_named("online "+name, [name, "list", *flags],
+                            lambda doc: doc["schema"].endswith("/v2") and doc["source"] == "admin-api"
+                            and "online-only" in [row[field] for row in doc["data"]])
+            check_named("online status", ["status", *flags],
+                        lambda doc: doc["authority"] == "active-admin-api" and doc["config"]["active_set_id"] == replacement)
+            local_models = lambda doc: doc["schema"].endswith("/v1") and doc["source"] == "local-file" and "online-only" not in [row["name"] for row in doc["data"]]
+            check_named("offline models", ["models", "list", "--offline", "--config", root/"config.yaml"], local_models)
+            check_named("no-env local fallback", ["models", "list"], local_models,
+                        run_env={**env, "ROUTER_CONFIG": str(root/"config.yaml")})
+            bad = root/"invalid.key"
+            bad.touch(mode=0o600)
+            bad.write_text("invalid-test-credential")
+            command("online error stays online", ["models", "list", "--router-url", url, "--admin-key-file", bad],
+                    expected_error="admin API 401")
             resource("rollbackConfigSet", {"set_id": config_id})
         resource("exportTrainingData", {"from": "2020-01-01T00:00:00Z", "validation_from": "2021-01-01T00:00:00Z",
                  "test_from": "2022-01-01T00:00:00Z", "to": "2023-01-01T00:00:00Z",

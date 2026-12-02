@@ -1067,7 +1067,7 @@ func callersCommand(args []string) {
 	case "list":
 		path, online := readAdminSource("callers list", args[1:])
 		if online != nil {
-			writeOnlineAdminList(online, "callers", "callers", "metrum.ai/smartrouter-caller-list/v1")
+			writeOnlineAdminList(online, "callers", "callers", "metrum.ai/smartrouter-caller-list/v2")
 			return
 		}
 		cfg := loadConfigRaw(*path)
@@ -1433,7 +1433,7 @@ func providersCommand(args []string) {
 	case "list":
 		path, online := readAdminSource("providers list", args[1:])
 		if online != nil {
-			writeOnlineAdminList(online, "providers", "providers", "metrum.ai/smartrouter-provider-list/v1")
+			writeOnlineAdminList(online, "providers", "providers", "metrum.ai/smartrouter-provider-list/v2")
 			return
 		}
 		cfg := loadConfigRaw(*path)
@@ -1526,7 +1526,7 @@ func modelsCommand(args []string) {
 	case "list":
 		path, online := readAdminSource("models list", args[1:])
 		if online != nil {
-			writeOnlineAdminList(online, "config/groups", "groups", "metrum.ai/smartrouter-model-list/v1")
+			writeOnlineAdminList(online, "config/groups", "groups", "metrum.ai/smartrouter-model-list/v2")
 			return
 		}
 		cfg := loadConfigRaw(*path)
@@ -1583,6 +1583,9 @@ func readAdminSource(name string, args []string) (*string, *smartrouterctl.Admin
 	if explicitOnline || (os.Getenv("ROUTER_URL") != "" && (os.Getenv("ROUTER_ADMIN_KEY_FILE") != "" || os.Getenv("ROUTER_ADMIN_KEY") != "")) {
 		return path, mustAdminAPIClient(api)
 	}
+	if os.Getenv("ROUTER_URL") != "" {
+		fmt.Fprintln(os.Stderr, "ROUTER_URL is set without an admin credential; reading local configuration")
+	}
 	return path, nil
 }
 
@@ -1611,7 +1614,7 @@ func statusCommand(args []string) {
 	path, online := readAdminSource("status", args)
 	if online != nil {
 		status := readOnlineAdminDocument(online, "config/status")
-		writeJSON(map[string]any{"schema": "metrum.ai/smartrouter-customer-status/v1", "source": "admin-api", "config": status})
+		writeJSON(map[string]any{"schema": "metrum.ai/smartrouter-customer-status/v2", "authority": "active-admin-api", "source": "admin-api", "config": status})
 		return
 	}
 	cfg := loadConfig(*path)
