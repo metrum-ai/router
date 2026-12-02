@@ -77,6 +77,7 @@ latencyThroughput getAdminMigrationStatus modelGroupsByUser getAdminReportOvervi
 providerModelMix getAdminQuotaStatus requestedModels listAdminReportRequests getAdminRetentionStatus
 getAdminReportSavings savingsByGroup savingsByKey savingsByProject savingsByProviderModel savingsByUser
 listAdminSecurityEvents exportAdminSecurityCSV getAdminSecurityOverview getAdminReportSummary
+upstreamFailures requestShapeFailures requestShapeMismatches fallbackHealth userClientImpact clientImpact cache quotasBudgets troubleshootingBuckets routingDecisions dynamicSignals dynamicScoreBuckets dynamicThresholds maxTokenBuckets inputTokenBuckets admissionReasons contractBuckets contractWorkloads targetValidation expensiveRequests clientBreakdown projectChargeback capabilityUsage anomalies trafficShapingOverview trafficShapingByUser trafficShapingByKey trafficShapingByClient trafficShapingByGroup providerCapacityShaping adaptiveUpstreamBackoff trafficTuningAdvisor
 usageByCaller usageByKey getAdminReportVersion exportAdminAudit
 """.split()
         for case in reads:
@@ -127,7 +128,7 @@ usageByCaller usageByKey getAdminReportVersion exportAdminAudit
                                 request_id = row[0]
                                 break
                             time.sleep(0.05)
-                    resource("getAdminReportRequest", request_id=request_id, known=(3, "admin API 404"))
+                    resource("getAdminReportRequest", request_id=request_id)
                     for case in ["getAdminReportRequestEvidence", "exportAdminSecurityIncidentJSON",
                                  "exportAdminSecurityIncidentMarkdown"]:
                         resource(case, query="request_id="+request_id)
@@ -150,9 +151,13 @@ usageByCaller usageByKey getAdminReportVersion exportAdminAudit
             command("containCallerWebhook", ["admin-resource", "POST", "--path", "/admin/v1/containment/webhook",
                     "--body", json.dumps({"caller_id": cid, "action": "suspend", "reason": "local-test"}),
                     *flags, "--webhook-secret-file", root/"webhook.key"])
+            contained = json.loads(resource("getAdminContainmentStatus", query="caller_id="+cid))
+            assert contained["can_contain"] and contained["contained"]
             resource("containCaller", {"caller_id": cid, "action": "resume", "reason": "local-test"})
             for action in ["suspend", "resume"]:
                 resource("containCaller", {"caller_id": cid, "action": action, "reason": "local-test"})
+            resumed = json.loads(resource("getAdminContainmentStatus", query="caller_id="+cid))
+            assert resumed["can_contain"] and not resumed["contained"]
             resource("rotateCaller", {}, id=cid)
             resource("revokeCaller", {}, id=cid)
             resource("deleteCaller", known=(4, "admin API 422"), id=cid)

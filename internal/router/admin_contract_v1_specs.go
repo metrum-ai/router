@@ -511,6 +511,11 @@ var adminV1OperationSpecs = []Operation{
 		RateClass: AdminRateClassWrite, HandlerKey: "callers.revoke",
 	},
 	{
+		ID: "getAdminContainmentStatus", Method: "GET", Path: "/admin/v1/containment", LegacyPath: "/admin/reports/api/security/containment-status",
+		Summary: "Read containment status for an authorized caller", Object: authzObjectAdminContainment, Action: authzActionContain, Domain: AdminDomainHandler,
+		Response: adminOpenObject{Members: []string{"can_contain", "contained"}}, Errors: []int{400, 403, 404, 503}, Adapter: "reports", OpaqueQuery: true, RateClass: AdminRateClassRead, HandlerKey: "reports.containment.status",
+	},
+	{
 		ID: "containCaller", Method: "POST", Path: "/admin/v1/containment",
 		Summary:     "Suspend or resume a caller key",
 		Description: "The containment permission can suspend and resume caller keys. It cannot issue, rotate, or grant access.",
@@ -767,39 +772,18 @@ var adminV1OperationSpecs = []Operation{
 	},
 }
 
-// adminV1ScalarReportSpecs are the twelve savings/usage breakdown reports. They
-// share one handler and differ only by report name and dimension.
-var adminV1ScalarReportSpecs = []struct {
-	Slug       string
-	Summary    string
-	PrimaryKey string
-}{
-	{"savings-by-user", "Savings by caller user", "savingsByUser"},
-	{"savings-by-key", "Savings by token", "savingsByKey"},
-	{"savings-by-group", "Savings by model group", "savingsByGroup"},
-	{"savings-by-project", "Savings by project and environment", "savingsByProject"},
-	{"savings-by-provider-model", "Savings by provider model and dialect", "savingsByProviderModel"},
-	{"model-groups-by-user", "Model groups used by caller user", "modelGroupsByUser"},
-	{"usage-by-key", "Usage by token", "usageByKey"},
-	{"usage-by-caller", "Usage by caller", "usageByCaller"},
-	{"requested-models", "Requested models by model group", "requestedModels"},
-	{"provider-model-mix", "Provider model mix by dialect", "providerModelMix"},
-	{"latency-throughput", "Latency and throughput by provider model", "latencyThroughput"},
-	{"errors-fallbacks", "Errors and fallbacks by provider model", "errorsFallbacks"},
-}
-
 func init() {
-	for _, spec := range adminV1ScalarReportSpecs {
+	for _, spec := range adminScalarReports {
 		adminV1OperationSpecs = append(adminV1OperationSpecs, Operation{
-			ID: spec.PrimaryKey, Method: "GET",
-			Path:       "/admin/v1/reports/" + spec.Slug,
-			LegacyPath: "/admin/reports/api/" + spec.Slug,
+			ID: spec.OperationID, Method: "GET",
+			Path:       "/admin/v1/reports/" + spec.Report,
+			LegacyPath: "/admin/reports/api/" + spec.Report,
 			Summary:    spec.Summary,
 			Object:     authzObjectAdminReports, Action: authzActionRead, Domain: AdminDomainHandler,
 			Response: adminOpenObject{Members: []string{"generated_utc", "window", "rows", "pagination"}},
 			Errors:   []int{400, 503},
 			Adapter:  "reports", OpaqueQuery: true, RateClass: AdminRateClassRead,
-			HandlerKey: "reports.scalar." + spec.Slug,
+			HandlerKey: "reports.scalar." + spec.Report,
 		})
 	}
 }

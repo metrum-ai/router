@@ -388,3 +388,4 @@ remain on the serving port.
 Existing admin-resource invocations retain their response format. Use
 `--query` for encoded query values, `--page-info` for cursor metadata and
 `--all` to stream every audit export page.
+Use GET /admin/v1/containment with caller_id to read containment status under the caller-domain containment permission. Scalar console reports also accept their existing filters at /admin/v1/reports/<report>.

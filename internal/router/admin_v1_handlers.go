@@ -72,7 +72,11 @@ func AdminV1ReportsHandlers(registry *AdminV1Registry, handler http.HandlerFunc)
 		legacyPath := op.LegacyPath
 		out[op.HandlerKey] = func(w http.ResponseWriter, r *http.Request) {
 			rewritten := r.Clone(r.Context())
-			rewritten.URL = &url.URL{Path: legacyPath, RawQuery: r.URL.RawQuery, ForceQuery: r.URL.ForceQuery}
+			path := legacyPath
+			for _, name := range adminPathParameterNames(legacyPath) {
+				path = strings.ReplaceAll(path, "{"+name+"}", r.PathValue(name))
+			}
+			rewritten.URL = &url.URL{Path: path, RawQuery: r.URL.RawQuery, ForceQuery: r.URL.ForceQuery}
 			handler(w, rewritten)
 		}
 	}

@@ -473,3 +473,18 @@ func TestAdminV1ExtraChecksDocumentedCondition(t *testing.T) {
 		t.Fatalf("promote checks = %v / %v", first, second)
 	}
 }
+
+func TestAdminConsoleReportInventory(t *testing.T) {
+	routes := make(map[string]bool)
+	for _, op := range AdminV1Operations() {
+		routes[op.Method+" "+op.LegacyPath] = true
+	}
+	for _, report := range adminScalarReports {
+		if !routes["GET /admin/reports/api/"+report.Report] {
+			t.Errorf("missing versioned report %s", report.Report)
+		}
+	}
+	if !routes["GET /admin/reports/api/security/containment-status"] {
+		t.Error("missing containment status")
+	}
+}
