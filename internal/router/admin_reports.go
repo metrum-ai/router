@@ -930,6 +930,8 @@ type adminReportUpstreamErrorDetail struct {
 }
 
 type adminScalarEndpointSpec struct {
+	OperationID  string
+	Summary      string
 	Report       string
 	Dimension    string
 	Secondary    string
@@ -992,6 +994,50 @@ func writeAdminSurfaceError(w http.ResponseWriter, r *http.Request, status int, 
 		return
 	}
 	writeJSON(w, status, map[string]any{"error": map[string]any{"type": legacyType, "message": legacyType}})
+}
+
+type consoleReportRoute struct{ operation, method, path string }
+
+var consoleReportRoutes = []consoleReportRoute{
+	{"getAdminContainmentStatus", "GET", "/api/security/containment-status"},
+	{"getAdminReportVersion", "GET", "/api/version"},
+	{"getAdminSecurityPostureReport", "GET", "/api/security/posture/latest"},
+	{"saveAdminSecurityPostureReport", "POST", "/api/security/posture/latest"},
+	{"getAdminQuotaStatus", "GET", "/api/quota-status"},
+	{"getAdminReportSummary", "GET", "/api/summary"},
+	{"getAdminReportOverview", "GET", "/api/overview"},
+	{"getAdminReportSavings", "GET", "/api/savings"},
+	{"getCFOReport", "GET", "/api/cfo"},
+	{"exportCFOReportCSV", "GET", "/cfo/export.csv"},
+	{"exportCFOReportMarkdown", "GET", "/cfo/export.md"},
+	{"exportAdminReportMarkdown", "GET", "/export.md"},
+	{"getAdminRetentionStatus", "GET", "/api/retention-status"},
+	{"getAdminProviderCatalogStatus", "GET", "/api/provider-catalog-status"},
+	{"getAdminMigrationStatus", "GET", "/api/migrations"},
+	{"listAdminReportRequests", "GET", "/api/requests"},
+	{"getAdminReportRequest", "GET", "/api/request/{request_id}"},
+	{"getAdminReportRequestEvidence", "GET", "/api/request-evidence"},
+	{"listAdminSecurityEvents", "GET", "/api/security/events"},
+	{"getAdminSecurityOverview", "GET", "/api/security/overview"},
+	{"exportAdminSecurityCSV", "GET", "/security/export.csv"},
+	{"exportAdminSecurityIncidentJSON", "GET", "/security/export.json"},
+	{"exportAdminSecurityIncidentMarkdown", "GET", "/security/export.md"},
+	{"containCaller", "POST", "/api/security/containment"},
+}
+
+func consoleReportOperation(method, path string) string {
+	for _, route := range consoleReportRoutes {
+		if route.method != method {
+			continue
+		}
+		if route.path == path {
+			return route.operation
+		}
+		if prefix, ok := strings.CutSuffix(route.path, "{request_id}"); ok && strings.HasPrefix(path, prefix) && len(path) > len(prefix) {
+			return route.operation
+		}
+	}
+	return ""
 }
 
 func (s *Service) handleAdminReports(w http.ResponseWriter, r *http.Request) {
@@ -1057,7 +1103,9 @@ func (s *Service) handleAdminReports(w http.ResponseWriter, r *http.Request) {
 		s.recordAdminSecurityAccess(r, subject, http.StatusOK, "", object, action)
 	}
 	s.setAdminReportHeaders(w, strings.HasPrefix(r.URL.Path, prefix+"/static/"))
-	scalarSpec, scalarOK := adminScalarEndpointSpecs(strings.TrimPrefix(r.URL.Path, prefix))
+	operation := consoleReportOperation(r.Method, relPath)
+	// HTML, static assets and the browser CSRF token are the browser-only routes.
+	scalarSpec, scalarOK := adminScalarEndpointSpecs(relPath)
 	switch {
 	case r.URL.Path == prefix:
 		http.Redirect(w, r, prefix+"/", http.StatusTemporaryRedirect)
@@ -1065,26 +1113,26 @@ func (s *Service) handleAdminReports(w http.ResponseWriter, r *http.Request) {
 		s.serveAdminReportAsset(w, r, "index.html")
 	case strings.HasPrefix(r.URL.Path, prefix+"/static/"):
 		s.serveAdminReportAsset(w, r, strings.TrimPrefix(r.URL.Path, prefix+"/"))
-	case r.URL.Path == prefix+"/api/version":
+	case operation == "getAdminReportVersion":
 		s.handleAdminReportVersion(w, r)
-	case r.URL.Path == prefix+"/api/quota-status":
+	case operation == "getAdminQuotaStatus":
 		s.handleAdminQuotaStatus(w, r, subject, globalReports)
-	case r.URL.Path == prefix+"/api/summary":
+	case operation == "getAdminReportSummary":
 		if !s.requireAdminReportUsageStore(w) {
 			return
 		}
 		s.handleAdminReportSummary(w, r, subject, globalReports)
-	case r.URL.Path == prefix+"/api/overview":
+	case operation == "getAdminReportOverview":
 		if !s.requireAdminReportUsageStore(w) {
 			return
 		}
 		s.handleAdminReportSummary(w, r, subject, globalReports)
-	case r.URL.Path == prefix+"/api/savings":
+	case operation == "getAdminReportSavings":
 		if !s.requireAdminReportUsageStore(w) {
 			return
 		}
 		s.handleAdminReportSavings(w, r, subject, globalReports)
-	case r.URL.Path == prefix+"/api/cfo" || r.URL.Path == prefix+"/cfo/export.csv" || r.URL.Path == prefix+"/cfo/export.md":
+	case operation == "getCFOReport" || operation == "exportCFOReportCSV" || operation == "exportCFOReportMarkdown":
 		if !s.requireAdminReportUsageStore(w) {
 			return
 		}
@@ -1095,12 +1143,12 @@ func (s *Service) handleAdminReports(w http.ResponseWriter, r *http.Request) {
 			format = "markdown"
 		}
 		s.handleCFOReport(w, r, subject, globalReports, format)
-	case scalarOK:
+	case scalarOK && operation == scalarSpec.OperationID:
 		if !s.requireAdminReportUsageStore(w) {
 			return
 		}
 		s.handleAdminScalarEndpoint(w, r, scalarSpec, subject, globalReports)
-	case r.URL.Path == prefix+"/api/security/events" || r.URL.Path == prefix+"/api/security/overview":
+	case operation == "listAdminSecurityEvents" || operation == "getAdminSecurityOverview":
 		if !s.requireAdminReportUsageStore(w) {
 			return
 		}
@@ -1110,9 +1158,9 @@ func (s *Service) handleAdminReports(w http.ResponseWriter, r *http.Request) {
 		s.handleAdminSecurityEvents(w, r, subject, globalReports)
 	case r.URL.Path == prefix+"/api/security/csrf-token" && r.Method == http.MethodGet:
 		s.handleAdminSecurityCSRFToken(w, r, prefix)
-	case r.URL.Path == prefix+"/api/security/containment-status" && r.Method == http.MethodGet:
+	case operation == "getAdminContainmentStatus" && r.Method == http.MethodGet:
 		s.handleAdminReportsContainmentStatus(w, r, subject)
-	case r.URL.Path == prefix+"/api/security/containment" && r.Method == http.MethodPost:
+	case operation == "containCaller" && r.Method == http.MethodPost:
 		if !s.requireAdminReportUsageStore(w) {
 			return
 		}
@@ -1123,24 +1171,24 @@ func (s *Service) handleAdminReports(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.handleAdminReportsContainment(w, r, subject)
-	case r.URL.Path == prefix+"/api/security/posture/latest":
+	case operation == "getAdminSecurityPostureReport" || operation == "saveAdminSecurityPostureReport":
 		if !s.requireAdminReportUsageStore(w) || !s.requireAdminSecurityReports(w) {
 			return
 		}
 		s.handleAdminSecurityPostureReport(w, r, subject, globalReports)
-	case r.URL.Path == prefix+"/api/retention-status":
+	case operation == "getAdminRetentionStatus":
 		if !s.requireAdminReportUsageStore(w) {
 			return
 		}
 		s.handleAdminRetentionStatus(w, r)
-	case r.URL.Path == prefix+"/api/provider-catalog-status":
+	case operation == "getAdminProviderCatalogStatus":
 		s.handleAdminProviderCatalogStatus(w, r)
-	case r.URL.Path == prefix+"/api/migrations":
+	case operation == "getAdminMigrationStatus":
 		if !s.requireAdminReportUsageStore(w) {
 			return
 		}
 		s.handleAdminMigrationStatus(w, r)
-	case r.URL.Path == prefix+"/security/export.csv":
+	case operation == "exportAdminSecurityCSV":
 		if !s.requireAdminReportUsageStore(w) {
 			return
 		}
@@ -1148,7 +1196,7 @@ func (s *Service) handleAdminReports(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.handleAdminSecurityCSV(w, r, subject, globalReports)
-	case r.URL.Path == prefix+"/security/export.json" || r.URL.Path == prefix+"/security/export.md":
+	case operation == "exportAdminSecurityIncidentJSON" || operation == "exportAdminSecurityIncidentMarkdown":
 		if !s.requireAdminReportUsageStore(w) {
 			return
 		}
@@ -1166,22 +1214,22 @@ func (s *Service) handleAdminReports(w http.ResponseWriter, r *http.Request) {
 		urlCopy.RawQuery = query.Encode()
 		clone.URL = &urlCopy
 		s.handleAdminSecurityCSV(w, clone, subject, globalReports)
-	case r.URL.Path == prefix+"/api/requests":
+	case operation == "listAdminReportRequests":
 		if !s.requireAdminReportUsageStore(w) {
 			return
 		}
 		s.handleAdminReportRequests(w, r, subject, globalReports)
-	case strings.HasPrefix(r.URL.Path, prefix+"/api/request/"):
+	case operation == "getAdminReportRequest":
 		if !s.requireAdminReportUsageStore(w) {
 			return
 		}
 		s.handleAdminReportRequestDetail(w, r, strings.TrimPrefix(r.URL.Path, prefix+"/api/request/"), subject, globalReports)
-	case r.URL.Path == prefix+"/api/request-evidence":
+	case operation == "getAdminReportRequestEvidence":
 		if !s.requireAdminReportUsageStore(w) {
 			return
 		}
 		s.handleAdminReportRequestDetail(w, r, r.URL.Query().Get("request_id"), subject, globalReports)
-	case r.URL.Path == prefix+"/export.md":
+	case operation == "exportAdminReportMarkdown":
 		if !s.requireAdminReportUsageStore(w) {
 			return
 		}
@@ -1294,7 +1342,7 @@ func (s *Service) handleAdminReportsContainmentStatus(w http.ResponseWriter, r *
 	callerSubject.domain = authzDomainForProjectEnvironment(row.Project, row.Environment)
 	_, _, denied := s.reportsAuthorize(r, callerSubject, authzObjectAdminContainment, authzActionContain, false)
 	if denied {
-		writeAdminSurfaceError(w, r, http.StatusForbidden, "containment-forbidden", "containment-forbidden")
+		writeAdminSurfaceError(w, r, http.StatusNotFound, "containment-caller-not-found", "containment-caller-not-found")
 		return
 	}
 	var document configControlPlaneDocumentRow
@@ -1458,55 +1506,60 @@ func adminReportUsesSavingsBaseline(relPath string) bool {
 	return ok && spec.WithBaseline
 }
 
+var adminScalarReports = []adminScalarEndpointSpec{
+	{OperationID: "savingsByUser", Summary: "Savings by caller user", Report: "savings-by-user", Dimension: "caller_user", Sort: "savings", WithBaseline: true},
+	{OperationID: "savingsByKey", Summary: "Savings by token", Report: "savings-by-key", Dimension: "token_id", Sort: "savings", WithBaseline: true},
+	{OperationID: "savingsByGroup", Summary: "Savings by model group", Report: "savings-by-group", Dimension: "model_group", Sort: "savings", WithBaseline: true},
+	{OperationID: "savingsByProject", Summary: "Savings by project and environment", Report: "savings-by-project", Dimension: "project", Secondary: "environment", Sort: "savings", WithBaseline: true},
+	{OperationID: "savingsByProviderModel", Summary: "Savings by provider model and dialect", Report: "savings-by-provider-model", Dimension: "provider_model", Secondary: "dialect", Sort: "savings", WithBaseline: true},
+	{OperationID: "modelGroupsByUser", Summary: "Model groups used by caller user", Report: "model-groups-by-user", Dimension: "caller_user", Secondary: "model_group", Sort: "requests"},
+	{OperationID: "usageByKey", Summary: "Usage by token", Report: "usage-by-key", Dimension: "token_id", Sort: "cost"},
+	{OperationID: "usageByCaller", Summary: "Usage by caller", Report: "usage-by-caller", Dimension: "caller_id", Secondary: "project", Sort: "cost"},
+	{OperationID: "requestedModels", Summary: "Requested models by model group", Report: "requested-models", Dimension: "requested_model", Secondary: "model_group", Sort: "requests"},
+	{OperationID: "providerModelMix", Summary: "Provider model mix by dialect", Report: "provider-model-mix", Dimension: "provider_model", Secondary: "dialect", Sort: "tokens"},
+	{OperationID: "latencyThroughput", Summary: "Latency and throughput by provider model", Report: "latency-throughput", Dimension: "provider_model", Secondary: "client", Sort: "latency"},
+	{OperationID: "errorsFallbacks", Summary: "Errors and fallbacks by provider model", Report: "errors-fallbacks", Dimension: "status_error", Secondary: "provider_model", Sort: "errors"},
+	{OperationID: "upstreamFailures", Summary: "List upstream failures ordered by error volume", Report: "upstream-failures", Sort: "errors", Diagnostic: "upstream_failures"},
+	{OperationID: "requestShapeFailures", Summary: "Request shape failures", Report: "request-shape-failures", Sort: "errors", Diagnostic: "request_shape_mismatches"},
+	{OperationID: "requestShapeMismatches", Summary: "Request shape mismatches", Report: "request-shape-mismatches", Sort: "errors", Diagnostic: "request_shape_mismatches"},
+	{OperationID: "fallbackHealth", Summary: "Fallback health", Report: "fallback-health", Sort: "fallbacks", Diagnostic: "fallback_health"},
+	{OperationID: "userClientImpact", Summary: "User client impact", Report: "user-client-impact", Sort: "errors", Diagnostic: "client_impact"},
+	{OperationID: "clientImpact", Summary: "Client impact", Report: "client-impact", Sort: "errors", Diagnostic: "client_impact"},
+	{OperationID: "cache", Summary: "Summarize cache activity by cache result and model group", Report: "cache", Dimension: "cache", Secondary: "model_group", Sort: "requests"},
+	{OperationID: "quotasBudgets", Summary: "Quotas budgets", Report: "quotas-budgets", Dimension: "quota_key_state", Secondary: "token_id", Sort: "requests"},
+	{OperationID: "troubleshootingBuckets", Summary: "Troubleshooting buckets", Report: "troubleshooting-buckets", Dimension: "troubleshooting_bucket", Secondary: "provider_model", Sort: "requests"},
+	{OperationID: "routingDecisions", Summary: "Routing decisions", Report: "routing-decisions", Dimension: "routing_decision", Secondary: "provider_model", Sort: "requests"},
+	{OperationID: "dynamicSignals", Summary: "Dynamic signals", Report: "dynamic-signals", Dimension: "dynamic_signal", Secondary: "model_group", Sort: "requests"},
+	{OperationID: "dynamicScoreBuckets", Summary: "Dynamic score buckets", Report: "dynamic-score-buckets", Dimension: "dynamic_score_bucket", Secondary: "model_group", Sort: "requests"},
+	{OperationID: "dynamicThresholds", Summary: "Dynamic thresholds", Report: "dynamic-thresholds", Dimension: "dynamic_threshold", Secondary: "model_group", Sort: "requests"},
+	{OperationID: "maxTokenBuckets", Summary: "Max token buckets", Report: "max-token-buckets", Dimension: "max_token_bucket", Secondary: "model_group", Sort: "requests"},
+	{OperationID: "inputTokenBuckets", Summary: "Input token buckets", Report: "input-token-buckets", Dimension: "input_token_bucket", Secondary: "model_group", Sort: "requests"},
+	{OperationID: "admissionReasons", Summary: "Admission reasons", Report: "admission-reasons", Dimension: "admission_reason", Secondary: "model_group", Sort: "requests"},
+	{OperationID: "contractBuckets", Summary: "Contract buckets", Report: "contract-buckets", Dimension: "contract_bucket", Secondary: "model_group", Sort: "requests"},
+	{OperationID: "contractWorkloads", Summary: "Contract workloads", Report: "contract-workloads", Dimension: "contract_workload", Secondary: "model_group", Sort: "requests"},
+	{OperationID: "targetValidation", Summary: "Target validation", Report: "target-validation", Dimension: "target_validation", Secondary: "provider_model", Sort: "requests"},
+	{OperationID: "expensiveRequests", Summary: "Expensive requests", Report: "expensive-requests", Sort: "cost", Requests: true},
+	{OperationID: "clientBreakdown", Summary: "Client breakdown", Report: "client-breakdown", Dimension: "client", Secondary: "inbound_dialect", Sort: "requests"},
+	{OperationID: "projectChargeback", Summary: "Project chargeback", Report: "project-chargeback", Dimension: "project", Secondary: "environment", Sort: "cost"},
+	{OperationID: "capabilityUsage", Summary: "Capability usage", Report: "capability-usage", Dimension: "capability", Secondary: "model_group", Sort: "image"},
+	{OperationID: "anomalies", Summary: "Anomalies", Report: "anomalies", Dimension: "anomaly", Secondary: "provider_model", Sort: "requests", Anomalies: true},
+	{OperationID: "trafficShapingOverview", Summary: "Traffic shaping overview", Report: "traffic-shaping-overview", Dimension: "shape_surface", Secondary: "shape_bucket", Sort: "requests", ShapeReport: "overview"},
+	{OperationID: "trafficShapingByUser", Summary: "Traffic shaping by user", Report: "traffic-shaping-by-user", Dimension: "caller_user", Secondary: "shape_bucket", Sort: "requests", ShapeReport: "caller"},
+	{OperationID: "trafficShapingByKey", Summary: "Traffic shaping by key", Report: "traffic-shaping-by-key", Dimension: "token_id", Secondary: "shape_bucket", Sort: "requests", ShapeReport: "caller"},
+	{OperationID: "trafficShapingByClient", Summary: "Traffic shaping by client", Report: "traffic-shaping-by-client", Dimension: "client", Secondary: "shape_bucket", Sort: "requests", ShapeReport: "caller"},
+	{OperationID: "trafficShapingByGroup", Summary: "Traffic shaping by group", Report: "traffic-shaping-by-group", Dimension: "model_group", Secondary: "shape_bucket", Sort: "requests", ShapeReport: "caller"},
+	{OperationID: "providerCapacityShaping", Summary: "Provider capacity shaping", Report: "provider-capacity-shaping", Dimension: "provider_model", Secondary: "shape_bucket", Sort: "requests", ShapeReport: "upstream"},
+	{OperationID: "adaptiveUpstreamBackoff", Summary: "Adaptive upstream backoff", Report: "adaptive-upstream-backoff", Dimension: "backoff_reason", Secondary: "provider_model", Sort: "requests", ShapeReport: "adaptive"},
+	{OperationID: "trafficTuningAdvisor", Summary: "List traffic tuning recommendations by severity", Report: "traffic-tuning-advisor", Sort: "severity"},
+}
+
 func adminScalarEndpointSpecs(path string) (adminScalarEndpointSpec, bool) {
-	specs := map[string]adminScalarEndpointSpec{
-		"/api/savings-by-user":           {Report: "savings-by-user", Dimension: "caller_user", Sort: "savings", WithBaseline: true},
-		"/api/savings-by-key":            {Report: "savings-by-key", Dimension: "token_id", Sort: "savings", WithBaseline: true},
-		"/api/savings-by-group":          {Report: "savings-by-group", Dimension: "model_group", Sort: "savings", WithBaseline: true},
-		"/api/savings-by-project":        {Report: "savings-by-project", Dimension: "project", Secondary: "environment", Sort: "savings", WithBaseline: true},
-		"/api/savings-by-provider-model": {Report: "savings-by-provider-model", Dimension: "provider_model", Secondary: "dialect", Sort: "savings", WithBaseline: true},
-		"/api/model-groups-by-user":      {Report: "model-groups-by-user", Dimension: "caller_user", Secondary: "model_group", Sort: "requests"},
-		"/api/usage-by-key":              {Report: "usage-by-key", Dimension: "token_id", Sort: "cost"},
-		"/api/usage-by-caller":           {Report: "usage-by-caller", Dimension: "caller_id", Secondary: "project", Sort: "cost"},
-		"/api/requested-models":          {Report: "requested-models", Dimension: "requested_model", Secondary: "model_group", Sort: "requests"},
-		"/api/provider-model-mix":        {Report: "provider-model-mix", Dimension: "provider_model", Secondary: "dialect", Sort: "tokens"},
-		"/api/latency-throughput":        {Report: "latency-throughput", Dimension: "provider_model", Secondary: "client", Sort: "latency"},
-		"/api/errors-fallbacks":          {Report: "errors-fallbacks", Dimension: "status_error", Secondary: "provider_model", Sort: "errors"},
-		"/api/upstream-failures":         {Report: "upstream-failures", Sort: "errors", Diagnostic: "upstream_failures"},
-		"/api/request-shape-failures":    {Report: "request-shape-failures", Sort: "errors", Diagnostic: "request_shape_mismatches"},
-		"/api/request-shape-mismatches":  {Report: "request-shape-mismatches", Sort: "errors", Diagnostic: "request_shape_mismatches"},
-		"/api/fallback-health":           {Report: "fallback-health", Sort: "fallbacks", Diagnostic: "fallback_health"},
-		"/api/user-client-impact":        {Report: "user-client-impact", Sort: "errors", Diagnostic: "client_impact"},
-		"/api/client-impact":             {Report: "client-impact", Sort: "errors", Diagnostic: "client_impact"},
-		"/api/cache":                     {Report: "cache", Dimension: "cache", Secondary: "model_group", Sort: "requests"},
-		"/api/quotas-budgets":            {Report: "quotas-budgets", Dimension: "quota_key_state", Secondary: "token_id", Sort: "requests"},
-		"/api/troubleshooting-buckets":   {Report: "troubleshooting-buckets", Dimension: "troubleshooting_bucket", Secondary: "provider_model", Sort: "requests"},
-		"/api/routing-decisions":         {Report: "routing-decisions", Dimension: "routing_decision", Secondary: "provider_model", Sort: "requests"},
-		"/api/dynamic-signals":           {Report: "dynamic-signals", Dimension: "dynamic_signal", Secondary: "model_group", Sort: "requests"},
-		"/api/dynamic-score-buckets":     {Report: "dynamic-score-buckets", Dimension: "dynamic_score_bucket", Secondary: "model_group", Sort: "requests"},
-		"/api/dynamic-thresholds":        {Report: "dynamic-thresholds", Dimension: "dynamic_threshold", Secondary: "model_group", Sort: "requests"},
-		"/api/max-token-buckets":         {Report: "max-token-buckets", Dimension: "max_token_bucket", Secondary: "model_group", Sort: "requests"},
-		"/api/input-token-buckets":       {Report: "input-token-buckets", Dimension: "input_token_bucket", Secondary: "model_group", Sort: "requests"},
-		"/api/admission-reasons":         {Report: "admission-reasons", Dimension: "admission_reason", Secondary: "model_group", Sort: "requests"},
-		"/api/contract-buckets":          {Report: "contract-buckets", Dimension: "contract_bucket", Secondary: "model_group", Sort: "requests"},
-		"/api/contract-workloads":        {Report: "contract-workloads", Dimension: "contract_workload", Secondary: "model_group", Sort: "requests"},
-		"/api/target-validation":         {Report: "target-validation", Dimension: "target_validation", Secondary: "provider_model", Sort: "requests"},
-		"/api/expensive-requests":        {Report: "expensive-requests", Sort: "cost", Requests: true},
-		"/api/client-breakdown":          {Report: "client-breakdown", Dimension: "client", Secondary: "inbound_dialect", Sort: "requests"},
-		"/api/project-chargeback":        {Report: "project-chargeback", Dimension: "project", Secondary: "environment", Sort: "cost"},
-		"/api/capability-usage":          {Report: "capability-usage", Dimension: "capability", Secondary: "model_group", Sort: "image"},
-		"/api/anomalies":                 {Report: "anomalies", Dimension: "anomaly", Secondary: "provider_model", Sort: "requests", Anomalies: true},
-		"/api/traffic-shaping-overview":  {Report: "traffic-shaping-overview", Dimension: "shape_surface", Secondary: "shape_bucket", Sort: "requests", ShapeReport: "overview"},
-		"/api/traffic-shaping-by-user":   {Report: "traffic-shaping-by-user", Dimension: "caller_user", Secondary: "shape_bucket", Sort: "requests", ShapeReport: "caller"},
-		"/api/traffic-shaping-by-key":    {Report: "traffic-shaping-by-key", Dimension: "token_id", Secondary: "shape_bucket", Sort: "requests", ShapeReport: "caller"},
-		"/api/traffic-shaping-by-client": {Report: "traffic-shaping-by-client", Dimension: "client", Secondary: "shape_bucket", Sort: "requests", ShapeReport: "caller"},
-		"/api/traffic-shaping-by-group":  {Report: "traffic-shaping-by-group", Dimension: "model_group", Secondary: "shape_bucket", Sort: "requests", ShapeReport: "caller"},
-		"/api/provider-capacity-shaping": {Report: "provider-capacity-shaping", Dimension: "provider_model", Secondary: "shape_bucket", Sort: "requests", ShapeReport: "upstream"},
-		"/api/adaptive-upstream-backoff": {Report: "adaptive-upstream-backoff", Dimension: "backoff_reason", Secondary: "provider_model", Sort: "requests", ShapeReport: "adaptive"},
-		"/api/traffic-tuning-advisor":    {Report: "traffic-tuning-advisor", Sort: "severity"},
+	for _, spec := range adminScalarReports {
+		if path == "/api/"+spec.Report {
+			return spec, true
+		}
 	}
-	spec, ok := specs[path]
-	return spec, ok
+	return adminScalarEndpointSpec{}, false
 }
 
 func (s *Service) requireAdminReportUsageStore(w http.ResponseWriter) bool {

@@ -136,6 +136,10 @@ func (s *Service) adminV1ProductionRegistry() (*AdminV1Registry, error) {
 	policyMounted := s.usage != nil && s.usage.db != nil
 	keyStoreMounted := s.adminKeys != nil
 	auditMounted := s.usageDBHandle() != nil || s.configControlPlane != nil
+	return adminV1RegistryForStores(policyMounted, auditMounted, keyStoreMounted)
+}
+
+func adminV1RegistryForStores(policyMounted, auditMounted, keyStoreMounted bool) (*AdminV1Registry, error) {
 	if !policyMounted && !keyStoreMounted && !auditMounted {
 		return AdminV1DefaultRegistry()
 	}
