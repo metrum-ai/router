@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Routerctl admin-resource supports PATCH, encoded query parameters, cursor metadata, multi-page audit exports and signed containment requests.
+
 - Database-backed admins can delete disabled caller records with a scoped delete grant. Previous revisions and audit history remain available.
 - Database-backed admins can edit caller model groups, rate limits and descriptive labels through `updateCaller` and `routerctl callers update`.
 
@@ -17,6 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Database-backed admin edits apply startup configuration defaults during validation. Existing minimal configurations can omit admin TLS client authentication.
+- Routerctl verifies control-plane backups with the server’s v1 digest and supports audited offline recovery into stopped, clean stores.
 - The admin OpenAPI document includes the managed-key lifecycle.
 
 - Preserve issued honeytoken labels and planting times in caller inventory across configuration writes.

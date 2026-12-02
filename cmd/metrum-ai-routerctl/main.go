@@ -9,6 +9,8 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/hmac"
+	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/hex"
@@ -126,17 +128,21 @@ func controlPlaneCommand(args []string) {
 	mode := args[0]
 	fs, api := addAdminAPIFlags("control-plane " + mode)
 	file := ""
+	var offline bool
+	var configPath, reason string
 	if mode == "backup" {
 		fs.StringVar(&file, "out", "", "new mode-0600 file for the control-plane backup")
 	} else {
 		fs.StringVar(&file, "in", "", "control-plane backup bundle file")
+		fs.BoolVar(&offline, "offline", false, "restore directly into a stopped instance")
+		fs.StringVar(&configPath, "config", "", "target instance bootstrap configuration")
+		fs.StringVar(&reason, "reason", "disaster-recovery", "short audit reason code")
 	}
 	timeout := fs.Duration("timeout", 3*time.Minute, "maximum wait for the asynchronous operation")
 	fs.Parse(args[1:])
 	if fs.NArg() != 0 || strings.TrimSpace(file) == "" {
 		die("control-plane %s requires --%s FILE", mode, map[string]string{"backup": "out", "restore": "in"}[mode])
 	}
-	client := mustAdminAPIClient(api)
 	var payload any
 	if mode == "restore" {
 		info, err := os.Stat(file)
@@ -150,12 +156,25 @@ func controlPlaneCommand(args []string) {
 		if len(raw) > 32<<20 {
 			die("backup input must be a readable file no larger than 32 MiB")
 		}
-		decoder := json.NewDecoder(bytes.NewReader(raw))
-		decoder.UseNumber()
-		if err := decoder.Decode(&payload); err != nil {
-			die("backup input is not valid JSON")
+		if err := router.VerifyControlPlaneBackup(raw); err != nil {
+			die("control-plane backup integrity check failed")
 		}
+		if offline {
+			if configPath == "" || flagProvided(fs, "router-url") || flagProvided(fs, "admin-key-file") || flagProvided(fs, "socket") {
+				die("offline restore requires --config and local instance access")
+			}
+			if err := router.RestoreControlPlaneOffline(context.Background(), configPath, raw, reason); err != nil {
+				die("offline restore: %v", err)
+			}
+			fmt.Println("control-plane restore completed")
+			return
+		}
+		if configPath != "" || flagProvided(fs, "reason") {
+			die("--config and --reason apply only to --offline restore")
+		}
+		payload = json.RawMessage(raw)
 	}
+	client := mustAdminAPIClient(api)
 	path := "/admin/v1/control-plane/backups"
 	if mode == "restore" {
 		path = "/admin/v1/control-plane/restores"
@@ -220,7 +239,7 @@ func controlPlaneCommand(args []string) {
 		if err := json.Unmarshal(body, &downloaded); err != nil || len(downloaded.Bundle) == 0 {
 			die("control-plane backup response is invalid")
 		}
-		if err := verifyControlPlaneBackupDigest(downloaded.Bundle); err != nil {
+		if err := router.VerifyControlPlaneBackup(downloaded.Bundle); err != nil {
 			die("control-plane backup integrity check failed")
 		}
 		fileHandle, err := os.OpenFile(file, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
@@ -239,53 +258,49 @@ func controlPlaneCommand(args []string) {
 	}
 }
 
-func verifyControlPlaneBackupDigest(raw []byte) error {
-	var bundle map[string]any
-	decoder := json.NewDecoder(bytes.NewReader(raw))
-	decoder.UseNumber()
-	if err := decoder.Decode(&bundle); err != nil {
-		return err
-	}
-	digest, ok := bundle["sha256"].(string)
-	if !ok || len(digest) != sha256.Size*2 {
-		return errors.New("backup digest is missing")
-	}
-	bundle["sha256"] = ""
-	canonical, err := json.Marshal(bundle)
-	if err != nil {
-		return err
-	}
-	actual := sha256.Sum256(canonical)
-	if hex.EncodeToString(actual[:]) != digest {
-		return errors.New("backup digest mismatch")
-	}
-	return nil
-}
-
 // adminResourceCommand exposes the versioned resource API to operators without
 // duplicating every route's request schema in the CLI.
 func adminResourceCommand(args []string) {
 	if len(args) == 0 {
-		die("usage: metrum-ai-routerctl admin-resource <GET|POST|PUT|DELETE> --path /admin/v1/... [--body JSON] [flags]")
+		die("usage: metrum-ai-routerctl admin-resource <GET|POST|PUT|PATCH|DELETE> --path /admin/v1/... [--body JSON] [flags]")
 	}
 	method := strings.ToUpper(strings.TrimSpace(args[0]))
-	if method != http.MethodGet && method != http.MethodPost && method != http.MethodPut && method != http.MethodDelete {
+	if method != http.MethodGet && method != http.MethodPost && method != http.MethodPut && method != http.MethodDelete && method != http.MethodPatch {
 		die("unsupported admin-resource method %q", method)
 	}
 	fs, api := addAdminAPIFlags("admin-resource")
 	path := fs.String("path", "", "versioned Admin API path")
 	bodyJSON := fs.String("body", "", "JSON request body for POST/PUT")
+	webhookKey := fs.String("webhook-secret-file", "", "private secret file for the signed containment webhook")
+	queries := stringListFlag(fs, "query", "query parameter key=value (repeatable)")
+	all := fs.Bool("all", false, "write one JSON document per export page")
+	pageInfo := fs.Bool("page-info", false, "wrap a JSON page with its next cursor")
 	fs.Parse(args[1:])
 	if fs.NArg() != 0 || !strings.HasPrefix(*path, "/admin/v1/") || strings.Contains(*path, "?") || strings.Contains(*path, "#") {
 		die("admin-resource requires a clean --path under /admin/v1")
 	}
+	if (*all || *pageInfo) && method != http.MethodGet {
+		die("pagination flags require GET")
+	}
+	if *all && *path != "/admin/v1/audit-events/export" {
+		die("--all requires the paginated audit export")
+	}
+	query := url.Values{}
+	for _, pair := range *queries {
+		name, value, ok := strings.Cut(pair, "=")
+		if !ok || name == "" {
+			die("--query requires key=value")
+		}
+		query.Add(name, value)
+	}
 	var body any
 	if strings.TrimSpace(*bodyJSON) != "" {
-		if err := json.Unmarshal([]byte(*bodyJSON), &body); err != nil {
+		if err := json.Unmarshal([]byte(*bodyJSON), new(json.RawMessage)); err != nil {
 			die("invalid --body JSON: %v", err)
 		}
+		body = json.RawMessage(*bodyJSON)
 	}
-	if (method == http.MethodPost || method == http.MethodPut) && body == nil {
+	if (method == http.MethodPost || method == http.MethodPut || method == http.MethodPatch) && body == nil {
 		die("%s requires --body JSON", method)
 	}
 	var headers map[string]string
@@ -311,11 +326,97 @@ func adminResourceCommand(args []string) {
 			headers = api.revisionMutationHeaders()
 		}
 	}
-	response, _, err := mustAdminAPIClient(api).Do(method, *path, body, headers)
-	if err != nil {
-		dieAdmin(err)
+	client := mustAdminAPIClient(api)
+	if *webhookKey != "" {
+		if method != http.MethodPost || *path != "/admin/v1/containment/webhook" || len(query) != 0 {
+			die("--webhook-secret-file requires POST /admin/v1/containment/webhook")
+		}
+		file, err := os.Open(*webhookKey)
+		if err != nil {
+			die("cannot open webhook secret file")
+		}
+		defer file.Close()
+		info, err := file.Stat()
+		if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 {
+			die("webhook secret requires a private regular file")
+		}
+		secret, err := io.ReadAll(io.LimitReader(file, 4098))
+		if len(secret) > 4097 {
+			die("oversized webhook secret file")
+		}
+		secret = bytes.TrimSuffix(secret, []byte("\n"))
+		if err != nil || len(secret) < 32 || len(secret) > 4096 {
+			die("invalid webhook secret file")
+		}
+		nonce := make([]byte, 16)
+		if _, err := rand.Read(nonce); err != nil {
+			die("cannot generate webhook nonce")
+		}
+		timestamp := fmt.Sprint(time.Now().Unix())
+		nonceText := hex.EncodeToString(nonce)
+		raw, err := json.Marshal(body)
+		if err != nil {
+			die("invalid webhook body")
+		}
+		mac := hmac.New(sha256.New, secret)
+		fmt.Fprintf(mac, "%s\n%s\n", timestamp, nonceText)
+		mac.Write(raw)
+		headers = map[string]string{"X-Containment-Timestamp": timestamp, "X-Containment-Nonce": nonceText, "X-Containment-Signature": "sha256=" + hex.EncodeToString(mac.Sum(nil))}
 	}
-	writeRawJSON(response)
+	seen := map[string]bool{}
+	for {
+		target := *path
+		if len(query) != 0 {
+			target += "?" + query.Encode()
+		}
+		response, _, metadata, err := client.DoWithHeaders(method, target, body, headers)
+		if err != nil {
+			dieAdmin(err)
+		}
+		if !*all && !*pageInfo {
+			writeRawJSON(response)
+			return
+		}
+		next, err := adminNextCursor(metadata.Get("Link"), *path)
+		if err != nil {
+			die("%v", err)
+		}
+		var output any = json.RawMessage(response)
+		if *pageInfo {
+			output = struct {
+				Data       json.RawMessage `json:"data"`
+				NextCursor string          `json:"next_cursor,omitempty"`
+			}{response, next}
+		}
+		if err := json.NewEncoder(os.Stdout).Encode(output); err != nil {
+			die("could not write JSON export page")
+		}
+		if !*all || next == "" {
+			return
+		}
+		if seen[next] || next == query.Get("cursor") {
+			die("repeated pagination cursor")
+		}
+		seen[next] = true
+		query.Set("cursor", next)
+	}
+}
+
+// The server emits origin-relative next links. Only take the cursor from
+// the link, preserving the operator's original resource and query filters.
+func adminNextCursor(link, path string) (string, error) {
+	if link == "" {
+		return "", nil
+	}
+	location, ok := strings.CutSuffix(link, `>; rel="next"`)
+	if !ok || !strings.HasPrefix(location, "<") {
+		return "", errors.New("invalid next-page link")
+	}
+	u, err := url.Parse(location[1:])
+	if err != nil || u.IsAbs() || u.Host != "" || u.Path != path || u.Fragment != "" || u.Query().Get("cursor") == "" {
+		return "", errors.New("invalid next-page link")
+	}
+	return u.Query().Get("cursor"), nil
 }
 
 func containmentCommand(action string, args []string) {
