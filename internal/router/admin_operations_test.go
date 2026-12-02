@@ -291,6 +291,23 @@ func runControlPlaneBackupRestoreThroughAdminAPI(t *testing.T) {
 		t.Fatalf("API backup bundle failed integrity validation: %v", err)
 	}
 
+	t.Run("offline usage failure requires clean recovery", func(t *testing.T) {
+		config := emptyConfigAdminTestDB(t)
+		if err := applyAdminEmergencyActivationSchema(config); err != nil {
+			t.Fatal(err)
+		}
+		usage := adminOperationsTestService(t, config, "partial").usage.db
+		if err := usage.Exec("CREATE TRIGGER reject_restore BEFORE INSERT ON authz_policy_sets BEGIN SELECT RAISE(ABORT, 'injected usage failure'); END").Error; err != nil {
+			t.Fatal(err)
+		}
+		err := restoreControlPlaneBackupWithAudit(context.Background(), config, usage, bundle, &AdminAuditRecord{OperationID: "restoreControlPlaneOffline", Domain: AdminGlobalDomain, PrincipalSubject: "test", PrincipalKind: "offline"})
+		if err == nil || !strings.Contains(err.Error(), "target partially restored; re-create and re-migrate both stores, then retry") {
+			t.Fatalf("unexpected usage failure: %v", err)
+		}
+		if err := checkBackupTargetClean(config, bundle.Config); err == nil {
+			t.Fatal("configuration store should contain the committed restore")
+		}
+	})
 	targetMux := adminOperationsServiceMux(t, targetService)
 	loginEvent := AdminCredentialEvent{
 		EventID: "restore-target-login", At: time.Now().UTC(), Kind: "adminkey",
