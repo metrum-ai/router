@@ -384,3 +384,4 @@ defaults.
 Remove `admin.legacy_routes_on_serving_port` and `admin.legacy_sunset` from configuration. Either
 key causes config loading to fail with a migration message. `/admin/reports/*` and `/admin/auth/*`
 remain on the serving port.
+Apply the operation receipt migration to each configured admin database before upgrading. Successful versioned admin reads, writes and replays now require durable receipt storage.

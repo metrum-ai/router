@@ -102,6 +102,7 @@ type AdminV1Deps struct {
 	// stop the plane.
 	CredentialEvents AdminCredentialEventSink
 	// Audit and Observe are the observation hooks the audit and metric sinks consume.
+	Receipt func(context.Context, AdminAuditEvent, *http.Request) error
 	Audit   func(AdminAuditEvent)
 	Observe func(AdminObservation)
 	Clock   func() time.Time
@@ -257,6 +258,10 @@ func (m *adminV1Mount) wrap(op Operation, handler http.HandlerFunc) http.Handler
 		audit := AdminAuditEvent{
 			RequestID: requestIDValue, OperationID: op.ID, Object: op.Object, Action: op.Action,
 			Method: op.Method, Path: op.Path,
+		}
+
+		if m.deps.Receipt != nil {
+			w = &adminReceiptWriter{ResponseWriter: w, request: r, record: func() error { return m.deps.Receipt(r.Context(), audit, r) }}
 		}
 
 		finish := func(status int, outcome, reason string) {

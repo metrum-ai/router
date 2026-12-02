@@ -285,6 +285,14 @@ usageByCaller usageByKey getAdminReportVersion exportAdminAudit
             if dict(reasons).get("restore_target_not_clean") != 1:
                 results["startControlPlaneRestore"] = "FAIL"
                 print("FAIL expected a durable restore_target_not_clean receipt")
+        with sqlite3.connect(root/"config.sqlite") as db:
+            receipts = {row[0] for row in db.execute(
+                "SELECT DISTINCT operation_id FROM router_admin_operation_receipts "
+                "WHERE outcome='success' AND subject<>'' AND domain<>'' AND length(resource_id)=64 AND at IS NOT NULL")}
+        expected = {op for op in operations if results.get(op) == "PASS"}
+        missing = expected - receipts
+        results["durable operation receipts"] = "FAIL" if missing else "PASS"
+        print(results["durable operation receipts"], "durable operation receipts", " ".join(sorted(missing)))
     for case in sorted(operations.keys() - results.keys()):
         results[case] = "MISSING"
         print("MISSING", case)

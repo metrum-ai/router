@@ -92,6 +92,7 @@ func (s *Service) MountAdminV1(r adminRouter, authenticate Authenticator, author
 		CredentialEvents:  s.adminCredentialEventSink(),
 		Observe:           s.adminObserveHookFor(),
 		Audit:             s.adminAuditSink,
+		Receipt:           s.recordAdminReceipt,
 		Clock:             s.adminNow,
 	}); err != nil {
 		return err
@@ -621,8 +622,16 @@ func startAdminAuditJanitor(db *gorm.DB, interval time.Duration, retentionDays i
 	purge := func() {
 		cutoff := now().UTC().Add(-time.Duration(retentionDays) * 24 * time.Hour)
 		for i := 0; i < 20; i++ { // at most 20 bounded batches per tick
+			var receiptsRemoved int64
+			if db.Migrator().HasTable(&adminOperationReceipt{}) {
+				batch := db.Exec("DELETE FROM router_admin_operation_receipts WHERE request_id IN (SELECT request_id FROM router_admin_operation_receipts WHERE at < ? ORDER BY at LIMIT 1000)", cutoff)
+				if batch.Error != nil {
+					return
+				}
+				receiptsRemoved = batch.RowsAffected
+			}
 			removed, err := PurgeAdminAuditEventsBefore(db, cutoff)
-			if err != nil || removed == 0 {
+			if err != nil || removed+receiptsRemoved == 0 {
 				return
 			}
 		}
