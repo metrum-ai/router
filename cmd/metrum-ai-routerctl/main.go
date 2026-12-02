@@ -128,17 +128,21 @@ func controlPlaneCommand(args []string) {
 	mode := args[0]
 	fs, api := addAdminAPIFlags("control-plane " + mode)
 	file := ""
+	var offline bool
+	var configPath, reason string
 	if mode == "backup" {
 		fs.StringVar(&file, "out", "", "new mode-0600 file for the control-plane backup")
 	} else {
 		fs.StringVar(&file, "in", "", "control-plane backup bundle file")
+		fs.BoolVar(&offline, "offline", false, "restore directly into a stopped instance")
+		fs.StringVar(&configPath, "config", "", "target instance bootstrap configuration")
+		fs.StringVar(&reason, "reason", "disaster-recovery", "short audit reason code")
 	}
 	timeout := fs.Duration("timeout", 3*time.Minute, "maximum wait for the asynchronous operation")
 	fs.Parse(args[1:])
 	if fs.NArg() != 0 || strings.TrimSpace(file) == "" {
 		die("control-plane %s requires --%s FILE", mode, map[string]string{"backup": "out", "restore": "in"}[mode])
 	}
-	client := mustAdminAPIClient(api)
 	var payload any
 	if mode == "restore" {
 		info, err := os.Stat(file)
@@ -152,12 +156,25 @@ func controlPlaneCommand(args []string) {
 		if len(raw) > 32<<20 {
 			die("backup input must be a readable file no larger than 32 MiB")
 		}
-		decoder := json.NewDecoder(bytes.NewReader(raw))
-		decoder.UseNumber()
-		if err := decoder.Decode(&payload); err != nil {
-			die("backup input is not valid JSON")
+		if err := router.VerifyControlPlaneBackup(raw); err != nil {
+			die("control-plane backup integrity check failed")
 		}
+		if offline {
+			if configPath == "" || flagProvided(fs, "router-url") || flagProvided(fs, "admin-key-file") || flagProvided(fs, "socket") {
+				die("offline restore requires --config and local instance access")
+			}
+			if err := router.RestoreControlPlaneOffline(context.Background(), configPath, raw, reason); err != nil {
+				die("offline restore: %v", err)
+			}
+			fmt.Println("control-plane restore completed")
+			return
+		}
+		if configPath != "" || flagProvided(fs, "reason") {
+			die("--config and --reason apply only to --offline restore")
+		}
+		payload = json.RawMessage(raw)
 	}
+	client := mustAdminAPIClient(api)
 	path := "/admin/v1/control-plane/backups"
 	if mode == "restore" {
 		path = "/admin/v1/control-plane/restores"
@@ -222,7 +239,7 @@ func controlPlaneCommand(args []string) {
 		if err := json.Unmarshal(body, &downloaded); err != nil || len(downloaded.Bundle) == 0 {
 			die("control-plane backup response is invalid")
 		}
-		if err := verifyControlPlaneBackupDigest(downloaded.Bundle); err != nil {
+		if err := router.VerifyControlPlaneBackup(downloaded.Bundle); err != nil {
 			die("control-plane backup integrity check failed")
 		}
 		fileHandle, err := os.OpenFile(file, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
@@ -239,29 +256,6 @@ func controlPlaneCommand(args []string) {
 	} else {
 		fmt.Printf("control-plane restore completed (operation %s)\n", accepted.Operation.ID)
 	}
-}
-
-func verifyControlPlaneBackupDigest(raw []byte) error {
-	var bundle map[string]any
-	decoder := json.NewDecoder(bytes.NewReader(raw))
-	decoder.UseNumber()
-	if err := decoder.Decode(&bundle); err != nil {
-		return err
-	}
-	digest, ok := bundle["sha256"].(string)
-	if !ok || len(digest) != sha256.Size*2 {
-		return errors.New("backup digest is missing")
-	}
-	bundle["sha256"] = ""
-	canonical, err := json.Marshal(bundle)
-	if err != nil {
-		return err
-	}
-	actual := sha256.Sum256(canonical)
-	if hex.EncodeToString(actual[:]) != digest {
-		return errors.New("backup digest mismatch")
-	}
-	return nil
 }
 
 // adminResourceCommand exposes the versioned resource API to operators without

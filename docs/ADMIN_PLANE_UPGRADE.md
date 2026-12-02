@@ -385,6 +385,18 @@ Remove `admin.legacy_routes_on_serving_port` and `admin.legacy_sunset` from conf
 key causes config loading to fail with a migration message. `/admin/reports/*` and `/admin/auth/*`
 remain on the serving port.
 
+Existing v5.0.0 configuration files and stored configuration sets can omit
+`admin.tls.client_auth`. Online edits apply the same defaults as startup.
+No schema migration or manual configuration change is required.
+
+Control-plane backups created by v5.0.x retain their original digest format.
+For a stopped, migrated recovery target, use `routerctl control-plane restore
+--offline --config bootstrap.yaml --in backup.json`. The bootstrap selects
+both stores. The default audit reason is `disaster-recovery`. Supply a different
+short reason with `--reason`. Start the instance normally after recovery.
+
+Offline restore acquires exclusive runtime locks on both databases. The configuration store commits first and the usage store commits second. A failure or interruption between the commits leaves a partially restored target. Keep the instance stopped, re-create and re-migrate both target stores, then retry with the verified bundle.
+
 Existing admin-resource invocations retain their response format. Use
 `--query` for encoded query values, `--page-info` for cursor metadata and
 `--all` to stream every audit export page.
