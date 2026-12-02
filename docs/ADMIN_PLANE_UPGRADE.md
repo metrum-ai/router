@@ -384,3 +384,5 @@ defaults.
 Remove `admin.legacy_routes_on_serving_port` and `admin.legacy_sunset` from configuration. Either
 key causes config loading to fail with a migration message. `/admin/reports/*` and `/admin/auth/*`
 remain on the serving port.
+
+Security doctor stores unchecked findings as `not checked` with informational severity. Repeated check identifiers retain the worst result. The existing latest-report row needs no migration. Use `--target` for the serving listener and `--router-url` for admin submission.

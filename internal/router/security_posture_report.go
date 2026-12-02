@@ -255,7 +255,7 @@ func validateSecurityPostureReport(report SecurityPostureReport) error {
 		}
 		seen[check] = struct{}{}
 		switch finding.Status {
-		case "pass":
+		case "pass", "not checked":
 			if finding.Severity != "info" {
 				return errors.New("invalid passing severity")
 			}

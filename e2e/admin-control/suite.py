@@ -26,7 +26,7 @@ def main():
     results = {}
     with instance(bindir, args.full) as (root, serving, url, key, env):
         flags = ["--router-url", url, "--admin-key-file", key]
-        def command(case, argv, known=None, expected_error=None):
+        def command(case, argv, known=None, expected_error=None, accepted=(0,)):
             result = subprocess.run([bindir / "metrum-ai-routerctl", *argv], cwd=root,
                                     capture_output=True, env=env, timeout=30)
             if expected_error:
@@ -46,11 +46,11 @@ def main():
                     status = "FAIL"
                 print(f"{status} {case} (#1404 item {item})")
             else:
-                status = "FAIL" if result.returncode else "PASS"
+                status = "PASS" if result.returncode in accepted else "FAIL"
                 print(status, case, " ".join(re.findall(r"HTTP [0-9]{3}|admin API [0-9]{3}", result.stderr.decode(errors="replace"))))
             if results.get(case) not in ("FAIL", "XPASS"):
                 results[case] = status
-            return result.stdout if result.returncode == 0 else b""
+            return result.stdout if result.returncode in accepted else b""
 
         def resource(case, body=None, known=None, query=None, revision=None, **params):
             if case in {"putProject", "putProvider", "putRetentionPolicy", "deleteProject",
@@ -268,8 +268,10 @@ usageByCaller usageByKey getAdminReportVersion exportAdminAudit
         command("CLI backup", ["control-plane", "backup", *flags, "--out", root / "backup.json"],
                 (1, "control-plane backup integrity check failed"))
         command("saveAdminSecurityPostureReport", ["doctor", "--security", "--config", root/"config.yaml",
-                "--report-latest", *flags], (8, "could not submit latest security posture report"))
-        resource("getAdminSecurityPostureReport", known=(8, "admin API 404"))
+                "--target", serving, "--report-latest", *flags], accepted=(0, 1))
+        latest = json.loads(resource("getAdminSecurityPostureReport"))
+        assert any(f["status"] == "not checked" for f in latest["findings"])
+        assert all(set(f) == {"check", "severity", "status"} for f in latest["findings"])
         command("issuePreparedHoneytoken", ["honeytoken", "issue", "--label", "local-test", "--owner-user",
                 "tester", "--project", "demo", "--env", "canary", "--token-out", root/"honey.key", *flags])
         exported = json.loads(resource("exportAdminAudit"))
