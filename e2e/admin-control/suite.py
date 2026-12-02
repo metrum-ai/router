@@ -5,6 +5,8 @@ import argparse
 import collections
 import datetime
 import json
+import hmac
+import secrets
 import re
 import sqlite3
 import time
@@ -68,6 +70,23 @@ def main():
                 argv.extend(["--query", query])
             return command(case, argv, known)
 
+        def verify(case, read_back):
+            if results.get(case) != "PASS":
+                return
+            try:
+                matches = read_back()
+            except (ValueError, KeyError, TypeError, StopIteration):
+                matches = False
+            if not matches:
+                results[case] = "FAIL"
+                print("FAIL", case, "API read-back mismatch")
+
+        def read(case, **params):
+            return json.loads(resource(case, **params))
+
+        def caller_state():
+            return next(row for row in read("listCallers")["callers"] if row["id"] == cid)
+
         # Explicit case registration makes new registry entries fail coverage.
         reads = """
 listAdminKeys listCallers listAdminClients getAdminClientAccessReview listConfigGroups
@@ -127,7 +146,7 @@ usageByCaller usageByKey getAdminReportVersion exportAdminAudit
                                 request_id = row[0]
                                 break
                             time.sleep(0.05)
-                    resource("getAdminReportRequest", request_id=request_id, known=(3, "admin API 404"))
+                    resource("getAdminReportRequest", request_id=request_id, known=(11, "admin API 404"))
                     resource("labelTrainingOutcome", {"version": "router-outcome-v1", "task_hash": "0"*64,
                              "quality": 1, "backend": "acme-support-v1"}, request_id=request_id)
                     resource("deleteContentCapture", request_id=request_id)
@@ -141,11 +160,33 @@ usageByCaller usageByKey getAdminReportVersion exportAdminAudit
             resource("getCallerQuota", id=cid)
             command("updateCaller", ["callers", "update", *flags, "--file", patch, cid],
                     (4, "admin API 422"))
+            verify("updateCaller", lambda: caller_state()["rate"]["rpm"] == 120)
             resource("updateCallerQuota", {"quota": {"day": {"requests": 10}}}, (4, "admin API 422"), id=cid)
+            verify("updateCallerQuota", lambda: read("getCallerQuota", id=cid)["quota"]["day"]["requests"] == 10)
             command("generic PATCH", ["admin-resource", "PATCH", *flags, "--path", "/admin/v1/callers/"+cid,
                                       "--body", patch.read_text()], (2, "unsupported admin-resource method"))
-            for action in ["suspend", "resume"]:
+            webhook_path = operations["containCallerWebhook"]["Path"]
+            body = json.dumps({"caller_id": cid, "action": "suspend", "reason": "local-test"})
+            command("unsigned webhook rejected", ["admin-resource", "POST", "--path", webhook_path,
+                    "--body", body, *flags], expected_error="admin API 401")
+            verify("unsigned webhook rejected", lambda: caller_state()["status"] == "active")
+            timestamp, nonce = str(int(time.time())), secrets.token_hex(16)
+            signature = hmac.digest(env["ADMIN_TEST_WEBHOOK"].encode(),
+                                    (timestamp+"\n"+nonce+"\n"+body).encode(), "sha256").hex()
+            req = urllib.request.Request(url+webhook_path, data=body.encode(), headers={
+                "Content-Type": "application/json", "Authorization": "Bearer "+key.read_text().strip(),
+                "X-Containment-Timestamp": timestamp, "X-Containment-Nonce": nonce,
+                "X-Containment-Signature": "sha256="+signature})
+            try:
+                with urllib.request.urlopen(req, timeout=10) as response:
+                    results["containCallerWebhook"] = "PASS" if response.status == 200 else "FAIL"
+            except urllib.error.HTTPError:
+                results["containCallerWebhook"] = "FAIL"
+            verify("containCallerWebhook", lambda: caller_state()["status"] == "suspended")
+            print(results["containCallerWebhook"], "containCallerWebhook")
+            for action in ["resume", "suspend", "resume"]:
                 resource("containCaller", {"caller_id": cid, "action": action, "reason": "local-test"})
+                verify("containCaller", lambda: caller_state()["status"] == ("active" if action == "resume" else "suspended"))
             resource("rotateCaller", {}, id=cid)
             resource("revokeCaller", {}, id=cid)
             resource("deleteCaller", known=(4, "admin API 422"), id=cid)
@@ -206,30 +247,39 @@ usageByCaller usageByKey getAdminReportVersion exportAdminAudit
                 doc.write_text(json.dumps(dict(id=name, name=name, version=1, **draft)))
                 command("draft "+name, ["policies", "draft", "--file", doc, *flags])
                 command("activatePolicySet", ["policies", "activate", "--set-id", name, *flags])
+                verify("activatePolicySet", lambda: read("getPolicySet", set_id=name)["status"] == "active")
             command("rollbackPolicySet", ["policies", "rollback", "--set-id", "first", *flags])
+            verify("rollbackPolicySet", lambda: [(item["name"], item["version"]) for item in
+                   read("listPolicySets")["items"] if item["status"] == "active"] == [("first", 2)])
             command("deletePolicySet", ["policies", "delete", "--set-id", "draft", *flags])
         client = {"client": "disposable"}
         resource("createAdminClient", {"id": "disposable", "name": "Disposable"})
         resource("getAdminClient", **client)
         resource("updateAdminClient", {"name": "Renamed"}, **client)
+        verify("updateAdminClient", lambda: read("getAdminClient", **client)["client"]["name"] == "Renamed")
         descriptor = {"id": "reader", "kind": "adminkey", "identity": "reader",
                       "subject": "adminkey:reader", "expires_at": expiry}
         resource("registerAdminClientCredential", descriptor, **client)
         resource("revokeAdminClientCredential", credential="reader", **client)
         for case in ["disableAdminClient", "enableAdminClient", "disableAdminClient"]:
             resource(case, {}, **client)
+            verify(case, lambda: read("getAdminClient", **client)["client"]["status"] == ("active" if case == "enableAdminClient" else "disabled"))
         resource("deleteAdminClient", **client)
         project = {"project": "disposable"}
         environment = {"project": "retiring", "environment": "dev"}
         resource("putProject", {"name": "Disposable", "environments": [{"id": "dev", "status": "active"}, {"id": "prod", "status": "active"}]}, **project)
+        verify("putProject", lambda: read("getProject", **project)["project"]["name"] == "Disposable")
         resource("putProjectEnvironmentMembership", {"user_id": "tester", "role": "developer"}, **environment)
         resource("deleteProjectEnvironmentMembership", user_id="tester", **environment)
         resource("deleteProjectEnvironment", **environment)
         resource("deleteProject", project="retiring")
+        verify("deleteProject", lambda: "retiring" not in {p["id"] for p in read("listProjects")["projects"]})
         mock = json.loads((root/"config.yaml").read_text())["providers"]["mock"]
         resource("validateProvider", mock, provider="disposable")
         resource("putProvider", mock, provider="disposable")
+        verify("putProvider", lambda: read("getProvider", provider="disposable")["provider"]["base_url"] == mock["base_url"])
         resource("disableProvider", provider="retiring")
+        verify("disableProvider", lambda: "retiring" not in {p["id"] for p in read("listProviders")["providers"]})
         resource("putRetentionPolicy", {"retention": {"enabled": False}})
         revision = json.loads(resource("getConfigStatus"))["revision"]
         for case, extra in [("planQuotaDefaultsMigration", ["--dry-run"]),
@@ -239,12 +289,21 @@ usageByCaller usageByKey getAdminReportVersion exportAdminAudit
         first = {"provider": "mock", "model_ref": "local"}
         second = {"provider": "mock", "model_ref": "second"}
         resource("validateConfigGroupTargets", {"targets": [first]}, **group)
-        resource("replaceConfigGroupTargets", {"targets": [first], "reason": "local test"}, **group)
-        resource("addConfigGroupTarget", {"target": second}, **group)
-        command("removeConfigGroupTarget", ["groups", "remove-target", "--target", "mock/second", *flags, "local"])
-        resource("bulkConfigGroupTargets", {"changes": [{"action": "add", "target": second},
-                                                       {"action": "remove", "target": second}]}, **group)
+        def target_refs():
+            return [(t["provider"], t["model_ref"]) for t in read("getConfigGroup", **group)["targets"]]
+
+        original = [("mock", "local")]
+        alternate = [("mock", "second")]
+        resource("replaceConfigGroupTargets", {"targets": [second], "reason": "local test"}, **group)
+        verify("replaceConfigGroupTargets", lambda: target_refs() == alternate)
+        resource("addConfigGroupTarget", {"target": first}, **group)
+        verify("addConfigGroupTarget", lambda: sorted(target_refs()) == sorted(original+alternate))
+        command("removeConfigGroupTarget", ["groups", "remove-target", "--target", "mock/local", *flags, "local"])
+        verify("removeConfigGroupTarget", lambda: target_refs() == alternate)
+        resource("bulkConfigGroupTargets", {"changes": [{"action": "add", "target": first}]}, **group)
+        verify("bulkConfigGroupTargets", lambda: sorted(target_refs()) == sorted(original+alternate))
         resource("rollbackConfigGroup", {"set_id": config_id, "reason": "local test"}, **group)
+        verify("rollbackConfigGroup", lambda: target_refs() == original)
         shadow = {**second, "sample_rate": 0.1, "max_requests": 10, "duration_seconds": 60,
                   "cost_cap_usd": 1, "reason": "local test"}
         resource("startConfigGroupShadow", shadow, **group)
@@ -276,8 +335,6 @@ usageByCaller usageByKey getAdminReportVersion exportAdminAudit
         oldest = next((row for row in exported["items"] if row["source"] == "usage"), None)
         if oldest:
             resource("deleteAdminAuditEvent", event_id=oldest["event_id"])
-        resource("containCallerWebhook", {"caller_id": "tester-demo-dev", "action": "suspend", "reason": "local-test"},
-                 known=(2, "admin API 401"))
         command("startControlPlaneRestore", ["control-plane", "restore", "--in", backup_file, *flags],
                 known=(1, "operation_failed"))
         with sqlite3.connect(root/"usage.sqlite") as db:
