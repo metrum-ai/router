@@ -36,8 +36,6 @@ def main():
                 print(status, case)
                 results[case] = status
                 return b""
-            if args.full and known and known[0] == 4:
-                known = None
             if known:
                 item, symptom = known
                 if result.returncode == 0:
@@ -55,10 +53,6 @@ def main():
             return result.stdout if result.returncode == 0 else b""
 
         def resource(case, body=None, known=None, query=None, revision=None, **params):
-            if case in {"putProject", "putProvider", "putRetentionPolicy", "deleteProject",
-                        "deleteProjectEnvironment", "deleteProjectEnvironmentMembership",
-                        "putProjectEnvironmentMembership", "disableProvider"}:
-                known = (4, "admin API 422")
             op = operations[case]
             path = op["Path"].format(**params)
             argv = ["admin-resource", op["Method"], "--path", path, *flags]
@@ -158,10 +152,9 @@ usageByCaller usageByKey getAdminReportVersion exportAdminAudit
             patch = root / "patch.json"
             patch.write_text('{"rate":{"rpm":120}}')
             resource("getCallerQuota", id=cid)
-            command("updateCaller", ["callers", "update", *flags, "--file", patch, cid],
-                    (4, "admin API 422"))
+            command("updateCaller", ["callers", "update", *flags, "--file", patch, cid])
             verify("updateCaller", lambda: caller_state()["rate"]["rpm"] == 120)
-            resource("updateCallerQuota", {"quota": {"day": {"requests": 10}}}, (4, "admin API 422"), id=cid)
+            resource("updateCallerQuota", {"quota": {"day": {"requests": 10}}}, id=cid)
             verify("updateCallerQuota", lambda: read("getCallerQuota", id=cid)["quota"]["day"]["requests"] == 10)
             command("generic PATCH", ["admin-resource", "PATCH", *flags, "--path", "/admin/v1/callers/"+cid,
                                       "--body", patch.read_text()], (2, "unsupported admin-resource method"))
@@ -189,7 +182,7 @@ usageByCaller usageByKey getAdminReportVersion exportAdminAudit
                 verify("containCaller", lambda: caller_state()["status"] == ("active" if action == "resume" else "suspended"))
             resource("rotateCaller", {}, id=cid)
             resource("revokeCaller", {}, id=cid)
-            resource("deleteCaller", known=(4, "admin API 422"), id=cid)
+            resource("deleteCaller", id=cid)
         expiry = (datetime.datetime.now(datetime.UTC) + datetime.timedelta(days=1)).isoformat()
         keys = json.loads(resource("listAdminKeys"))
         issued = resource("issueAdminKey", {"expires_at": expiry}, revision=keys["revision"])
