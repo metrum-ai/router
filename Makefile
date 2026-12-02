@@ -1010,7 +1010,7 @@ clean:
 ADMIN_TEST_BIN ?= $(CURDIR)/tmp/admin-control/bin
 admin-test-binaries:
 	@mkdir -p "$(ADMIN_TEST_BIN)"
-	@go build -o "$(ADMIN_TEST_BIN)/" ./cmd/metrum-ai-router ./cmd/metrum-ai-routerctl ./cmd/metrum-ai-router-migrate
+	@go build -buildvcs=false -ldflags "$(BUILD_LDFLAGS)" -o "$(ADMIN_TEST_BIN)/" ./cmd/metrum-ai-router ./cmd/metrum-ai-routerctl ./cmd/metrum-ai-router-migrate
 
 admin-test-server: admin-test-binaries
 	@$(PYTHON) e2e/admin-control/server.py --bindir "$(ADMIN_TEST_BIN)" $(if $(filter 1,$(FULL)),--full)
