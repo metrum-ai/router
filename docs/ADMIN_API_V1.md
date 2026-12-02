@@ -4,8 +4,7 @@
 
 `/admin/v1` is the versioned, machine-to-machine admin API of the router. It runs
 on the admin listener (see [ADMIN_AUTH.md](ADMIN_AUTH.md) and the operator guide)
-and is separate from the inference surface, from the browser reports UI and from
-the legacy `/admin/*` routes.
+and is separate from the inference surface, from the browser reports UI. Version 5 removed the unversioned machine routes.
 
 - Contract version: **1.0.0** — published as OpenAPI 3.1 at
   [`docs/specs/admin-v1.openapi.json`](specs/admin-v1.openapi.json).
@@ -317,8 +316,7 @@ downloaded separately through
 `GET /admin/v1/control-plane/backups/{operation_id}`; this route requires the
 separate `admin:backup/read` grant. Protect the downloaded file as a credential
 backup. No API operation executes migrations. `routerctl control-plane backup
---out FILE` and `routerctl control-plane restore --in FILE` perform the
-operation polling and secure local file handling. `routerctl groups
+--out FILE` polls the operation and writes the verified bundle. For disaster recovery, stop the instance and run `routerctl control-plane restore --offline --config CONFIG --in FILE` against a clean target, then start normally. `routerctl groups
 bulk-targets GROUP --change add=provider/model_ref` provides CLI parity for
 atomic target batches. The generic `routerctl admin-resource` remains
 available for other versioned routes.
@@ -337,10 +335,7 @@ The CLI can call all versioned resource routes with `routerctl admin-resource ME
 
 ## Route map (legacy → `/admin/v1`)
 
-Every legacy machine admin route has exactly one `/admin/v1` operation with
-identical handler behaviour and the same authorization object/action. The
-unversioned routes stay on the serving port behind the legacy-route flag and
-carry `Deprecation`/`Sunset` headers.
+Use this historical mapping to migrate clients. In v5, clients must call the versioned machine endpoint on the admin listener. Browser reports retain their session and CSRF checks.
 
 | Legacy | `/admin/v1` | Object / action |
 | --- | --- | --- |
@@ -557,3 +552,178 @@ the cursor and emits one complete JSON page per line in order. A failed page
 returns a nonzero exit code. For the containment webhook, pass the private
 shared secret file with `--webhook-secret-file` alongside the normal listener
 credential. The CLI signs the exact transmitted body with a fresh nonce.
+
+## Configuration-file settings
+
+Listener addresses, TLS certificate and client trust paths, database connection settings, and the instance runtime scope are startup inputs. The process needs these to open its listeners and select the authoritative databases before serving admin requests. Supply provider secrets through environment references. Runtime configuration and credential administration use the scoped operations below.
+
+## CLI coverage
+
+Substitute concrete resource identifiers for path parameters. Append the credential-file and listener flags appropriate to your instance. Mutating requests may also require a body, a revision, or an idempotency key. Webhook submission additionally requires the signing secret file.
+
+<!-- admin-coverage:start -->
+| Operation | CLI invocation |
+| --- | --- |
+| `activateConfigSet` | `routerctl admin-resource POST --path /admin/v1/config/sets/{set_id}/activate` |
+| `activatePolicySet` | `routerctl admin-resource POST --path /admin/v1/policy-sets/{set_id}/activate` |
+| `adaptiveUpstreamBackoff` | `routerctl admin-resource GET --path /admin/v1/reports/adaptive-upstream-backoff` |
+| `addConfigGroupTarget` | `routerctl admin-resource POST --path /admin/v1/config/groups/{group}/targets` |
+| `admissionReasons` | `routerctl admin-resource GET --path /admin/v1/reports/admission-reasons` |
+| `anomalies` | `routerctl admin-resource GET --path /admin/v1/reports/anomalies` |
+| `applyQuotaDefaultsMigration` | `routerctl admin-resource PUT --path /admin/v1/config/quota-defaults` |
+| `bulkConfigGroupTargets` | `routerctl admin-resource POST --path /admin/v1/config/groups/{group}/targets:bulk` |
+| `cache` | `routerctl admin-resource GET --path /admin/v1/reports/cache` |
+| `capabilityUsage` | `routerctl admin-resource GET --path /admin/v1/reports/capability-usage` |
+| `clientBreakdown` | `routerctl admin-resource GET --path /admin/v1/reports/client-breakdown` |
+| `clientImpact` | `routerctl admin-resource GET --path /admin/v1/reports/client-impact` |
+| `containCallerWebhook` | `routerctl admin-resource POST --path /admin/v1/containment/webhook` |
+| `containCaller` | `routerctl admin-resource POST --path /admin/v1/containment` |
+| `contractBuckets` | `routerctl admin-resource GET --path /admin/v1/reports/contract-buckets` |
+| `contractWorkloads` | `routerctl admin-resource GET --path /admin/v1/reports/contract-workloads` |
+| `createAdminClient` | `routerctl admin-resource POST --path /admin/v1/clients` |
+| `createPolicyRoleMembership` | `routerctl admin-resource POST --path /admin/v1/policy-sets/{set_id}/role-memberships` |
+| `createPolicyRule` | `routerctl admin-resource POST --path /admin/v1/policy-sets/{set_id}/rules` |
+| `createPolicySet` | `routerctl admin-resource POST --path /admin/v1/policy-sets` |
+| `deleteAdminAuditEvent` | `routerctl admin-resource DELETE --path /admin/v1/audit-events/{event_id}` |
+| `deleteAdminClient` | `routerctl admin-resource DELETE --path /admin/v1/clients/{client}` |
+| `deleteCaller` | `routerctl admin-resource DELETE --path /admin/v1/callers/{id}` |
+| `deleteContentCapture` | `routerctl admin-resource DELETE --path /admin/v1/content-captures/{request_id}` |
+| `deletePolicyRoleMembership` | `routerctl admin-resource DELETE --path /admin/v1/policy-sets/{set_id}/role-memberships/{record_id}` |
+| `deletePolicyRule` | `routerctl admin-resource DELETE --path /admin/v1/policy-sets/{set_id}/rules/{record_id}` |
+| `deletePolicySet` | `routerctl admin-resource DELETE --path /admin/v1/policy-sets/{set_id}` |
+| `deleteProjectEnvironmentMembership` | `routerctl admin-resource DELETE --path /admin/v1/projects/{project}/environments/{environment}/memberships/{user_id}` |
+| `deleteProjectEnvironment` | `routerctl admin-resource DELETE --path /admin/v1/projects/{project}/environments/{environment}` |
+| `deleteProject` | `routerctl admin-resource DELETE --path /admin/v1/projects/{project}` |
+| `diffConfig` | `routerctl admin-resource GET --path /admin/v1/config/diff` |
+| `diffPolicySet` | `routerctl admin-resource GET --path /admin/v1/policy-sets/{set_id}/diff` |
+| `disableAdminClient` | `routerctl admin-resource POST --path /admin/v1/clients/{client}/disable` |
+| `disableProvider` | `routerctl admin-resource DELETE --path /admin/v1/providers/{provider}` |
+| `dynamicScoreBuckets` | `routerctl admin-resource GET --path /admin/v1/reports/dynamic-score-buckets` |
+| `dynamicSignals` | `routerctl admin-resource GET --path /admin/v1/reports/dynamic-signals` |
+| `dynamicThresholds` | `routerctl admin-resource GET --path /admin/v1/reports/dynamic-thresholds` |
+| `enableAdminClient` | `routerctl admin-resource POST --path /admin/v1/clients/{client}/enable` |
+| `errorsFallbacks` | `routerctl admin-resource GET --path /admin/v1/reports/errors-fallbacks` |
+| `expensiveRequests` | `routerctl admin-resource GET --path /admin/v1/reports/expensive-requests` |
+| `exportAdminAudit` | `routerctl admin-resource GET --path /admin/v1/audit-events/export` |
+| `exportAdminReportMarkdown` | `routerctl admin-resource GET --path /admin/v1/reports/export.md` |
+| `exportAdminSecurityCSV` | `routerctl admin-resource GET --path /admin/v1/reports/security/export.csv` |
+| `exportAdminSecurityIncidentJSON` | `routerctl admin-resource GET --path /admin/v1/reports/security/export.json` |
+| `exportAdminSecurityIncidentMarkdown` | `routerctl admin-resource GET --path /admin/v1/reports/security/export.md` |
+| `exportCFOReportCSV` | `routerctl admin-resource GET --path /admin/v1/reports/cfo/export.csv` |
+| `exportCFOReportMarkdown` | `routerctl admin-resource GET --path /admin/v1/reports/cfo/export.md` |
+| `exportTrainingData` | `routerctl admin-resource POST --path /admin/v1/training/export` |
+| `fallbackHealth` | `routerctl admin-resource GET --path /admin/v1/reports/fallback-health` |
+| `getAdminClientAccessReview` | `routerctl admin-resource GET --path /admin/v1/clients/access-review` |
+| `getAdminClient` | `routerctl admin-resource GET --path /admin/v1/clients/{client}` |
+| `getAdminContainmentStatus` | `routerctl admin-resource GET --path /admin/v1/containment` |
+| `getAdminKey` | `routerctl admin-resource GET --path /admin/v1/admin-keys/{id}` |
+| `getAdminMetrics` | `routerctl admin-resource GET --path /admin/v1/metrics` |
+| `getAdminMigrationStatus` | `routerctl admin-resource GET --path /admin/v1/reports/migrations` |
+| `getAdminOperation` | `routerctl admin-resource GET --path /admin/v1/operations/{operation_id}` |
+| `getAdminProviderCatalogStatus` | `routerctl admin-resource GET --path /admin/v1/reports/provider-catalog-status` |
+| `getAdminQuotaStatus` | `routerctl admin-resource GET --path /admin/v1/reports/quota-status` |
+| `getAdminReportOverview` | `routerctl admin-resource GET --path /admin/v1/reports/overview` |
+| `getAdminReportRequestEvidence` | `routerctl admin-resource GET --path /admin/v1/reports/request-evidence` |
+| `getAdminReportRequest` | `routerctl admin-resource GET --path /admin/v1/reports/requests/{request_id}` |
+| `getAdminReportSavings` | `routerctl admin-resource GET --path /admin/v1/reports/savings` |
+| `getAdminReportSummary` | `routerctl admin-resource GET --path /admin/v1/reports/summary` |
+| `getAdminReportVersion` | `routerctl admin-resource GET --path /admin/v1/reports/version` |
+| `getAdminRetentionStatus` | `routerctl admin-resource GET --path /admin/v1/reports/retention-status` |
+| `getAdminSecurityOverview` | `routerctl admin-resource GET --path /admin/v1/reports/security/overview` |
+| `getAdminSecurityPostureReport` | `routerctl admin-resource GET --path /admin/v1/reports/security/posture/latest` |
+| `getCFOReport` | `routerctl admin-resource GET --path /admin/v1/reports/cfo` |
+| `getCallerQuota` | `routerctl admin-resource GET --path /admin/v1/callers/{id}/quota` |
+| `getConfigGroupShadow` | `routerctl admin-resource GET --path /admin/v1/config/groups/{group}/shadow` |
+| `getConfigGroup` | `routerctl admin-resource GET --path /admin/v1/config/groups/{group}` |
+| `getConfigSet` | `routerctl admin-resource GET --path /admin/v1/config/sets/{set_id}` |
+| `getConfigStatus` | `routerctl admin-resource GET --path /admin/v1/config/status` |
+| `getControlPlaneBackup` | `routerctl admin-resource GET --path /admin/v1/control-plane/backups/{operation_id}` |
+| `getPolicyRoleMembership` | `routerctl admin-resource GET --path /admin/v1/policy-sets/{set_id}/role-memberships/{record_id}` |
+| `getPolicyRule` | `routerctl admin-resource GET --path /admin/v1/policy-sets/{set_id}/rules/{record_id}` |
+| `getPolicySet` | `routerctl admin-resource GET --path /admin/v1/policy-sets/{set_id}` |
+| `getProject` | `routerctl admin-resource GET --path /admin/v1/projects/{project}` |
+| `getProvider` | `routerctl admin-resource GET --path /admin/v1/providers/{provider}` |
+| `importConfigSet` | `routerctl admin-resource POST --path /admin/v1/config/sets` |
+| `inputTokenBuckets` | `routerctl admin-resource GET --path /admin/v1/reports/input-token-buckets` |
+| `issueAdminKey` | `routerctl admin-resource POST --path /admin/v1/admin-keys` |
+| `issueCaller` | `routerctl admin-resource POST --path /admin/v1/callers/issue` |
+| `issuePreparedHoneytoken` | `routerctl admin-resource POST --path /admin/v1/honeytokens/issue` |
+| `labelTrainingOutcome` | `routerctl admin-resource POST --path /admin/v1/training/outcomes/{request_id}` |
+| `latencyThroughput` | `routerctl admin-resource GET --path /admin/v1/reports/latency-throughput` |
+| `listAdminClients` | `routerctl admin-resource GET --path /admin/v1/clients` |
+| `listAdminKeys` | `routerctl admin-resource GET --path /admin/v1/admin-keys` |
+| `listAdminReportRequests` | `routerctl admin-resource GET --path /admin/v1/reports/requests` |
+| `listAdminSecurityEvents` | `routerctl admin-resource GET --path /admin/v1/reports/security/events` |
+| `listCallers` | `routerctl admin-resource GET --path /admin/v1/callers` |
+| `listConfigGroupHistory` | `routerctl admin-resource GET --path /admin/v1/config/groups/{group}/history` |
+| `listConfigGroups` | `routerctl admin-resource GET --path /admin/v1/config/groups` |
+| `listConfigSets` | `routerctl admin-resource GET --path /admin/v1/config/sets` |
+| `listModelCatalog` | `routerctl admin-resource GET --path /admin/v1/models` |
+| `listPolicyRoleMemberships` | `routerctl admin-resource GET --path /admin/v1/policy-sets/{set_id}/role-memberships` |
+| `listPolicyRules` | `routerctl admin-resource GET --path /admin/v1/policy-sets/{set_id}/rules` |
+| `listPolicySets` | `routerctl admin-resource GET --path /admin/v1/policy-sets` |
+| `listProjectEnvironmentMemberships` | `routerctl admin-resource GET --path /admin/v1/projects/{project}/environments/{environment}/memberships` |
+| `listProjects` | `routerctl admin-resource GET --path /admin/v1/projects` |
+| `listProviders` | `routerctl admin-resource GET --path /admin/v1/providers` |
+| `maxTokenBuckets` | `routerctl admin-resource GET --path /admin/v1/reports/max-token-buckets` |
+| `modelGroupsByUser` | `routerctl admin-resource GET --path /admin/v1/reports/model-groups-by-user` |
+| `planQuotaDefaultsMigration` | `routerctl admin-resource POST --path /admin/v1/config/quota-defaults/plan` |
+| `projectChargeback` | `routerctl admin-resource GET --path /admin/v1/reports/project-chargeback` |
+| `promoteConfigGroupShadow` | `routerctl admin-resource POST --path /admin/v1/config/groups/{group}/shadow/promote` |
+| `providerCapacityShaping` | `routerctl admin-resource GET --path /admin/v1/reports/provider-capacity-shaping` |
+| `providerModelMix` | `routerctl admin-resource GET --path /admin/v1/reports/provider-model-mix` |
+| `purgeExpiredContentCaptures` | `routerctl admin-resource POST --path /admin/v1/content-captures/purge-expired` |
+| `putProjectEnvironmentMembership` | `routerctl admin-resource POST --path /admin/v1/projects/{project}/environments/{environment}/memberships` |
+| `putProject` | `routerctl admin-resource PUT --path /admin/v1/projects/{project}` |
+| `putProvider` | `routerctl admin-resource PUT --path /admin/v1/providers/{provider}` |
+| `putRetentionPolicy` | `routerctl admin-resource PUT --path /admin/v1/retention` |
+| `quotasBudgets` | `routerctl admin-resource GET --path /admin/v1/reports/quotas-budgets` |
+| `registerAdminClientCredential` | `routerctl admin-resource POST --path /admin/v1/clients/{client}/credentials` |
+| `removeConfigGroupTarget` | `routerctl admin-resource DELETE --path /admin/v1/config/groups/{group}/targets/{target_id...}` |
+| `replaceConfigGroupTargets` | `routerctl admin-resource PUT --path /admin/v1/config/groups/{group}/targets` |
+| `replacePolicyRoleMembership` | `routerctl admin-resource PUT --path /admin/v1/policy-sets/{set_id}/role-memberships/{record_id}` |
+| `replacePolicyRule` | `routerctl admin-resource PUT --path /admin/v1/policy-sets/{set_id}/rules/{record_id}` |
+| `replacePolicySet` | `routerctl admin-resource PUT --path /admin/v1/policy-sets/{set_id}` |
+| `requestShapeFailures` | `routerctl admin-resource GET --path /admin/v1/reports/request-shape-failures` |
+| `requestShapeMismatches` | `routerctl admin-resource GET --path /admin/v1/reports/request-shape-mismatches` |
+| `requestedModels` | `routerctl admin-resource GET --path /admin/v1/reports/requested-models` |
+| `resolveToolApproval` | `routerctl admin-resource POST --path /admin/v1/tool-approvals/{approval_id}` |
+| `revokeAdminClientCredential` | `routerctl admin-resource DELETE --path /admin/v1/clients/{client}/credentials/{credential}` |
+| `revokeAdminKey` | `routerctl admin-resource POST --path /admin/v1/admin-keys/{id}/revoke` |
+| `revokeCaller` | `routerctl admin-resource POST --path /admin/v1/callers/{id}/revoke` |
+| `rollbackConfigGroup` | `routerctl admin-resource POST --path /admin/v1/config/groups/{group}/rollback` |
+| `rollbackConfigSet` | `routerctl admin-resource POST --path /admin/v1/config/rollback` |
+| `rollbackPolicySet` | `routerctl admin-resource POST --path /admin/v1/policy-sets/{set_id}/rollback` |
+| `rotateAdminKey` | `routerctl admin-resource POST --path /admin/v1/admin-keys/{id}/rotate` |
+| `rotateCaller` | `routerctl admin-resource POST --path /admin/v1/callers/{id}/rotate` |
+| `routingDecisions` | `routerctl admin-resource GET --path /admin/v1/reports/routing-decisions` |
+| `saveAdminSecurityPostureReport` | `routerctl admin-resource POST --path /admin/v1/reports/security/posture/latest` |
+| `savingsByGroup` | `routerctl admin-resource GET --path /admin/v1/reports/savings-by-group` |
+| `savingsByKey` | `routerctl admin-resource GET --path /admin/v1/reports/savings-by-key` |
+| `savingsByProject` | `routerctl admin-resource GET --path /admin/v1/reports/savings-by-project` |
+| `savingsByProviderModel` | `routerctl admin-resource GET --path /admin/v1/reports/savings-by-provider-model` |
+| `savingsByUser` | `routerctl admin-resource GET --path /admin/v1/reports/savings-by-user` |
+| `simulatePolicySet` | `routerctl admin-resource POST --path /admin/v1/policy-sets/{set_id}/simulate` |
+| `startConfigGroupShadow` | `routerctl admin-resource POST --path /admin/v1/config/groups/{group}/shadow` |
+| `startControlPlaneBackup` | `routerctl admin-resource POST --path /admin/v1/control-plane/backups` |
+| `startControlPlaneRestore` | `routerctl admin-resource POST --path /admin/v1/control-plane/restores` |
+| `stopConfigGroupShadow` | `routerctl admin-resource DELETE --path /admin/v1/config/groups/{group}/shadow` |
+| `targetValidation` | `routerctl admin-resource GET --path /admin/v1/reports/target-validation` |
+| `trafficShapingByClient` | `routerctl admin-resource GET --path /admin/v1/reports/traffic-shaping-by-client` |
+| `trafficShapingByGroup` | `routerctl admin-resource GET --path /admin/v1/reports/traffic-shaping-by-group` |
+| `trafficShapingByKey` | `routerctl admin-resource GET --path /admin/v1/reports/traffic-shaping-by-key` |
+| `trafficShapingByUser` | `routerctl admin-resource GET --path /admin/v1/reports/traffic-shaping-by-user` |
+| `trafficShapingOverview` | `routerctl admin-resource GET --path /admin/v1/reports/traffic-shaping-overview` |
+| `trafficTuningAdvisor` | `routerctl admin-resource GET --path /admin/v1/reports/traffic-tuning-advisor` |
+| `troubleshootingBuckets` | `routerctl admin-resource GET --path /admin/v1/reports/troubleshooting-buckets` |
+| `updateAdminClient` | `routerctl admin-resource PUT --path /admin/v1/clients/{client}` |
+| `updateCallerQuota` | `routerctl admin-resource POST --path /admin/v1/callers/{id}/quota` |
+| `updateCaller` | `routerctl admin-resource PATCH --path /admin/v1/callers/{id}` |
+| `upstreamFailures` | `routerctl admin-resource GET --path /admin/v1/reports/upstream-failures` |
+| `usageByCaller` | `routerctl admin-resource GET --path /admin/v1/reports/usage-by-caller` |
+| `usageByKey` | `routerctl admin-resource GET --path /admin/v1/reports/usage-by-key` |
+| `userClientImpact` | `routerctl admin-resource GET --path /admin/v1/reports/user-client-impact` |
+| `validateConfigGroupTargets` | `routerctl admin-resource POST --path /admin/v1/config/groups/{group}/targets:validate` |
+| `validatePolicySet` | `routerctl admin-resource POST --path /admin/v1/policy-sets/{set_id}/validate` |
+| `validateProvider` | `routerctl admin-resource POST --path /admin/v1/providers/{provider}/validate` |
+<!-- admin-coverage:end -->
