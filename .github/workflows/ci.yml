@@ -72,6 +72,11 @@ jobs:
       - name: Router shard
         if: env.CI_RUN_GO == '1'
         run: env -u AWS_BEARER_TOKEN_BEDROCK python3 scripts/ci_router_shards.py --shard-count 6 --shard-index ${{ matrix.shard }}
+      - name: Exercise the SQLite admin API with routerctl
+        if: matrix.shard == 0 && env.CI_RUN_GO == '1'
+        run: |
+          make admin-e2e
+          make admin-e2e FULL=1
       - name: Run automatic-containment PostgreSQL replica test
         if: matrix.shard == 0 && env.CI_RUN_GO == '1'
         run: go test ./internal/router -run '^TestAutomaticContainmentPostgresNotifiesBetweenServicesAndPersistsOnRestart$' -count=1 -v
