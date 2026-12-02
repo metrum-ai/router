@@ -144,6 +144,9 @@ func (g *adminOpenAPIGenerator) operation(op Operation) (map[string]any, error) 
 		"x-admin-concurrency": string(op.Concurrency),
 		"x-admin-idempotency": string(op.Idempotency),
 	}
+	if op.Object == adminKeyObject {
+		item["x-admin-availability"] = map[string]string{"mount": "authoritative admin key store", "authenticate_issued_keys": "admin.authentication.api_keys.enabled"}
+	}
 	if op.Description != "" {
 		item["description"] = op.Description
 	}

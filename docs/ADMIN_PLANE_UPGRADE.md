@@ -384,3 +384,10 @@ defaults.
 Remove `admin.legacy_routes_on_serving_port` and `admin.legacy_sunset` from configuration. Either
 key causes config loading to fail with a migration message. `/admin/reports/*` and `/admin/auth/*`
 remain on the serving port.
+
+`callers list`, `providers list`, `models list` and `status` read the admin
+listener when ROUTER_URL and an admin credential are configured. Explicit
+connection flags also select online mode. Output labels the source as
+`admin-api` or `local-file`. Online lists contain the corresponding API rows.
+Use `--offline` or an explicit `--config FILE` to inspect YAML. An online
+authorization or network failure returns an error.

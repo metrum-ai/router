@@ -546,3 +546,8 @@ After revocation, send `DELETE /admin/v1/callers/{id}` with the reviewed revisio
 Run `make admin-test-server` for a disposable SQLite router with a loopback mock provider. The command prints the serving URL, admin URL, and private operator credential file path. Supply the path to routerctl with `--admin-key-file`. Stop the instance with Ctrl-C or run `make admin-test-server-stop` from the same checkout. Shutdown removes the instance configuration, generated credentials and both databases.
 
 Run `make admin-e2e` for the minimal configuration and `make admin-e2e FULL=1` with API-issued key authentication and explicit TLS client-auth defaulting. Each run builds the shipped binaries, exports the production operation inventory and starts a fresh router. Missing operations, unexpected failures and unexpected passes fail the suite. Entries marked XFAIL identify outstanding issue #1404 behavior. These entries do not establish successful operation coverage.
+
+The OpenAPI document includes the five managed-key operations. Their
+`x-admin-availability` annotation identifies the authoritative key store
+needed to mount the lifecycle routes and the setting needed to authenticate
+using issued keys.

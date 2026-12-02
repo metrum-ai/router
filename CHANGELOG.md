@@ -17,6 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The admin OpenAPI document includes the managed-key lifecycle. Named routerctl inventory reads use the active admin API when connected and identify their source.
+
 - Preserve issued honeytoken labels and planting times in caller inventory across configuration writes.
 - Resolve serving and admin ACME certificate caches under the router instance base. The security doctor flags an existing cache at the former default for upgrade planning (#1273).
 

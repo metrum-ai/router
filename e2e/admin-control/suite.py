@@ -107,6 +107,9 @@ usageByCaller usageByKey getAdminReportVersion exportAdminAudit
         if caller:
             receipt = json.loads(caller)
             cid = receipt["caller"]["id"]
+            named = json.loads(command("online caller list", ["callers", "list", *flags]))
+            if named["source"] != "admin-api" or cid not in [row["id"] for row in named["data"]]:
+                results["online caller list"] = "FAIL"
             for tool in ["lookup", "summarize"]:
                 payload = {"model": "local", "messages": [{"role": "user", "content": "local fixture"}],
                            "tools": [{"type": "function", "function": {"name": tool, "parameters": {"type": "object"}}}]}
@@ -252,11 +255,26 @@ usageByCaller usageByKey getAdminReportVersion exportAdminAudit
         resource("stopConfigGroupShadow", **group)
         resource("startConfigGroupShadow", shadow, **group)
         resource("promoteConfigGroupShadow", {"reason": "local test"}, **group)
-        seed = command("importConfigSet", ["config", "import", "--api", "--yaml", root/"config.yaml",
+        modified = json.loads((root/"config.yaml").read_text())
+        modified["providers"]["online-only"] = modified["providers"]["mock"].copy()
+        modified["models"]["online-only"] = modified["models"]["local"].copy()
+        changed = root/"changed.yaml"
+        changed.write_text(json.dumps(modified))
+        seed = command("importConfigSet", ["config", "import", "--api", "--yaml", changed,
                        "--name", "replacement", *flags])
         if seed:
             replacement = json.loads(seed)["set_id"]
             resource("activateConfigSet", {}, set_id=replacement)
+            for name, field in [("providers", "id"), ("models", "name")]:
+                named = json.loads(command("online "+name, [name, "list", *flags]))
+                if named["source"] != "admin-api" or "online-only" not in [row[field] for row in named["data"]]:
+                    results["online "+name] = "FAIL"
+            online_status = json.loads(command("online status", ["status", *flags]))
+            if online_status["config"]["active_set_id"] != replacement:
+                results["online status"] = "FAIL"
+            local = json.loads(command("offline models", ["models", "list", "--offline", "--config", root/"config.yaml"]))
+            if local["source"] != "local-file" or "online-only" in [row["name"] for row in local["data"]]:
+                results["offline models"] = "FAIL"
             resource("rollbackConfigSet", {"set_id": config_id})
         resource("exportTrainingData", {"from": "2020-01-01T00:00:00Z", "validation_from": "2021-01-01T00:00:00Z",
                  "test_from": "2022-01-01T00:00:00Z", "to": "2023-01-01T00:00:00Z",
