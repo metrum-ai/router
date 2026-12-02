@@ -97,3 +97,12 @@ func (w *adminReceiptWriter) Write(data []byte) (int, error) {
 	}
 	return w.ResponseWriter.Write(data)
 }
+
+func (w *adminReceiptWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+func (w *adminReceiptWriter) FlushError() error {
+	if !w.started {
+		w.WriteHeader(http.StatusOK)
+	}
+	return http.NewResponseController(w.ResponseWriter).Flush()
+}
+func (w *adminReceiptWriter) Flush() { _ = w.FlushError() }

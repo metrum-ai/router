@@ -2044,3 +2044,23 @@ func TestAdminV1EffectiveQuotaReadsAgree(t *testing.T) {
 		t.Fatalf("incorrect effective quota: %+v", policy)
 	}
 }
+
+func TestAdminReceiptWriterFlushAndImplicitResponse(t *testing.T) {
+	h := newAdminV1Harness(t)
+	count := 0
+	h.mountWithDeps(t, map[string]http.HandlerFunc{"metrics.scrape": func(http.ResponseWriter, *http.Request) {}}, func(d *AdminV1Deps) {
+		d.Receipt = func(context.Context, AdminAuditEvent, *http.Request) error { count++; return nil }
+	})
+	if rr := h.do(t, "GET", "/admin/v1/metrics", nil, nil); rr.Code != 200 || count != 1 {
+		t.Fatalf("implicit status %d, receipts %d", rr.Code, count)
+	}
+	rr := httptest.NewRecorder()
+	writer := &adminReceiptWriter{ResponseWriter: rr, record: func() error { count++; return nil }}
+	if err := http.NewResponseController(writer).Flush(); err != nil {
+		t.Fatal(err)
+	}
+	writer.Flush()
+	if !rr.Flushed || count != 2 || writer.Unwrap() != rr {
+		t.Fatal("flush did not forward with exactly one additional receipt")
+	}
+}

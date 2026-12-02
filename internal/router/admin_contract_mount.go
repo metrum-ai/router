@@ -261,7 +261,17 @@ func (m *adminV1Mount) wrap(op Operation, handler http.HandlerFunc) http.Handler
 		}
 
 		if m.deps.Receipt != nil {
-			w = &adminReceiptWriter{ResponseWriter: w, request: r, record: func() error { return m.deps.Receipt(r.Context(), audit, r) }}
+			receiptWriter := &adminReceiptWriter{ResponseWriter: w, request: r, record: func() error { return m.deps.Receipt(r.Context(), audit, r) }}
+			w = receiptWriter
+			defer func() {
+				if failure := recover(); failure != nil {
+					panic(failure)
+				}
+				if !receiptWriter.started {
+					receiptWriter.WriteHeader(http.StatusOK)
+				}
+			}()
+
 		}
 
 		finish := func(status int, outcome, reason string) {
