@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Database-backed admin edits apply startup configuration defaults during validation. Existing minimal configurations can omit admin TLS client authentication.
 - Routerctl verifies control-plane backups with the server’s v1 digest and supports audited offline recovery into stopped, clean stores.
+- The admin OpenAPI document includes the managed-key lifecycle.
 
 - Preserve issued honeytoken labels and planting times in caller inventory across configuration writes.
 - Resolve serving and admin ACME certificate caches under the router instance base. The security doctor flags an existing cache at the former default for upgrade planning (#1273).
@@ -28,6 +29,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Secure honeytoken output before activating the caller in file or database configuration.
 
 ### Changed
+
+- Named routerctl lists and status read the active API when ROUTER_URL and an admin credential are configured. Online responses use v2 schemas. Use `--offline` for local v1 output.
 
 - Serving storage, Unix sockets and TLS material now resolve from the instance config directory or `server.data_dir`, including on database refresh.
 - Resolve caller quotas from global, project, environment and caller settings, with per-limit source information.
