@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The versioned admin API now includes all console scalar reports and caller containment status.
+
 - Routerctl admin-resource supports PATCH, encoded query parameters, cursor metadata, multi-page audit exports and signed containment requests.
 
 - Database-backed admins can delete disabled caller records with a scoped delete grant. Previous revisions and audit history remain available.
@@ -1857,4 +1859,3 @@ Negative and partial results are published as such, not dropped.
 [2.2.0]: https://github.com/metrum-ai/router/compare/v2.1.0...v2.2.0
 [2.1.0]: https://github.com/metrum-ai/router/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/metrum-ai/router/compare/v1.4.4...v2.0.0
-The versioned admin API now includes all console scalar reports and caller containment status.

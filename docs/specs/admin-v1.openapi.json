@@ -5946,6 +5946,17 @@
     "/admin/v1/containment": {
       "get": {
         "operationId": "getAdminContainmentStatus",
+        "parameters": [
+          {
+            "description": "caller identifier",
+            "in": "query",
+            "name": "caller_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -5981,15 +5992,15 @@
             "$ref": "#/components/responses/Problem"
           }
         },
-        "summary": "Read containment status for an authorized caller",
+        "summary": "Read containment status with security-report read and caller-domain containment permission",
         "tags": [
           "reports"
         ],
-        "x-admin-action": "contain",
+        "x-admin-action": "read",
         "x-admin-concurrency": "none",
         "x-admin-domain": "handler",
         "x-admin-idempotency": "none",
-        "x-admin-object": "admin:containment"
+        "x-admin-object": "admin:security_reports"
       },
       "post": {
         "description": "The containment permission can suspend and resume caller keys. It cannot issue, rotate, or grant access.",
@@ -9598,7 +9609,7 @@
             "$ref": "#/components/responses/Problem"
           }
         },
-        "summary": "Cache",
+        "summary": "Summarize cache activity by cache result and model group",
         "tags": [
           "reports"
         ],
@@ -12213,7 +12224,7 @@
             "$ref": "#/components/responses/Problem"
           }
         },
-        "summary": "Traffic tuning advisor",
+        "summary": "List traffic tuning recommendations by severity",
         "tags": [
           "reports"
         ],
@@ -12305,7 +12316,7 @@
             "$ref": "#/components/responses/Problem"
           }
         },
-        "summary": "Upstream failures",
+        "summary": "List upstream failures ordered by error volume",
         "tags": [
           "reports"
         ],

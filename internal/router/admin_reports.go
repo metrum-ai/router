@@ -996,6 +996,50 @@ func writeAdminSurfaceError(w http.ResponseWriter, r *http.Request, status int, 
 	writeJSON(w, status, map[string]any{"error": map[string]any{"type": legacyType, "message": legacyType}})
 }
 
+type consoleReportRoute struct{ operation, method, path string }
+
+var consoleReportRoutes = []consoleReportRoute{
+	{"getAdminContainmentStatus", "GET", "/api/security/containment-status"},
+	{"getAdminReportVersion", "GET", "/api/version"},
+	{"getAdminSecurityPostureReport", "GET", "/api/security/posture/latest"},
+	{"saveAdminSecurityPostureReport", "POST", "/api/security/posture/latest"},
+	{"getAdminQuotaStatus", "GET", "/api/quota-status"},
+	{"getAdminReportSummary", "GET", "/api/summary"},
+	{"getAdminReportOverview", "GET", "/api/overview"},
+	{"getAdminReportSavings", "GET", "/api/savings"},
+	{"getCFOReport", "GET", "/api/cfo"},
+	{"exportCFOReportCSV", "GET", "/cfo/export.csv"},
+	{"exportCFOReportMarkdown", "GET", "/cfo/export.md"},
+	{"exportAdminReportMarkdown", "GET", "/export.md"},
+	{"getAdminRetentionStatus", "GET", "/api/retention-status"},
+	{"getAdminProviderCatalogStatus", "GET", "/api/provider-catalog-status"},
+	{"getAdminMigrationStatus", "GET", "/api/migrations"},
+	{"listAdminReportRequests", "GET", "/api/requests"},
+	{"getAdminReportRequest", "GET", "/api/request/{request_id}"},
+	{"getAdminReportRequestEvidence", "GET", "/api/request-evidence"},
+	{"listAdminSecurityEvents", "GET", "/api/security/events"},
+	{"getAdminSecurityOverview", "GET", "/api/security/overview"},
+	{"exportAdminSecurityCSV", "GET", "/security/export.csv"},
+	{"exportAdminSecurityIncidentJSON", "GET", "/security/export.json"},
+	{"exportAdminSecurityIncidentMarkdown", "GET", "/security/export.md"},
+	{"containCaller", "POST", "/api/security/containment"},
+}
+
+func consoleReportOperation(method, path string) string {
+	for _, route := range consoleReportRoutes {
+		if route.method != method {
+			continue
+		}
+		if route.path == path {
+			return route.operation
+		}
+		if prefix, ok := strings.CutSuffix(route.path, "{request_id}"); ok && strings.HasPrefix(path, prefix) && len(path) > len(prefix) {
+			return route.operation
+		}
+	}
+	return ""
+}
+
 func (s *Service) handleAdminReports(w http.ResponseWriter, r *http.Request) {
 	if !s.cfg.Server.AdminReports.Enabled {
 		http.NotFound(w, r)
@@ -1059,7 +1103,9 @@ func (s *Service) handleAdminReports(w http.ResponseWriter, r *http.Request) {
 		s.recordAdminSecurityAccess(r, subject, http.StatusOK, "", object, action)
 	}
 	s.setAdminReportHeaders(w, strings.HasPrefix(r.URL.Path, prefix+"/static/"))
-	scalarSpec, scalarOK := adminScalarEndpointSpecs(strings.TrimPrefix(r.URL.Path, prefix))
+	operation := consoleReportOperation(r.Method, relPath)
+	// HTML, static assets and the browser CSRF token are the browser-only routes.
+	scalarSpec, scalarOK := adminScalarEndpointSpecs(relPath)
 	switch {
 	case r.URL.Path == prefix:
 		http.Redirect(w, r, prefix+"/", http.StatusTemporaryRedirect)
@@ -1067,26 +1113,26 @@ func (s *Service) handleAdminReports(w http.ResponseWriter, r *http.Request) {
 		s.serveAdminReportAsset(w, r, "index.html")
 	case strings.HasPrefix(r.URL.Path, prefix+"/static/"):
 		s.serveAdminReportAsset(w, r, strings.TrimPrefix(r.URL.Path, prefix+"/"))
-	case r.URL.Path == prefix+"/api/version":
+	case operation == "getAdminReportVersion":
 		s.handleAdminReportVersion(w, r)
-	case r.URL.Path == prefix+"/api/quota-status":
+	case operation == "getAdminQuotaStatus":
 		s.handleAdminQuotaStatus(w, r, subject, globalReports)
-	case r.URL.Path == prefix+"/api/summary":
+	case operation == "getAdminReportSummary":
 		if !s.requireAdminReportUsageStore(w) {
 			return
 		}
 		s.handleAdminReportSummary(w, r, subject, globalReports)
-	case r.URL.Path == prefix+"/api/overview":
+	case operation == "getAdminReportOverview":
 		if !s.requireAdminReportUsageStore(w) {
 			return
 		}
 		s.handleAdminReportSummary(w, r, subject, globalReports)
-	case r.URL.Path == prefix+"/api/savings":
+	case operation == "getAdminReportSavings":
 		if !s.requireAdminReportUsageStore(w) {
 			return
 		}
 		s.handleAdminReportSavings(w, r, subject, globalReports)
-	case r.URL.Path == prefix+"/api/cfo" || r.URL.Path == prefix+"/cfo/export.csv" || r.URL.Path == prefix+"/cfo/export.md":
+	case operation == "getCFOReport" || operation == "exportCFOReportCSV" || operation == "exportCFOReportMarkdown":
 		if !s.requireAdminReportUsageStore(w) {
 			return
 		}
@@ -1097,12 +1143,12 @@ func (s *Service) handleAdminReports(w http.ResponseWriter, r *http.Request) {
 			format = "markdown"
 		}
 		s.handleCFOReport(w, r, subject, globalReports, format)
-	case scalarOK:
+	case scalarOK && operation == scalarSpec.OperationID:
 		if !s.requireAdminReportUsageStore(w) {
 			return
 		}
 		s.handleAdminScalarEndpoint(w, r, scalarSpec, subject, globalReports)
-	case r.URL.Path == prefix+"/api/security/events" || r.URL.Path == prefix+"/api/security/overview":
+	case operation == "listAdminSecurityEvents" || operation == "getAdminSecurityOverview":
 		if !s.requireAdminReportUsageStore(w) {
 			return
 		}
@@ -1112,9 +1158,9 @@ func (s *Service) handleAdminReports(w http.ResponseWriter, r *http.Request) {
 		s.handleAdminSecurityEvents(w, r, subject, globalReports)
 	case r.URL.Path == prefix+"/api/security/csrf-token" && r.Method == http.MethodGet:
 		s.handleAdminSecurityCSRFToken(w, r, prefix)
-	case r.URL.Path == prefix+"/api/security/containment-status" && r.Method == http.MethodGet:
+	case operation == "getAdminContainmentStatus" && r.Method == http.MethodGet:
 		s.handleAdminReportsContainmentStatus(w, r, subject)
-	case r.URL.Path == prefix+"/api/security/containment" && r.Method == http.MethodPost:
+	case operation == "containCaller" && r.Method == http.MethodPost:
 		if !s.requireAdminReportUsageStore(w) {
 			return
 		}
@@ -1125,24 +1171,24 @@ func (s *Service) handleAdminReports(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.handleAdminReportsContainment(w, r, subject)
-	case r.URL.Path == prefix+"/api/security/posture/latest":
+	case operation == "getAdminSecurityPostureReport" || operation == "saveAdminSecurityPostureReport":
 		if !s.requireAdminReportUsageStore(w) || !s.requireAdminSecurityReports(w) {
 			return
 		}
 		s.handleAdminSecurityPostureReport(w, r, subject, globalReports)
-	case r.URL.Path == prefix+"/api/retention-status":
+	case operation == "getAdminRetentionStatus":
 		if !s.requireAdminReportUsageStore(w) {
 			return
 		}
 		s.handleAdminRetentionStatus(w, r)
-	case r.URL.Path == prefix+"/api/provider-catalog-status":
+	case operation == "getAdminProviderCatalogStatus":
 		s.handleAdminProviderCatalogStatus(w, r)
-	case r.URL.Path == prefix+"/api/migrations":
+	case operation == "getAdminMigrationStatus":
 		if !s.requireAdminReportUsageStore(w) {
 			return
 		}
 		s.handleAdminMigrationStatus(w, r)
-	case r.URL.Path == prefix+"/security/export.csv":
+	case operation == "exportAdminSecurityCSV":
 		if !s.requireAdminReportUsageStore(w) {
 			return
 		}
@@ -1150,7 +1196,7 @@ func (s *Service) handleAdminReports(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.handleAdminSecurityCSV(w, r, subject, globalReports)
-	case r.URL.Path == prefix+"/security/export.json" || r.URL.Path == prefix+"/security/export.md":
+	case operation == "exportAdminSecurityIncidentJSON" || operation == "exportAdminSecurityIncidentMarkdown":
 		if !s.requireAdminReportUsageStore(w) {
 			return
 		}
@@ -1168,22 +1214,22 @@ func (s *Service) handleAdminReports(w http.ResponseWriter, r *http.Request) {
 		urlCopy.RawQuery = query.Encode()
 		clone.URL = &urlCopy
 		s.handleAdminSecurityCSV(w, clone, subject, globalReports)
-	case r.URL.Path == prefix+"/api/requests":
+	case operation == "listAdminReportRequests":
 		if !s.requireAdminReportUsageStore(w) {
 			return
 		}
 		s.handleAdminReportRequests(w, r, subject, globalReports)
-	case strings.HasPrefix(r.URL.Path, prefix+"/api/request/"):
+	case operation == "getAdminReportRequest":
 		if !s.requireAdminReportUsageStore(w) {
 			return
 		}
 		s.handleAdminReportRequestDetail(w, r, strings.TrimPrefix(r.URL.Path, prefix+"/api/request/"), subject, globalReports)
-	case r.URL.Path == prefix+"/api/request-evidence":
+	case operation == "getAdminReportRequestEvidence":
 		if !s.requireAdminReportUsageStore(w) {
 			return
 		}
 		s.handleAdminReportRequestDetail(w, r, r.URL.Query().Get("request_id"), subject, globalReports)
-	case r.URL.Path == prefix+"/export.md":
+	case operation == "exportAdminReportMarkdown":
 		if !s.requireAdminReportUsageStore(w) {
 			return
 		}
@@ -1296,7 +1342,7 @@ func (s *Service) handleAdminReportsContainmentStatus(w http.ResponseWriter, r *
 	callerSubject.domain = authzDomainForProjectEnvironment(row.Project, row.Environment)
 	_, _, denied := s.reportsAuthorize(r, callerSubject, authzObjectAdminContainment, authzActionContain, false)
 	if denied {
-		writeAdminSurfaceError(w, r, http.StatusForbidden, "containment-forbidden", "containment-forbidden")
+		writeAdminSurfaceError(w, r, http.StatusNotFound, "containment-caller-not-found", "containment-caller-not-found")
 		return
 	}
 	var document configControlPlaneDocumentRow
@@ -1473,13 +1519,13 @@ var adminScalarReports = []adminScalarEndpointSpec{
 	{OperationID: "providerModelMix", Summary: "Provider model mix by dialect", Report: "provider-model-mix", Dimension: "provider_model", Secondary: "dialect", Sort: "tokens"},
 	{OperationID: "latencyThroughput", Summary: "Latency and throughput by provider model", Report: "latency-throughput", Dimension: "provider_model", Secondary: "client", Sort: "latency"},
 	{OperationID: "errorsFallbacks", Summary: "Errors and fallbacks by provider model", Report: "errors-fallbacks", Dimension: "status_error", Secondary: "provider_model", Sort: "errors"},
-	{OperationID: "upstreamFailures", Summary: "Upstream failures", Report: "upstream-failures", Sort: "errors", Diagnostic: "upstream_failures"},
+	{OperationID: "upstreamFailures", Summary: "List upstream failures ordered by error volume", Report: "upstream-failures", Sort: "errors", Diagnostic: "upstream_failures"},
 	{OperationID: "requestShapeFailures", Summary: "Request shape failures", Report: "request-shape-failures", Sort: "errors", Diagnostic: "request_shape_mismatches"},
 	{OperationID: "requestShapeMismatches", Summary: "Request shape mismatches", Report: "request-shape-mismatches", Sort: "errors", Diagnostic: "request_shape_mismatches"},
 	{OperationID: "fallbackHealth", Summary: "Fallback health", Report: "fallback-health", Sort: "fallbacks", Diagnostic: "fallback_health"},
 	{OperationID: "userClientImpact", Summary: "User client impact", Report: "user-client-impact", Sort: "errors", Diagnostic: "client_impact"},
 	{OperationID: "clientImpact", Summary: "Client impact", Report: "client-impact", Sort: "errors", Diagnostic: "client_impact"},
-	{OperationID: "cache", Summary: "Cache", Report: "cache", Dimension: "cache", Secondary: "model_group", Sort: "requests"},
+	{OperationID: "cache", Summary: "Summarize cache activity by cache result and model group", Report: "cache", Dimension: "cache", Secondary: "model_group", Sort: "requests"},
 	{OperationID: "quotasBudgets", Summary: "Quotas budgets", Report: "quotas-budgets", Dimension: "quota_key_state", Secondary: "token_id", Sort: "requests"},
 	{OperationID: "troubleshootingBuckets", Summary: "Troubleshooting buckets", Report: "troubleshooting-buckets", Dimension: "troubleshooting_bucket", Secondary: "provider_model", Sort: "requests"},
 	{OperationID: "routingDecisions", Summary: "Routing decisions", Report: "routing-decisions", Dimension: "routing_decision", Secondary: "provider_model", Sort: "requests"},
@@ -1504,7 +1550,7 @@ var adminScalarReports = []adminScalarEndpointSpec{
 	{OperationID: "trafficShapingByGroup", Summary: "Traffic shaping by group", Report: "traffic-shaping-by-group", Dimension: "model_group", Secondary: "shape_bucket", Sort: "requests", ShapeReport: "caller"},
 	{OperationID: "providerCapacityShaping", Summary: "Provider capacity shaping", Report: "provider-capacity-shaping", Dimension: "provider_model", Secondary: "shape_bucket", Sort: "requests", ShapeReport: "upstream"},
 	{OperationID: "adaptiveUpstreamBackoff", Summary: "Adaptive upstream backoff", Report: "adaptive-upstream-backoff", Dimension: "backoff_reason", Secondary: "provider_model", Sort: "requests", ShapeReport: "adaptive"},
-	{OperationID: "trafficTuningAdvisor", Summary: "Traffic tuning advisor", Report: "traffic-tuning-advisor", Sort: "severity"},
+	{OperationID: "trafficTuningAdvisor", Summary: "List traffic tuning recommendations by severity", Report: "traffic-tuning-advisor", Sort: "severity"},
 }
 
 func adminScalarEndpointSpecs(path string) (adminScalarEndpointSpec, bool) {
