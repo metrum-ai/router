@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"flag"
+	"gorm.io/gorm"
 	"os"
 	"path/filepath"
 	"strings"
@@ -17,10 +18,11 @@ var updateAdminOpenAPI = flag.Bool("update-admin-openapi", false, "regenerate do
 
 func adminOpenAPIForTest(t *testing.T) []byte {
 	t.Helper()
-	operations := AdminV1Operations()
-	operations = append(operations, policyOperationSpecs()...)
-	operations = append(operations, adminAuditExportOperationSpecs()...)
-	document, err := GenerateAdminOpenAPI(operations)
+	registry, err := adminV1RegistryForStores(true, true, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	document, err := GenerateAdminOpenAPI(registry.Operations())
 	if err != nil {
 		t.Fatalf("generate openapi: %v", err)
 	}
@@ -471,5 +473,44 @@ func TestAdminV1ExtraChecksDocumentedCondition(t *testing.T) {
 	second, _ := promoteChecks[1].(map[string]any)
 	if first["when"] != "always" || second["when"] != string(AdminCheckBodyForce) {
 		t.Fatalf("promote checks = %v / %v", first, second)
+	}
+}
+
+func TestPublishedAdminOperationsMatchProduction(t *testing.T) {
+	db := &gorm.DB{}
+	service := &Service{usage: &usageStore{db: db}, configControlPlane: db, adminKeys: &adminKeyStore{}}
+	registry, err := service.adminV1ProductionRegistry()
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(repoRootForTest(t), AdminOpenAPIPath))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Paths map[string]map[string]struct {
+			ID string `json:"operationId"`
+		}
+	}
+	if err := json.Unmarshal(data, &doc); err != nil {
+		t.Fatal(err)
+	}
+	published := map[string]bool{}
+	for _, path := range doc.Paths {
+		for _, op := range path {
+			if op.ID == "" || published[op.ID] {
+				t.Fatalf("invalid or duplicate published operation %q", op.ID)
+			}
+			published[op.ID] = true
+		}
+	}
+	for _, op := range registry.Operations() {
+		if !published[op.ID] {
+			t.Errorf("missing published operation %s", op.ID)
+		}
+		delete(published, op.ID)
+	}
+	for id := range published {
+		t.Errorf("published operation absent from production: %s", id)
 	}
 }
