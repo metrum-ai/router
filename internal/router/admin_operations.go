@@ -344,6 +344,10 @@ func restoreControlPlaneBackupWithAudit(ctx context.Context, configDB, usageDB *
 		return err
 	}
 	if err := restoreBackupDatabaseWithAudit(ctx, usageDB, bundle.Usage, controlPlaneUsageBackupTables, false, audit); err != nil {
+		if audit != nil && audit.OperationID == "restoreControlPlaneOffline" {
+			auditErr := recordOperationAudit(ctx, usageDB, audit, "failed", "partial_restore")
+			return errors.Join(errors.New("target partially restored; re-create and re-migrate both stores, then retry"), auditErr)
+		}
 		// Restore spans two databases and is not a distributed transaction. If the
 		// usage-side transaction fails, remove the config-side rows before returning.
 		cleanupCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
