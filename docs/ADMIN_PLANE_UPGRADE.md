@@ -384,3 +384,7 @@ defaults.
 Remove `admin.legacy_routes_on_serving_port` and `admin.legacy_sunset` from configuration. Either
 key causes config loading to fail with a migration message. `/admin/reports/*` and `/admin/auth/*`
 remain on the serving port.
+
+Existing admin-resource invocations retain their response format. Use
+`--query` for encoded query values, `--page-info` for cursor metadata and
+`--all` to stream every audit export page.

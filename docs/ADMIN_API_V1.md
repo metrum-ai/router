@@ -546,3 +546,14 @@ After revocation, send `DELETE /admin/v1/callers/{id}` with the reviewed revisio
 Run `make admin-test-server` for a disposable SQLite router with a loopback mock provider. The command prints the serving URL, admin URL, and private operator credential file path. Supply the path to routerctl with `--admin-key-file`. Stop the instance with Ctrl-C or run `make admin-test-server-stop` from the same checkout. Shutdown removes the instance configuration, generated credentials and both databases.
 
 Run `make admin-e2e` for the minimal configuration and `make admin-e2e FULL=1` with API-issued key authentication and explicit TLS client-auth defaulting. Each run builds the shipped binaries, exports the production operation inventory and starts a fresh router. Missing operations, unexpected failures and unexpected passes fail the suite. Entries marked XFAIL identify outstanding issue #1404 behavior. These entries do not establish successful operation coverage.
+
+Use `admin-resource PATCH --path /admin/v1/callers/ID --body JSON` for partial updates.
+Pass each query parameter as `--query key=value`. The CLI URL-encodes names
+and values and preserves repeated keys. The path must exclude query strings
+and fragments. For example, request evidence accepts `--query request_id=ID`.
+Use `--page-info` on a JSON GET to emit an envelope with `data` and, when
+available, `next_cursor`. On `/admin/v1/audit-events/export`, `--all` follows
+the cursor and emits one complete JSON page per line in order. A failed page
+returns a nonzero exit code. For the containment webhook, pass the private
+shared secret file with `--webhook-secret-file` alongside the normal listener
+credential. The CLI signs the exact transmitted body with a fresh nonce.
