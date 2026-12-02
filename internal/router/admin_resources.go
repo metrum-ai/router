@@ -863,6 +863,7 @@ func (h *configAdminHandler) handleValidateProvider(w http.ResponseWriter, r *ht
 		cfg.Provider = map[string]ProviderConfig{}
 	}
 	cfg.Provider[name] = ProviderConfig{BaseURL: body.BaseURL, Dialect: body.Dialect, UpstreamKind: body.UpstreamKind, APIKeyEnv: body.APIKeyEnv, KeyID: body.KeyID, AuthScheme: body.AuthScheme, Headers: body.Headers, Models: body.Models}
+	cfg.setDefaults()
 	if err := cfg.ValidateForImport(); err != nil {
 		writeConfigAdminError(w, http.StatusUnprocessableEntity, "config-invalid", "the proposed provider or model capabilities are invalid")
 		return
@@ -962,14 +963,24 @@ func writeAdminConfigRevisionWithEncoder(db *gorm.DB, runtimeScope, actor string
 		if err := mutate(&cfg); err != nil {
 			return nil, nil, err
 		}
-		if err := cfg.ValidateForImport(); err != nil {
-			return nil, nil, configAdminError(http.StatusUnprocessableEntity, "config-invalid", "the proposed resource is invalid")
-		}
 		patched, err := encode(raw, &cfg)
 		if err != nil {
 			return nil, nil, fmt.Errorf("encode updated configuration: %w", err)
 		}
-		return patched, &cfg, nil
+		// Validate the encoded candidate with startup defaults. The canonical
+		// document retains the operator's choices across future releases.
+		var candidate Config
+		if err := yaml.Unmarshal(patched, &candidate); err != nil {
+			return nil, nil, err
+		}
+		if err := applyV5AdminConfig(patched, &candidate); err != nil {
+			return nil, nil, err
+		}
+		candidate.setDefaults()
+		if err := candidate.ValidateForImport(); err != nil {
+			return nil, nil, configAdminError(http.StatusUnprocessableEntity, "config-invalid", "the proposed resource is invalid")
+		}
+		return patched, &candidate, nil
 	})
 }
 

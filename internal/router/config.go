@@ -2204,7 +2204,6 @@ func (c *Config) Validate() error {
 // Serving still fails closed: LoadConfig/LoadConfigForServe use Validate, and
 // an unresolved verifier never authenticates.
 func (c *Config) ValidateForImport() error {
-	c.setDefaults()
 	return c.validate(false)
 }
 
