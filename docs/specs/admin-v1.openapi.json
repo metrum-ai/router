@@ -5981,15 +5981,15 @@
             "$ref": "#/components/responses/Problem"
           }
         },
-        "summary": "Read containment status for an authorized caller",
+        "summary": "Read containment status with security-report read and caller-domain containment permission",
         "tags": [
           "reports"
         ],
-        "x-admin-action": "contain",
+        "x-admin-action": "read",
         "x-admin-concurrency": "none",
         "x-admin-domain": "handler",
         "x-admin-idempotency": "none",
-        "x-admin-object": "admin:containment"
+        "x-admin-object": "admin:security_reports"
       },
       "post": {
         "description": "The containment permission can suspend and resume caller keys. It cannot issue, rotate, or grant access.",

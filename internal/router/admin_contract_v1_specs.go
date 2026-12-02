@@ -512,7 +512,7 @@ var adminV1OperationSpecs = []Operation{
 	},
 	{
 		ID: "getAdminContainmentStatus", Method: "GET", Path: "/admin/v1/containment", LegacyPath: "/admin/reports/api/security/containment-status",
-		Summary: "Read containment status for an authorized caller", Object: authzObjectAdminContainment, Action: authzActionContain, Domain: AdminDomainHandler,
+		Summary: "Read containment status with security-report read and caller-domain containment permission", Object: authzObjectSecurityReports, Action: authzActionRead, Domain: AdminDomainHandler,
 		Response: adminOpenObject{Members: []string{"can_contain", "contained"}}, Errors: []int{400, 403, 404, 503}, Adapter: "reports", OpaqueQuery: true, RateClass: AdminRateClassRead, HandlerKey: "reports.containment.status",
 	},
 	{
