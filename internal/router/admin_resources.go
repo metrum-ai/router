@@ -863,7 +863,7 @@ func (h *configAdminHandler) handleValidateProvider(w http.ResponseWriter, r *ht
 		cfg.Provider = map[string]ProviderConfig{}
 	}
 	cfg.Provider[name] = ProviderConfig{BaseURL: body.BaseURL, Dialect: body.Dialect, UpstreamKind: body.UpstreamKind, APIKeyEnv: body.APIKeyEnv, KeyID: body.KeyID, AuthScheme: body.AuthScheme, Headers: body.Headers, Models: body.Models}
-	if err := cfg.validate(false); err != nil {
+	if err := cfg.ValidateForImport(); err != nil {
 		writeConfigAdminError(w, http.StatusUnprocessableEntity, "config-invalid", "the proposed provider or model capabilities are invalid")
 		return
 	}
@@ -962,7 +962,7 @@ func writeAdminConfigRevisionWithEncoder(db *gorm.DB, runtimeScope, actor string
 		if err := mutate(&cfg); err != nil {
 			return nil, nil, err
 		}
-		if err := cfg.validate(false); err != nil {
+		if err := cfg.ValidateForImport(); err != nil {
 			return nil, nil, configAdminError(http.StatusUnprocessableEntity, "config-invalid", "the proposed resource is invalid")
 		}
 		patched, err := encode(raw, &cfg)
