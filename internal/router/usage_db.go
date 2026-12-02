@@ -35,6 +35,7 @@ import (
 type usageStore struct {
 	db               *gorm.DB
 	writer           *usageWriter
+	pgRuntimeUnlock  func() error
 	runtimeLock      *os.File
 	policyMutationMu sync.Mutex
 }
@@ -1593,6 +1594,14 @@ func OpenUsageStore(cfg UsageDBConfig) (*usageStore, error) {
 		return nil, err
 	}
 	store := &usageStore{db: db}
+	if db.Dialector.Name() == "postgres" {
+		unlock, err := acquirePostgresRuntimeLock(db, true, 2)
+		if err != nil {
+			_ = store.Close()
+			return nil, err
+		}
+		store.pgRuntimeUnlock = unlock
+	}
 	if err := store.initializeSchema(cfg.MigrationPolicy); err != nil {
 		_ = store.Close()
 		return nil, err
@@ -1834,6 +1843,11 @@ func (s *usageStore) Close() error {
 		return nil
 	}
 	closeRuntimeLock := func() error {
+		if s.pgRuntimeUnlock != nil {
+			unlock := s.pgRuntimeUnlock
+			s.pgRuntimeUnlock = nil
+			return unlock()
+		}
 		if s.runtimeLock == nil {
 			return nil
 		}
@@ -1858,13 +1872,13 @@ func (s *usageStore) Close() error {
 		// after the canceled writer exits, without extending the drain deadline.
 		go func() {
 			<-s.writer.done
-			_ = sqlDB.Close()
 			_ = closeRuntimeLock()
+			_ = sqlDB.Close()
 		}()
 		return drainErr
 	}
-	closeErr := sqlDB.Close()
 	lockErr := closeRuntimeLock()
+	closeErr := sqlDB.Close()
 	if closeErr != nil {
 		return closeErr
 	}
