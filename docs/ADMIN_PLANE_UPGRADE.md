@@ -400,3 +400,10 @@ Offline restore acquires exclusive runtime locks on both databases. The configur
 Existing admin-resource invocations retain their response format. Use
 `--query` for encoded query values, `--page-info` for cursor metadata and
 `--all` to stream every audit export page.
+
+`callers list`, `providers list`, `models list` and `status` read the admin
+listener when ROUTER_URL and an admin credential are configured. Explicit
+connection flags also select online mode. Output labels the source as
+`admin-api` or `local-file`. Online lists contain the corresponding API rows.
+Use `--offline` or an explicit `--config FILE` to inspect YAML. An online
+authorization or network failure returns an error.
