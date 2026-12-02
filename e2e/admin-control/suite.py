@@ -28,7 +28,7 @@ def main():
     results = {}
     with instance(bindir, args.full) as (root, serving, url, key, env, router):
         flags = ["--router-url", url, "--admin-key-file", key]
-        def command(case, argv, known=None, expected_error=None, run_env=None, accepted=(0,)):
+        def command(case, argv, known=None, expected_error=None, accepted=(0,), run_env=None):
             result = subprocess.run([bindir / "metrum-ai-routerctl", *argv], cwd=root,
                                     capture_output=True, env=env if run_env is None else run_env, timeout=30)
             if expected_error:
@@ -392,6 +392,14 @@ usageByCaller usageByKey getAdminReportVersion exportAdminAudit
             if dict(reasons).get("restore_target_not_clean") != 1:
                 results["startControlPlaneRestore"] = "FAIL"
                 print("FAIL expected a durable restore_target_not_clean receipt")
+        with sqlite3.connect(root/"config.sqlite") as db:
+            receipts = {row[0] for row in db.execute(
+                "SELECT DISTINCT operation_id FROM router_admin_operation_receipts "
+                "WHERE outcome='success' AND subject<>'' AND domain<>'' AND length(resource_id)=64 AND at IS NOT NULL")}
+        expected = {op for op in operations if results.get(op) == "PASS"}
+        missing = expected - receipts
+        results["durable operation receipts"] = "FAIL" if missing else "PASS"
+        print(results["durable operation receipts"], "durable operation receipts", " ".join(sorted(missing)))
         backup = root/"backup.json"
         tampered = root/"tampered.json"
         modified = json.loads(backup.read_bytes())

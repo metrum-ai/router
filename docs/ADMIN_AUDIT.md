@@ -24,3 +24,9 @@ Verification checks each stored row hash, links adjacent rows in each source acr
 Manual usage-audit deletion is limited to the oldest retained event in the caller's domain. It advances that domain's stored start anchor to the deleted row hash and writes a separate deletion marker in the global domain. Markers are excluded from manual deletion, including for callers authorized in the global domain; retention may remove them after they expire.
 
 The real-upstream Admin API end-to-end suite, including audit export and retention cases, is documented at [`e2e/admin-api/README.md`](../e2e/admin-api/README.md). Run it with `python3 e2e/admin-api/run_e2e.py` after setting the four provider key environment variables listed there.
+
+### Successful operation receipts
+
+The admin listener commits one receipt before sending the first byte of each HTTP 2xx response, including reads and idempotent replays. The control-plane database holds the receipts when configured. A usage-only deployment uses its usage database. Each row in `router_admin_operation_receipts` contains the request ID, timestamp, subject, authorization domain, operation ID, success outcome and SHA-256 resource identifier. The identifier covers the route template, path parameters and supported caller/request selectors. A collection or body-selected action identifies its endpoint. The receipt contains no bodies, raw query strings or credentials. It records HTTP acceptance of a background operation, whose eventual outcome has its own operation record.
+
+The audit janitor applies the configured audit retention to receipts. Audit exports retain their existing hash chain and pagination. When a receipt cannot be persisted, the listener returns 503. A mutation may already have committed at that point. Reconcile its state or use its original idempotency key before retrying.
