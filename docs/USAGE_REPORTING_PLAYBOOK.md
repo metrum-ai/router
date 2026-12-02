@@ -200,7 +200,7 @@ Report APIs are domain-scoped unless the subject has an explicit `*` Casbin poli
 For local frontend regression coverage, run:
 
 ```bash
-make admin-e2e
+make admin-ui-e2e
 ```
 
 The target rebuilds the admin bundle and runs Playwright against a local Vite preview with mocked safe report APIs. It verifies the version chip, all admin report tabs, grouped sidebar coverage, collapse persistence, mobile drawer behavior, chart/table rendering, URL filter state, search, and CSV download behavior without touching production or requiring router/provider credentials. Keep the deployment smoke below for real auth, CSP, no-store headers, and ordinary caller-token rejection.

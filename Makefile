@@ -792,7 +792,8 @@ admin-build:
 	npm ci --prefix internal/router/admindist/web
 	npm run build --prefix internal/router/admindist/web
 
-admin-e2e: admin-build
+.PHONY: admin-ui-e2e
+admin-ui-e2e: admin-build
 	npx --prefix internal/router/admindist/web playwright install chromium
 	npm run e2e --prefix internal/router/admindist/web
 
@@ -1004,3 +1005,20 @@ clean:
 	rm -rf router router-token router-token-gen router-usage-report examples/cli-e2e-c/cli-e2e "$${DIST_DIR}"
 	rm -rf "$(DOCS_SITE_DIR)/build" "$(DOCS_SITE_DIR)/.docusaurus"
 	find "$(DOCS_EMBED_DIR)" -mindepth 1 ! -name .keep -exec rm -rf {} +
+
+.PHONY: admin-test-server admin-e2e admin-test-binaries
+ADMIN_TEST_BIN ?= $(CURDIR)/tmp/admin-control/bin
+admin-test-binaries:
+	@mkdir -p "$(ADMIN_TEST_BIN)"
+	@go build -o "$(ADMIN_TEST_BIN)/" ./cmd/metrum-ai-router ./cmd/metrum-ai-routerctl ./cmd/metrum-ai-router-migrate
+
+admin-test-server: admin-test-binaries
+	@$(PYTHON) e2e/admin-control/server.py --bindir "$(ADMIN_TEST_BIN)" $(if $(filter 1,$(FULL)),--full)
+
+admin-e2e: admin-test-binaries
+	@ADMIN_E2E_INVENTORY="$(ADMIN_TEST_BIN)/inventory.json" go test ./internal/router -run '^TestAdminE2EInventory$$' -count=1
+	@$(PYTHON) e2e/admin-control/suite.py --bindir "$(ADMIN_TEST_BIN)" $(if $(filter 1,$(FULL)),--full)
+
+.PHONY: admin-test-server-stop
+admin-test-server-stop:
+	@$(PYTHON) e2e/admin-control/server.py --bindir "$(ADMIN_TEST_BIN)" --stop

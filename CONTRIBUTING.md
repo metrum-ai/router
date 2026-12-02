@@ -93,3 +93,5 @@ gets its own database on a private socket, including the tagged policy tests
 and the migration tests that require named disposable databases. Missing or
 skipped expected cases fail the job. The summary
 identifies jobs that still require hosted CI.
+
+Run `make admin-e2e` and `make admin-e2e FULL=1` for changes to the admin API or routerctl. The suite uses SQLite, the shipped CLI, and a local mock provider. For manual checks, run `make admin-test-server`. The existing browser reports suite runs with `make admin-ui-e2e`.

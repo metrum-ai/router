@@ -540,3 +540,9 @@ Run `metrum-ai-routerctl callers update --file caller-patch.json --if-match '"re
 ## Delete a retired caller
 
 After revocation, send `DELETE /admin/v1/callers/{id}` with the reviewed revision in `If-Match` and a stable `Idempotency-Key`. The operator needs the `delete` action on `admin:callers` in the stored caller domain. An active or contained caller returns 409. Success returns the caller ID, new revision and set ID. Only the active directory changes. Prior configuration sets, usage history and audit events retain their records. To retry through the CLI, repeat `metrum-ai-routerctl callers delete --if-match '"rev-N"' --idempotency-key KEY CALLER_ID` with the original revision and key.
+
+## Local admin test instance
+
+Run `make admin-test-server` for a disposable SQLite router with a loopback mock provider. The command prints the serving URL, admin URL, and private operator credential file path. Supply the path to routerctl with `--admin-key-file`. Stop the instance with Ctrl-C or run `make admin-test-server-stop` from the same checkout. Shutdown removes the instance configuration, generated credentials and both databases.
+
+Run `make admin-e2e` for the minimal configuration and `make admin-e2e FULL=1` with API-issued key authentication and explicit TLS client-auth defaulting. Each run builds the shipped binaries, exports the production operation inventory and starts a fresh router. Missing operations, unexpected failures and unexpected passes fail the suite. Entries marked XFAIL identify outstanding issue #1404 behavior. These entries do not establish successful operation coverage.
