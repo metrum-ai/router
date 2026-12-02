@@ -407,3 +407,5 @@ connection flags also select online mode. Output labels the source as
 `admin-api` or `local-file`. Online lists contain the corresponding API rows.
 Use `--offline` or an explicit `--config FILE` to inspect YAML. An online
 authorization or network failure returns an error.
+
+Security doctor stores unchecked findings as `not checked` with informational severity. Repeated check identifiers retain the worst result. The existing latest-report row needs no migration. Use `--target` for the serving listener and `--router-url` for admin submission.
