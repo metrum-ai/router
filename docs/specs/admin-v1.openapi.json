@@ -5946,6 +5946,17 @@
     "/admin/v1/containment": {
       "get": {
         "operationId": "getAdminContainmentStatus",
+        "parameters": [
+          {
+            "description": "caller identifier",
+            "in": "query",
+            "name": "caller_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -9598,7 +9609,7 @@
             "$ref": "#/components/responses/Problem"
           }
         },
-        "summary": "Cache",
+        "summary": "Summarize cache activity by cache result and model group",
         "tags": [
           "reports"
         ],
@@ -12213,7 +12224,7 @@
             "$ref": "#/components/responses/Problem"
           }
         },
-        "summary": "Traffic tuning advisor",
+        "summary": "List traffic tuning recommendations by severity",
         "tags": [
           "reports"
         ],
@@ -12305,7 +12316,7 @@
             "$ref": "#/components/responses/Problem"
           }
         },
-        "summary": "Upstream failures",
+        "summary": "List upstream failures ordered by error volume",
         "tags": [
           "reports"
         ],

@@ -475,16 +475,19 @@ func TestAdminV1ExtraChecksDocumentedCondition(t *testing.T) {
 }
 
 func TestAdminConsoleReportInventory(t *testing.T) {
-	routes := make(map[string]bool)
+	byID := map[string]Operation{}
 	for _, op := range AdminV1Operations() {
-		routes[op.Method+" "+op.LegacyPath] = true
+		byID[op.ID] = op
 	}
-	for _, report := range adminScalarReports {
-		if !routes["GET /admin/reports/api/"+report.Report] {
-			t.Errorf("missing versioned report %s", report.Report)
+	for _, route := range consoleReportRoutes {
+		op, ok := byID[route.operation]
+		if !ok || op.Method != route.method || (op.Adapter == "reports" && op.LegacyPath != "/admin/reports"+route.path) {
+			t.Errorf("console route %s %s lacks versioned operation", route.method, route.path)
 		}
 	}
-	if !routes["GET /admin/reports/api/security/containment-status"] {
-		t.Error("missing containment status")
+	for _, spec := range adminScalarReports {
+		if op, ok := byID[spec.OperationID]; !ok || op.LegacyPath != "/admin/reports/api/"+spec.Report {
+			t.Errorf("missing scalar %s", spec.Report)
+		}
 	}
 }

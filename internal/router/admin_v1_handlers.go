@@ -74,9 +74,14 @@ func AdminV1ReportsHandlers(registry *AdminV1Registry, handler http.HandlerFunc)
 			rewritten := r.Clone(r.Context())
 			path := legacyPath
 			for _, name := range adminPathParameterNames(legacyPath) {
-				path = strings.ReplaceAll(path, "{"+name+"}", r.PathValue(name))
+				path = strings.ReplaceAll(path, "{"+name+"}", url.PathEscape(r.PathValue(name)))
 			}
-			rewritten.URL = &url.URL{Path: path, RawQuery: r.URL.RawQuery, ForceQuery: r.URL.ForceQuery}
+			decoded, err := url.PathUnescape(path)
+			if err != nil {
+				http.Error(w, "invalid report path", http.StatusBadRequest)
+				return
+			}
+			rewritten.URL = &url.URL{Path: decoded, RawPath: path, RawQuery: r.URL.RawQuery, ForceQuery: r.URL.ForceQuery}
 			handler(w, rewritten)
 		}
 	}
