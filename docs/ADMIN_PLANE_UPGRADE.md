@@ -385,6 +385,10 @@ Remove `admin.legacy_routes_on_serving_port` and `admin.legacy_sunset` from conf
 key causes config loading to fail with a migration message. `/admin/reports/*` and `/admin/auth/*`
 remain on the serving port.
 
+Existing v5.0.0 configuration files and stored configuration sets can omit
+`admin.tls.client_auth`. Online edits apply the same defaults as startup.
+No schema migration or manual configuration change is required.
+
 Control-plane backups created by v5.0.x retain their original digest format.
 For a stopped, migrated recovery target, use `routerctl control-plane restore
 --offline --config bootstrap.yaml --in backup.json`. The bootstrap selects

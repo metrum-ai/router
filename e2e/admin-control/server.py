@@ -132,6 +132,14 @@ def instance(bindir, full=False):
         cfg["project_memberships"].append({"user_id": "tester", "project": "retiring", "environment": "dev",
                                            "role": "developer", "status": "active"})
         cfg["providers"]["retiring"] = cfg["providers"]["mock"].copy()
+        webhook = root/"webhook.key"
+        webhook.touch(mode=0o600)
+        webhook.write_text(secrets.token_hex(32))
+        env["ADMIN_TEST_WEBHOOK"] = webhook.read_text()
+        cfg["server"]["config_source"] = {"mode": "database", "driver": "sqlite", "runtime_scope": "prod",
+                                          "path": str(db)}
+        cfg["server"]["containment_webhook"] = {"enabled": True, "secret_env": "ADMIN_TEST_WEBHOOK"}
+        cfg["server"]["admin_auth"]["authorization"]["policy"].append("p, role:containment, *, admin:containment, contain")
         config = root / "config.yaml"
         config.write_text(json.dumps(cfg))
         migrate(bindir, root, env, "router-config", db)

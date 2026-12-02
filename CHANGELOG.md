@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Database-backed admin edits apply startup configuration defaults during validation. Existing minimal configurations can omit admin TLS client authentication.
 - Routerctl verifies control-plane backups with the server’s v1 digest and supports audited offline recovery into stopped, clean stores.
 
 - Preserve issued honeytoken labels and planting times in caller inventory across configuration writes.
