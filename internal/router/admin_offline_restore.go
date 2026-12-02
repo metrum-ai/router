@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"os/user"
 	"runtime"
 	"strings"
 
@@ -83,7 +84,18 @@ func RestoreControlPlaneOffline(ctx context.Context, configPath string, raw []by
 		return errors.New("open restore target usage database")
 	}
 	defer closeUsage()
-	audit := AdminAuditRecord{OperationID: "restoreControlPlaneOffline", PrincipalSubject: "local-operator",
+	if usage.db.Dialector.Name() == "postgres" {
+		unlock, err := acquirePostgresRuntimeLock(usage.db, false, 2)
+		if err != nil {
+			return errors.New("offline restore needs exclusive access to the usage store")
+		}
+		defer unlock()
+	}
+	subject := "local-operator"
+	if current, err := user.Current(); err == nil && current.Username != "" {
+		subject += ":" + adminAuditFieldValue(current.Username)
+	}
+	audit := AdminAuditRecord{OperationID: "restoreControlPlaneOffline", PrincipalSubject: subject,
 		PrincipalKind: "offline", Domain: AdminGlobalDomain, Object: "admin:restore", Action: "write",
 		RuntimeScope: cfg.Server.ConfigSource.RuntimeScope, Outcome: "committed", ReasonCode: reason,
 		RequestHash: auditBundleDigest(bundle.SHA256)}

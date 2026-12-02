@@ -390,3 +390,5 @@ For a stopped, migrated recovery target, use `routerctl control-plane restore
 --offline --config bootstrap.yaml --in backup.json`. The bootstrap selects
 both stores. The default audit reason is `disaster-recovery`. Supply a different
 short reason with `--reason`. Start the instance normally after recovery.
+
+Offline restore acquires exclusive runtime locks on both databases. The configuration store commits first and the usage store commits second. A failure or interruption between the commits leaves a partially restored target. Keep the instance stopped, re-create and re-migrate both target stores, then retry with the verified bundle.
