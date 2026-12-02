@@ -269,9 +269,16 @@ usageByCaller usageByKey getAdminReportVersion exportAdminAudit
                 (1, "control-plane backup integrity check failed"))
         command("saveAdminSecurityPostureReport", ["doctor", "--security", "--config", root/"config.yaml",
                 "--target", serving, "--report-latest", *flags], accepted=(0, 1))
-        latest = json.loads(resource("getAdminSecurityPostureReport"))
-        assert any(f["status"] == "not checked" for f in latest["findings"])
-        assert all(set(f) == {"check", "severity", "status"} for f in latest["findings"])
+        try:
+            latest = json.loads(resource("getAdminSecurityPostureReport"))
+            findings = latest["findings"]
+            valid = any(f["status"] == "not checked" for f in findings) and all(
+                set(f) == {"check", "severity", "status"} for f in findings)
+        except (ValueError, TypeError, KeyError):
+            valid = False
+        if not valid:
+            results["getAdminSecurityPostureReport"] = "FAIL"
+            print("FAIL getAdminSecurityPostureReport unexpected findings")
         command("issuePreparedHoneytoken", ["honeytoken", "issue", "--label", "local-test", "--owner-user",
                 "tester", "--project", "demo", "--env", "canary", "--token-out", root/"honey.key", *flags])
         exported = json.loads(resource("exportAdminAudit"))
