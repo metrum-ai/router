@@ -432,6 +432,9 @@ func TestAdminV1SingleDecisionPoint(t *testing.T) {
 		target = strings.ReplaceAll(target, "{environment}", "env-1")
 		target = strings.ReplaceAll(target, "{user_id}", "alice")
 		target = strings.ReplaceAll(target, "{target_id...}", "prov/model")
+		if op.ID == "getAdminContainmentStatus" {
+			target += "?caller_id=test"
+		}
 		if op.ID == "getAdminReportRequestEvidence" {
 			target += "?request_id=req-1"
 		}
@@ -1110,8 +1113,8 @@ func TestAdminV1ReportsAdapterReusesLegacyBranch(t *testing.T) {
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 	}
 	reports := AdminV1ReportsHandlers(registry, reportsHandler)
-	if len(reports) != 34 {
-		t.Fatalf("bound %d reports operations, want 34", len(reports))
+	if want := countReportOperations(registry); len(reports) != want {
+		t.Fatalf("bound %d reports, want %d", len(reports), want)
 	}
 	extra := map[string]http.HandlerFunc{}
 	for key, handler := range reports {
@@ -1126,6 +1129,9 @@ func TestAdminV1ReportsAdapterReusesLegacyBranch(t *testing.T) {
 			continue
 		}
 		target := strings.ReplaceAll(op.Path, "{request_id}", "req-1")
+		if op.ID == "getAdminContainmentStatus" {
+			target += "?caller_id=test"
+		}
 		if op.ID == "getAdminReportRequestEvidence" {
 			target += "?request_id=req-1"
 		}
@@ -1148,7 +1154,7 @@ func TestAdminV1ReportsAdapterReusesLegacyBranch(t *testing.T) {
 	expectations := map[string]bool{}
 	for _, op := range registry.Operations() {
 		if op.Adapter == "reports" {
-			expectations[op.LegacyPath] = true
+			expectations[strings.ReplaceAll(op.LegacyPath, "{request_id}", "req-1")] = true
 		}
 	}
 	for _, path := range seenPaths {
@@ -1471,6 +1477,9 @@ func TestAdminV1ReportsDecideThroughAuthorize(t *testing.T) {
 		}
 		reportOps++
 		target := strings.ReplaceAll(op.Path, "{request_id}", "req-1")
+		if op.ID == "getAdminContainmentStatus" {
+			target += "?caller_id=test"
+		}
 		if op.ID == "getAdminReportRequestEvidence" {
 			target += "?request_id=req-1"
 		}
@@ -1527,8 +1536,8 @@ func TestAdminV1ReportsDecideThroughAuthorize(t *testing.T) {
 			}
 		}
 	}
-	if reportOps != 34 {
-		t.Fatalf("exercised %d reports operations, want 34", reportOps)
+	if want := countReportOperations(registry); reportOps != want {
+		t.Fatalf("exercised %d reports, want %d", reportOps, want)
 	}
 }
 
@@ -2043,4 +2052,14 @@ func TestAdminV1EffectiveQuotaReadsAgree(t *testing.T) {
 		policy.Origins["month.tokens"] != (QuotaOrigin{Source: "key", Scope: "alice"}) {
 		t.Fatalf("incorrect effective quota: %+v", policy)
 	}
+}
+
+func countReportOperations(registry *AdminV1Registry) int {
+	count := 0
+	for _, op := range registry.Operations() {
+		if op.Adapter == "reports" {
+			count++
+		}
+	}
+	return count
 }
