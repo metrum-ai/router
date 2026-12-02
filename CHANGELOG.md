@@ -1867,3 +1867,5 @@ Negative and partial results are published as such, not dropped.
 [2.0.0]: https://github.com/metrum-ai/router/compare/v1.4.4...v2.0.0
 
 Security doctor can submit summaries containing unchecked probes.
+
+Versioned admin operations now commit scoped success receipts under the existing audit retention.
