@@ -514,3 +514,21 @@ func TestPublishedAdminOperationsMatchProduction(t *testing.T) {
 		t.Errorf("published operation absent from production: %s", id)
 	}
 }
+
+func TestAdminConsoleReportInventory(t *testing.T) {
+	byID := map[string]Operation{}
+	for _, op := range AdminV1Operations() {
+		byID[op.ID] = op
+	}
+	for _, route := range consoleReportRoutes {
+		op, ok := byID[route.operation]
+		if !ok || op.Method != route.method || (op.Adapter == "reports" && op.LegacyPath != "/admin/reports"+route.path) {
+			t.Errorf("console route %s %s lacks versioned operation", route.method, route.path)
+		}
+	}
+	for _, spec := range adminScalarReports {
+		if op, ok := byID[spec.OperationID]; !ok || op.LegacyPath != "/admin/reports/api/"+spec.Report {
+			t.Errorf("missing scalar %s", spec.Report)
+		}
+	}
+}
