@@ -128,17 +128,21 @@ func controlPlaneCommand(args []string) {
 	mode := args[0]
 	fs, api := addAdminAPIFlags("control-plane " + mode)
 	file := ""
+	var offline bool
+	var configPath, reason string
 	if mode == "backup" {
 		fs.StringVar(&file, "out", "", "new mode-0600 file for the control-plane backup")
 	} else {
 		fs.StringVar(&file, "in", "", "control-plane backup bundle file")
+		fs.BoolVar(&offline, "offline", false, "restore directly into a stopped instance")
+		fs.StringVar(&configPath, "config", "", "target instance bootstrap configuration")
+		fs.StringVar(&reason, "reason", "disaster-recovery", "short audit reason code")
 	}
 	timeout := fs.Duration("timeout", 3*time.Minute, "maximum wait for the asynchronous operation")
 	fs.Parse(args[1:])
 	if fs.NArg() != 0 || strings.TrimSpace(file) == "" {
 		die("control-plane %s requires --%s FILE", mode, map[string]string{"backup": "out", "restore": "in"}[mode])
 	}
-	client := mustAdminAPIClient(api)
 	var payload any
 	if mode == "restore" {
 		info, err := os.Stat(file)
@@ -152,12 +156,25 @@ func controlPlaneCommand(args []string) {
 		if len(raw) > 32<<20 {
 			die("backup input must be a readable file no larger than 32 MiB")
 		}
-		decoder := json.NewDecoder(bytes.NewReader(raw))
-		decoder.UseNumber()
-		if err := decoder.Decode(&payload); err != nil {
-			die("backup input is not valid JSON")
+		if err := router.VerifyControlPlaneBackup(raw); err != nil {
+			die("control-plane backup integrity check failed")
 		}
+		if offline {
+			if configPath == "" || flagProvided(fs, "router-url") || flagProvided(fs, "admin-key-file") || flagProvided(fs, "socket") {
+				die("offline restore requires --config and local instance access")
+			}
+			if err := router.RestoreControlPlaneOffline(context.Background(), configPath, raw, reason); err != nil {
+				die("offline restore: %v", err)
+			}
+			fmt.Println("control-plane restore completed")
+			return
+		}
+		if configPath != "" || flagProvided(fs, "reason") {
+			die("--config and --reason apply only to --offline restore")
+		}
+		payload = json.RawMessage(raw)
 	}
+	client := mustAdminAPIClient(api)
 	path := "/admin/v1/control-plane/backups"
 	if mode == "restore" {
 		path = "/admin/v1/control-plane/restores"
@@ -222,7 +239,7 @@ func controlPlaneCommand(args []string) {
 		if err := json.Unmarshal(body, &downloaded); err != nil || len(downloaded.Bundle) == 0 {
 			die("control-plane backup response is invalid")
 		}
-		if err := verifyControlPlaneBackupDigest(downloaded.Bundle); err != nil {
+		if err := router.VerifyControlPlaneBackup(downloaded.Bundle); err != nil {
 			die("control-plane backup integrity check failed")
 		}
 		fileHandle, err := os.OpenFile(file, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
@@ -239,29 +256,6 @@ func controlPlaneCommand(args []string) {
 	} else {
 		fmt.Printf("control-plane restore completed (operation %s)\n", accepted.Operation.ID)
 	}
-}
-
-func verifyControlPlaneBackupDigest(raw []byte) error {
-	var bundle map[string]any
-	decoder := json.NewDecoder(bytes.NewReader(raw))
-	decoder.UseNumber()
-	if err := decoder.Decode(&bundle); err != nil {
-		return err
-	}
-	digest, ok := bundle["sha256"].(string)
-	if !ok || len(digest) != sha256.Size*2 {
-		return errors.New("backup digest is missing")
-	}
-	bundle["sha256"] = ""
-	canonical, err := json.Marshal(bundle)
-	if err != nil {
-		return err
-	}
-	actual := sha256.Sum256(canonical)
-	if hex.EncodeToString(actual[:]) != digest {
-		return errors.New("backup digest mismatch")
-	}
-	return nil
 }
 
 // adminResourceCommand exposes the versioned resource API to operators without
@@ -1172,9 +1166,11 @@ func callersCommand(args []string) {
 		}
 		fmt.Println(string(body))
 	case "list":
-		fs := flag.NewFlagSet("callers list", flag.ExitOnError)
-		path := routerConfigFlag(fs, "router configuration path")
-		fs.Parse(args[1:])
+		path, online := readAdminSource("callers list", args[1:])
+		if online != nil {
+			writeOnlineAdminList(online, "callers", "callers", "metrum.ai/smartrouter-caller-list/v2")
+			return
+		}
 		cfg := loadConfigRaw(*path)
 		rows := make([]map[string]any, 0, len(cfg.Callers))
 		for _, caller := range cfg.Callers {
@@ -1184,7 +1180,7 @@ func callersCommand(args []string) {
 			})
 		}
 		sort.Slice(rows, func(i, j int) bool { return rows[i]["id"].(string) < rows[j]["id"].(string) })
-		writeJSON(map[string]any{"schema": "metrum.ai/smartrouter-caller-list/v1", "data": rows})
+		writeJSON(map[string]any{"schema": "metrum.ai/smartrouter-caller-list/v1", "source": "local-file", "data": rows})
 	case "generate":
 		fs := flag.NewFlagSet("callers generate", flag.ExitOnError)
 		owner := fs.String("owner-user", "", "caller owner user id")
@@ -1536,9 +1532,11 @@ func providersCommand(args []string) {
 	}
 	switch args[0] {
 	case "list":
-		fs := flag.NewFlagSet("providers list", flag.ExitOnError)
-		path := routerConfigFlag(fs, "router configuration path")
-		fs.Parse(args[1:])
+		path, online := readAdminSource("providers list", args[1:])
+		if online != nil {
+			writeOnlineAdminList(online, "providers", "providers", "metrum.ai/smartrouter-provider-list/v2")
+			return
+		}
 		cfg := loadConfigRaw(*path)
 		rows := make([]map[string]any, 0, len(cfg.Provider))
 		for name, provider := range cfg.Provider {
@@ -1548,7 +1546,7 @@ func providersCommand(args []string) {
 			})
 		}
 		sort.Slice(rows, func(i, j int) bool { return rows[i]["name"].(string) < rows[j]["name"].(string) })
-		writeJSON(map[string]any{"schema": "metrum.ai/smartrouter-provider-list/v1", "data": rows})
+		writeJSON(map[string]any{"schema": "metrum.ai/smartrouter-provider-list/v1", "source": "local-file", "data": rows})
 	case "upsert":
 		fs := flag.NewFlagSet("providers upsert", flag.ExitOnError)
 		path := routerConfigFlag(fs, "router configuration path")
@@ -1627,16 +1625,18 @@ func modelsCommand(args []string) {
 	}
 	switch args[0] {
 	case "list":
-		fs := flag.NewFlagSet("models list", flag.ExitOnError)
-		path := routerConfigFlag(fs, "router configuration path")
-		fs.Parse(args[1:])
+		path, online := readAdminSource("models list", args[1:])
+		if online != nil {
+			writeOnlineAdminList(online, "config/groups", "groups", "metrum.ai/smartrouter-model-list/v2")
+			return
+		}
 		cfg := loadConfigRaw(*path)
 		groups := make([]map[string]any, 0, len(cfg.Models))
 		for name, group := range cfg.Models {
 			groups = append(groups, map[string]any{"name": name, "strategy": group.Strategy, "target_count": len(group.Targets)})
 		}
 		sort.Slice(groups, func(i, j int) bool { return groups[i]["name"].(string) < groups[j]["name"].(string) })
-		writeJSON(map[string]any{"schema": "metrum.ai/smartrouter-model-list/v1", "data": groups})
+		writeJSON(map[string]any{"schema": "metrum.ai/smartrouter-model-list/v1", "source": "local-file", "data": groups})
 	case "upsert-group", "set-targets":
 		fs := flag.NewFlagSet("models upsert-group", flag.ExitOnError)
 		path := routerConfigFlag(fs, "router configuration path")
@@ -1666,12 +1666,60 @@ func modelsCommand(args []string) {
 	}
 }
 
-func statusCommand(args []string) {
-	fs := flag.NewFlagSet("status", flag.ExitOnError)
+func readAdminSource(name string, args []string) (*string, *smartrouterctl.AdminAPIClient) {
+	fs, api := addAdminAPIFlags(name)
 	path := routerConfigFlag(fs, "router configuration path")
+	offline := fs.Bool("offline", false, "read local configuration")
 	fs.Parse(args)
+	if fs.NArg() != 0 {
+		die("unexpected arguments for %s", name)
+	}
+	explicitOnline := flagProvided(fs, "router-url") || flagProvided(fs, "socket") || flagProvided(fs, "admin-key-file")
+	if *offline || flagProvided(fs, "config") {
+		if explicitOnline {
+			die("choose local or online configuration")
+		}
+		return path, nil
+	}
+	if explicitOnline || (os.Getenv("ROUTER_URL") != "" && (os.Getenv("ROUTER_ADMIN_KEY_FILE") != "" || os.Getenv("ROUTER_ADMIN_KEY") != "")) {
+		return path, mustAdminAPIClient(api)
+	}
+	if os.Getenv("ROUTER_URL") != "" {
+		fmt.Fprintln(os.Stderr, "ROUTER_URL is set without an admin credential; reading local configuration")
+	}
+	return path, nil
+}
+
+func readOnlineAdminDocument(client *smartrouterctl.AdminAPIClient, path string) map[string]json.RawMessage {
+	response, _, err := client.Do(http.MethodGet, "/admin/v1/"+path, nil, nil)
+	if err != nil {
+		dieAdmin(err)
+	}
+	var doc map[string]json.RawMessage
+	if json.Unmarshal(response, &doc) != nil || doc == nil {
+		die("invalid admin response")
+	}
+	return doc
+}
+
+func writeOnlineAdminList(client *smartrouterctl.AdminAPIClient, path, field, schema string) {
+	doc := readOnlineAdminDocument(client, path)
+	rows := doc[field]
+	if len(rows) == 0 {
+		die("admin response missing list")
+	}
+	writeJSON(map[string]any{"schema": schema, "source": "admin-api", "data": rows})
+}
+
+func statusCommand(args []string) {
+	path, online := readAdminSource("status", args)
+	if online != nil {
+		status := readOnlineAdminDocument(online, "config/status")
+		writeJSON(map[string]any{"schema": "metrum.ai/smartrouter-customer-status/v2", "authority": "active-admin-api", "source": "admin-api", "config": status})
+		return
+	}
 	cfg := loadConfig(*path)
-	writeJSON(map[string]any{"schema": "metrum.ai/smartrouter-customer-status/v1", "config": configSummary(cfg), "authority": "local-file-owned"})
+	writeJSON(map[string]any{"schema": "metrum.ai/smartrouter-customer-status/v1", "config": configSummary(cfg), "authority": "local-file-owned", "source": "local-file"})
 }
 
 func usageCommand(args []string) {

@@ -133,11 +133,22 @@ func submitSecurityDoctorReport(routerURL, adminKeyFile, socketPath string, repo
 		Schema: "metrum.ai/router-security-posture-summary/v1", GeneratedAt: report.Generated,
 		Outcome: "pass", Findings: make([]router.SecurityPostureReportCheck, 0, len(report.Findings)),
 	}
+	positions := make(map[string]int)
+	rank := map[string]int{"pass": 0, "not checked": 1, "warn": 2, "fail": 3}
 	for _, finding := range report.Findings {
 		if finding.Check == "explicitly-unlimited-callers" {
 			continue // The server projects its current authorized keys on GET.
 		}
-		latest.Findings = append(latest.Findings, router.SecurityPostureReportCheck{Check: finding.Check, Status: finding.Status, Severity: finding.Severity})
+		check := router.SecurityPostureReportCheck{Check: finding.Check, Status: finding.Status, Severity: finding.Severity}
+		if index, ok := positions[finding.Check]; ok {
+			if rank[finding.Status] <= rank[latest.Findings[index].Status] {
+				continue
+			}
+			latest.Findings[index] = check
+		} else {
+			positions[finding.Check] = len(latest.Findings)
+			latest.Findings = append(latest.Findings, check)
+		}
 		if finding.Status == "fail" {
 			latest.Outcome = "fail"
 		} else if finding.Status == "warn" && latest.Outcome == "pass" {
@@ -593,6 +604,9 @@ func doctorPass(check, detail string) securityDoctorFinding {
 }
 
 func doctorFinding(check, status, detail, fix string) securityDoctorFinding {
+	if status == "pass" {
+		return doctorPass(check, detail)
+	}
 	severity := "high"
 	if status == "warn" {
 		severity = "medium"
