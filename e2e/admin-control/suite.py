@@ -141,6 +141,9 @@ usageByCaller usageByKey getAdminReportVersion exportAdminAudit
                                 break
                             time.sleep(0.05)
                     resource("getAdminReportRequest", request_id=request_id, known=(11, "admin API 404"))
+                    for case in ["getAdminReportRequestEvidence", "exportAdminSecurityIncidentJSON",
+                                 "exportAdminSecurityIncidentMarkdown"]:
+                        resource(case, query="request_id="+request_id)
                     resource("labelTrainingOutcome", {"version": "router-outcome-v1", "task_hash": "0"*64,
                              "quality": 1, "backend": "acme-support-v1"}, request_id=request_id)
                     resource("deleteContentCapture", request_id=request_id)
@@ -157,7 +160,7 @@ usageByCaller usageByKey getAdminReportVersion exportAdminAudit
             resource("updateCallerQuota", {"quota": {"day": {"requests": 10}}}, id=cid)
             verify("updateCallerQuota", lambda: read("getCallerQuota", id=cid)["quota"]["day"]["requests"] == 10)
             command("generic PATCH", ["admin-resource", "PATCH", *flags, "--path", "/admin/v1/callers/"+cid,
-                                      "--body", patch.read_text()], (2, "unsupported admin-resource method"))
+                                      "--body", patch.read_text()])
             webhook_path = operations["containCallerWebhook"]["Path"]
             body = json.dumps({"caller_id": cid, "action": "suspend", "reason": "local-test"})
             command("unsigned webhook rejected", ["admin-resource", "POST", "--path", webhook_path,
@@ -177,6 +180,10 @@ usageByCaller usageByKey getAdminReportVersion exportAdminAudit
                 results["containCallerWebhook"] = "FAIL"
             verify("containCallerWebhook", lambda: caller_state()["status"] == "suspended")
             print(results["containCallerWebhook"], "containCallerWebhook")
+            resource("containCaller", {"caller_id": cid, "action": "resume", "reason": "local-test"})
+            command("CLI signed webhook", ["admin-resource", "POST", "--path", webhook_path,
+                    "--body", body, *flags, "--webhook-secret-file", root/"webhook.key"])
+            verify("CLI signed webhook", lambda: caller_state()["status"] == "suspended")
             for action in ["resume", "suspend", "resume"]:
                 resource("containCaller", {"caller_id": cid, "action": action, "reason": "local-test"})
                 verify("containCaller", lambda: caller_state()["status"] == ("active" if action == "resume" else "suspended"))
@@ -314,9 +321,6 @@ usageByCaller usageByKey getAdminReportVersion exportAdminAudit
                  "test_from": "2022-01-01T00:00:00Z", "to": "2023-01-01T00:00:00Z",
                  "teacher_terms_decision": {"decision":"local fixture","training_outputs_allowed":"true"},
                  "task_source": {"license":"synthetic"}})
-        for case in ["getAdminReportRequestEvidence", "exportAdminSecurityIncidentJSON",
-                     "exportAdminSecurityIncidentMarkdown"]:
-            resource(case, query="request_id=local", known=(2, "flag provided but not defined: -query"))
         reference = json.loads(resource("getConfigStatus"))
         command("CLI backup", ["control-plane", "backup", *flags, "--out", root / "backup.json"])
         command("saveAdminSecurityPostureReport", ["doctor", "--security", "--config", root/"config.yaml",
@@ -325,6 +329,12 @@ usageByCaller usageByKey getAdminReportVersion exportAdminAudit
         command("issuePreparedHoneytoken", ["honeytoken", "issue", "--label", "local-test", "--owner-user",
                 "tester", "--project", "demo", "--env", "canary", "--token-out", root/"honey.key", *flags])
         exported = json.loads(resource("exportAdminAudit"))
+        page_args = ["admin-resource", "GET", "--path", "/admin/v1/audit-events/export", *flags, "--query", "limit=3"]
+        first_page = json.loads(command("audit cursor", [*page_args, "--page-info"]))
+        pages = command("paged audit export", [*page_args, "--all"])
+        documents = [json.loads(line) for line in pages.splitlines()]
+        if not first_page.get("next_cursor") or len(documents) < 2 or documents[-1].get("has_more"):
+            results["paged audit export"] = "FAIL"
         oldest = next((row for row in exported["items"] if row["source"] == "usage"), None)
         if oldest:
             resource("deleteAdminAuditEvent", event_id=oldest["event_id"])
