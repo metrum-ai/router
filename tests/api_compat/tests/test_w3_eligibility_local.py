@@ -128,6 +128,7 @@ callers:
     handle = spawn_router(router, work / 'flag-off', flag_off)
     try:
         status, body = post(payload, chat=True)
+        # internal/router/routing_error_cause.go maps unsupported dialects to this error, covered by internal/router/service_test.go.
         assert status == 400, (status, body)
         assert body['error']['type'] == 'invalid_request_error', body
         assert body['error']['code'] == 'unsupported_endpoint_for_model', body
