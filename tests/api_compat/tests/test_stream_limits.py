@@ -263,13 +263,13 @@ def race_build(tmp_path_factory):
 
 
 @pytest.fixture(scope="module")
-def race_router(race_build, tmp_path_factory, limit_upstream_url):
+def race_router(router, race_build, tmp_path_factory, limit_upstream_url):
     rc = race_build["process"].wait(timeout=600)
     assert rc == 0, race_build["log"].read_text()[-4000:]
     work = tmp_path_factory.mktemp("stream-race")
     race_log = work / "race"
     handle = spawn_router(
-        {"work": race_build["dir"]},
+        {**router, "work": race_build["dir"]},
         work,
         _limits_config(work, limit_upstream_url),
         env={"GORACE": f"halt_on_error=1 log_path={race_log}"},
