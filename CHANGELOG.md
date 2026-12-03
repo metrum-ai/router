@@ -6,6 +6,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## v5.1.0
+
+Read the [upgrade notes](docs/UPGRADE-v5.1.0.md) before replacing a v5.0.0 binary.
+
 ### Added
 
 - The versioned admin API now includes all console scalar reports and caller containment status.
@@ -14,6 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Database-backed admins can delete disabled caller records with a scoped delete grant. Previous revisions and audit history remain available.
 - Database-backed admins can edit caller model groups, rate limits and descriptive labels through `updateCaller` and `routerctl callers update`.
+
+- Successful admin operations, including reads and idempotent replays, write an audit receipt before the response. Receipt storage follows audit retention. A receipt failure returns HTTP 503.
 
 ### Removed
 
@@ -36,6 +42,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Serving storage, Unix sockets and TLS material now resolve from the instance config directory or `server.data_dir`, including on database refresh.
 - Resolve caller quotas from global, project, environment and caller settings, with per-limit source information.
+
+- Startup rejects callers without an effective quota. Review and apply an explicit policy with `routerctl config migrate --quota-defaults`.
+- Containment status returns HTTP 404 for an out-of-scope caller, matching an unknown caller.
 
 ## [5.0.0] - 2026-11-18
 
