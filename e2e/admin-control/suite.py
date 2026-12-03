@@ -74,6 +74,37 @@ def main():
                 argv.extend(["--query", query])
             return command(case, argv, known)
 
+        def wait_for_lookup_reports(request_id):
+            deadline = time.monotonic() + 12
+
+            def probe(path, query=None, allow_missing=False):
+                args = [bindir / "metrum-ai-routerctl", "admin-resource", "GET", "--path", path, *flags]
+                if query:
+                    args.extend(["--query", query])
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise AssertionError("lookup report readiness exceeded 12 seconds")
+                response = subprocess.run(args, cwd=root, env=env, capture_output=True, timeout=remaining)
+                if allow_missing and response.returncode and b"admin API 404 " in response.stderr:
+                    return None
+                response.check_returncode()
+                return json.loads(response.stdout)
+
+            detail_path = operations["getAdminReportRequest"]["Path"].format(request_id=request_id)
+            events_path = operations["listAdminSecurityEvents"]["Path"]
+            with sqlite3.connect(root/"usage.sqlite", timeout=0) as db:
+                while time.monotonic() < deadline:
+                    detail = probe(detail_path, allow_missing=True)
+                    events = probe(events_path, query="request_id="+request_id)
+                    captured = db.execute(
+                        "SELECT 1 FROM request_content_captures WHERE request_id = ? AND scope = 'request' LIMIT 1",
+                        (request_id,),
+                    ).fetchone()
+                    if detail is not None and captured and any(row["requestId"] == request_id for row in events["rows"]):
+                        return
+                    time.sleep(min(0.05, max(0, deadline - time.monotonic())))
+            raise AssertionError("lookup request detail, capture and security event were not visible within 12 seconds")
+
         def verify(case, read_back):
             if results.get(case) != "PASS":
                 return
@@ -147,13 +178,7 @@ usageByCaller usageByKey getAdminReportVersion exportAdminAudit
                     print("Fixture request returned HTTP", exc.code)
                     break
                 if tool == "lookup":
-                    with sqlite3.connect(root/"usage.sqlite") as db:
-                        for _ in range(240):
-                            row = db.execute("SELECT request_id FROM request_content_captures JOIN request_usage USING(request_id) WHERE scope='request' LIMIT 1").fetchone()
-                            if row:
-                                request_id = row[0]
-                                break
-                            time.sleep(0.05)
+                    wait_for_lookup_reports(request_id)
                     resource("getAdminReportRequest", request_id=request_id)
                     for case in ["getAdminReportRequestEvidence", "exportAdminSecurityIncidentJSON",
                                  "exportAdminSecurityIncidentMarkdown"]:
