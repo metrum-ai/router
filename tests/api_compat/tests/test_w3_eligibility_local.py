@@ -70,6 +70,7 @@ callers:
   - id: local
     token_hash: {"pbkdf2-sha3-512:i=10000:" + base64.urlsafe_b64encode(b"api-compat-w3-local").decode().rstrip("=") + ":" + base64.urlsafe_b64encode(hashlib.pbkdf2_hmac("sha3_512", token.encode(), b"api-compat-w3-local", 10000)).decode().rstrip("=")}
     token_id: {token_id}
+    quota: {{unlimited: true}}
     allow: [plain, think]
 '''
         path = work / 'config.yaml'
