@@ -5,7 +5,11 @@
 
 ## Prepare the instance
 
-Keep the verified v5.0.0 binaries, original configuration, service identity and recoverable copies of both databases. Stop writers before taking filesystem copies. Resolve relative paths as the service user. Serving storage, Unix sockets, TLS material and ACME caches now use the instance config directory or configured instance data directory. Check the security doctor for a former default ACME cache and make its existing certificates available at the configured location before restarting. Kubernetes operators supply their own image. The router ships binary archives.
+Keep the verified v5.0.0 binaries, original configuration, service identity and recoverable copies of both databases. Stop writers before taking filesystem copies. Resolve relative paths as the service user. Serving storage, Unix sockets, TLS material and ACME caches now use the instance config directory or configured instance data directory. Check the security doctor for a former default ACME cache and make its existing certificates available at the configured location before restarting.
+
+## Docker and Compose
+
+v5.1.0 removes the router Dockerfile and Compose files shipped in v5.0.0. If your deployment used those files, switch to the published binary archive for your platform. Kubernetes operators who need a container image must package the release binaries in their own image.
 
 ## Resolve quotas before restart
 
