@@ -74,7 +74,6 @@ jobs:
       - name: Run bounded nightly canary
         env:
           OPENAI_API_KEY: ${{ secrets.COMPAT_MATRIX_OPENAI_API_KEY }}
-          PARALLEL_LIVE_TOKEN: ${{ secrets.COMPAT_MATRIX_CALLER_TOKEN }}
         run: |
           set -euo pipefail
           mapfile -t prior < <(find artifacts/history -name run-report.json -type f -print | sort)
