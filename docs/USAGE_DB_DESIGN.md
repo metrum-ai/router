@@ -27,6 +27,9 @@ A full channel drops the new entry without delaying the response. Persistence is
 best effort, not a durable billing queue: process crashes can lose buffered rows;
 failed transactions are dropped rather than retried indefinitely. Quota settlement
 is independent of usage persistence. Reports/admin queries are eventually consistent.
+The incident export becomes available when the security events report lists a row
+for the requested ID. Seeing that ID in request usage or content capture alone
+does not establish that its security event has been persisted.
 
 SQLite opens with `_journal_mode=WAL&_busy_timeout=5000`; the glebarez driver
 also receives equivalent `_pragma=journal_mode(WAL)` and

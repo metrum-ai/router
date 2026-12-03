@@ -148,11 +148,17 @@ usageByCaller usageByKey getAdminReportVersion exportAdminAudit
                     break
                 if tool == "lookup":
                     with sqlite3.connect(root/"usage.sqlite") as db:
-                        for _ in range(240):
-                            row = db.execute("SELECT request_id FROM request_content_captures JOIN request_usage USING(request_id) WHERE scope='request' LIMIT 1").fetchone()
-                            if row:
-                                request_id = row[0]
-                                break
+                        # Reports are eventually consistent (docs/USAGE_DB_DESIGN.md).
+                        # The incident export needs a security event for this exact request.
+                        deadline = time.monotonic() + 12
+                        while not db.execute("""
+                            SELECT 1 FROM request_content_captures
+                            JOIN request_usage USING (request_id)
+                            JOIN security_access_events USING (request_id)
+                            WHERE request_id = ? AND scope = 'request' LIMIT 1
+                        """, (request_id,)).fetchone():
+                            if time.monotonic() >= deadline:
+                                raise AssertionError("lookup capture, usage and security event were not visible within 12 seconds")
                             time.sleep(0.05)
                     resource("getAdminReportRequest", request_id=request_id)
                     for case in ["getAdminReportRequestEvidence", "exportAdminSecurityIncidentJSON",
