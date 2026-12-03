@@ -28,9 +28,9 @@ def main():
     results = {}
     with instance(bindir, args.full) as (root, serving, url, key, env, router):
         flags = ["--router-url", url, "--admin-key-file", key]
-        def command(case, argv, known=None, expected_error=None, accepted=(0,), run_env=None, timeout=30):
+        def command(case, argv, known=None, expected_error=None, accepted=(0,), run_env=None):
             result = subprocess.run([bindir / "metrum-ai-routerctl", *argv], cwd=root,
-                                    capture_output=True, env=env if run_env is None else run_env, timeout=timeout)
+                                    capture_output=True, env=env if run_env is None else run_env, timeout=30)
             if expected_error:
                 status = "PASS" if result.returncode and expected_error.encode() in result.stderr else "FAIL"
                 print(status, case)
@@ -62,7 +62,7 @@ def main():
                 results[case] = "FAIL"
                 print("FAIL", case, "unexpected named command output")
 
-        def resource(case, body=None, known=None, query=None, revision=None, timeout=30, **params):
+        def resource(case, body=None, known=None, query=None, revision=None, **params):
             op = operations[case]
             path = op["Path"].format(**params)
             argv = ["admin-resource", op["Method"], "--path", path, *flags]
@@ -72,7 +72,38 @@ def main():
                 argv.extend(["--if-match", f'"rev-{revision}"'])
             if query:
                 argv.extend(["--query", query])
-            return command(case, argv, known, timeout=timeout)
+            return command(case, argv, known)
+
+        def wait_for_lookup_reports(request_id):
+            deadline = time.monotonic() + 12
+
+            def probe(path, query=None, allow_missing=False):
+                args = [bindir / "metrum-ai-routerctl", "admin-resource", "GET", "--path", path, *flags]
+                if query:
+                    args.extend(["--query", query])
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise AssertionError("lookup report readiness exceeded 12 seconds")
+                response = subprocess.run(args, cwd=root, env=env, capture_output=True, timeout=remaining)
+                if allow_missing and response.returncode and b"admin API 404 " in response.stderr:
+                    return None
+                response.check_returncode()
+                return json.loads(response.stdout)
+
+            detail_path = operations["getAdminReportRequest"]["Path"].format(request_id=request_id)
+            events_path = operations["listAdminSecurityEvents"]["Path"]
+            with sqlite3.connect(root/"usage.sqlite", timeout=0) as db:
+                while time.monotonic() < deadline:
+                    detail = probe(detail_path, allow_missing=True)
+                    events = probe(events_path, query="request_id="+request_id)
+                    captured = db.execute(
+                        "SELECT 1 FROM request_content_captures WHERE request_id = ? AND scope = 'request' LIMIT 1",
+                        (request_id,),
+                    ).fetchone()
+                    if detail is not None and captured and any(row["requestId"] == request_id for row in events["rows"]):
+                        return
+                    time.sleep(min(0.05, max(0, deadline - time.monotonic())))
+            raise AssertionError("lookup request detail, capture and security event were not visible within 12 seconds")
 
         def verify(case, read_back):
             if results.get(case) != "PASS":
@@ -147,15 +178,7 @@ usageByCaller usageByKey getAdminReportVersion exportAdminAudit
                     print("Fixture request returned HTTP", exc.code)
                     break
                 if tool == "lookup":
-                    # Once the security events report lists this request, its incident is exportable.
-                    deadline = time.monotonic() + 12
-                    while (remaining := deadline - time.monotonic()) > 0:
-                        report = read("listAdminSecurityEvents", query="request_id="+request_id, timeout=remaining)
-                        if any(row["requestId"] == request_id for row in report["rows"]):
-                            break
-                        time.sleep(min(0.05, max(0, deadline - time.monotonic())))
-                    else:
-                        raise AssertionError("security events report did not list the lookup request within 12 seconds")
+                    wait_for_lookup_reports(request_id)
                     resource("getAdminReportRequest", request_id=request_id)
                     for case in ["getAdminReportRequestEvidence", "exportAdminSecurityIncidentJSON",
                                  "exportAdminSecurityIncidentMarkdown"]:
