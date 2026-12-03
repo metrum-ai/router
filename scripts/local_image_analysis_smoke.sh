@@ -38,6 +38,7 @@ callers:
   - id: local-vlm-smoke
     token_hash: "$hash"
     token_id: "$token_id"
+    quota: {day: {requests: 100, tokens: 500000}}
     allow: [image-analysis-smoke-gpt54, image-analysis-smoke-grok45, image-analysis-smoke-claude46, image-analysis-smoke-minimax-m3]
 YAML
 go run -tags dev_no_license ./cmd/metrum-ai-router -config "$work/config.yaml" >"$work/router.log" 2>&1 & pid=$!
