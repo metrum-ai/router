@@ -6,36 +6,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
-### Added
+## v5.1.0
 
-- The versioned admin API now includes all console scalar reports and caller containment status.
+Read the [upgrade notes](docs/UPGRADE-v5.1.0.md) before replacing a v5.0.0 binary.
 
-- Routerctl admin-resource supports PATCH, encoded query parameters, cursor metadata, multi-page audit exports and signed containment requests.
+### Admin API and console
 
-- Database-backed admins can delete disabled caller records with a scoped delete grant. Previous revisions and audit history remain available.
-- Database-backed admins can edit caller model groups, rate limits and descriptive labels through `updateCaller` and `routerctl callers update`.
+- The versioned admin API exposes console scalar reports and caller containment status. A containment lookup returns HTTP 404 for both unknown and out-of-scope callers.
+- The published OpenAPI contract includes admin-key list, read, issue, rotate and revoke operations.
+- Database-backed caller edits support model groups, descriptive labels and explicit rate-limit removal. Operators with the scoped delete grant can remove a revoked caller while retaining previous revisions and audit history. Active or contained callers return HTTP 409.
+- Database-backed edits to minimal configurations apply startup defaults during validation. Omitting admin TLS client authentication no longer causes HTTP 422 or writes the inferred default into the stored configuration.
+- The console uses allow-listed report routes. Cache and throughput charts preserve measured values and leave missing observations blank.
 
-### Removed
+### Operator CLI and recovery
 
-- Removed unsupported router Docker and Compose build, packaging, and deployment tooling (#1212). Hardware reference configurations, sizing notes, and historical results remain available.
+- `routerctl admin-resource` supports PATCH, repeated URL-encoded `--query key=value` selectors and signed containment requests. JSON GET with `--page-info` includes cursor metadata. Audit export with `--all` follows cursors and writes one page per line.
+- Named caller, provider and model lists and customer status read the active admin API when configured. Online output uses v2 schemas. Use `--offline` for the local v1 schemas.
+- Control-plane backup verification uses the server’s v1 digest, including for v5.0.x bundles. Offline restore acquires exclusive locks on clean target stores and records the restore reason and digest.
+- Security doctor can submit its latest posture summary with `--report-latest` when the report includes informational findings. Doctor and scoped posture reads identify explicitly unlimited callers.
 
-### Fixed
+### Quotas and instance paths
 
-- Database-backed admin edits apply startup configuration defaults during validation. Existing minimal configurations can omit admin TLS client authentication.
-- Routerctl verifies control-plane backups with the server’s v1 digest and supports audited offline recovery into stopped, clean stores.
-- The admin OpenAPI document includes the managed-key lifecycle.
+- Startup rejects callers without an effective quota. Use `routerctl config migrate --quota-defaults` to preview and apply an explicit policy before restart. Examples supply finite defaults. Scoped reads expose effective limits and their global, project, environment or caller source.
+- Relative serving storage, Unix sockets and TLS paths resolve from the instance config directory or `server.data_dir`, including after database refresh. Serving and admin ACME caches use the instance base. Security doctor flags an existing cache at the former default.
 
-- Preserve issued honeytoken labels and planting times in caller inventory across configuration writes.
-- Resolve serving and admin ACME certificate caches under the router instance base. The security doctor flags an existing cache at the former default for upgrade planning (#1273).
+### Audit, credentials and packaging
 
-- Secure honeytoken output before activating the caller in file or database configuration.
-
-### Changed
-
-- Named routerctl lists and status read the active API when ROUTER_URL and an admin credential are configured. Online responses use v2 schemas. Use `--offline` for local v1 output.
-
-- Serving storage, Unix sockets and TLS material now resolve from the instance config directory or `server.data_dir`, including on database refresh.
-- Resolve caller quotas from global, project, environment and caller settings, with per-limit source information.
+- Successful admin operations, including reads and idempotent replays, persist an audit receipt before the first response byte. Audit retention applies to receipts. A receipt write failure returns HTTP 503, including when a mutation has already committed.
+- Honeytoken issuance secures the output file before activating the caller. Configuration writes preserve issued honeytoken labels and planting times in caller inventory.
+- Plain request usage batches omit unused default tool fields, reducing write work.
+- Removed unsupported Docker and Compose build, packaging and deployment tooling. Binary archives, hardware reference configurations and sizing notes remain available.
 
 ## [5.0.0] - 2026-11-18
 
