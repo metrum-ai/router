@@ -4,9 +4,10 @@
 import json
 
 import pytest
+import yaml
 
 from conftest import write_fixture_config
-from harness import CALLER_DIGEST, CALLER_ID
+from harness import CALLER_DIGEST
 
 
 def test_invalid_fixture_quota_stops_session(router, tmp_path):
@@ -17,10 +18,13 @@ def test_invalid_fixture_quota_stops_session(router, tmp_path):
         "callers": [{
             "id": "synthetic-invalid",
             "allow": ["chat"],
-            "token_id": CALLER_ID,
+            "token_id": "legacy-fixture-id",
             "token_hash": CALLER_DIGEST,
             "quota": {},
         }],
     }
+    path = tmp_path / "config.yaml"
     with pytest.raises(pytest.exit.Exception, match="no finite or explicitly unlimited quota"):
-        write_fixture_config(tmp_path / "config.yaml", json.dumps(config), router["validator"])
+        write_fixture_config(path, json.dumps(config), router["validator"])
+    caller = yaml.safe_load(path.read_text())["callers"][0]
+    assert {"token_format_version", "token_entropy_bits"}.isdisjoint(caller)

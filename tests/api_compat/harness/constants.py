@@ -6,6 +6,8 @@ import hashlib
 import secrets
 import zlib
 
+GENERATED_TOKEN_IDS: set[str] = set()
+
 
 def generate_caller(key):
     token_id = f"rtr_metrum_api_compat_local_{key}"
@@ -18,6 +20,7 @@ def generate_caller(key):
         return base64.urlsafe_b64encode(value).decode().rstrip("=")
 
     digest = f"pbkdf2-sha3-512:i=10000:{encode(salt)}:{encode(derived)}"
+    GENERATED_TOKEN_IDS.add(token_id)
     return token_id, token, digest
 
 

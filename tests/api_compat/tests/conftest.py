@@ -24,6 +24,7 @@ from harness import (
     PROMPT_CANARY,
     TOOL_CANARY,
 )
+from harness.constants import GENERATED_TOKEN_IDS
 from harness.scripted_upstream import FakeUpstream, start_fake_upstream
 
 __all__ = [
@@ -68,8 +69,9 @@ def write_fixture_config(path, config_text, validator, env=None):
     config = yaml.safe_load(config_text)
     for caller in config["callers"]:
         caller.setdefault("quota", {"unlimited": True})
-        caller["token_format_version"] = 2
-        caller["token_entropy_bits"] = 256
+        if caller.get("token_id") in GENERATED_TOKEN_IDS:
+            caller["token_format_version"] = 2
+            caller["token_entropy_bits"] = 256
     path.write_text(yaml.safe_dump(config))
     result = subprocess.run(
         [validator, "config", "validate", "--config", path],
