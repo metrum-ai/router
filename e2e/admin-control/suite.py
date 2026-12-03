@@ -28,9 +28,9 @@ def main():
     results = {}
     with instance(bindir, args.full) as (root, serving, url, key, env, router):
         flags = ["--router-url", url, "--admin-key-file", key]
-        def command(case, argv, known=None, expected_error=None, accepted=(0,), run_env=None):
+        def command(case, argv, known=None, expected_error=None, accepted=(0,), run_env=None, timeout=30):
             result = subprocess.run([bindir / "metrum-ai-routerctl", *argv], cwd=root,
-                                    capture_output=True, env=env if run_env is None else run_env, timeout=30)
+                                    capture_output=True, env=env if run_env is None else run_env, timeout=timeout)
             if expected_error:
                 status = "PASS" if result.returncode and expected_error.encode() in result.stderr else "FAIL"
                 print(status, case)
@@ -62,7 +62,7 @@ def main():
                 results[case] = "FAIL"
                 print("FAIL", case, "unexpected named command output")
 
-        def resource(case, body=None, known=None, query=None, revision=None, **params):
+        def resource(case, body=None, known=None, query=None, revision=None, timeout=30, **params):
             op = operations[case]
             path = op["Path"].format(**params)
             argv = ["admin-resource", op["Method"], "--path", path, *flags]
@@ -72,7 +72,7 @@ def main():
                 argv.extend(["--if-match", f'"rev-{revision}"'])
             if query:
                 argv.extend(["--query", query])
-            return command(case, argv, known)
+            return command(case, argv, known, timeout=timeout)
 
         def verify(case, read_back):
             if results.get(case) != "PASS":
@@ -147,19 +147,15 @@ usageByCaller usageByKey getAdminReportVersion exportAdminAudit
                     print("Fixture request returned HTTP", exc.code)
                     break
                 if tool == "lookup":
-                    with sqlite3.connect(root/"usage.sqlite") as db:
-                        # Reports are eventually consistent (docs/USAGE_DB_DESIGN.md).
-                        # The incident export needs a security event for this exact request.
-                        deadline = time.monotonic() + 12
-                        while not db.execute("""
-                            SELECT 1 FROM request_content_captures
-                            JOIN request_usage USING (request_id)
-                            JOIN security_access_events USING (request_id)
-                            WHERE request_id = ? AND scope = 'request' LIMIT 1
-                        """, (request_id,)).fetchone():
-                            if time.monotonic() >= deadline:
-                                raise AssertionError("lookup capture, usage and security event were not visible within 12 seconds")
-                            time.sleep(0.05)
+                    # Once the security events report lists this request, its incident is exportable.
+                    deadline = time.monotonic() + 12
+                    while (remaining := deadline - time.monotonic()) > 0:
+                        report = read("listAdminSecurityEvents", query="request_id="+request_id, timeout=remaining)
+                        if any(row["requestId"] == request_id for row in report["rows"]):
+                            break
+                        time.sleep(min(0.05, max(0, deadline - time.monotonic())))
+                    else:
+                        raise AssertionError("security events report did not list the lookup request within 12 seconds")
                     resource("getAdminReportRequest", request_id=request_id)
                     for case in ["getAdminReportRequestEvidence", "exportAdminSecurityIncidentJSON",
                                  "exportAdminSecurityIncidentMarkdown"]:
