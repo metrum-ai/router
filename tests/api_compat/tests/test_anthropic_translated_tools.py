@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from conftest import request as http_request, unused_port
+from conftest import request as http_request, unused_port, write_fixture_config
 from harness import CALLER, CALLER_ID, CALLER_DIGEST
 from harness.scripted_upstream import FakeUpstream, ScriptedScenario
 
@@ -46,8 +46,8 @@ def translated_tools_router(request, router, tmp_path):
         "models": {"translated": {"strategy": "static", "targets": [target]}},
         "callers": [{"id": "synthetic", "token_hash": CALLER_DIGEST, "token_id": CALLER_ID, "allow": ["translated"]}],
     }
-    path = tmp_path / "config.json"
-    path.write_text(json.dumps(config))
+    path = tmp_path / "config.yaml"
+    write_fixture_config(path, json.dumps(config), router["validator"])
     process = subprocess.Popen(
         [str(Path(router["work"]) / "router"), "--config", str(path)],
         cwd=tmp_path, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,

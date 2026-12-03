@@ -19,6 +19,7 @@ from pathlib import Path
 import pytest
 
 from conftest import (
+    write_fixture_config,
     CALLER,
     CALLER_ID,
     CALLER_DIGEST,
@@ -193,7 +194,7 @@ callers:
     allow: [vision-chat, vision-responses, vision-messages, vision-mix]
 '''
     config_path = work / "config.yaml"
-    config_path.write_text(config)
+    write_fixture_config(config_path, config, router["validator"])
     router_binary = Path(router["work"]) / "router"
     build_env = os.environ | {"GOPROXY": "off", "GOSUMDB": "off", "GOTOOLCHAIN": "local"}
     process = subprocess.Popen(

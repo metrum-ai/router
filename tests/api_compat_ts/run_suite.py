@@ -45,6 +45,8 @@ callers:
   - id: ts-sdk-suite
     token_hash: "{digest}"
     token_id: "{token_id}"
+    token_format_version: 2
+    token_entropy_bits: 256
     allow: [chat, responses, messages]
     rate: {{rpm: 2400, tpm: 100000000, concurrent: 160}}
     quota: {{day: {{requests: 100000, tokens: 400000000}}, month: {{tokens: 8000000000}}}}

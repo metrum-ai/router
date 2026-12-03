@@ -11,6 +11,7 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 import pytest
+import yaml
 
 from harness import (
     CALLER,
@@ -63,6 +64,26 @@ def request(base, path, payload=None, token=CALLER):
         return error.code, error.headers, error.read()
 
 
+def write_fixture_config(path, config_text, validator, env=None):
+    config = yaml.safe_load(config_text)
+    for caller in config["callers"]:
+        caller.setdefault("quota", {"unlimited": True})
+        caller["token_format_version"] = 2
+        caller["token_entropy_bits"] = 256
+    path.write_text(yaml.safe_dump(config))
+    result = subprocess.run(
+        [validator, "config", "validate", "--config", path],
+        cwd=path.parent, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
+    )
+    if result.returncode:
+        reason = result.stderr.strip().splitlines()
+        pytest.exit(
+            f"Invalid API compatibility fixture {path.parent.name}: "
+            + (reason[-1] if reason else "routerctl config validate failed"),
+            returncode=1,
+        )
+
+
 def _start_router(tmp_path_factory, server_extra=""):
     """Build and start a router against the fake upstream; yields the handle."""
     work = tmp_path_factory.mktemp("api-compat")
@@ -108,7 +129,6 @@ callers:
     key: *local_key
 '''
     config_path = work / "config.yaml"
-    config_path.write_text(config)
     # GOTOOLCHAIN=local avoids re-verifying a downloaded toolchain when GOSUMDB=off.
     build_env = os.environ | {"GOPROXY": "off", "GOSUMDB": "off", "GOTOOLCHAIN": "local"}
     router_binary = work / "router"
@@ -121,6 +141,12 @@ callers:
         stderr=subprocess.PIPE,
         text=True,
     )
+    validator = work / "routerctl"
+    subprocess.run(
+        ["go", "build", "-tags", "dev_no_license", "-o", validator, "./cmd/metrum-ai-routerctl"],
+        cwd=Path(__file__).parents[3], env=build_env, check=True,
+    )
+    write_fixture_config(config_path, config, validator, build_env)
     process = subprocess.Popen(
         [str(router_binary), "-config", "config.yaml"],
         cwd=work,
@@ -140,7 +166,7 @@ callers:
         process.terminate()
         raise RuntimeError(process.stderr.read())
     config_path.unlink()
-    yield {"base": base, "work": work, "upstream": FakeUpstream, "server": upstream}
+    yield {"base": base, "work": work, "validator": validator, "upstream": FakeUpstream, "server": upstream}
     process.terminate()
     process.wait(timeout=5)
     upstream.shutdown()
@@ -181,10 +207,10 @@ def spawn_router(router, work, config_text, *, ready_timeout_s=90.0, env=None):
     # listener so parallel instances never contend for its shared default port.
     if "\nadmin:" in "\n" + config:
         raise ValueError("api_compat spawn_router configs must not declare an admin section")
-    config_path.write_text(config + "\nadmin:\n  enabled: false\n")
     run_env = os.environ | {"GOPROXY": "off", "GOSUMDB": "off", "GOTOOLCHAIN": "local"}
     if env:
         run_env |= env
+    write_fixture_config(config_path, config + "\nadmin:\n  enabled: false\n", router["validator"], run_env)
     stderr_path = work / "router.stderr"
     stderr_file = stderr_path.open("w", encoding="utf-8")
     process = subprocess.Popen(
