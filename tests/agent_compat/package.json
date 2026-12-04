@@ -5,7 +5,7 @@
   "description": "Pinned real-agent tool compatibility smoke against a local router and deterministic mock",
   "devDependencies": {
     "@anthropic-ai/claude-code": "2.1.296",
-    "@earendil-works/pi-coding-agent": "1.4.0",
+    "@earendil-works/pi-coding-agent": "1.8.0",
     "@openai/codex": "0.162.0"
   },
   "overrides": {
