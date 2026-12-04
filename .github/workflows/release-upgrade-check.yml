@@ -86,7 +86,7 @@ jobs:
 
   published-upgrade:
     if: github.event_name == 'workflow_dispatch' && inputs.published_candidate != ''
-    runs-on: ${{ vars.ROUTER_HEAVY_RUNNER || 'router-arc' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -105,6 +105,8 @@ jobs:
           for tag in v4.7.1 v5.0.0 "$CANDIDATE"; do
             archive="metrum-ai-router-$tag-linux-amd64.tar.gz"
             gh release download "$tag" -R "$GITHUB_REPOSITORY" -p "$archive" -p SHA256SUMS -D "$work/$tag"
+            chmod 755 "$work/$tag"
+            chmod 644 "$work/$tag/$archive"
             (cd "$work/$tag" && grep -F "  $archive" SHA256SUMS | sha256sum --check -)
           done
           unset GH_TOKEN

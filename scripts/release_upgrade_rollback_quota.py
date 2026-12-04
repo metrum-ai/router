@@ -56,7 +56,7 @@ def main():
     with tempfile.TemporaryDirectory() as tmp, ThreadingHTTPServer(('127.0.0.1', 0), sm.UpstreamHandler) as upstream:
         old = helper.find_binary(helper.unpack(args.previous_archive, Path(tmp) / 'previous'), 'metrum-ai-router').parent
         new = helper.find_binary(helper.unpack(args.candidate_archive, Path(tmp) / 'candidate'), 'metrum-ai-router').parent
-        os.umask(63)
+        os.umask(0o077)
         w = Path(tmp)
         port = sm.free_port()
         url = f'http://127.0.0.1:{port}'
@@ -97,7 +97,7 @@ def main():
         execute(args + ['--write'])
         assert digest(copy) != before and digest(conf) == before
         serve(new, copy)
-        print('dry-run unchanged; write updated copy; rc.2 authenticated inference HTTP 200', flush=True)
+        print('dry-run unchanged; write updated copy; candidate authenticated inference HTTP 200', flush=True)
         for file in ('usage.sqlite', 'config.sqlite'):
             dbcopy(w / (file + '.backup'), w / file)
         shutil.copy2(w / 'original.backup', conf)
