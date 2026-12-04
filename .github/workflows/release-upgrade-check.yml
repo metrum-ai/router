@@ -111,13 +111,8 @@ jobs:
           done
           unset GH_TOKEN
           service=router-release-check
-          if (( EUID == 0 )); then
-            useradd --system --home-dir /nonexistent --shell /usr/sbin/nologin "$service"
-            as_service=(runuser -u "$service" --)
-          else
-            sudo useradd --system --home-dir /nonexistent --shell /usr/sbin/nologin "$service"
-            as_service=(sudo -u "$service" --)
-          fi
+          sudo useradd --system --home-dir /nonexistent --shell /usr/sbin/nologin "$service"
+          as_service=(sudo -u "$service" --)
           mkdir -p "$work/scripts" "$work/deploy/kubernetes/examples"
           cp scripts/{release_upgrade_rollback,release_upgrade_rollback_quota,local_launch_path_smoke}.py "$work/scripts/"
           cp deploy/kubernetes/examples/postgres-migration-plan-job.yaml "$work/deploy/kubernetes/examples/"
@@ -126,7 +121,7 @@ jobs:
           cd "$work"
           mkdir evidence
           "${as_service[@]}" id -u
-          if (( EUID == 0 )); then chown "$service" evidence; else sudo chown "$service" evidence; fi
+          sudo chown "$service" evidence
           "${as_service[@]}" python3 scripts/release_upgrade_rollback.py \
             --previous-archive "$work/v4.7.1/metrum-ai-router-v4.7.1-linux-amd64.tar.gz" \
             --candidate-archive "$candidate" --candidate-version "$CANDIDATE" \
@@ -136,6 +131,7 @@ jobs:
             --previous-archive "$work/v5.0.0/metrum-ai-router-v5.0.0-linux-amd64.tar.gz" \
             --candidate-archive "$candidate" | tee "$RUNNER_TEMP/quota-upgrade.txt"
           cp evidence/historical.json "$RUNNER_TEMP/historical-upgrade.json"
+          "${as_service[@]}" rm evidence/historical.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
