@@ -13,6 +13,29 @@ Model group names are deployment-defined. Names such as `default`, `fast`, `smal
 
 For admin authentication, admin authorization, and PII filtering, see the canonical Security And Governance pages: [Admin Authentication](./admin-authentication), [Admin Authorization](./admin-authorization), and [PII Filtering](./pii-filtering).
 
+## Lifetime token quota
+
+Set `quota_defaults.lifetime_tokens` to a positive integer to cap each caller's cumulative token usage. The limit spans daily and monthly windows. Choose the scope that supplies the default:
+
+| Scope | Configuration path |
+|---|---|
+| All callers | `server.quota_defaults.lifetime_tokens` |
+| One project | `projects.<project>.quota_defaults.lifetime_tokens` |
+| One environment in a project | `projects.<project>.environments.<environment>.quota_defaults.lifetime_tokens` |
+
+A more specific positive lifetime limit overrides the inherited lifetime limit. Other dimensions, such as monthly requests, retain their own limits. For example, this fragment sets a lifetime default of five million tokens per caller in the staging environment of the search project.
+
+```yaml
+projects:
+  search:
+    environments:
+      staging:
+        quota_defaults:
+          lifetime_tokens: 5000000
+```
+
+To add a global default to an existing deployment, see the [quota migration command](../reference/routerctl-quota-migration).
+
 ## Request trace correlation
 
 Router chains accept W3C `traceparent` only from a trusted immediate parent.
