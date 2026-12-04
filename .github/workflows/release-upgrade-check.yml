@@ -15,6 +15,11 @@ on:
       - 'scripts/release_upgrade_rollback*'
       - 'deploy/kubernetes/examples/postgres-migration-plan-job.yaml'
   workflow_dispatch:
+    inputs:
+      published_candidate:
+        description: Published candidate tag for historical and quota migration rehearsals
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -25,7 +30,7 @@ concurrency:
 
 jobs:
   upgrade-and-rollback:
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    if: (github.event_name != 'pull_request' || github.event.pull_request.draft == false) && !inputs.published_candidate
     runs-on: ${{ vars.ROUTER_HEAVY_RUNNER || 'router-arc' }}
     timeout-minutes: 40
     steps:
@@ -78,3 +83,59 @@ jobs:
           name: release-upgrade-rollback-${{ github.run_id }}
           path: ${{ runner.temp }}/upgrade-rollback-results.json
           if-no-files-found: ignore
+
+  published-upgrade:
+    if: github.event_name == 'workflow_dispatch' && inputs.published_candidate != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Verify published archives and rehearse upgrades under a service UID
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE: ${{ inputs.published_candidate }}
+        run: |
+          set -euo pipefail
+          [[ "$CANDIDATE" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$ ]]
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          chmod 755 "$work"
+          for tag in v4.7.1 v5.0.0 "$CANDIDATE"; do
+            archive="metrum-ai-router-$tag-linux-amd64.tar.gz"
+            gh release download "$tag" -R "$GITHUB_REPOSITORY" -p "$archive" -p SHA256SUMS -D "$work/$tag"
+            chmod 755 "$work/$tag"
+            chmod 644 "$work/$tag/$archive"
+            (cd "$work/$tag" && grep -F "  $archive" SHA256SUMS | sha256sum --check -)
+          done
+          unset GH_TOKEN
+          service=router-release-check
+          sudo useradd --system --home-dir /nonexistent --shell /usr/sbin/nologin "$service"
+          as_service=(sudo -u "$service" --)
+          mkdir -p "$work/scripts" "$work/deploy/kubernetes/examples"
+          cp scripts/{release_upgrade_rollback,release_upgrade_rollback_quota,local_launch_path_smoke}.py "$work/scripts/"
+          cp deploy/kubernetes/examples/postgres-migration-plan-job.yaml "$work/deploy/kubernetes/examples/"
+          candidate="$work/$CANDIDATE/metrum-ai-router-$CANDIDATE-linux-amd64.tar.gz"
+          sha=$(git rev-parse "refs/tags/$CANDIDATE^{commit}")
+          cd "$work"
+          mkdir evidence
+          "${as_service[@]}" id -u
+          sudo chown "$service" evidence
+          "${as_service[@]}" python3 scripts/release_upgrade_rollback.py \
+            --previous-archive "$work/v4.7.1/metrum-ai-router-v4.7.1-linux-amd64.tar.gz" \
+            --candidate-archive "$candidate" --candidate-version "$CANDIDATE" \
+            --candidate-commit "$sha" --previous-version v4.7.1 --service-user "$service" \
+            --report "$work/evidence/historical.json"
+          "${as_service[@]}" python3 scripts/release_upgrade_rollback_quota.py \
+            --previous-archive "$work/v5.0.0/metrum-ai-router-v5.0.0-linux-amd64.tar.gz" \
+            --candidate-archive "$candidate" | tee "$RUNNER_TEMP/quota-upgrade.txt"
+          cp evidence/historical.json "$RUNNER_TEMP/historical-upgrade.json"
+          "${as_service[@]}" rm evidence/historical.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: published-upgrade-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/historical-upgrade.json
+            ${{ runner.temp }}/quota-upgrade.txt
