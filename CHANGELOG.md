@@ -6,7 +6,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## v5.2.0
+
+Read the [upgrade guide](https://github.com/metrum-ai/router/blob/v5.2.0/docs/UPGRADE-v5.2.0.md) before replacing v5.1.0.
+
 - Back up the config and usage databases before upgrading. Config schema 23 removes three obsolete server license columns. Usage schema 27 removes eight legacy request metadata columns and their two indexes from older installations. Restore both pre-upgrade backups before reverting the binary. Delete the obsolete `server.license` block from YAML before startup or canonical import.
+- Operator examples, tooling and the reports console remove obsolete licensing guidance and metadata.
+- Router now builds with Go 1.27.5 for GO-2026-7052.
+- Updated dependencies include AWS eventstream 1.7.27, STS 1.53.0, pgx 5.13.0, go-jose 4.1.9 and x/crypto 0.59.0.
+- The configuration reference documents lifetime-token defaults at server, project and environment scope. The CLI reference includes an offline quota migration example with dry-run and write modes.
 
 ## v5.1.0
 
