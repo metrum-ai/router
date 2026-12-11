@@ -139,7 +139,7 @@ var adminV1OperationSpecs = []Operation{
 		ID: "getCallerQuota", Method: "GET", Path: "/admin/v1/callers/{id}/quota", LegacyPath: "/admin/callers/{id}/quota",
 		Summary: "Read a caller quota",
 		Object:  authzObjectAdminQuotas, Action: authzActionRead, Domain: AdminDomainCallerTarget,
-		Response: adminOpenObject{Members: []string{"caller_id", "quota", "revision", "set_id"}},
+		Response: callerQuotaReadResponse{},
 		Errors:   []int{400, 404, 503}, RateClass: AdminRateClassRead, HandlerKey: "callers.quota.read",
 	},
 	{
@@ -354,6 +354,21 @@ var adminV1OperationSpecs = []Operation{
 		Concurrency: AdminConcurrencyRevision, Idempotency: AdminIdempotencyHandler,
 		RateClass: AdminRateClassWrite, HandlerKey: "config.group.shadow.stop",
 	},
+
+	{
+		ID: "planQuotaDefaultsMigration", Method: "POST", Path: "/admin/v1/config/quota-defaults/plan",
+		Summary: "Validate a global quota-defaults proposal against the current canonical document",
+		Object:  authzObjectAdminConfig, Action: authzActionRead, Domain: AdminDomainGlobal,
+		Request: QuotaMigrationRequest{}, Response: quotaMigrationResponse{}, Errors: []int{400, 409, 422, 503},
+		NoSideEffect: true, Concurrency: AdminConcurrencyNone, Idempotency: AdminIdempotencyNone, RateClass: AdminRateClassRead, HandlerKey: "config.quota-defaults.plan",
+	},
+	{
+		ID: "applyQuotaDefaultsMigration", Method: "PUT", Path: "/admin/v1/config/quota-defaults",
+		Summary: "Apply validated global quota defaults to the selected revision",
+		Object:  authzObjectAdminConfig, Action: "activate", Domain: AdminDomainGlobal,
+		Request: QuotaMigrationRequest{}, Response: quotaMigrationResponse{}, Errors: []int{400, 409, 412, 422, 428, 503},
+		Concurrency: AdminConcurrencyRevision, Idempotency: AdminIdempotencyStore, RateClass: AdminRateClassWrite, HandlerKey: "config.quota-defaults.apply",
+	},
 	{
 		ID: "getConfigStatus", Method: "GET", Path: "/admin/v1/config/status", LegacyPath: "/admin/config/status",
 		Summary: "Read control-plane and replica revision status",
@@ -426,9 +441,9 @@ var adminV1OperationSpecs = []Operation{
 	// ---------------------------------------------------------------------
 	{
 		ID: "listCallers", Method: "GET", Path: "/admin/v1/callers", LegacyPath: "/admin/callers",
-		Summary: "List registered callers of the active configuration",
+		Summary: "List authorized callers with effective_quota, its source, scope and per-limit origins",
 		Object:  authzObjectAdminCallers, Action: authzActionList, Domain: AdminDomainCallerTarget,
-		Response: adminOpenObject{Members: []string{"generated_utc", "config_set_id", "callers"}},
+		Response: callerAdminPublicListResponse{},
 		Errors:   []int{409},
 		Pagination: &AdminPaginationSpec{
 			Sorts: []string{"caller_id", "project", "environment", "status"}, DefaultSort: "caller_id",
@@ -469,6 +484,15 @@ var adminV1OperationSpecs = []Operation{
 		RateClass: AdminRateClassWrite, HandlerKey: "callers.update",
 	},
 	{
+		ID: "deleteCaller", Method: "DELETE", Path: "/admin/v1/callers/{id}",
+		Summary:     "Delete a retired caller from the active configuration",
+		Description: "Requires a disabled caller. Previous revisions and audit records are preserved.",
+		Object:      authzObjectAdminCallers, Action: "delete", Domain: AdminDomainCallerTarget,
+		Response: adminOpenObject{Members: []string{"caller_id", "revision", "set_id"}},
+		Errors:   []int{400, 403, 404, 409, 412, 422, 428, 503}, Concurrency: AdminConcurrencyRevision, Idempotency: AdminIdempotencyStore,
+		RateClass: AdminRateClassWrite, HandlerKey: "callers.delete",
+	},
+	{
 		ID: "rotateCaller", Method: "POST", Path: "/admin/v1/callers/{id}/rotate", LegacyPath: "/admin/callers/{id}/rotate",
 		Summary: "Rotate a caller credential",
 		Object:  authzObjectAdminCallers, Action: authzActionRotate, Domain: AdminDomainCallerTarget,
@@ -485,6 +509,11 @@ var adminV1OperationSpecs = []Operation{
 		Errors:      []int{404, 409, 412, 428},
 		Concurrency: AdminConcurrencyRevision, Idempotency: AdminIdempotencyStore,
 		RateClass: AdminRateClassWrite, HandlerKey: "callers.revoke",
+	},
+	{
+		ID: "getAdminContainmentStatus", Method: "GET", Path: "/admin/v1/containment",
+		Summary: "Read containment status with security-report read and caller-domain containment permission", Object: authzObjectSecurityReports, Action: authzActionRead, Domain: AdminDomainHandler,
+		Response: adminOpenObject{Members: []string{"can_contain", "contained"}}, Errors: []int{400, 403, 404, 503}, Query: []adminQueryParameter{{Name: "caller_id", Required: true, Description: "caller identifier"}}, Adapter: "reports", RateClass: AdminRateClassRead, HandlerKey: "reports.containment.status",
 	},
 	{
 		ID: "containCaller", Method: "POST", Path: "/admin/v1/containment",
@@ -586,21 +615,21 @@ var adminV1OperationSpecs = []Operation{
 	// Reports (admin:reports, admin:security_reports; handler-scoped domains)
 	// ---------------------------------------------------------------------
 	{
-		ID: "getAdminReportVersion", Method: "GET", Path: "/admin/v1/reports/version", LegacyPath: "/admin/reports/api/version",
+		ID: "getAdminReportVersion", Method: "GET", Path: "/admin/v1/reports/version",
 		Summary: "Report the router build version",
 		Object:  authzObjectAdminReports, Action: authzActionRead, Domain: AdminDomainHandler,
 		Response: adminOpenObject{Members: []string{"version", "commit", "build_date", "go_version", "goos", "goarch"}},
 		Adapter:  "reports", OpaqueQuery: true, RateClass: AdminRateClassRead, HandlerKey: "reports.version",
 	},
 	{
-		ID: "getAdminSecurityPostureReport", Method: "GET", Path: "/admin/v1/reports/security/posture/latest", LegacyPath: "/admin/reports/api/security/posture/latest",
+		ID: "getAdminSecurityPostureReport", Method: "GET", Path: "/admin/v1/reports/security/posture/latest",
 		Summary: "Get the latest security posture self-test summary",
 		Object:  authzObjectSecurityReports, Action: authzActionRead, Domain: AdminDomainHandler,
-		Response: adminOpenObject{Members: []string{"schema", "generated_at", "outcome", "findings"}}, Errors: []int{404, 503},
+		Response: adminOpenObject{Members: []string{"schema", "generated_at", "outcome", "findings", "explicitly_unlimited_callers"}}, Errors: []int{404, 503},
 		Adapter: "reports", RateClass: AdminRateClassRead, HandlerKey: "reports.security_posture.latest.read",
 	},
 	{
-		ID: "saveAdminSecurityPostureReport", Method: "POST", Path: "/admin/v1/reports/security/posture/latest", LegacyPath: "/admin/reports/api/security/posture/latest",
+		ID: "saveAdminSecurityPostureReport", Method: "POST", Path: "/admin/v1/reports/security/posture/latest",
 		Summary: "Save the latest security posture self-test summary",
 		Object:  authzObjectSecurityReports, Action: "write", Domain: AdminDomainHandler,
 		Request:  adminOpenObject{Members: []string{"schema", "generated_at", "outcome", "findings"}},
@@ -608,98 +637,98 @@ var adminV1OperationSpecs = []Operation{
 		Adapter: "reports", RateClass: AdminRateClassWrite, HandlerKey: "reports.security_posture.latest.write",
 	},
 	{
-		ID: "getAdminQuotaStatus", Method: "GET", Path: "/admin/v1/reports/quota-status", LegacyPath: "/admin/reports/api/quota-status",
+		ID: "getAdminQuotaStatus", Method: "GET", Path: "/admin/v1/reports/quota-status",
 		Summary: "Report caller quota status",
 		Object:  authzObjectAdminReports, Action: authzActionRead, Domain: AdminDomainHandler,
 		Response: adminOpenObject{Members: []string{"generated_utc", "callers"}},
 		Errors:   []int{503}, Adapter: "reports", OpaqueQuery: true, RateClass: AdminRateClassRead, HandlerKey: "reports.quota_status",
 	},
 	{
-		ID: "getAdminReportSummary", Method: "GET", Path: "/admin/v1/reports/summary", LegacyPath: "/admin/reports/api/summary",
+		ID: "getAdminReportSummary", Method: "GET", Path: "/admin/v1/reports/summary",
 		Summary: "Report usage summary",
 		Object:  authzObjectAdminReports, Action: authzActionRead, Domain: AdminDomainHandler,
 		Response: adminOpenObject{Members: []string{"generated_utc", "window", "totals", "pagination"}},
 		Errors:   []int{400, 503}, Adapter: "reports", OpaqueQuery: true, RateClass: AdminRateClassRead, HandlerKey: "reports.summary",
 	},
 	{
-		ID: "getAdminReportOverview", Method: "GET", Path: "/admin/v1/reports/overview", LegacyPath: "/admin/reports/api/overview",
+		ID: "getAdminReportOverview", Method: "GET", Path: "/admin/v1/reports/overview",
 		Summary: "Report usage and savings overview",
 		Object:  authzObjectAdminReports, Action: authzActionRead, Domain: AdminDomainHandler,
 		Response: adminOpenObject{Members: []string{"generated_utc", "window", "totals", "sections"}},
 		Errors:   []int{400, 503}, Adapter: "reports", OpaqueQuery: true, RateClass: AdminRateClassRead, HandlerKey: "reports.overview",
 	},
 	{
-		ID: "getAdminReportSavings", Method: "GET", Path: "/admin/v1/reports/savings", LegacyPath: "/admin/reports/api/savings",
+		ID: "getAdminReportSavings", Method: "GET", Path: "/admin/v1/reports/savings",
 		Summary: "Report routing savings against a baseline",
 		Object:  authzObjectAdminReports, Action: authzActionRead, Domain: AdminDomainHandler,
 		Response: adminOpenObject{Members: []string{"generated_utc", "window", "baseline", "sections"}},
 		Errors:   []int{400, 503}, Adapter: "reports", OpaqueQuery: true, RateClass: AdminRateClassRead, HandlerKey: "reports.savings",
 	},
 	{
-		ID: "getCFOReport", Method: "GET", Path: "/admin/v1/reports/cfo", LegacyPath: "/admin/reports/api/cfo",
+		ID: "getCFOReport", Method: "GET", Path: "/admin/v1/reports/cfo",
 		Summary: "Report CFO cost and savings view",
 		Object:  authzObjectAdminReports, Action: authzActionRead, Domain: AdminDomainHandler,
 		Response: adminOpenObject{Members: []string{"generated_utc", "window", "teams", "totals"}},
 		Errors:   []int{400, 503}, Adapter: "reports", OpaqueQuery: true, RateClass: AdminRateClassRead, HandlerKey: "reports.cfo",
 	},
 	{
-		ID: "exportCFOReportCSV", Method: "GET", Path: "/admin/v1/reports/cfo/export.csv", LegacyPath: "/admin/reports/cfo/export.csv",
+		ID: "exportCFOReportCSV", Method: "GET", Path: "/admin/v1/reports/cfo/export.csv",
 		Summary: "Export the CFO report as CSV",
 		Object:  authzObjectAdminReports, Action: authzActionExport, Domain: AdminDomainHandler,
 		Response: adminTextBody{MediaType: "text/csv"}, Errors: []int{400, 503},
 		Adapter: "reports", OpaqueQuery: true, RateClass: AdminRateClassRead, HandlerKey: "reports.cfo.csv",
 	},
 	{
-		ID: "exportCFOReportMarkdown", Method: "GET", Path: "/admin/v1/reports/cfo/export.md", LegacyPath: "/admin/reports/cfo/export.md",
+		ID: "exportCFOReportMarkdown", Method: "GET", Path: "/admin/v1/reports/cfo/export.md",
 		Summary: "Export the CFO report as Markdown",
 		Object:  authzObjectAdminReports, Action: authzActionExport, Domain: AdminDomainHandler,
 		Response: adminTextBody{MediaType: "text/markdown"}, Errors: []int{400, 503},
 		Adapter: "reports", OpaqueQuery: true, RateClass: AdminRateClassRead, HandlerKey: "reports.cfo.md",
 	},
 	{
-		ID: "exportAdminReportMarkdown", Method: "GET", Path: "/admin/v1/reports/export.md", LegacyPath: "/admin/reports/export.md",
+		ID: "exportAdminReportMarkdown", Method: "GET", Path: "/admin/v1/reports/export.md",
 		Summary: "Export the usage report as Markdown",
 		Object:  authzObjectAdminReports, Action: authzActionExport, Domain: AdminDomainHandler,
 		Response: adminTextBody{MediaType: "text/markdown"}, Errors: []int{400, 503},
 		Adapter: "reports", OpaqueQuery: true, RateClass: AdminRateClassRead, HandlerKey: "reports.export.md",
 	},
 	{
-		ID: "getAdminRetentionStatus", Method: "GET", Path: "/admin/v1/reports/retention-status", LegacyPath: "/admin/reports/api/retention-status",
+		ID: "getAdminRetentionStatus", Method: "GET", Path: "/admin/v1/reports/retention-status",
 		Summary: "Report retention job status",
 		Object:  authzObjectAdminReports, Action: authzActionRead, Domain: AdminDomainHandler,
 		Response: adminOpenObject{Members: []string{"generated_utc", "tables"}}, Errors: []int{503},
 		Adapter: "reports", OpaqueQuery: true, RateClass: AdminRateClassRead, HandlerKey: "reports.retention_status",
 	},
 	{
-		ID: "getAdminProviderCatalogStatus", Method: "GET", Path: "/admin/v1/reports/provider-catalog-status", LegacyPath: "/admin/reports/api/provider-catalog-status",
+		ID: "getAdminProviderCatalogStatus", Method: "GET", Path: "/admin/v1/reports/provider-catalog-status",
 		Summary: "Report provider catalog status",
 		Object:  authzObjectAdminReports, Action: authzActionRead, Domain: AdminDomainHandler,
 		Response: adminOpenObject{Members: []string{"providers", "catalog_models", "active_targets", "validated_targets"}},
 		Adapter:  "reports", OpaqueQuery: true, RateClass: AdminRateClassRead, HandlerKey: "reports.provider_catalog_status",
 	},
 	{
-		ID: "getAdminMigrationStatus", Method: "GET", Path: "/admin/v1/reports/migrations", LegacyPath: "/admin/reports/api/migrations",
+		ID: "getAdminMigrationStatus", Method: "GET", Path: "/admin/v1/reports/migrations",
 		Summary: "Report database migration status",
 		Object:  authzObjectAdminReports, Action: authzActionRead, Domain: AdminDomainHandler,
 		Response: adminOpenObject{Members: []string{"scope", "state", "entries", "jobs"}}, Errors: []int{503},
 		Adapter: "reports", OpaqueQuery: true, RateClass: AdminRateClassRead, HandlerKey: "reports.migrations",
 	},
 	{
-		ID: "listAdminReportRequests", Method: "GET", Path: "/admin/v1/reports/requests", LegacyPath: "/admin/reports/api/requests",
+		ID: "listAdminReportRequests", Method: "GET", Path: "/admin/v1/reports/requests",
 		Summary: "List request rows with cursor pagination",
 		Object:  authzObjectAdminReports, Action: authzActionRead, Domain: AdminDomainHandler,
 		Response: adminOpenObject{Members: []string{"generated_utc", "window", "rows", "pagination"}}, Errors: []int{400, 503},
 		Adapter: "reports", OpaqueQuery: true, RateClass: AdminRateClassRead, HandlerKey: "reports.requests",
 	},
 	{
-		ID: "getAdminReportRequest", Method: "GET", Path: "/admin/v1/reports/requests/{request_id}", LegacyPath: "/admin/reports/api/request/{request_id}",
+		ID: "getAdminReportRequest", Method: "GET", Path: "/admin/v1/reports/requests/{request_id}",
 		Summary: "Read one request row",
 		Object:  authzObjectAdminReports, Action: authzActionDrilldown, Domain: AdminDomainHandler,
 		Response: adminOpenObject{Members: []string{"request", "attempts", "usage"}}, Errors: []int{400, 404, 503},
 		Adapter: "reports", OpaqueQuery: true, RateClass: AdminRateClassRead, HandlerKey: "reports.request",
 	},
 	{
-		ID: "getAdminReportRequestEvidence", Method: "GET", Path: "/admin/v1/reports/request-evidence", LegacyPath: "/admin/reports/api/request-evidence",
+		ID: "getAdminReportRequestEvidence", Method: "GET", Path: "/admin/v1/reports/request-evidence",
 		Summary: "Read the evidence for one request",
 		Object:  authzObjectAdminReports, Action: authzActionDrilldown, Domain: AdminDomainHandler,
 		Response: adminOpenObject{Members: []string{"request", "captures", "usage"}}, Errors: []int{400, 404, 503},
@@ -707,35 +736,35 @@ var adminV1OperationSpecs = []Operation{
 		Adapter: "reports", RateClass: AdminRateClassRead, HandlerKey: "reports.request_evidence",
 	},
 	{
-		ID: "listAdminSecurityEvents", Method: "GET", Path: "/admin/v1/reports/security/events", LegacyPath: "/admin/reports/api/security/events",
+		ID: "listAdminSecurityEvents", Method: "GET", Path: "/admin/v1/reports/security/events",
 		Summary: "List security access events with cursor pagination",
 		Object:  authzObjectSecurityReports, Action: authzActionRead, Domain: AdminDomainHandler,
 		Response: adminOpenObject{Members: []string{"generated_utc", "window", "events", "pagination"}}, Errors: []int{400, 503},
 		Adapter: "reports", OpaqueQuery: true, RateClass: AdminRateClassRead, HandlerKey: "reports.security.events",
 	},
 	{
-		ID: "getAdminSecurityOverview", Method: "GET", Path: "/admin/v1/reports/security/overview", LegacyPath: "/admin/reports/api/security/overview",
+		ID: "getAdminSecurityOverview", Method: "GET", Path: "/admin/v1/reports/security/overview",
 		Summary: "Report security access overview",
 		Object:  authzObjectSecurityReports, Action: authzActionRead, Domain: AdminDomainHandler,
 		Response: adminOpenObject{Members: []string{"generated_utc", "window", "totals", "sections"}}, Errors: []int{400, 503},
 		Adapter: "reports", OpaqueQuery: true, RateClass: AdminRateClassRead, HandlerKey: "reports.security.overview",
 	},
 	{
-		ID: "exportAdminSecurityCSV", Method: "GET", Path: "/admin/v1/reports/security/export.csv", LegacyPath: "/admin/reports/security/export.csv",
+		ID: "exportAdminSecurityCSV", Method: "GET", Path: "/admin/v1/reports/security/export.csv",
 		Summary: "Export security access events as CSV",
 		Object:  authzObjectSecurityReports, Action: authzActionExport, Domain: AdminDomainHandler,
 		Response: adminTextBody{MediaType: "text/csv"}, Errors: []int{400, 503},
 		Adapter: "reports", OpaqueQuery: true, RateClass: AdminRateClassRead, HandlerKey: "reports.security.csv",
 	},
 	{
-		ID: "exportAdminSecurityIncidentJSON", Method: "GET", Path: "/admin/v1/reports/security/export.json", LegacyPath: "/admin/reports/security/export.json",
+		ID: "exportAdminSecurityIncidentJSON", Method: "GET", Path: "/admin/v1/reports/security/export.json",
 		Summary: "Export a security incident bundle as JSON",
 		Object:  authzObjectSecurityReports, Action: authzActionExport, Domain: AdminDomainHandler,
 		Response: adminOpenObject{Members: []string{"incident", "evidence"}}, Errors: []int{400, 404, 503},
 		Adapter: "reports", OpaqueQuery: true, RateClass: AdminRateClassRead, HandlerKey: "reports.security.json",
 	},
 	{
-		ID: "exportAdminSecurityIncidentMarkdown", Method: "GET", Path: "/admin/v1/reports/security/export.md", LegacyPath: "/admin/reports/security/export.md",
+		ID: "exportAdminSecurityIncidentMarkdown", Method: "GET", Path: "/admin/v1/reports/security/export.md",
 		Summary: "Export a security incident bundle as Markdown",
 		Object:  authzObjectSecurityReports, Action: authzActionExport, Domain: AdminDomainHandler,
 		Response: adminTextBody{MediaType: "text/markdown"}, Errors: []int{400, 404, 503},
@@ -743,39 +772,29 @@ var adminV1OperationSpecs = []Operation{
 	},
 }
 
-// adminV1ScalarReportSpecs are the twelve savings/usage breakdown reports. They
-// share one handler and differ only by report name and dimension.
-var adminV1ScalarReportSpecs = []struct {
-	Slug       string
-	Summary    string
-	PrimaryKey string
-}{
-	{"savings-by-user", "Savings by caller user", "savingsByUser"},
-	{"savings-by-key", "Savings by token", "savingsByKey"},
-	{"savings-by-group", "Savings by model group", "savingsByGroup"},
-	{"savings-by-project", "Savings by project and environment", "savingsByProject"},
-	{"savings-by-provider-model", "Savings by provider model and dialect", "savingsByProviderModel"},
-	{"model-groups-by-user", "Model groups used by caller user", "modelGroupsByUser"},
-	{"usage-by-key", "Usage by token", "usageByKey"},
-	{"usage-by-caller", "Usage by caller", "usageByCaller"},
-	{"requested-models", "Requested models by model group", "requestedModels"},
-	{"provider-model-mix", "Provider model mix by dialect", "providerModelMix"},
-	{"latency-throughput", "Latency and throughput by provider model", "latencyThroughput"},
-	{"errors-fallbacks", "Errors and fallbacks by provider model", "errorsFallbacks"},
-}
-
 func init() {
-	for _, spec := range adminV1ScalarReportSpecs {
+	for _, spec := range adminScalarReports {
+		consoleReportRoutes = append(consoleReportRoutes, consoleReportRoute{spec.OperationID, "GET", "/api/" + spec.Report})
 		adminV1OperationSpecs = append(adminV1OperationSpecs, Operation{
-			ID: spec.PrimaryKey, Method: "GET",
-			Path:       "/admin/v1/reports/" + spec.Slug,
-			LegacyPath: "/admin/reports/api/" + spec.Slug,
-			Summary:    spec.Summary,
-			Object:     authzObjectAdminReports, Action: authzActionRead, Domain: AdminDomainHandler,
+			ID: spec.OperationID, Method: "GET",
+			Path:    "/admin/v1/reports/" + spec.Report,
+			Summary: spec.Summary,
+			Object:  authzObjectAdminReports, Action: authzActionRead, Domain: AdminDomainHandler,
 			Response: adminOpenObject{Members: []string{"generated_utc", "window", "rows", "pagination"}},
 			Errors:   []int{400, 503},
 			Adapter:  "reports", OpaqueQuery: true, RateClass: AdminRateClassRead,
-			HandlerKey: "reports.scalar." + spec.Slug,
+			HandlerKey: "reports.scalar." + spec.Report,
 		})
+	}
+	for i := range adminV1OperationSpecs {
+		op := &adminV1OperationSpecs[i]
+		if op.Adapter == "reports" {
+			for _, route := range consoleReportRoutes {
+				if route.operation == op.ID {
+					op.LegacyPath = "/admin/reports" + route.path
+					break
+				}
+			}
+		}
 	}
 }

@@ -6,21 +6,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
-### Added
+- Back up the config and usage databases before upgrading. Config schema 23 removes three obsolete server license columns. Usage schema 27 removes eight legacy request metadata columns and their two indexes from older installations. Restore both pre-upgrade backups before reverting the binary. Delete the obsolete `server.license` block from YAML before startup or canonical import.
 
-- Database-backed admins can edit caller model groups, rate limits and descriptive labels through `updateCaller` and `routerctl callers update`.
+## v5.1.0
 
-### Removed
+Read the [upgrade notes](docs/UPGRADE-v5.1.0.md) before replacing a v5.0.0 binary.
 
-- Removed unsupported router Docker and Compose build, packaging, and deployment tooling (#1212). Hardware reference configurations, sizing notes, and historical results remain available.
+### Admin API and console
 
-### Fixed
+- The versioned admin API exposes console scalar reports and caller containment status. A containment lookup returns HTTP 404 for both unknown and out-of-scope callers.
+- The published OpenAPI contract includes admin-key list, read, issue, rotate and revoke operations.
+- Database-backed caller edits support model groups, descriptive labels and explicit rate-limit removal. Operators with the scoped delete grant can remove a revoked caller while retaining previous revisions and audit history. Active or contained callers return HTTP 409.
+- Database-backed edits to minimal configurations apply startup defaults during validation. Omitting admin TLS client authentication no longer causes HTTP 422 or writes the inferred default into the stored configuration.
+- The console uses allow-listed report routes. Cache and throughput charts preserve measured values and leave missing observations blank.
 
-- Secure honeytoken output before activating the caller in file or database configuration.
+### Operator CLI and recovery
 
-### Changed
+- `routerctl admin-resource` supports PATCH, repeated URL-encoded `--query key=value` selectors and signed containment requests. JSON GET with `--page-info` includes cursor metadata. Audit export with `--all` follows cursors and writes one page per line.
+- Named caller, provider and model lists and customer status read the active admin API when configured. Online output uses v2 schemas. Use `--offline` for the local v1 schemas.
+- Control-plane backup verification uses the server’s v1 digest, including for v5.0.x bundles. Offline restore acquires exclusive locks on clean target stores and records the restore reason and digest.
+- Security doctor can submit its latest posture summary with `--report-latest` when the report includes informational findings. Doctor and scoped posture reads identify explicitly unlimited callers.
 
-- Move the default browser console to `/admin/`, where users open the reports overview. Explicit `server.admin_reports.path_prefix` values retain their root. Moved bookmarks receive HTTP 308, and legacy browser JSON endpoints return a `Deprecation` header. See the [upgrade guide](docs-site/docs/release-notes/upgrade-guide.md).
+### Quotas and instance paths
+
+- Startup rejects callers without an effective quota. Use `routerctl config migrate --quota-defaults` to preview and apply an explicit policy before restart. Examples supply finite defaults. Scoped reads expose effective limits and their global, project, environment or caller source.
+- Relative serving storage, Unix sockets and TLS paths resolve from the instance config directory or `server.data_dir`, including after database refresh. Serving and admin ACME caches use the instance base. Security doctor flags an existing cache at the former default.
+
+### Audit, credentials and packaging
+
+- Successful admin operations, including reads and idempotent replays, persist an audit receipt before the first response byte. Audit retention applies to receipts. A receipt write failure returns HTTP 503, including when a mutation has already committed.
+- Honeytoken issuance secures the output file before activating the caller. Configuration writes preserve issued honeytoken labels and planting times in caller inventory.
+- Plain request usage batches omit unused default tool fields, reducing write work.
+- Removed unsupported Docker and Compose build, packaging and deployment tooling. Binary archives, hardware reference configurations and sizing notes remain available.
 
 ## [5.0.0] - 2026-11-18
 
@@ -1850,3 +1867,7 @@ Negative and partial results are published as such, not dropped.
 [2.2.0]: https://github.com/metrum-ai/router/compare/v2.1.0...v2.2.0
 [2.1.0]: https://github.com/metrum-ai/router/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/metrum-ai/router/compare/v1.4.4...v2.0.0
+
+Security doctor can submit summaries containing unchecked probes.
+
+Versioned admin operations now commit scoped success receipts under the existing audit retention.

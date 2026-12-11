@@ -1,7 +1,6 @@
 // Copyright 2026 Metrum AI
 // SPDX-License-Identifier: Apache-2.0
 
-import { consoleURL, pageURL } from "@/lib/consoleRoutes";
 import type { Dispatch, SetStateAction } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { DataTable } from "@/components/DataTable";
@@ -143,7 +142,7 @@ function CFOReportDetails({ report, filters }: { report: ReportResponse; filters
   Object.entries(filters).forEach(([key, value]) => { if (value.trim()) params.set(key, value.trim()); });
   const sections = [["Projects", report.byProject], ["Keys", report.byKey], ["Model groups", report.byModelGroup]] as const;
   return <section className="space-y-3 rounded-lg border border-white/10 p-4 text-sm text-white/75">
-    <a className="underline" href={consoleURL(`api/reports/cfo/export.csv?${params}`)}>Download CFO CSV (requires export permission)</a>
+    <a className="underline" href={`cfo/export.csv?${params}`}>Download CFO CSV (requires export permission)</a>
     <p>Baseline: {String(report.baseline?.baseline_name ?? "")} — source {String(report.baseline?.pricing_source ?? "")}, dated {String(report.baseline?.pricing_updated_at ?? "")}; input/output prices per million ${String(report.baseline?.baseline_input_price_per_million_usd ?? "")}/${String(report.baseline?.baseline_output_price_per_million_usd ?? "")}.</p>
     <p>Top 5% user token share: {String(report.topUsers?.tokenSharePct ?? "unavailable")}% ({String(report.topUsers?.topUserCount ?? 0)} of {String(report.topUsers?.userCount ?? 0)} user buckets; unknown users share one bucket).</p>
     {sections.map(([label, data]) => <details key={label}>
@@ -214,9 +213,9 @@ export function metricGridConfigForTab(tab: TabSpec, report?: ReportResponse): M
 
 function relatedReportHref(tabId: string) {
   const params = new URLSearchParams(window.location.search);
-  params.delete("offset");
+  params.set("tab", tabId);
   params.delete("cursor");
-  return pageURL(tabId, params.toString()).href;
+  return `?${params.toString()}`;
 }
 
 function HelpList({ title, items }: { title: string; items: string[] }) {

@@ -115,7 +115,6 @@ func newAdminKeyE2EWithSocket(t *testing.T, socket string, includeBackupAdmin ..
 	}
 	cfg := &Config{
 		Server: ServerConfig{
-			AdminReports:      AdminReportsConfig{Enabled: true, PathPrefix: "/admin"},
 			Identifiers:       IdentifierConfig{Mode: "passthrough"},
 			Listen:            ":0",
 			DefaultModelGroup: "default",
@@ -696,36 +695,4 @@ func TestAdminKeyLifecycleThroughProductionListener(t *testing.T) {
 		t.Fatalf("bootstrap key after revoke = %d body=%s, want 200", response.StatusCode, body)
 	}
 	_ = gorm.ErrRecordNotFound
-}
-
-func TestConsoleURLMachineListeners(t *testing.T) {
-	for _, mode := range []string{"tcp", "unix"} {
-		t.Run(mode, func(t *testing.T) {
-			var socket string
-			if mode == "unix" {
-				if runtime.GOOS == "windows" {
-					t.Skip("Unix socket unavailable")
-				}
-				socket = filepath.Join(t.TempDir(), "admin.sock")
-			}
-			e := newAdminKeyE2EWithSocket(t, socket)
-			const path = "/admin/v1/admin-keys"
-			res, _ := e.do(t, http.MethodGet, path, e.token, nil, nil)
-			if res.StatusCode != http.StatusOK {
-				t.Fatalf("admin listener returned %d", res.StatusCode)
-			}
-			serving := httptest.NewServer(e.service.Handler())
-			defer serving.Close()
-			req, _ := http.NewRequest(http.MethodGet, serving.URL+path, nil)
-			req.Header.Set("Authorization", "Bearer "+e.token)
-			res, err := serving.Client().Do(req)
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer res.Body.Close()
-			if res.StatusCode != http.StatusNotFound {
-				t.Fatalf("serving port returned %d", res.StatusCode)
-			}
-		})
-	}
 }

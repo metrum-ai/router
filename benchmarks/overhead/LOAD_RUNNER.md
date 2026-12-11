@@ -8,8 +8,7 @@ GPU, cloud VM or edge hardware measurements have been performed by these
 smokes. The driver does not provision or validate infrastructure, and its output
 alone is not sufficient for #422 acceptance.
 
-Run the CPU-only checks (the integration smoke builds the router with
-`dev_no_license` and uses one scripted localhost backend):
+Run the CPU-only checks (the integration smoke builds the router and uses one scripted localhost backend):
 
 ```sh
 make overhead-load-smoke

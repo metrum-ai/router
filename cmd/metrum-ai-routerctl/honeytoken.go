@@ -83,7 +83,7 @@ func honeytokenCommand(args []string) {
 		key := fs.String("key", "honeytoken", "visible key slug")
 		canaryGroups := fs.String("canary-groups", "", "comma-separated canary model groups to allow")
 		tokenOut := fs.String("token-out", "", "new mode-0600 token file; must not already exist")
-		configPath := fs.String("config", "", "router configuration path")
+		configPath := routerConfigFlag(fs, "router configuration path")
 		writeConfig := fs.Bool("write", false, "merge the honeytoken caller and canary visibility into config")
 		routerURL := fs.String("router-url", "", "database-backed router admin API URL (or ROUTER_URL)")
 		adminKeyFile := fs.String("admin-key-file", "", "mode-0600 admin key file (or ROUTER_ADMIN_KEY)")
@@ -103,7 +103,7 @@ func honeytokenCommand(args []string) {
 		}
 		api := &adminAPIFlags{routerURL: routerURL, adminKeyFile: adminKeyFile, ifMatch: ifMatch, idempotencyKey: idempotencyKey}
 		if strings.TrimSpace(*routerURL) != "" || strings.TrimSpace(os.Getenv("ROUTER_URL")) != "" {
-			if *writeConfig || strings.TrimSpace(*configPath) != "" {
+			if *writeConfig || flagProvided(fs, "config") {
 				die("database-backed honeytoken issuance cannot be combined with --config or --write")
 			}
 			client := mustAdminAPIClient(api)
@@ -184,7 +184,7 @@ func honeytokenCommand(args []string) {
 		writeJSON(out)
 	case "report":
 		fs := flag.NewFlagSet("honeytoken report", flag.ExitOnError)
-		configPath := fs.String("config", "", "router configuration path")
+		configPath := routerConfigFlag(fs, "router configuration path")
 		routerURL := fs.String("router-url", "", "database-backed router admin API URL (or ROUTER_URL)")
 		adminKeyFile := fs.String("admin-key-file", "", "mode-0600 admin key file (or ROUTER_ADMIN_KEY)")
 		ifMatch := fs.String("if-match", "", "If-Match runtime revision precondition")
@@ -230,4 +230,14 @@ func honeytokenCommand(args []string) {
 	default:
 		die("unsupported honeytoken command %q", args[0])
 	}
+}
+
+func flagProvided(fs *flag.FlagSet, name string) bool {
+	var present bool
+	fs.Visit(func(f *flag.Flag) {
+		if f.Name == name {
+			present = true
+		}
+	})
+	return present
 }

@@ -87,10 +87,9 @@ cannot silently become certification.
 `.github/workflows/eval-infra-nightly.yml` runs on a daily schedule or manual
 dispatch, with both jobs restricted to `main` and protected by the existing
 `evaluation` environment. It has no pull-request trigger. The non-Docker job
-uses `COMPAT_MATRIX_OPENAI_API_KEY` and `COMPAT_MATRIX_CALLER_TOKEN`; the
-separate Docker-backed Harbor job uses only `COMPAT_MATRIX_OPENAI_API_KEY`.
-Both secrets stay in the environment-scoped secret store. No repository-wide
-secret is used. The non-Docker job runs the
+generates its local router caller at runtime. Both jobs use the
+environment-scoped `COMPAT_MATRIX_OPENAI_API_KEY` provider credential.
+The non-Docker job runs the
 four preregistered differential-canary rows. The three Humaneval rows remain
 explicitly listed as expected-missing in the aggregate until their live
 evaluation runtime is available; they do not fail nightly collection. An

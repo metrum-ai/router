@@ -134,7 +134,7 @@ func (s *usageStore) latestSecurityPostureReport() (*SecurityPostureReport, erro
 	return report, nil
 }
 
-func (s *Service) handleAdminSecurityPostureReport(w http.ResponseWriter, r *http.Request) {
+func (s *Service) handleAdminSecurityPostureReport(w http.ResponseWriter, r *http.Request, subject adminAuthSubject, global bool) {
 	if s.usage == nil || s.usage.db == nil {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": map[string]any{"type": "usage-store-unavailable", "message": "usage-store-unavailable"}})
 		return
@@ -146,11 +146,55 @@ func (s *Service) handleAdminSecurityPostureReport(w http.ResponseWriter, r *htt
 			writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": map[string]any{"type": "security-posture-report-unavailable", "message": "security-posture-report-unavailable"}})
 			return
 		}
+		cfg := s.cfg
+		if s.configSnapshot != nil {
+			if current := s.configSnapshot.Load(); current != nil {
+				cfg = current
+			}
+		}
+		unlimited, err := cfg.ExplicitlyUnlimitedCallers()
+		if err != nil {
+			writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": map[string]any{"type": "quota-posture-unavailable"}})
+			return
+		}
+		var visible []UnlimitedCaller
+		for _, key := range unlimited {
+			if global || adminDomainAllowsCaller(subject.domain, key.Project, key.Environment) {
+				visible = append(visible, key)
+			}
+		}
+		if report != nil {
+			// Ignore a submitted quota conclusion; this check comes from live
+			// keys authorized for this reader, even after a config refresh.
+			kept := report.Findings[:0]
+			report.Outcome = "pass"
+			for _, finding := range report.Findings {
+				if finding.Check != "explicitly-unlimited-callers" {
+					kept = append(kept, finding)
+					if finding.Status == "fail" || (finding.Status == "warn" && report.Outcome == "pass") {
+						report.Outcome = finding.Status
+					}
+				}
+			}
+			report.Findings = kept
+		}
+		if len(visible) > 0 {
+			if report == nil {
+				report = &SecurityPostureReport{Schema: securityPostureReportSchema, GeneratedAt: time.Now().UTC().Format(time.RFC3339)}
+			}
+			report.Findings = append(report.Findings, SecurityPostureReportCheck{Check: "explicitly-unlimited-callers", Status: "warn", Severity: "medium"})
+			if report.Outcome != "fail" {
+				report.Outcome = "warn"
+			}
+		}
 		if report == nil {
 			writeJSON(w, http.StatusNotFound, map[string]any{"error": map[string]any{"type": "security-posture-report-not-found", "message": "security-posture-report-not-found"}})
 			return
 		}
-		writeJSON(w, http.StatusOK, report)
+		writeJSON(w, http.StatusOK, struct {
+			*SecurityPostureReport
+			UnlimitedCallers []UnlimitedCaller `json:"explicitly_unlimited_callers,omitempty"`
+		}{report, visible})
 	case http.MethodPost:
 		var report SecurityPostureReport
 		reader := http.MaxBytesReader(w, r.Body, 64<<10)
@@ -211,7 +255,7 @@ func validateSecurityPostureReport(report SecurityPostureReport) error {
 		}
 		seen[check] = struct{}{}
 		switch finding.Status {
-		case "pass":
+		case "pass", "not checked":
 			if finding.Severity != "info" {
 				return errors.New("invalid passing severity")
 			}

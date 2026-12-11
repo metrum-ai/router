@@ -16,10 +16,9 @@ import (
 
 func TestControlPlaneRouterctlBackupAndRestore(t *testing.T) {
 	bundle := map[string]any{"schema": "metrum.ai/router-control-plane-backup/v1", "created_at": "2026-11-16T00:00:00Z", "config": map[string]any{"tables": []any{}}, "usage": map[string]any{"tables": []any{}}, "sha256": ""}
-	canonical, err := json.Marshal(bundle)
-	if err != nil {
-		t.Fatal(err)
-	}
+	// v5.0.x servers hash the Go encoder's struct-field order. The response
+	// below deliberately marshals a map so its wire member order differs.
+	canonical := []byte(`{"schema":"metrum.ai/router-control-plane-backup/v1","created_at":"2026-11-16T00:00:00Z","config":{"tables":[]},"usage":{"tables":[]},"sha256":""}`)
 	digest := sha256.Sum256(canonical)
 	bundle["sha256"] = hex.EncodeToString(digest[:])
 	backup, err := json.Marshal(bundle)

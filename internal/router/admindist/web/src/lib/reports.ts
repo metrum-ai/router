@@ -1,7 +1,6 @@
 // Copyright 2026 Metrum AI
 // SPDX-License-Identifier: Apache-2.0
 
-import { consoleURL } from "./consoleRoutes";
 import type { TabFilterName } from "@/lib/filters";
 export { filterFields, globalFilterFields, tabFilterFields, validateFilterModel, type GlobalFilterName, type TabFilterName } from "@/lib/filters";
 
@@ -106,7 +105,6 @@ export type VersionResponse = {
   go_version?: string;
   goos?: string;
   goarch?: string;
-  license_compile_mode?: string;
 };
 
 export type ReportColumn = {
@@ -1308,7 +1306,7 @@ export async function fetchReport(endpoint: string, filters: ReportFilters): Pro
   for (const [key, value] of Object.entries(filters)) {
     if (value.trim()) params.set(key, value.trim());
   }
-  const res = await fetch(consoleURL(`api/${endpoint.startsWith("security/") ? endpoint : "reports/" + endpoint}?${params}`), { credentials: "same-origin" });
+  const res = await fetch(`api/${endpoint}?${params}`, { credentials: "same-origin" });
   if (!res.ok) throw new Error(await reportErrorMessage(endpoint, res));
   return (await res.json()) as ReportResponse;
 }
@@ -1325,7 +1323,7 @@ async function reportErrorMessage(endpoint: string, res: Response) {
 }
 
 export async function fetchVersion(): Promise<VersionResponse> {
-  const res = await fetch(consoleURL("api/reports/version"), {
+  const res = await fetch("api/version", {
     credentials: "same-origin",
     headers: { Accept: "application/json" },
   });
