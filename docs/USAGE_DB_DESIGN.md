@@ -6,10 +6,10 @@ This document is for maintainers. The external solution brief should describe ca
 
 - Usage persistence is implemented with GORM.
 - Supported drivers are `sqlite` and `postgres`.
-- New generic local, Docker Compose, and Kubernetes config uses SQLite at `server.usage_db.path`; container installs use `/app/state/usage.sqlite`.
+- New generic local and Kubernetes config uses SQLite at `server.usage_db.path`; container installs use `/app/state/usage.sqlite`.
 - SQLite is one active router writer: generic Kubernetes stays one replica/Recreate/ReadWriteOnce.
 - SQLite usage database files are created/chmodded `0600`; keep the containing state directory private and do not loosen permissions on WAL or SHM sidecars.
-- PostgreSQL is an explicit multi-replica or externally managed deployment choice via `server.usage_db.driver: postgres` and deployment-owned DSN. Compose provides it only through the localhost-only override.
+- PostgreSQL is an explicit multi-replica or externally managed deployment choice via `server.usage_db.driver: postgres` and deployment-owned DSN.
 
 ## Asynchronous serving writes (OPS-09)
 
@@ -27,12 +27,17 @@ A full channel drops the new entry without delaying the response. Persistence is
 best effort, not a durable billing queue: process crashes can lose buffered rows;
 failed transactions are dropped rather than retried indefinitely. Quota settlement
 is independent of usage persistence. Reports/admin queries are eventually consistent.
+For an authorized reader, request detail and request evidence both return HTTP 200
+once the usage row for that ID is visible. Both routes use the same evidence reader.
+Encrypted content captures are persisted separately.
+The incident export becomes available when the security events report lists a row
+for the requested ID. Seeing that ID in request usage or content capture alone
+does not establish that its security event has been persisted.
 
 SQLite opens with `_journal_mode=WAL&_busy_timeout=5000`; the glebarez driver
 also receives equivalent `_pragma=journal_mode(WAL)` and
 `_pragma=busy_timeout(5000)` options on every connection. PostgreSQL uses the same
-asynchronous writer. Use the existing `deploy/docker-compose.postgres-localhost.yml`
-override or the configuration fragment `config/usage-postgres.example.yaml` with
+asynchronous writer. Use the configuration fragment `config/usage-postgres.example.yaml` with
 a deployment-owned `ROUTER_USAGE_POSTGRES_DSN`. Redis/queue profiles are not shipped.
 
 Shutdown stops admission to the writer and drains accepted entries before closing

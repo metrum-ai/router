@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"log"
 	"net/http"
 	"net/http/httptest"
@@ -49,6 +50,7 @@ func callerAdminTestDB(t *testing.T) *gorm.DB {
 	}
 	// Seed a canonical document so caller mutations can sync the YAML.
 	canonicalYAML := `server:
+  quota_defaults: {unlimited: true}
   listen: ':8080'
   default_model_group: default
 callers: []
@@ -80,6 +82,7 @@ func callerAdminTestMux(t *testing.T, db *gorm.DB, mutated *[]string) *http.Serv
 		},
 		Now: func() time.Time { return time.Date(2026, 7, 21, 12, 0, 0, 0, time.UTC) },
 	}
+	mux.HandleFunc("POST /admin/v1/honeytokens/issue", newCallerAdminHandler(deps).handlePreparedHoneytoken)
 	RegisterCallerDirectoryAdmin(mux, deps)
 	newCallerAdminHandler(deps).register(func(pattern string, handler http.HandlerFunc) { mux.HandleFunc(pattern, handler) }, "/admin/v1")
 	return mux
@@ -131,6 +134,7 @@ func TestCallerAdminV1IssueHoneytokenRegistersDatabaseCanaryGroups(t *testing.T)
 		t.Fatal(err)
 	}
 	canonical := `server:
+  quota_defaults: {unlimited: true}
   listen: ':8080'
   default_model_group: default
 models:
@@ -168,6 +172,35 @@ callers: []
 	}
 	if len(config.Callers) != 1 || len(config.Callers[0].Allow) != 1 || config.Callers[0].Allow[0] != "canary" || !canaryAllowsCaller(config.Models["canary"].Canary, response.Caller.ID) {
 		t.Fatalf("DB-mode canary grant did not persist on caller and group: caller=%+v group=%+v", config.Callers, config.Models["canary"])
+	}
+}
+
+func TestPreparedHoneytokenCommitsOnlyValidatedVerifier(t *testing.T) {
+	db := callerAdminTestDB(t)
+	mux := callerAdminTestMux(t, db, nil)
+	generated, err := GenerateCallerToken(TokenGenerateOptions{OwnerUser: "fixture", Project: "decoys", Environment: "dev", KeySlug: "canary", HoneytokenLabel: "fixture"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := map[string]any{"owner_user": "fixture", "project": "decoys", "environment": "dev", "key_slug": "canary", "honeytoken_label": "fixture", "token_id": generated.TokenID, "token_hash": "invalid"}
+	path := "/admin/v1/honeytokens/issue"
+	if rec := callerAdminRequest(t, mux, http.MethodPost, path, req, true); rec.Code != http.StatusBadRequest {
+		t.Fatalf("invalid verifier status %d", rec.Code)
+	}
+	req["token_hash"] = generated.TokenHash
+	if rec := callerAdminRequest(t, mux, http.MethodPost, path, req, false); rec.Code != http.StatusForbidden {
+		t.Fatalf("unauthorized status %d", rec.Code)
+	}
+	rec := callerAdminRequest(t, mux, http.MethodPost, path, req, true)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("activation status %d", rec.Code)
+	}
+	var verifier string
+	if err := db.Raw("SELECT token_sha256 FROM router_config_callers WHERE caller_id = ?", generated.Caller.ID).Row().Scan(&verifier); err != nil {
+		t.Fatal(err)
+	}
+	if !callerTokenHashVerifies(t, verifier, generated.Token) {
+		t.Fatal("stored verifier does not authenticate the delivered token")
 	}
 }
 
@@ -241,6 +274,9 @@ func callerAdminRequest(t *testing.T, mux *http.ServeMux, method, path string, b
 func TestCallerAdminListKeepsDisabledCallerWithEmptyVerifierManageable(t *testing.T) {
 	db := callerAdminTestDB(t)
 	if err := db.Exec(`INSERT INTO router_config_callers (config_set_id, caller_id, owner_user, project, environment, status, token_sha256, token_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, "set-1", "retired-key", "alice", "search", "dev", accountStatusDisabled, "", "").Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Exec("UPDATE router_config_documents SET canonical_yaml=replace(canonical_yaml, 'callers: []', 'callers:') || ? WHERE config_set_id='set-1'", "\n  - {id: retired-key, owner_user: alice, project: search, environment: dev, status: disabled}\n").Error; err != nil {
 		t.Fatal(err)
 	}
 	mux := callerAdminTestMux(t, db, nil)
@@ -425,7 +461,7 @@ func TestCallerAdminRotateRevokeUnknownCaller(t *testing.T) {
 }
 
 func TestCanonicalCallersPatchMutatesCallersSlice(t *testing.T) {
-	raw := []byte("server:\n  listen: ':8080'\ncallers:\n  - id: alice-search-prod\n    owner_user: alice\n    project: search\n    environment: dev\n    status: active\n    token_hash: \"" + configAdminTestTokenHash() + "\"\n    token_id: rtr_metrum_alice_search_prod_k20260721\n    allow:\n      - default\n    rate:\n      rpm: 120\n      tpm: 200000\n      concurrent: 8\n")
+	raw := []byte("server:\n  quota_defaults: {unlimited: true}\n  listen: ':8080'\ncallers:\n  - id: alice-search-prod\n    owner_user: alice\n    project: search\n    environment: dev\n    status: active\n    token_hash: \"" + configAdminTestTokenHash() + "\"\n    token_id: rtr_metrum_alice_search_prod_k20260721\n    allow:\n      - default\n    rate:\n      rpm: 120\n      tpm: 200000\n      concurrent: 8\n")
 	out, err := PatchCanonicalCallersYAML(raw, func(callers []CallerConfig) ([]CallerConfig, error) {
 		if len(callers) != 1 || callers[0].ID != "alice-search-prod" || callers[0].Rate.RPM != 120 {
 			t.Fatalf("decoded callers mismatch: %+v", callers)
@@ -452,7 +488,7 @@ func TestCanonicalCallersPatchMutatesCallersSlice(t *testing.T) {
 }
 
 func TestCanonicalCallersPatchHandlesMissingCallersKey(t *testing.T) {
-	out, err := PatchCanonicalCallersYAML([]byte("server:\n  listen: ':8080'\n"), func(callers []CallerConfig) ([]CallerConfig, error) {
+	out, err := PatchCanonicalCallersYAML([]byte("server:\n  quota_defaults: {unlimited: true}\n  listen: ':8080'\n"), func(callers []CallerConfig) ([]CallerConfig, error) {
 		if len(callers) != 0 {
 			t.Fatalf("missing callers key must decode empty, got %+v", callers)
 		}
@@ -685,6 +721,7 @@ func TestServiceReloadActiveConfigFromDB(t *testing.T) {
 	// Seed a canonical document with one caller.
 	tokenHash := mustCallerTokenHashForTest(t, "rtr_metrum_alice_search_dev_k20260721_secret")
 	canonicalYAML := `server:
+  quota_defaults: {unlimited: true}
   listen: ':8080'
   default_model_group: default
   identifiers:
@@ -1063,4 +1100,43 @@ func canonicalDocumentHasTokenHashFor(t *testing.T, docYAML, token string) bool 
 		}
 	}
 	return false
+}
+
+func TestHoneytokenIssueServingPort404(t *testing.T) {
+	cfg := testConfig(t, "http://127.0.0.1:1", "provider-key", t.TempDir())
+	svc, err := New(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer svc.Close()
+	server := httptest.NewServer(svc.Handler())
+	defer server.Close()
+	for _, path := range []string{"/admin/honeytokens/issue", "/admin/v1/honeytokens/issue"} {
+		resp, err := server.Client().Post(server.URL+path, "application/json", strings.NewReader("{}"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusNotFound {
+			t.Errorf("POST %s returned %d, want 404", path, resp.StatusCode)
+		}
+	}
+}
+
+func TestCallerAdminOrdinaryIssueRejectsPreparedFields(t *testing.T) {
+	harness := newAdminV1DBHarness(t)
+	for _, field := range []string{"token_hash", "token_id"} {
+		for _, value := range []any{"supplied", "", nil} {
+			body := map[string]any{field: value, "owner_user": "fixture", "project": "decoys", "environment": "dev"}
+			headers := map[string]string{"If-Match": AdminETagForRevision(1), "Idempotency-Key": fmt.Sprintf("issue-%s-%v", field, value)}
+			rec := harness.do(t, http.MethodPost, "/admin/v1/callers/issue", body, headers)
+			if rec.Code != http.StatusUnprocessableEntity || rec.Header().Get("Content-Type") != "application/problem+json" {
+				t.Fatalf("%s=%v returned %d: %s", field, value, rec.Code, rec.Body.String())
+			}
+			problem := decodeAdminProblem(t, rec)
+			if problem.Status != 422 || problem.Code != "callers-prepared-verifier-forbidden" {
+				t.Errorf("unexpected problem: %+v", problem)
+			}
+		}
+	}
 }

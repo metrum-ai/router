@@ -16,7 +16,18 @@ def select(paths):
         and (path.startswith(('docs/', 'docs-site/docs/', 'examples/')) or '/' not in path)
         for path in paths
     )
-    examples = any(path.startswith('examples/') or path in ('Makefile', 'scripts/ci_changes.py', 'scripts/ci_changes_test.py', '.github/workflows/ci.yml') for path in paths)
+    # The examples issue callers, load configs and exercise quota enforcement.
+    example_inputs = (
+        'examples/', 'deploy/', 'cmd/metrum-ai-routerctl/', 'internal/smartrouterctl/',
+        'internal/router/config', 'internal/router/quota', 'internal/router/admin_quota',
+    )
+    examples = any(
+        path.startswith(example_inputs)
+        or path in ('Makefile', 'config.example.yaml', 'config.minimal.example.yaml',
+                    'scripts/local_dev_bootstrap.py', 'scripts/ci_changes.py',
+                    'scripts/ci_changes_test.py', '.github/workflows/ci.yml')
+        for path in paths
+    )
     return not docs_only, examples
 
 

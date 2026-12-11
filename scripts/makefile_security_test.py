@@ -33,8 +33,6 @@ def run_make(
             "GOARCH": "amd64",
             "PKG_NAME": "metrum-ai-router",
             "DIST_DIR": "dist",
-            "IMAGE_NAME": "metrum-ai-router",
-            "IMAGE_TAG": "v1.2.3-linux-amd64",
         }
     )
     if environment:
@@ -72,8 +70,8 @@ def main() -> int:
     require("unsupported characters" in bad.stderr, f"missing validation error: {bad.stderr}")
 
     package_dry_run = run_make("-n", "package-one-no-docs", f"VERSION={MALICIOUS_VERSION}")
-    docker_dry_run = run_make("-n", "package-docker-one-no-docs", f"VERSION={MALICIOUS_VERSION}")
-    combined = package_dry_run.stdout + package_dry_run.stderr + docker_dry_run.stdout + docker_dry_run.stderr
+    require(package_dry_run.returncode == 0, package_dry_run.stderr)
+    combined = package_dry_run.stdout + package_dry_run.stderr
     require("id >/tmp/smart-llmrouter-make-poc" not in combined, f"dry-run exposed executable payload:\n{combined}")
     require("$VERSION" in combined or "${VERSION}" in combined, "dry-run should defer metadata to shell environment expansion")
 

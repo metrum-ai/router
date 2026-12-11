@@ -66,12 +66,18 @@ func prepareQuotaCallers(cfg *Config) (map[string]*callerRuntime, error) {
 	}
 	newCallers := make(map[string]*callerRuntime, len(cfg.Callers))
 	quotaScopes := hierarchyQuotaScopes(cfg.Server.Hierarchy)
-	for _, callerCfg := range cfg.Callers {
+	policies, err := cfg.resolveCallerQuotas()
+	if err != nil {
+		return nil, err
+	}
+	for _, declared := range cfg.Callers {
+		policy := policies[declared.ID]
+		callerCfg := policy.apply(declared)
 		allow := map[string]bool{}
 		for _, group := range callerCfg.Allow {
 			allow[group] = true
 		}
-		rt := &callerRuntime{cfg: callerCfg, quotaScope: quotaScopes[callerCfg.ID], allow: allow, keyStatus: normalizeStatusDefault(callerCfg.Status)}
+		rt := &callerRuntime{effectiveQuota: policy, cfg: callerCfg, quotaScope: quotaScopes[callerCfg.ID], allow: allow, keyStatus: normalizeStatusDefault(callerCfg.Status)}
 		rt.ownerUser, _ = callerOwnerUser(callerCfg)
 		rt.project = normalizeAccountID(callerCfg.Project)
 		if user, ok := dir.users[rt.ownerUser]; ok {
@@ -125,6 +131,7 @@ func (q *quotaStore) installPreparedCallers(newCallers map[string]*callerRuntime
 }
 
 type callerRuntime struct {
+	effectiveQuota         ResolvedCallerQuota
 	cfg                    CallerConfig
 	quotaScope             string
 	allow                  map[string]bool
@@ -213,38 +220,14 @@ func newQuotaStore(path string, cfg *Config) (*quotaStore, error) {
 		qs.state.Callers = map[string]*callerState{}
 	}
 	now := time.Now().UTC()
-	dir, err := cfg.validateAccounts()
+	callers, err := prepareQuotaCallers(cfg)
 	if err != nil {
 		return nil, err
 	}
-	for _, callerCfg := range cfg.Callers {
-		allow := map[string]bool{}
-		for _, group := range callerCfg.Allow {
-			allow[group] = true
-		}
-		rt := &callerRuntime{cfg: callerCfg, quotaScope: hierarchyQuotaScopes(cfg.Server.Hierarchy)[callerCfg.ID], allow: allow, keyStatus: normalizeStatusDefault(callerCfg.Status)}
-		rt.ownerUser, _ = callerOwnerUser(callerCfg)
-		rt.project = normalizeAccountID(callerCfg.Project)
-		if user, ok := dir.users[rt.ownerUser]; ok {
-			rt.ownerUserStatus = normalizeStatusDefault(user.Status)
-		} else {
-			rt.ownerUserStatus = accountStatusActive
-		}
-		if project, ok := dir.projects[rt.project]; ok {
-			rt.projectStatus = normalizeStatusDefault(project.Status)
-		} else {
-			rt.projectStatus = accountStatusActive
-		}
-		if membership, ok := accountMembership(dir, rt.ownerUser, rt.project, rt.cfg.Environment); ok {
-			rt.membershipRole = normalizeRoleDefault(membership.Role)
-			rt.membershipStatus = normalizeStatusDefault(membership.Status)
-		} else {
-			rt.membershipRole = "member"
-			rt.membershipStatus = accountStatusActive
-		}
-		qs.callers[callerCfg.ID] = rt
-		if qs.state.Callers[callerCfg.ID] == nil {
-			qs.state.Callers[callerCfg.ID] = &callerState{DayStart: dayStart(now), MonthStart: monthStart(now)}
+	qs.callers = callers
+	for id := range callers {
+		if qs.state.Callers[id] == nil {
+			qs.state.Callers[id] = &callerState{DayStart: dayStart(now), MonthStart: monthStart(now)}
 		}
 	}
 	ensureHierarchyQuotaStates(qs.state.Callers, qs.callers, nil, now)
@@ -770,7 +753,11 @@ func (q *quotaStore) saveLocked() error {
 func quotaStateIntegrityKey(cfg *Config) ([]byte, string) {
 	parts := []string{"smart-llmrouter quota state v1"}
 	if cfg != nil {
-		parts = append(parts, cfg.StatePath)
+		path := cfg.declaredStatePath
+		if path == "" {
+			path = cfg.StatePath
+		}
+		parts = append(parts, path)
 	}
 	return stateIntegrityMaterial(parts...)
 }

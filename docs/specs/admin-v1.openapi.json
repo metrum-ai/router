@@ -309,6 +309,9 @@
           "name": {
             "type": "string"
           },
+          "quota_defaults": {
+            "$ref": "#/components/schemas/QuotaConfig"
+          },
           "status": {
             "type": "string"
           }
@@ -445,17 +448,110 @@
           "day": {
             "$ref": "#/components/schemas/BudgetConfig"
           },
+          "key_soft_pct": {
+            "type": "integer"
+          },
+          "lifetime_tokens": {
+            "format": "int64",
+            "type": "integer"
+          },
           "month": {
             "$ref": "#/components/schemas/BudgetConfig"
           },
           "soft_pct": {
             "type": "integer"
+          },
+          "unlimited": {
+            "type": "boolean"
           }
         },
         "required": [
           "day",
           "month",
           "soft_pct"
+        ],
+        "type": "object"
+      },
+      "QuotaMigrationPlan": {
+        "properties": {
+          "changed": {
+            "type": "boolean"
+          },
+          "defaults": {
+            "$ref": "#/components/schemas/QuotaConfig"
+          },
+          "description": {
+            "type": "string"
+          },
+          "headroom_percent": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "p99": {
+            "$ref": "#/components/schemas/BudgetConfig"
+          },
+          "sample_days": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "defaults",
+          "description",
+          "changed"
+        ],
+        "type": "object"
+      },
+      "QuotaMigrationRequest": {
+        "properties": {
+          "defaults": {
+            "$ref": "#/components/schemas/QuotaConfig"
+          },
+          "headroom_percent": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "usage": {
+            "items": {
+              "$ref": "#/components/schemas/QuotaUsageDay"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "QuotaOrigin": {
+        "properties": {
+          "scope": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "scope"
+        ],
+        "type": "object"
+      },
+      "QuotaUsageDay": {
+        "properties": {
+          "day": {
+            "type": "string"
+          },
+          "requests": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "tokens": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "day",
+          "requests",
+          "tokens"
         ],
         "type": "object"
       },
@@ -567,6 +663,32 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "ResolvedCallerQuota": {
+        "properties": {
+          "origins": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/QuotaOrigin"
+            },
+            "type": "object"
+          },
+          "quota": {
+            "$ref": "#/components/schemas/QuotaConfig"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "origins",
+          "quota",
+          "source",
+          "scope"
+        ],
         "type": "object"
       },
       "ResponsesToChatBridge": {
@@ -953,14 +1075,146 @@
       },
       "adminAuditExportItem": {
         "properties": {
+          "action": {
+            "type": "string"
+          },
+          "actor": {
+            "type": "string"
+          },
+          "after_hash": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string"
+          },
+          "before_hash": {
+            "type": "string"
+          },
+          "client_id": {
+            "type": "string"
+          },
+          "client_ip_hash": {
+            "type": "string"
+          },
+          "config_revision": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "config_set_id": {
+            "type": "string"
+          },
+          "control_action": {
+            "type": "string"
+          },
+          "count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "credential_id": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "domain": {
+            "type": "string"
+          },
+          "event_id": {
+            "type": "string"
+          },
+          "forced": {
+            "type": "boolean"
+          },
+          "group_name": {
+            "type": "string"
+          },
           "hash": {
+            "type": "string"
+          },
+          "idempotency_key": {
+            "type": "string"
+          },
+          "issuer": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "latency_ms": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "lifecycle": {
+            "type": "string"
+          },
+          "object": {
+            "type": "string"
+          },
+          "operation_id": {
+            "type": "string"
+          },
+          "outcome": {
+            "type": "string"
+          },
+          "prev_config_set_id": {
             "type": "string"
           },
           "previous_hash": {
             "type": "string"
+          },
+          "principal_kind": {
+            "type": "string"
+          },
+          "principal_subject": {
+            "type": "string"
+          },
+          "reason_code": {
+            "type": "string"
+          },
+          "request_hash": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "runtime_scope": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "ticket": {
+            "type": "string"
           }
         },
         "required": [
+          "source",
+          "event_id",
+          "at",
+          "principal_subject",
+          "principal_kind",
+          "credential_id",
+          "domain",
+          "object",
+          "action",
+          "operation_id",
+          "request_id",
+          "outcome",
+          "reason_code",
+          "config_revision",
+          "before_hash",
+          "after_hash",
+          "runtime_scope",
+          "issuer",
+          "ticket",
+          "config_set_id",
+          "prev_config_set_id",
+          "idempotency_key",
+          "request_hash",
+          "detail",
           "previous_hash",
           "hash"
         ],
@@ -1116,6 +1370,46 @@
         ],
         "type": "object"
       },
+      "adminCallerRatePatch": {
+        "properties": {
+          "concurrent": {
+            "type": "integer"
+          },
+          "remove": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "rpm": {
+            "type": "integer"
+          },
+          "tpm": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "adminCallerUpdateRequest": {
+        "properties": {
+          "allow": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "labels": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "rate": {
+            "$ref": "#/components/schemas/adminCallerRatePatch"
+          }
+        },
+        "type": "object"
+      },
       "adminClientCreateBody": {
         "properties": {
           "id": {
@@ -1168,6 +1462,25 @@
         "required": [
           "name"
         ],
+        "type": "object"
+      },
+      "adminKeyIssueBody": {
+        "properties": {
+          "expires_at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "expires_at"
+        ],
+        "type": "object"
+      },
+      "adminKeyRotateBody": {
+        "properties": {
+          "overlap": {
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "adminMembershipWriteRequest": {
@@ -1309,6 +1622,9 @@
           "content_admin": {
             "type": "boolean"
           },
+          "effective_quota": {
+            "$ref": "#/components/schemas/ResolvedCallerQuota"
+          },
           "environment": {
             "type": "string"
           },
@@ -1343,6 +1659,9 @@
             "type": "string"
           },
           "token_id": {
+            "type": "string"
+          },
+          "token_issued_at": {
             "type": "string"
           }
         },
@@ -1389,6 +1708,9 @@
           "project": {
             "type": "string"
           },
+          "quota": {
+            "$ref": "#/components/schemas/QuotaConfig"
+          },
           "rate": {
             "$ref": "#/components/schemas/RateConfig"
           }
@@ -1424,6 +1746,93 @@
         ],
         "type": "object"
       },
+      "callerAdminPublicListResponse": {
+        "properties": {
+          "callers": {
+            "items": {
+              "$ref": "#/components/schemas/callerAdminPublicView"
+            },
+            "type": "array"
+          },
+          "config_set_id": {
+            "type": "string"
+          },
+          "generated_utc": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "generated_utc",
+          "config_set_id",
+          "callers"
+        ],
+        "type": "object"
+      },
+      "callerAdminPublicView": {
+        "properties": {
+          "allow": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "content_admin": {
+            "type": "boolean"
+          },
+          "effective_quota": {
+            "$ref": "#/components/schemas/ResolvedCallerQuota"
+          },
+          "environment": {
+            "type": "string"
+          },
+          "honeytoken_label": {
+            "type": "string"
+          },
+          "honeytoken_last_seen": {
+            "type": "string"
+          },
+          "honeytoken_planted_at": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "metrics_admin": {
+            "type": "boolean"
+          },
+          "owner_user": {
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          },
+          "rate": {
+            "$ref": "#/components/schemas/RateConfig"
+          },
+          "status": {
+            "type": "string"
+          },
+          "token_id": {
+            "type": "string"
+          },
+          "token_issued_at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "owner_user",
+          "project",
+          "environment",
+          "status",
+          "token_id",
+          "allow",
+          "metrics_admin",
+          "content_admin",
+          "rate"
+        ],
+        "type": "object"
+      },
       "callerContainmentRequest": {
         "properties": {
           "action": {
@@ -1443,6 +1852,34 @@
           "caller_id",
           "action",
           "reason"
+        ],
+        "type": "object"
+      },
+      "callerQuotaReadResponse": {
+        "properties": {
+          "caller_id": {
+            "type": "string"
+          },
+          "effective_quota": {
+            "$ref": "#/components/schemas/ResolvedCallerQuota"
+          },
+          "quota": {
+            "$ref": "#/components/schemas/QuotaConfig"
+          },
+          "revision": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "set_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "caller_id",
+          "quota",
+          "effective_quota",
+          "revision",
+          "set_id"
         ],
         "type": "object"
       },
@@ -2065,6 +2502,86 @@
         ],
         "type": "object"
       },
+      "preparedHoneytokenRequest": {
+        "properties": {
+          "allow": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "content_admin": {
+            "type": "boolean"
+          },
+          "environment": {
+            "type": "string"
+          },
+          "honeytoken_label": {
+            "type": "string"
+          },
+          "key_slug": {
+            "type": "string"
+          },
+          "metrics_admin": {
+            "type": "boolean"
+          },
+          "owner_user": {
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          },
+          "quota": {
+            "$ref": "#/components/schemas/QuotaConfig"
+          },
+          "rate": {
+            "$ref": "#/components/schemas/RateConfig"
+          },
+          "token_hash": {
+            "type": "string"
+          },
+          "token_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "owner_user",
+          "project",
+          "environment",
+          "key_slug",
+          "allow",
+          "metrics_admin",
+          "content_admin",
+          "rate",
+          "token_hash",
+          "token_id"
+        ],
+        "type": "object"
+      },
+      "quotaMigrationResponse": {
+        "properties": {
+          "etag": {
+            "type": "string"
+          },
+          "plan": {
+            "$ref": "#/components/schemas/QuotaMigrationPlan"
+          },
+          "revision": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "set_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "plan",
+          "revision",
+          "etag",
+          "set_id"
+        ],
+        "type": "object"
+      },
       "trainingFilters": {
         "properties": {
           "client": {
@@ -2203,6 +2720,443 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/admin/v1/admin-keys": {
+      "get": {
+        "operationId": "listAdminKeys",
+        "parameters": [
+          {
+            "description": "Page size. Default 50, maximum 500.",
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 50,
+              "maximum": 500,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Opaque cursor from the previous page's Link header. Bound to this operation's filter and sort set.",
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "schema": {
+              "default": "id",
+              "enum": [
+                "id",
+                "created_at",
+                "expires_at",
+                "status"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "direction",
+            "schema": {
+              "default": "asc",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "description": "Open object. Documented members: keys, pagination, revision.",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "List admin API keys",
+        "tags": [
+          "admin"
+        ],
+        "x-admin-action": "list",
+        "x-admin-availability": {
+          "authenticate_issued_keys": "admin.authentication.api_keys.enabled",
+          "mount": "authoritative admin key store"
+        },
+        "x-admin-concurrency": "none",
+        "x-admin-domain": "global",
+        "x-admin-idempotency": "none",
+        "x-admin-object": "admin:keys"
+      },
+      "post": {
+        "operationId": "issueAdminKey",
+        "parameters": [
+          {
+            "description": "Strong ETag of the resource's current state. Required: 428 when missing, 412 when stale.",
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Replay-safe request key, scoped to principal, domain and operation, retained 24 h.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "schema": {
+              "maxLength": 128,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/adminKeyIssueBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "description": "Open object. Documented members: id, subject, generation, secret, expires_at, revision.",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "412": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "428": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Issue an admin API key",
+        "tags": [
+          "admin"
+        ],
+        "x-admin-action": "issue",
+        "x-admin-availability": {
+          "authenticate_issued_keys": "admin.authentication.api_keys.enabled",
+          "mount": "authoritative admin key store"
+        },
+        "x-admin-concurrency": "revision",
+        "x-admin-domain": "global",
+        "x-admin-idempotency": "handler",
+        "x-admin-object": "admin:keys"
+      }
+    },
+    "/admin/v1/admin-keys/{id}": {
+      "get": {
+        "operationId": "getAdminKey",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "description": "Open object. Documented members: id, subject, status, expires_at, created_at, revoked_at, generations, revision.",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Read one admin API key",
+        "tags": [
+          "admin"
+        ],
+        "x-admin-action": "get",
+        "x-admin-availability": {
+          "authenticate_issued_keys": "admin.authentication.api_keys.enabled",
+          "mount": "authoritative admin key store"
+        },
+        "x-admin-concurrency": "none",
+        "x-admin-domain": "global",
+        "x-admin-idempotency": "none",
+        "x-admin-object": "admin:keys"
+      }
+    },
+    "/admin/v1/admin-keys/{id}/revoke": {
+      "post": {
+        "operationId": "revokeAdminKey",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Strong ETag of the resource's current state. Required: 428 when missing, 412 when stale.",
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Replay-safe request key, scoped to principal, domain and operation, retained 24 h.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "schema": {
+              "maxLength": 128,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "description": "Open object. Documented members: id, status, revoked_at, revision.",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "412": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "428": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Revoke an admin API key",
+        "tags": [
+          "admin"
+        ],
+        "x-admin-action": "revoke",
+        "x-admin-availability": {
+          "authenticate_issued_keys": "admin.authentication.api_keys.enabled",
+          "mount": "authoritative admin key store"
+        },
+        "x-admin-concurrency": "revision",
+        "x-admin-domain": "global",
+        "x-admin-idempotency": "store",
+        "x-admin-object": "admin:keys"
+      }
+    },
+    "/admin/v1/admin-keys/{id}/rotate": {
+      "post": {
+        "operationId": "rotateAdminKey",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Strong ETag of the resource's current state. Required: 428 when missing, 412 when stale.",
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Replay-safe request key, scoped to principal, domain and operation, retained 24 h.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "schema": {
+              "maxLength": 128,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/adminKeyRotateBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "description": "Open object. Documented members: id, subject, generation, secret, expires_at, overlap_until, revision.",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "412": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "428": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Rotate an admin API key with overlap",
+        "tags": [
+          "admin"
+        ],
+        "x-admin-action": "rotate",
+        "x-admin-availability": {
+          "authenticate_issued_keys": "admin.authentication.api_keys.enabled",
+          "mount": "authoritative admin key store"
+        },
+        "x-admin-concurrency": "revision",
+        "x-admin-domain": "global",
+        "x-admin-idempotency": "handler",
+        "x-admin-object": "admin:keys"
+      }
+    },
     "/admin/v1/audit-events/export": {
       "get": {
         "operationId": "exportAdminAudit",
@@ -2407,9 +3361,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "description": "Open object. Documented members: generated_utc, config_set_id, callers.",
-                  "type": "object"
+                  "$ref": "#/components/schemas/callerAdminPublicListResponse"
                 }
               }
             },
@@ -2437,7 +3389,7 @@
             "$ref": "#/components/responses/Problem"
           }
         },
-        "summary": "List registered callers of the active configuration",
+        "summary": "List authorized callers with effective_quota, its source, scope and per-limit origins",
         "tags": [
           "configuration"
         ],
@@ -2450,7 +3402,7 @@
     },
     "/admin/v1/callers/issue": {
       "post": {
-        "description": "The raw caller token is returned exactly once in the response and is never stored or logged.",
+        "description": "Supplying token_hash or token_id, including empty or null values, returns 422. The raw caller token is returned exactly once in the response and is never stored or logged.",
         "operationId": "issueCaller",
         "parameters": [
           {
@@ -2535,6 +3487,194 @@
         "x-admin-object": "admin:callers"
       }
     },
+    "/admin/v1/callers/{id}": {
+      "delete": {
+        "description": "Requires a disabled caller. Previous revisions and audit records are preserved.",
+        "operationId": "deleteCaller",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Strong ETag of the resource's current state. Required: 428 when missing, 412 when stale.",
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Replay-safe request key, scoped to principal, domain and operation, retained 24 h.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "schema": {
+              "maxLength": 128,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "description": "Open object. Documented members: caller_id, revision, set_id.",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "412": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "428": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Delete a retired caller from the active configuration",
+        "tags": [
+          "configuration"
+        ],
+        "x-admin-action": "delete",
+        "x-admin-concurrency": "revision",
+        "x-admin-domain": "caller-target",
+        "x-admin-idempotency": "store",
+        "x-admin-object": "admin:callers"
+      },
+      "patch": {
+        "description": "Replaces supplied allow and labels collections. Positive rpm, tpm and concurrent values set limits. rate.remove names limits to clear. The receipt lists removed_rate_limits. Honeytokens permit label edits only. Identity, credentials, privileges, quota and containment are preserved.",
+        "operationId": "updateCaller",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Strong ETag of the resource's current state. Required: 428 when missing, 412 when stale.",
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Replay-safe request key, scoped to principal, domain and operation, retained 24 h.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "schema": {
+              "maxLength": 128,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/adminCallerUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "description": "Open object. Documented members: caller_id, revision, set_id, removed_rate_limits.",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "412": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "428": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Edit caller allowed model groups, rate limits and descriptive labels",
+        "tags": [
+          "configuration"
+        ],
+        "x-admin-action": "update",
+        "x-admin-concurrency": "revision",
+        "x-admin-domain": "caller-target",
+        "x-admin-idempotency": "store",
+        "x-admin-object": "admin:callers"
+      }
+    },
     "/admin/v1/callers/{id}/quota": {
       "get": {
         "operationId": "getCallerQuota",
@@ -2553,9 +3693,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "description": "Open object. Documented members: caller_id, quota, revision, set_id.",
-                  "type": "object"
+                  "$ref": "#/components/schemas/callerQuotaReadResponse"
                 }
               }
             },
@@ -4636,6 +5774,153 @@
         "x-admin-side-effects": "none"
       }
     },
+    "/admin/v1/config/quota-defaults": {
+      "put": {
+        "operationId": "applyQuotaDefaultsMigration",
+        "parameters": [
+          {
+            "description": "Strong ETag of the resource's current state. Required: 428 when missing, 412 when stale.",
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Replay-safe request key, scoped to principal, domain and operation, retained 24 h.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "schema": {
+              "maxLength": 128,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuotaMigrationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/quotaMigrationResponse"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "412": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "428": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Apply validated global quota defaults to the selected revision",
+        "tags": [
+          "configuration"
+        ],
+        "x-admin-action": "activate",
+        "x-admin-concurrency": "revision",
+        "x-admin-domain": "global",
+        "x-admin-idempotency": "store",
+        "x-admin-object": "admin:config"
+      }
+    },
+    "/admin/v1/config/quota-defaults/plan": {
+      "post": {
+        "operationId": "planQuotaDefaultsMigration",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuotaMigrationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/quotaMigrationResponse"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Validate a global quota-defaults proposal against the current canonical document",
+        "tags": [
+          "configuration"
+        ],
+        "x-admin-action": "read",
+        "x-admin-concurrency": "none",
+        "x-admin-domain": "global",
+        "x-admin-idempotency": "none",
+        "x-admin-object": "admin:config",
+        "x-admin-side-effects": "none"
+      }
+    },
     "/admin/v1/config/rollback": {
       "post": {
         "operationId": "rollbackConfigSet",
@@ -5115,6 +6400,64 @@
       }
     },
     "/admin/v1/containment": {
+      "get": {
+        "operationId": "getAdminContainmentStatus",
+        "parameters": [
+          {
+            "description": "caller identifier",
+            "in": "query",
+            "name": "caller_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "description": "Open object. Documented members: can_contain, contained.",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Read containment status with security-report read and caller-domain containment permission",
+        "tags": [
+          "reports"
+        ],
+        "x-admin-action": "read",
+        "x-admin-concurrency": "none",
+        "x-admin-domain": "handler",
+        "x-admin-idempotency": "none",
+        "x-admin-object": "admin:security_reports"
+      },
       "post": {
         "description": "The containment permission can suspend and resume caller keys. It cannot issue, rotate, or grant access.",
         "operationId": "containCaller",
@@ -5604,6 +6947,93 @@
         "x-admin-domain": "global",
         "x-admin-idempotency": "none",
         "x-admin-object": "admin:restore"
+      }
+    },
+    "/admin/v1/honeytokens/issue": {
+      "post": {
+        "description": "Registers a prepared verifier for a canary-only caller after the client secures its token.",
+        "operationId": "issuePreparedHoneytoken",
+        "parameters": [
+          {
+            "description": "Strong ETag of the resource's current state. Required: 428 when missing, 412 when stale.",
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Replay-safe request key, scoped to principal, domain and operation, retained 24 h.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "schema": {
+              "maxLength": 128,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/preparedHoneytokenRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/callerAdminIssueResponse"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "412": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "428": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Activate a locally secured honeytoken",
+        "tags": [
+          "admin"
+        ],
+        "x-admin-action": "issue",
+        "x-admin-concurrency": "revision",
+        "x-admin-domain": "caller-target",
+        "x-admin-idempotency": "store",
+        "x-admin-object": "admin:callers"
       }
     },
     "/admin/v1/metrics": {
@@ -8462,6 +9892,236 @@
         "x-admin-side-effects": "none"
       }
     },
+    "/admin/v1/reports/adaptive-upstream-backoff": {
+      "get": {
+        "operationId": "adaptiveUpstreamBackoff",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "description": "Open object. Documented members: generated_utc, window, rows, pagination.",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Adaptive upstream backoff",
+        "tags": [
+          "reports"
+        ],
+        "x-admin-action": "read",
+        "x-admin-concurrency": "none",
+        "x-admin-domain": "handler",
+        "x-admin-idempotency": "none",
+        "x-admin-object": "admin:reports"
+      }
+    },
+    "/admin/v1/reports/admission-reasons": {
+      "get": {
+        "operationId": "admissionReasons",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "description": "Open object. Documented members: generated_utc, window, rows, pagination.",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Admission reasons",
+        "tags": [
+          "reports"
+        ],
+        "x-admin-action": "read",
+        "x-admin-concurrency": "none",
+        "x-admin-domain": "handler",
+        "x-admin-idempotency": "none",
+        "x-admin-object": "admin:reports"
+      }
+    },
+    "/admin/v1/reports/anomalies": {
+      "get": {
+        "operationId": "anomalies",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "description": "Open object. Documented members: generated_utc, window, rows, pagination.",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Anomalies",
+        "tags": [
+          "reports"
+        ],
+        "x-admin-action": "read",
+        "x-admin-concurrency": "none",
+        "x-admin-domain": "handler",
+        "x-admin-idempotency": "none",
+        "x-admin-object": "admin:reports"
+      }
+    },
+    "/admin/v1/reports/cache": {
+      "get": {
+        "operationId": "cache",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "description": "Open object. Documented members: generated_utc, window, rows, pagination.",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Summarize cache activity by cache result and model group",
+        "tags": [
+          "reports"
+        ],
+        "x-admin-action": "read",
+        "x-admin-concurrency": "none",
+        "x-admin-domain": "handler",
+        "x-admin-idempotency": "none",
+        "x-admin-object": "admin:reports"
+      }
+    },
+    "/admin/v1/reports/capability-usage": {
+      "get": {
+        "operationId": "capabilityUsage",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "description": "Open object. Documented members: generated_utc, window, rows, pagination.",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Capability usage",
+        "tags": [
+          "reports"
+        ],
+        "x-admin-action": "read",
+        "x-admin-concurrency": "none",
+        "x-admin-domain": "handler",
+        "x-admin-idempotency": "none",
+        "x-admin-object": "admin:reports"
+      }
+    },
     "/admin/v1/reports/cfo": {
       "get": {
         "operationId": "getCFOReport",
@@ -8596,6 +10256,328 @@
         "x-admin-object": "admin:reports"
       }
     },
+    "/admin/v1/reports/client-breakdown": {
+      "get": {
+        "operationId": "clientBreakdown",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "description": "Open object. Documented members: generated_utc, window, rows, pagination.",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Client breakdown",
+        "tags": [
+          "reports"
+        ],
+        "x-admin-action": "read",
+        "x-admin-concurrency": "none",
+        "x-admin-domain": "handler",
+        "x-admin-idempotency": "none",
+        "x-admin-object": "admin:reports"
+      }
+    },
+    "/admin/v1/reports/client-impact": {
+      "get": {
+        "operationId": "clientImpact",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "description": "Open object. Documented members: generated_utc, window, rows, pagination.",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Client impact",
+        "tags": [
+          "reports"
+        ],
+        "x-admin-action": "read",
+        "x-admin-concurrency": "none",
+        "x-admin-domain": "handler",
+        "x-admin-idempotency": "none",
+        "x-admin-object": "admin:reports"
+      }
+    },
+    "/admin/v1/reports/contract-buckets": {
+      "get": {
+        "operationId": "contractBuckets",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "description": "Open object. Documented members: generated_utc, window, rows, pagination.",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Contract buckets",
+        "tags": [
+          "reports"
+        ],
+        "x-admin-action": "read",
+        "x-admin-concurrency": "none",
+        "x-admin-domain": "handler",
+        "x-admin-idempotency": "none",
+        "x-admin-object": "admin:reports"
+      }
+    },
+    "/admin/v1/reports/contract-workloads": {
+      "get": {
+        "operationId": "contractWorkloads",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "description": "Open object. Documented members: generated_utc, window, rows, pagination.",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Contract workloads",
+        "tags": [
+          "reports"
+        ],
+        "x-admin-action": "read",
+        "x-admin-concurrency": "none",
+        "x-admin-domain": "handler",
+        "x-admin-idempotency": "none",
+        "x-admin-object": "admin:reports"
+      }
+    },
+    "/admin/v1/reports/dynamic-score-buckets": {
+      "get": {
+        "operationId": "dynamicScoreBuckets",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "description": "Open object. Documented members: generated_utc, window, rows, pagination.",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Dynamic score buckets",
+        "tags": [
+          "reports"
+        ],
+        "x-admin-action": "read",
+        "x-admin-concurrency": "none",
+        "x-admin-domain": "handler",
+        "x-admin-idempotency": "none",
+        "x-admin-object": "admin:reports"
+      }
+    },
+    "/admin/v1/reports/dynamic-signals": {
+      "get": {
+        "operationId": "dynamicSignals",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "description": "Open object. Documented members: generated_utc, window, rows, pagination.",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Dynamic signals",
+        "tags": [
+          "reports"
+        ],
+        "x-admin-action": "read",
+        "x-admin-concurrency": "none",
+        "x-admin-domain": "handler",
+        "x-admin-idempotency": "none",
+        "x-admin-object": "admin:reports"
+      }
+    },
+    "/admin/v1/reports/dynamic-thresholds": {
+      "get": {
+        "operationId": "dynamicThresholds",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "description": "Open object. Documented members: generated_utc, window, rows, pagination.",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Dynamic thresholds",
+        "tags": [
+          "reports"
+        ],
+        "x-admin-action": "read",
+        "x-admin-concurrency": "none",
+        "x-admin-domain": "handler",
+        "x-admin-idempotency": "none",
+        "x-admin-object": "admin:reports"
+      }
+    },
     "/admin/v1/reports/errors-fallbacks": {
       "get": {
         "operationId": "errorsFallbacks",
@@ -8632,6 +10614,52 @@
           }
         },
         "summary": "Errors and fallbacks by provider model",
+        "tags": [
+          "reports"
+        ],
+        "x-admin-action": "read",
+        "x-admin-concurrency": "none",
+        "x-admin-domain": "handler",
+        "x-admin-idempotency": "none",
+        "x-admin-object": "admin:reports"
+      }
+    },
+    "/admin/v1/reports/expensive-requests": {
+      "get": {
+        "operationId": "expensiveRequests",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "description": "Open object. Documented members: generated_utc, window, rows, pagination.",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Expensive requests",
         "tags": [
           "reports"
         ],
@@ -8686,6 +10714,98 @@
         "x-admin-object": "admin:reports"
       }
     },
+    "/admin/v1/reports/fallback-health": {
+      "get": {
+        "operationId": "fallbackHealth",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "description": "Open object. Documented members: generated_utc, window, rows, pagination.",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Fallback health",
+        "tags": [
+          "reports"
+        ],
+        "x-admin-action": "read",
+        "x-admin-concurrency": "none",
+        "x-admin-domain": "handler",
+        "x-admin-idempotency": "none",
+        "x-admin-object": "admin:reports"
+      }
+    },
+    "/admin/v1/reports/input-token-buckets": {
+      "get": {
+        "operationId": "inputTokenBuckets",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "description": "Open object. Documented members: generated_utc, window, rows, pagination.",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Input token buckets",
+        "tags": [
+          "reports"
+        ],
+        "x-admin-action": "read",
+        "x-admin-concurrency": "none",
+        "x-admin-domain": "handler",
+        "x-admin-idempotency": "none",
+        "x-admin-object": "admin:reports"
+      }
+    },
     "/admin/v1/reports/latency-throughput": {
       "get": {
         "operationId": "latencyThroughput",
@@ -8722,6 +10842,52 @@
           }
         },
         "summary": "Latency and throughput by provider model",
+        "tags": [
+          "reports"
+        ],
+        "x-admin-action": "read",
+        "x-admin-concurrency": "none",
+        "x-admin-domain": "handler",
+        "x-admin-idempotency": "none",
+        "x-admin-object": "admin:reports"
+      }
+    },
+    "/admin/v1/reports/max-token-buckets": {
+      "get": {
+        "operationId": "maxTokenBuckets",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "description": "Open object. Documented members: generated_utc, window, rows, pagination.",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Max token buckets",
         "tags": [
           "reports"
         ],
@@ -8870,6 +11036,98 @@
         "x-admin-object": "admin:reports"
       }
     },
+    "/admin/v1/reports/project-chargeback": {
+      "get": {
+        "operationId": "projectChargeback",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "description": "Open object. Documented members: generated_utc, window, rows, pagination.",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Project chargeback",
+        "tags": [
+          "reports"
+        ],
+        "x-admin-action": "read",
+        "x-admin-concurrency": "none",
+        "x-admin-domain": "handler",
+        "x-admin-idempotency": "none",
+        "x-admin-object": "admin:reports"
+      }
+    },
+    "/admin/v1/reports/provider-capacity-shaping": {
+      "get": {
+        "operationId": "providerCapacityShaping",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "description": "Open object. Documented members: generated_utc, window, rows, pagination.",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Provider capacity shaping",
+        "tags": [
+          "reports"
+        ],
+        "x-admin-action": "read",
+        "x-admin-concurrency": "none",
+        "x-admin-domain": "handler",
+        "x-admin-idempotency": "none",
+        "x-admin-object": "admin:reports"
+      }
+    },
     "/admin/v1/reports/provider-catalog-status": {
       "get": {
         "operationId": "getAdminProviderCatalogStatus",
@@ -9008,6 +11266,52 @@
         "x-admin-object": "admin:reports"
       }
     },
+    "/admin/v1/reports/quotas-budgets": {
+      "get": {
+        "operationId": "quotasBudgets",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "description": "Open object. Documented members: generated_utc, window, rows, pagination.",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Quotas budgets",
+        "tags": [
+          "reports"
+        ],
+        "x-admin-action": "read",
+        "x-admin-concurrency": "none",
+        "x-admin-domain": "handler",
+        "x-admin-idempotency": "none",
+        "x-admin-object": "admin:reports"
+      }
+    },
     "/admin/v1/reports/request-evidence": {
       "get": {
         "operationId": "getAdminReportRequestEvidence",
@@ -9062,6 +11366,98 @@
           "reports"
         ],
         "x-admin-action": "drilldown",
+        "x-admin-concurrency": "none",
+        "x-admin-domain": "handler",
+        "x-admin-idempotency": "none",
+        "x-admin-object": "admin:reports"
+      }
+    },
+    "/admin/v1/reports/request-shape-failures": {
+      "get": {
+        "operationId": "requestShapeFailures",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "description": "Open object. Documented members: generated_utc, window, rows, pagination.",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Request shape failures",
+        "tags": [
+          "reports"
+        ],
+        "x-admin-action": "read",
+        "x-admin-concurrency": "none",
+        "x-admin-domain": "handler",
+        "x-admin-idempotency": "none",
+        "x-admin-object": "admin:reports"
+      }
+    },
+    "/admin/v1/reports/request-shape-mismatches": {
+      "get": {
+        "operationId": "requestShapeMismatches",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "description": "Open object. Documented members: generated_utc, window, rows, pagination.",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Request shape mismatches",
+        "tags": [
+          "reports"
+        ],
+        "x-admin-action": "read",
         "x-admin-concurrency": "none",
         "x-admin-domain": "handler",
         "x-admin-idempotency": "none",
@@ -9255,6 +11651,52 @@
           }
         },
         "summary": "Report retention job status",
+        "tags": [
+          "reports"
+        ],
+        "x-admin-action": "read",
+        "x-admin-concurrency": "none",
+        "x-admin-domain": "handler",
+        "x-admin-idempotency": "none",
+        "x-admin-object": "admin:reports"
+      }
+    },
+    "/admin/v1/reports/routing-decisions": {
+      "get": {
+        "operationId": "routingDecisions",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "description": "Open object. Documented members: generated_utc, window, rows, pagination.",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Routing decisions",
         "tags": [
           "reports"
         ],
@@ -9782,7 +12224,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "description": "Open object. Documented members: schema, generated_at, outcome, findings.",
+                  "description": "Open object. Documented members: schema, generated_at, outcome, findings, explicitly_unlimited_callers.",
                   "type": "object"
                 }
               }
@@ -9927,6 +12369,420 @@
         "x-admin-object": "admin:reports"
       }
     },
+    "/admin/v1/reports/target-validation": {
+      "get": {
+        "operationId": "targetValidation",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "description": "Open object. Documented members: generated_utc, window, rows, pagination.",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Target validation",
+        "tags": [
+          "reports"
+        ],
+        "x-admin-action": "read",
+        "x-admin-concurrency": "none",
+        "x-admin-domain": "handler",
+        "x-admin-idempotency": "none",
+        "x-admin-object": "admin:reports"
+      }
+    },
+    "/admin/v1/reports/traffic-shaping-by-client": {
+      "get": {
+        "operationId": "trafficShapingByClient",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "description": "Open object. Documented members: generated_utc, window, rows, pagination.",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Traffic shaping by client",
+        "tags": [
+          "reports"
+        ],
+        "x-admin-action": "read",
+        "x-admin-concurrency": "none",
+        "x-admin-domain": "handler",
+        "x-admin-idempotency": "none",
+        "x-admin-object": "admin:reports"
+      }
+    },
+    "/admin/v1/reports/traffic-shaping-by-group": {
+      "get": {
+        "operationId": "trafficShapingByGroup",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "description": "Open object. Documented members: generated_utc, window, rows, pagination.",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Traffic shaping by group",
+        "tags": [
+          "reports"
+        ],
+        "x-admin-action": "read",
+        "x-admin-concurrency": "none",
+        "x-admin-domain": "handler",
+        "x-admin-idempotency": "none",
+        "x-admin-object": "admin:reports"
+      }
+    },
+    "/admin/v1/reports/traffic-shaping-by-key": {
+      "get": {
+        "operationId": "trafficShapingByKey",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "description": "Open object. Documented members: generated_utc, window, rows, pagination.",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Traffic shaping by key",
+        "tags": [
+          "reports"
+        ],
+        "x-admin-action": "read",
+        "x-admin-concurrency": "none",
+        "x-admin-domain": "handler",
+        "x-admin-idempotency": "none",
+        "x-admin-object": "admin:reports"
+      }
+    },
+    "/admin/v1/reports/traffic-shaping-by-user": {
+      "get": {
+        "operationId": "trafficShapingByUser",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "description": "Open object. Documented members: generated_utc, window, rows, pagination.",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Traffic shaping by user",
+        "tags": [
+          "reports"
+        ],
+        "x-admin-action": "read",
+        "x-admin-concurrency": "none",
+        "x-admin-domain": "handler",
+        "x-admin-idempotency": "none",
+        "x-admin-object": "admin:reports"
+      }
+    },
+    "/admin/v1/reports/traffic-shaping-overview": {
+      "get": {
+        "operationId": "trafficShapingOverview",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "description": "Open object. Documented members: generated_utc, window, rows, pagination.",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Traffic shaping overview",
+        "tags": [
+          "reports"
+        ],
+        "x-admin-action": "read",
+        "x-admin-concurrency": "none",
+        "x-admin-domain": "handler",
+        "x-admin-idempotency": "none",
+        "x-admin-object": "admin:reports"
+      }
+    },
+    "/admin/v1/reports/traffic-tuning-advisor": {
+      "get": {
+        "operationId": "trafficTuningAdvisor",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "description": "Open object. Documented members: generated_utc, window, rows, pagination.",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "List traffic tuning recommendations by severity",
+        "tags": [
+          "reports"
+        ],
+        "x-admin-action": "read",
+        "x-admin-concurrency": "none",
+        "x-admin-domain": "handler",
+        "x-admin-idempotency": "none",
+        "x-admin-object": "admin:reports"
+      }
+    },
+    "/admin/v1/reports/troubleshooting-buckets": {
+      "get": {
+        "operationId": "troubleshootingBuckets",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "description": "Open object. Documented members: generated_utc, window, rows, pagination.",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "Troubleshooting buckets",
+        "tags": [
+          "reports"
+        ],
+        "x-admin-action": "read",
+        "x-admin-concurrency": "none",
+        "x-admin-domain": "handler",
+        "x-admin-idempotency": "none",
+        "x-admin-object": "admin:reports"
+      }
+    },
+    "/admin/v1/reports/upstream-failures": {
+      "get": {
+        "operationId": "upstreamFailures",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "description": "Open object. Documented members: generated_utc, window, rows, pagination.",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "List upstream failures ordered by error volume",
+        "tags": [
+          "reports"
+        ],
+        "x-admin-action": "read",
+        "x-admin-concurrency": "none",
+        "x-admin-domain": "handler",
+        "x-admin-idempotency": "none",
+        "x-admin-object": "admin:reports"
+      }
+    },
     "/admin/v1/reports/usage-by-caller": {
       "get": {
         "operationId": "usageByCaller",
@@ -10009,6 +12865,52 @@
           }
         },
         "summary": "Usage by token",
+        "tags": [
+          "reports"
+        ],
+        "x-admin-action": "read",
+        "x-admin-concurrency": "none",
+        "x-admin-domain": "handler",
+        "x-admin-idempotency": "none",
+        "x-admin-object": "admin:reports"
+      }
+    },
+    "/admin/v1/reports/user-client-impact": {
+      "get": {
+        "operationId": "userClientImpact",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "description": "Open object. Documented members: generated_utc, window, rows, pagination.",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "429": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "summary": "User client impact",
         "tags": [
           "reports"
         ],

@@ -17,7 +17,7 @@ accelerator-neutral `config.yaml` are generated from the existing NVIDIA
 local-serving blueprint **only as a config/chart factory**. Do **not** apply the
 generated NVIDIA serving overlay or NVIDIA GPU Operator values on an AMD node.
 
-Keep caller tokens, `env.json`, entitlements, license keys, licenses,
+Keep caller tokens, `env.json`,
 kubeconfigs, and registry credentials **outside Git**. Do not paste tokens into
 issues, PRs, or chat.
 
@@ -61,7 +61,7 @@ flowchart LR
 | AMD GPU Operator | Advertises `amd.com/gpu` (device-plugin mode). Does **not** serve tokens. Host-owned ROCm/amdgpu stays in place when `deviceConfig.spec.driver.enable` is `false`. |
 | vLLM Deployments | One GPU each. OpenAI-compatible `/v1` on port 8000. `--served-model-name` equals the router group. |
 | Metrum AI Router | Auth (SHA-256 of caller token), allow-list, static routing to in-cluster Service DNS, usage SQLite, `/readyz`. **No** `amd.com/gpu` request. |
-| Helm install | Writes Secret `smart-llmrouter-secrets` (`config.yaml`, `env.json`) and installs the generated chart. Runtime licensing was removed in 3.0.0. |
+| Helm install | Writes Secret `smart-llmrouter-secrets` (`config.yaml`, `env.json`) and installs the generated chart. |
 
 ### Request path
 
@@ -212,7 +212,7 @@ Chart deployment name is typically
 allocatable GPUs return (example: 8). Node labels `accelerator=amd` /
 `vendor=amd` must match serving `nodeSelector` if those are set.
 
-## 3. Build router image and CLIs
+## 3. Prepare the router image and CLIs
 
 Build CLIs to a **temp** directory (not the repo):
 
@@ -221,12 +221,10 @@ mkdir -p /tmp/smart-router-amd/bin /tmp/smart-router-amd/protected
 go build -o /tmp/smart-router-amd/bin/metrum-ai-routerctl \
   ./cmd/metrum-ai-routerctl
 
-VERSION="$(git rev-parse --short HEAD)"
-IMAGE_TAG="${VERSION}-linux-amd64"
-docker build -t "metrum-ai-router:${IMAGE_TAG}" .
+IMAGE_TAG="<validated-linux-amd64-tag>"
 ```
 
-Import into k3s (requires sudo on a default install):
+Supply an operator-built image named `metrum-ai-router:${IMAGE_TAG}`. Import it into k3s (requires sudo on a default install):
 
 ```bash
 docker save "metrum-ai-router:${IMAGE_TAG}" | sudo k3s ctr images import -
@@ -265,17 +263,8 @@ cat > /tmp/smart-router-amd/protected/env.json <<'JSON'
 }
 JSON
 
-cat > /tmp/smart-router-amd/protected/entitlement.yaml <<'YAML'
-license_id: lic_amd_k3s_smoke
-customer_id: cust_amd_k3s_smoke
-customer_name: AMD k3s smoke
-sku: oss-self-managed
-signing:
-  key_id: self-managed
-YAML
 chmod 0600 /tmp/smart-router-amd/protected/config.yaml \
-  /tmp/smart-router-amd/protected/env.json \
-  /tmp/smart-router-amd/protected/entitlement.yaml
+  /tmp/smart-router-amd/protected/env.json
 ```
 
 Generate the **downstream** token and merge the hash into config:

@@ -6,20 +6,18 @@ The admin API migration report (`GET /admin/v1/reports/migrations`) is read-only
 
 ## Operator visibility and release contract
 
-Metrics-admin callers can scrape aggregate migration schema/data version, compatibility, pending count, and data-job state. If the serving process cannot read the migration ledger, the authorized scrape remains available and emits the bounded `smart_llmrouter_migration_status_available{scope="usage"} 0` signal while preserving the router, license, traffic-shaping, and build families; it exposes no database error text, SQL, or connection detail. The authenticated **Operations / Data migrations** browser report exposes the same safe contract plus release, execution, maintenance, lock, timeout, rollback, duration, and safe error-class metadata. For a schema migration bound to a data job, its effective report state is derived from the durable job only after the schema ledger is `applied`: a missing, pending, paused, or cancelled job is pending/not-validated; running is in-progress; failed is failed; and only validated is applied/verified. A ledger `failed` or `running` state remains authoritative (with validation `failed` or `in-progress`) even when a job is absent or reports a conflicting state. The report retains scalar data-job state and aggregate progress so neither an applied schema row nor contradictory job paperwork can falsely certify unfinished work. Both surfaces are strictly read-only: they contain no SQL, DSNs, raw configuration, credentials, request content, or migration controls. `/metrics` requires a metrics-admin caller; the browser report requires authenticated browser-admin identity plus `admin:reports` `read`. Ordinary caller tokens cannot use either surface as a migration control plane. Apply/retry/recovery remains the non-serving CLI deployment-job workflow with the recorded backup/recovery evidence required by the migration definition.
+Metrics-admin callers can scrape aggregate migration schema/data version, compatibility, pending count, and data-job state. If the serving process cannot read the migration ledger, the authorized scrape remains available and emits the bounded `smart_llmrouter_migration_status_available{scope="usage"} 0` signal while preserving the router, traffic-shaping, and build families; it exposes no database error text, SQL, or connection detail. The authenticated **Operations / Data migrations** browser report exposes the same safe contract plus release, execution, maintenance, lock, timeout, rollback, duration, and safe error-class metadata. For a schema migration bound to a data job, its effective report state is derived from the durable job only after the schema ledger is `applied`: a missing, pending, paused, or cancelled job is pending/not-validated; running is in-progress; failed is failed; and only validated is applied/verified. A ledger `failed` or `running` state remains authoritative (with validation `failed` or `in-progress`) even when a job is absent or reports a conflicting state. The report retains scalar data-job state and aggregate progress so neither an applied schema row nor contradictory job paperwork can falsely certify unfinished work. Both surfaces are strictly read-only: they contain no SQL, DSNs, raw configuration, credentials, request content, or migration controls. `/metrics` requires a metrics-admin caller; the browser report requires authenticated browser-admin identity plus `admin:reports` `read`. Ordinary caller tokens cannot use either surface as a migration control plane. Apply/retry/recovery remains the non-serving CLI deployment-job workflow with the recorded backup/recovery evidence required by the migration definition.
 
 ## Required deployment-job gate
 
 Before a fresh serving startup or package upgrade using `migration_policy: deployment-job`, run **plan → approved backup → apply → all data jobs → verify-serving → status → serve** while the router is stopped or drained. A deployment job owns the database change; the serving process only validates the compatible ledger. `auto-safe` is not a production deployment procedure.
 
-When a Compose PostgreSQL usage schema cannot be adopted and the operator chooses to discard historical usage rather than repair the live catalog, do not hand-delete volumes. Use `scripts/compose_clean_cutover.py` (`plan`, then `apply --confirm-reset-usage reset-postgres-data`) as documented in `docs/DOCKER_DEPLOYMENT.md`. That CLI restic-archives a `pg_dump`, preserves caller config/tokens/Caddy, recreates only the Compose `postgres_data` volume, and runs this document's PostgreSQL deployment-job gate on the empty database before serving.
-
-New generic Compose/Kubernetes installations use SQLite at `/app/state/usage.sqlite` and run:
+For SQLite, set `USAGE_DB` to the configured database path and run the packaged migration tool:
 
 ```sh
-docker compose run --rm --no-deps --entrypoint /app/bin/metrum-ai-router-migrate router --action=plan --driver=sqlite --db=/app/state/usage.sqlite --json
+metrum-ai-router-migrate --action=plan --driver=sqlite --db="$USAGE_DB" --json
 # Take and approve one offline atomic copy/snapshot of usage.sqlite and any -wal/-shm sidecars.
-docker compose run --rm --no-deps --entrypoint /app/bin/metrum-ai-router-migrate router --action=apply --driver=sqlite --db=/app/state/usage.sqlite --json
+metrum-ai-router-migrate --action=apply --driver=sqlite --db="$USAGE_DB" --json
 ```
 
 Version-check the same packaged runner before this gate. Complete every data job named by the release contract; do not start serving if plan, apply, or any job is incompatible, pending, running, paused, cancelled, failed, or unrecognized. `verify-serving` runs schema postconditions and fails unless the ledger is current/compatible and every bound data job is validated. PostgreSQL is explicit: use `--driver=postgres --dsn-env=ROUTER_USAGE_DB_DSN` with a deployment-owned DSN.
@@ -64,22 +62,22 @@ For the current package, the controlled repeat is:
 
 ```sh
 # n starts at 0. Run one checkpoint, then inspect only the returned safe status.
-docker compose run --rm --no-deps --entrypoint /app/bin/metrum-ai-router-migrate router \
-  --driver=sqlite --db=/app/state/usage.sqlite --action=resume \
+metrum-ai-router-migrate \
+  --driver=sqlite --db="$USAGE_DB" --action=resume \
   --job=historical-usage-validation-v1 --checkpoint-ordinal="$n" --json
-docker compose run --rm --no-deps --entrypoint /app/bin/metrum-ai-router-migrate router \
-  --driver=sqlite --db=/app/state/usage.sqlite --action=status --json
+metrum-ai-router-migrate \
+  --driver=sqlite --db="$USAGE_DB" --action=status --json
 ```
 
 Record the ordinal and safe state in the approved change record. If the job state is `running`, set `n` to the next integer and repeat the two commands. If it is `validated`, continue with the final non-serving checks:
 
 ```sh
-docker compose run --rm --no-deps --entrypoint /app/bin/metrum-ai-router-migrate router \
-  --driver=sqlite --db=/app/state/usage.sqlite --action=verify-serving --json
-docker compose run --rm --no-deps --entrypoint /app/bin/metrum-ai-router-migrate router \
-  --driver=sqlite --db=/app/state/usage.sqlite --action=status --json
+metrum-ai-router-migrate \
+  --driver=sqlite --db="$USAGE_DB" --action=verify-serving --json
+metrum-ai-router-migrate \
+  --driver=sqlite --db="$USAGE_DB" --action=status --json
 # Only after compatible/current final status and every required job is validated:
-docker compose up -d
+# Start the router with the deployment service manager.
 ```
 
 Do not infer an ordinal from a row count, cursor, prior release, or a successful command alone. A repeated existing ordinal is safe and returns its durable result; it does not run the checkpoint again. Advance only after the observed result is `running`. The JSON status contains safe aggregate job fields, not a permission to copy database contents into the change record.
@@ -133,8 +131,8 @@ appear in any new column or change event. The serving source-of-truth
 contract for DB-backed mode is documented in `docs/CONFIG_CONTROL_PLANE.md`.
 
 ```sh
-router-migrate --driver=sqlite --db=/app/state/usage.sqlite --action=verify-serving --json
-router-migrate --driver=sqlite --db=/app/state/usage.sqlite --action=status
+router-migrate --driver=sqlite --db="$USAGE_DB" --action=verify-serving --json
+router-migrate --driver=sqlite --db="$USAGE_DB" --action=status
 # Explicit PostgreSQL substitution:
 router-migrate --driver=postgres --dsn-env=ROUTER_USAGE_DB_DSN --action=verify-serving --json
 ```
@@ -143,7 +141,7 @@ Stage 3 activates the framework's normalized scalar job records without putting 
 
 The non-serving runner processes one checkpoint per `resume` invocation. A checkpoint ordinal is a durable idempotency key: repeating an already-recorded ordinal returns its existing job result without rerunning the handler, overwriting its scalar progress, or adding aggregate counters. A job is `pending`, `running`, `paused`, `cancelled`, `failed`, or `validated`; cancellation is observed only between checkpoints. A failed or cancelled job never resumes implicitly: it needs an explicit retry with a bounded recovery-evidence reference. On PostgreSQL, each checkpoint's handler, durable checkpoint/job updates, and cleanup share the physical session that owns the scoped advisory lock; SQLite retains its single-connection exclusive-maintenance behavior. A migration's data version advances only after its job's checked-in validation succeeds, so a schema expansion cannot impersonate a completed historical conversion. This is intentionally useful even when a release has no active usage backfill; bureaucracy has finally learned to distinguish a table from its data.
 
-Durable signed quota and license state use the common versioned integrity envelope and an owner-only atomic-write contract. Each update writes through a private temporary file and retains one private last-known-good `.bak` file. A missing primary can recover from that backup; a present but invalid primary is never masked by it and fails integrity validation. The legacy unsigned import remains an explicit one-time migration under its documented operator control, after which the signed versioned format is written. Do not edit either state file or its backup by hand.
+Durable signed quota state uses the common versioned integrity envelope and an owner-only atomic-write contract. Each update writes through a private temporary file and retains one private last-known-good `.bak` file. A missing primary can recover from that backup; a present but invalid primary is never masked by it and fails integrity validation. The legacy unsigned import remains an explicit one-time migration under its documented operator control, after which the signed versioned format is written. Do not edit the state file or its backup by hand.
 
 Applied ledgers bind both checksum and canonical manifest digest. Unknown future IDs, checksum changes, and a bound digest mismatch are incompatible and fail closed. Every atomic failure is recorded after rollback as a bounded failed ledger/attempt record with a fenced owner generation; it does not retain SQL, DSNs, values, or request data. `ApplyPending` allows only transactional online migrations. `ApplyMaintenancePending` is an explicit non-serving operation for transactional maintenance definitions after the online prefix has completed. `ApplyNonTransactionalMaintenancePending` is separately required for a reviewed non-transactional definition such as a PostgreSQL concurrent index build: it commits a durable `running` record before the operation, marks a safe `failed` state on error, and marks `applied` only after its postcondition verifies. Neither path belongs in router startup.
 

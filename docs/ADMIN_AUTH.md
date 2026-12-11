@@ -175,8 +175,7 @@ including requests whose password verifies against the configured bcrypt hash.
 
 Check the proxy address the router actually sees against the configured range.
 For a Kubernetes ingress, that is the ingress controller pod IP, which comes from
-the cluster's pod network and is usually not the CIDR used by a local kind or
-Docker Compose deployment:
+the cluster's pod network and is usually not the CIDR used by a local kind deployment:
 
 ```bash
 kubectl get pods -n <ingress-namespace> -o wide

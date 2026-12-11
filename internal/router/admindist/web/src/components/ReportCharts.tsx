@@ -211,10 +211,11 @@ type NormalizedChart = {
   legendEntries: ShortLabelMap[];
   hasNumericTimeAxis: boolean;
   timeRange: TimeRange | null;
+  timestamps: number[];
   series: Array<Required<Pick<ReportChartSeries, "name" | "points">> & { unit?: string; colorKey?: string }>;
 };
 
-function normalizeChart(chart: ReportChart): NormalizedChart {
+export function normalizeChart(chart: ReportChart): NormalizedChart {
   const xAxis = chart.x_axis || chart.xAxis || {};
   const yAxis = chart.y_axis || chart.yAxis || { unit: chart.unit };
   const rawSeries = Array.isArray(chart.series) ? chart.series : [];
@@ -238,7 +239,10 @@ function normalizeChart(chart: ReportChart): NormalizedChart {
   const labels = Array.from(new Set(series.flatMap((item) => item.points.map((point) => point.x || ""))));
   const legendEntries = kind === "bar" ? buildShortLabelMap(labels) : [];
   const fullToShort = new Map(legendEntries.map((entry) => [entry.full, entry.short]));
-  const range = hasNumericTimeAxis ? timeRange(series.flatMap((item) => item.points.map((point) => point.x_unix_ms as number))) : null;
+  const timestamps = hasNumericTimeAxis
+    ? Array.from(new Set(series.flatMap(item => item.points.map(point => point.x_unix_ms as number)))).sort((a, b) => a - b)
+    : [];
+  const range = hasNumericTimeAxis ? timeRange(timestamps) : null;
   return {
     id: chart.chart_id || chart.chartId || chart.id || chart.title || "chart",
     title: chart.title || "Report chart",
@@ -250,6 +254,7 @@ function normalizeChart(chart: ReportChart): NormalizedChart {
     legendEntries,
     hasNumericTimeAxis,
     timeRange: range,
+    timestamps,
     series,
   };
 }
@@ -364,7 +369,7 @@ function hideChartTooltip() {
 }
 
 function renderPointerTooltip(event: ReactMouseEvent<HTMLDivElement> | ReactPointerEvent<HTMLDivElement>, chart: NormalizedChart, wrapper: HTMLDivElement | null) {
-  const pointCount = chart.series[0]?.points.length || 0;
+  const pointCount = chart.hasNumericTimeAxis ? chart.timestamps.length : chart.labels.length;
   if (pointCount === 0) {
     hideChartTooltip();
     return;
@@ -375,11 +380,17 @@ function renderPointerTooltip(event: ReactMouseEvent<HTMLDivElement> | ReactPoin
     return;
   }
   const title = pointerTooltipTitle(index, chart);
-  const rows = chart.series.map((series) => {
-    const point = series.points[index];
-    return `${series.name}: ${formatChartNumber(Number(point?.y ?? point?.value ?? 0), chart.yAxis.unit)}`;
+  showChartTooltip(title, chartTooltipRows(chart, index), event.clientX + 12, event.clientY + 12);
+}
+
+export function chartTooltipRows(chart: NormalizedChart, index: number): string[] {
+  return chart.series.map((series) => {
+    const point = chart.hasNumericTimeAxis
+      ? series.points.find(item => item.x_unix_ms === chart.timestamps[index])
+      : series.points.find(item => item.x === chart.labels[index]);
+    const value = point?.y ?? point?.value;
+    return `${series.name}: ${value == null ? "No measurement" : formatChartNumber(Number(value), chart.yAxis.unit)}`;
   });
-  showChartTooltip(title, rows, event.clientX + 12, event.clientY + 12);
 }
 
 function pointerChartIndex(
@@ -399,7 +410,7 @@ function pointerChartIndex(
 
     const active = chartInstance.getElementsAtEventForMode(event.nativeEvent, "index", { intersect: false }, false);
     const activeIndex = active[0]?.index;
-    if (typeof activeIndex === "number") return clampIndex(activeIndex, pointCount);
+    if (!chart.hasNumericTimeAxis && typeof activeIndex === "number") return clampIndex(activeIndex, pointCount);
 
     const xScale = chartInstance.scales.x;
     const value = xScale?.getValueForPixel(pixelX);
@@ -407,8 +418,7 @@ function pointerChartIndex(
       if (chart.hasNumericTimeAxis) {
         let nearestIndex = 0;
         let nearestDistance = Number.POSITIVE_INFINITY;
-        chart.series[0]?.points.forEach((point, index) => {
-          const ms = typeof point.x_unix_ms === "number" ? point.x_unix_ms : Number.NaN;
+        chart.timestamps.forEach((ms, index) => {
           const distance = Math.abs(ms - value);
           if (Number.isFinite(distance) && distance < nearestDistance) {
             nearestDistance = distance;
@@ -432,7 +442,7 @@ function clampIndex(index: number, pointCount: number): number {
 
 function pointerTooltipTitle(index: number, chart: NormalizedChart): string {
   if (chart.hasNumericTimeAxis) {
-    const ms = chart.series[0]?.points[index]?.x_unix_ms;
+    const ms = chart.timestamps[index];
     return formatUtcTimestamp(typeof ms === "number" ? ms : Number.NaN);
   }
   return chart.labels[index] || "";

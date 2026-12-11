@@ -11,12 +11,12 @@ self-managed deployment.
 
 | Shape | Configuration owner | Activation |
 |---|---|---|
-| Binary or Compose | Protected host files | Validate, then restart or recreate the service |
+| Binary | Protected host files | Validate, then restart or recreate the service |
 | Kubernetes | Deployment-owned Secret | Update the Secret, then roll the Deployment |
 
 Every deployment needs `config.yaml`, protected provider credentials in
-`env.json` or an equivalent secret manager, an operator-generated runtime
-license, durable state, and at least one caller identity. Never put production
+`env.json` or an equivalent secret manager,
+durable state, and at least one caller identity. Never put production
 runtime files in a ConfigMap or public issue.
 
 ## Validate Configuration
@@ -58,13 +58,13 @@ and direct plus router-level smokes before exposure.
 
 ## Change Checklist
 
-1. Back up configuration, state, runtime-license inputs, and the usage database.
+1. Back up configuration, state, and the usage database.
 2. Validate structured config and the exact request shapes affected.
 3. Activate the reviewed revision with an immutable package/image.
 4. Check `/readyz`, `/version`, authenticated `/v1/models`, and representative
    caller requests.
 5. Check metrics with an authorized metrics-admin caller and confirm an
    ordinary caller receives `403 metrics-forbidden`.
-6. Roll back the package, config, license pair, and database together when the
+6. Roll back the package, config, and database together when the
    release contract requires it.
 

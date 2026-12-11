@@ -181,15 +181,10 @@ ECR authorization token and upload, inspect, and resolve images only in the
 stack-owned `metrum-ai-router` repository. It cannot mutate EKS, Secrets,
 parameters, or any other repository.
 
-Publish a reviewed current commit under an immutable staging tag, then resolve
+Use the operator-owned build and registry workflow to publish a validated router image under an immutable staging tag, then resolve
 the resulting `@sha256:` digest before creating the runtime attestation:
 
 ```bash
-aws ecr get-login-password --profile <staging-publisher-profile> --region us-east-1 \
-  | docker login --username AWS --password-stdin <account>.dkr.ecr.us-east-1.amazonaws.com
-docker buildx build --platform linux/amd64 --load \
-  -t <account>.dkr.ecr.us-east-1.amazonaws.com/metrum-ai-router:staging-<commit> .
-docker push <account>.dkr.ecr.us-east-1.amazonaws.com/metrum-ai-router:staging-<commit>
 aws ecr describe-images --profile <staging-publisher-profile> --region us-east-1 \
   --repository-name metrum-ai-router --image-ids imageTag=staging-<commit>
 ```

@@ -68,6 +68,7 @@ func writeStartupCertificate(t *testing.T, dir, domain string) (string, string) 
 func writeStartupConfig(t *testing.T, dir, tlsBlock string) string {
 	t.Helper()
 	config := fmt.Sprintf(`server:
+  quota_defaults: {day: {requests: 5000}}
   listen: 127.0.0.1:0
   identifiers:
     mode: passthrough

@@ -66,13 +66,21 @@ type adminAuditHarness struct {
 
 func newAdminAuditHarness(t *testing.T) *adminAuditHarness {
 	t.Helper()
-	db := configAdminTestDB(t)
+	return newAdminAuditHarnessWithDB(t, configAdminTestDB(t))
+}
+
+func newAdminAuditHarnessWithDB(t *testing.T, db *gorm.DB) *adminAuditHarness {
+	t.Helper()
 	harness := &adminAuditHarness{db: db, mux: http.NewServeMux(), authorize: &fakeAuthorizer{deny: map[string]bool{}}}
 	harness.mount(t)
 	return harness
 }
 
 func (h *adminAuditHarness) mount(t *testing.T) {
+	h.mountWithAuthorization(t, h.authorize.Authorize, func(Principal) string { return AdminGlobalDomain })
+}
+
+func (h *adminAuditHarness) mountWithAuthorization(t *testing.T, authorize func(context.Context, Principal, string, string, string) error, domainFor func(Principal) string) {
 	t.Helper()
 	registry, err := AdminV1DefaultRegistry()
 	if err != nil {
@@ -84,9 +92,6 @@ func (h *adminAuditHarness) mount(t *testing.T) {
 			return Principal{}, "", false
 		}
 		return principal, "default", true
-	}
-	authorize := func(ctx context.Context, principal Principal, domain, object, action string) error {
-		return h.authorize.Authorize(ctx, principal, domain, object, action)
 	}
 	configDeps := AdminV1ConfigAdminDeps(ConfigAdminDeps{
 		DB: h.db, RuntimeScope: "prod", Driver: "sqlite", InstanceID: "replica-test",
@@ -107,13 +112,11 @@ func (h *adminAuditHarness) mount(t *testing.T) {
 		extra,
 	)
 	err = RegisterAdminV1(h.mux, AdminV1Deps{
-		Registry:     registry,
-		Authenticate: headerPrincipalAuthenticator{},
-		Authorize: func(ctx context.Context, principal Principal, domain, object, action string) error {
-			return h.authorize.Authorize(ctx, principal, domain, object, action)
-		},
+		Registry:      registry,
+		Authenticate:  headerPrincipalAuthenticator{},
+		Authorize:     authorize,
 		Handlers:      handlers,
-		ResolveDomain: func(Principal) string { return AdminGlobalDomain },
+		ResolveDomain: domainFor,
 		ResolveCallerDomain: func(r *http.Request) (string, error) {
 			return AdminV1CallerResourceDomain(h.db, "prod", r)
 		},
@@ -746,7 +749,12 @@ func TestAdminEveryMutationHasOneAuditRow(t *testing.T) {
 			continue
 		}
 		mutations++
-		harness := newAdminAuditHarness(t)
+		var harness *adminAuditHarness
+		if op.ID == "applyQuotaDefaultsMigration" || op.ID == "planQuotaDefaultsMigration" {
+			harness = newAdminAuditHarnessWithDB(t, configAdminTestDBWithYAML(t, legacyQuotaMigrationConfig))
+		} else {
+			harness = newAdminAuditHarness(t)
+		}
 		if usageOps[op.ID] {
 			usageMutations++
 			runUsageAuditOperation(t, harness, op)
@@ -992,6 +1000,11 @@ func prepareAdminAuditFixture(t *testing.T, harness *adminAuditHarness, op Opera
 		})
 	}
 	switch op.ID {
+	case "deleteCaller":
+		recorder := write(http.MethodPost, "/admin/v1/callers/alice/revoke", nil, "pre-delete-caller")
+		if recorder.Code != 200 {
+			t.Fatalf("revoke: %d %s", recorder.Code, recorder.Body)
+		}
 	case "removeConfigGroupTarget":
 		recorder := write(http.MethodPost, "/admin/v1/config/groups/agent-default/targets",
 			map[string]any{"target": map[string]any{"provider": "beta", "model_ref": "b-one"}}, "pre-remove")
@@ -1070,9 +1083,17 @@ func adminAuditFixture(t *testing.T, harness *adminAuditHarness, op Operation) (
 	target = strings.ReplaceAll(target, "{target_id...}", "alpha/a-one")
 	body := map[string]any{}
 	switch op.ID {
+	case "issuePreparedHoneytoken":
+		generated, err := GenerateCallerToken(TokenGenerateOptions{OwnerUser: "u", Project: "p", Environment: "e", KeySlug: "honey", HoneytokenLabel: "audit"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		body = map[string]any{"owner_user": "u", "project": "p", "environment": "e", "key_slug": "honey", "honeytoken_label": "audit", "token_hash": generated.TokenHash, "token_id": generated.TokenID}
+	case "applyQuotaDefaultsMigration", "planQuotaDefaultsMigration":
+		body = map[string]any{"defaults": map[string]any{"month": map[string]any{"tokens": 7000}}}
 	case "issueCaller":
 		body = map[string]any{"owner_user": "u", "project": "p", "environment": "e", "key_slug": "k", "allow": []string{"agent-default"}}
-	case "rotateCaller", "revokeCaller":
+	case "deleteCaller", "rotateCaller", "revokeCaller":
 		// The seeded caller exists in the harness configuration.
 		target = strings.ReplaceAll(op.Path, "{id}", "alice")
 	case "containCaller":
@@ -1104,6 +1125,9 @@ func adminAuditFixture(t *testing.T, harness *adminAuditHarness, op Operation) (
 	case "rollbackConfigSet":
 		setID := harness.preparedSetID
 		body = map[string]any{"set_id": setID, "reason": "audit"}
+	case "updateCaller":
+		target = strings.ReplaceAll(op.Path, "{id}", "alice")
+		body = map[string]any{"rate": map[string]int{"rpm": 15}}
 	case "updateCallerQuota":
 		target = strings.ReplaceAll(op.Path, "{id}", "alice")
 		body = map[string]any{"quota": map[string]any{"day": map[string]any{"requests": 10}}}

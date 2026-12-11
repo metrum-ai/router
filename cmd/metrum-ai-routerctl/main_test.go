@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -16,8 +17,10 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/metrum-ai/router/internal/router"
+	"github.com/metrum-ai/router/internal/smartrouterctl"
 	"gopkg.in/yaml.v3"
 )
 
@@ -285,6 +288,7 @@ func TestCallerGenerateWriteMergesConfig(t *testing.T) {
 	cfgPath := filepath.Join(dir, "config.yaml")
 	body := `
 server:
+  quota_defaults: {day: {requests: 5000}}
   listen: ":8080"
   identifiers: {mode: passthrough}
   usage_db: {enabled: true, driver: sqlite, path: /tmp/x.sqlite, migration_policy: auto-safe}
@@ -606,6 +610,7 @@ func mustRead(t *testing.T, path string) []byte {
 const routerctlSecretSentinel = "sk-metrum-sentinel-DO-NOT-LOG-c41d02"
 
 const routerctlRedactionConfig = `server:
+  quota_defaults: {day: {requests: 5000}}
   identifiers:
     mode: passthrough
   usage_db:
@@ -777,7 +782,9 @@ func TestHoneytokenIssueUsesDatabaseCallerAPI(t *testing.T) {
 	if testing.Short() {
 		t.Skip("builds and runs the CLI")
 	}
-	const token = "rtr_metrum_security_decoys_prod_honeytoken_dbsecret"
+	dir := t.TempDir()
+	tokenPath := filepath.Join(dir, "honeytoken")
+	var token string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodGet && r.URL.Path == "/admin/v1/config/status" {
 			if r.Header.Get("Authorization") != "Bearer admin-test" {
@@ -790,7 +797,7 @@ func TestHoneytokenIssueUsesDatabaseCallerAPI(t *testing.T) {
 		if r.Header.Get("If-Match") != `"rev-4"` {
 			t.Error("missing discovered revision")
 		}
-		if r.Method != http.MethodPost || r.URL.Path != "/admin/v1/callers/issue" {
+		if r.Method != http.MethodPost || r.URL.Path != "/admin/v1/honeytokens/issue" {
 			t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
 		}
 		if r.Header.Get("Authorization") != "Bearer admin-test" || r.Header.Get("Idempotency-Key") == "" {
@@ -807,23 +814,31 @@ func TestHoneytokenIssueUsesDatabaseCallerAPI(t *testing.T) {
 		if len(allow) != 1 || allow[0] != "canary" {
 			t.Errorf("database issue omitted canary group grants: %+v", request)
 		}
+		data, err := os.ReadFile(tokenPath)
+		if err != nil {
+			t.Error("output missing at activation")
+			return
+		}
+		token = strings.TrimSpace(string(data))
+		hash, _ := request["token_hash"].(string)
+		if valid, err := router.VerifyCallerTokenHash(hash, token); err != nil || !valid {
+			t.Error("prepared verifier does not match secured token")
+		}
 		w.Header().Set("Content-Type", "application/json")
-		fmt.Fprintf(w, `{"caller":{"id":"security-decoys-prod","token_hash":"pbkdf2-sha3-512$1$ab$cd","honeytoken_label":"db planted key"},"token":%q,"token_id":"rtr_metrum_security_decoys_prod_honeytoken"}`, token)
+		fmt.Fprint(w, `{"caller":{"id":"security-decoys-prod","token_hash":"pbkdf2-sha3-512$1$ab$cd","honeytoken_label":"db planted key"},"token_id":"rtr_metrum_security_decoys_prod_honeytoken"}`)
 	}))
 	defer server.Close()
-	dir := t.TempDir()
 	keyFile := filepath.Join(dir, "admin.key")
 	if err := os.WriteFile(keyFile, []byte("admin-test\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	tokenPath := filepath.Join(dir, "honeytoken")
 	output, err := exec.Command("go", "run", ".", "honeytoken", "issue", "--label", "db planted key", "--owner-user", "security", "--project", "decoys", "--env", "prod", "--canary-groups", "canary", "--token-out", tokenPath, "--router-url", server.URL, "--admin-key-file", keyFile).CombinedOutput()
 	if err != nil {
 		t.Fatalf("database issue: %v: %s", err, output)
 	}
 	contents, err := os.ReadFile(tokenPath)
 	if err != nil || string(contents) != token+"\n" {
-		t.Fatalf("database token file=%q err=%v", contents, err)
+		t.Fatal("secured token file changed after activation")
 	}
 	if strings.Contains(string(output), token) || !strings.Contains(string(output), "token_hash") {
 		t.Fatalf("unsafe or incomplete database issue output: %s", output)
@@ -875,6 +890,7 @@ func TestHoneytokenIssueDoesNotWriteTokenWhenConfigMergeFails(t *testing.T) {
 	}
 	configPath := filepath.Join(t.TempDir(), "router.yaml")
 	config := `server:
+  quota_defaults: {day: {requests: 5000}}
   listen: ':8080'
   default_model_group: default
 models:
@@ -923,5 +939,140 @@ func TestOfflineConfigWindowsPolicy(t *testing.T) {
 				t.Fatalf("offlineConfigOperationUnsupported()=%v want %v", got, tc.wantBlock)
 			}
 		})
+	}
+}
+
+func TestHoneytokenOutputFailurePreventsActivation(t *testing.T) {
+	dir := t.TempDir()
+	configPath := filepath.Join(dir, "router.yaml")
+	original, err := os.ReadFile("../../config.minimal.example.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(configPath, original, 0600); err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Error("admin request after local output failure")
+		w.WriteHeader(http.StatusBadRequest)
+	}))
+	defer server.Close()
+	t.Setenv("ROUTER_URL", "")
+	t.Setenv("ROUTER_ADMIN_KEY", "synthetic-test-key")
+	existing := filepath.Join(dir, "existing")
+	if err := os.WriteFile(existing, []byte("sentinel"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, mode := range [][]string{{"--config", configPath, "--write"}, {"--router-url", server.URL, "--if-match", `"rev-1"`}} {
+		for _, path := range []string{existing, filepath.Join(dir, "missing", "output")} {
+			args := []string{"run", ".", "honeytoken", "issue", "--label", "fixture", "--owner-user", "fixture", "--project", "output", "--token-out", path}
+			output, err := exec.Command("go", append(args, mode...)...).CombinedOutput()
+			if err == nil || !strings.Contains(string(output), "write honeytoken") {
+				t.Fatal("expected an output creation failure")
+			}
+		}
+	}
+	current, err := os.ReadFile(configPath)
+	if err != nil || string(current) != string(original) {
+		t.Fatal("failed output changed caller configuration")
+	}
+	content, err := os.ReadFile(existing)
+	if err != nil || string(content) != "sentinel" {
+		t.Fatal("existing output was modified")
+	}
+}
+
+type failingPrivateFile struct {
+	fail   string
+	closed bool
+}
+
+func (f *failingPrivateFile) stage(stage string) error {
+	if stage == f.fail {
+		return errors.New(stage)
+	}
+	return nil
+}
+
+func (f *failingPrivateFile) Chmod(os.FileMode) error { return f.stage("chmod") }
+func (f *failingPrivateFile) Sync() error             { return f.stage("sync") }
+func (f *failingPrivateFile) Close() error            { f.closed = true; return f.stage("close") }
+func (f *failingPrivateFile) Write(data []byte) (int, error) {
+	if f.fail == "short" {
+		return 0, nil
+	}
+	return len(data), f.stage("write")
+}
+
+func TestHoneytokenPrivateOutputPropagatesFailures(t *testing.T) {
+	for _, stage := range []string{"chmod", "sync", "close", "write", "short"} {
+		f := &failingPrivateFile{fail: stage}
+		if err := securePrivateFile(f, []byte("fixture")); err == nil || !f.closed {
+			t.Errorf("%s failure did not close output and stop issuance", stage)
+		}
+	}
+}
+
+func TestHoneytokenIssueActivationFailures(t *testing.T) {
+	binary := buildRouterctlWithTimeout(t, "200ms")
+	t.Setenv("ROUTER_URL", "")
+	t.Setenv("ROUTER_ADMIN_KEY", "fixture-admin")
+	run := func(t *testing.T, want, cause string, exitCode int, flags ...string) {
+		t.Helper()
+		path := filepath.Join(t.TempDir(), "token")
+		args := []string{"honeytoken", "issue", "--owner-user", "security", "--project", "decoys", "--label", "fixture", "--token-out", path}
+		out, err := exec.Command(binary, append(args, flags...)...).CombinedOutput()
+		raw, readErr := os.ReadFile(path)
+		var exitErr *exec.ExitError
+		if !errors.As(err, &exitErr) || exitErr.ExitCode() != exitCode || !strings.Contains(string(out), cause) || readErr != nil || len(raw) == 0 || !strings.Contains(string(out), want) || strings.Contains(string(out), strings.TrimSpace(string(raw))) || strings.Contains(string(out), "echoed-secret") {
+			t.Errorf("expected private saved token and %q diagnostic, exit=%v read=%v", want, err, readErr)
+		}
+	}
+	t.Run("config write before rename", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), strings.Repeat("a", 250))
+		if err := os.WriteFile(path, []byte("callers: []\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		run(t, "token is inactive", "file name too long", 2, "--write", "--config", path)
+	})
+	for _, tc := range []struct {
+		name        string
+		status      int
+		want, cause string
+		exitCode    int
+	}{
+		{"rejected", 422, "token is inactive", "HTTP 422", 1},
+		{"reload failed after commit", 500, "status is unknown", "callers-reload-failed", 1},
+		{"invalid success response", 201, "status is unknown", "invalid honeytoken activation response", 2},
+		{"timeout", 0, "status is unknown", "deadline exceeded", 2},
+		{"in-doubt conflict", 409, "status is unknown", "idempotent-request-in-doubt", 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if tc.status == 0 {
+					time.Sleep(400 * time.Millisecond)
+					return
+				}
+				w.WriteHeader(tc.status)
+				if tc.status == 500 {
+					fmt.Fprint(w, `{"code":"callers-reload-failed","detail":"echoed-secret"}`)
+					return
+				}
+				if tc.status == 409 {
+					fmt.Fprint(w, `{"code":"idempotent-request-in-doubt"}`)
+					return
+				}
+				fmt.Fprint(w, "echoed-secret")
+			}))
+			defer server.Close()
+			run(t, tc.want, tc.cause, tc.exitCode, "--router-url", server.URL, "--if-match", `"rev-1"`)
+		})
+	}
+}
+
+func TestHoneytokenPostReplacementFailure(t *testing.T) {
+	message := honeytokenConfigWriteFailure(fmt.Errorf("%w: private parser detail", smartrouterctl.ErrConfigReplaced))
+	if !strings.Contains(message, "config was replaced") || !strings.Contains(message, "status is unknown") || strings.Contains(message, "private parser detail") || strings.Contains(message, "inactive") {
+		t.Errorf("unexpected post-replacement diagnostic %q", message)
 	}
 }

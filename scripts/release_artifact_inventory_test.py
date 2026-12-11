@@ -19,8 +19,6 @@ NAMES = [
     "metrum-ai-router-v1.2.3-linux-arm64.tar.gz",
     "metrum-ai-router-v1.2.3-windows-amd64.zip",
     "metrum-ai-router-v1.2.3-windows-arm64.zip",
-    "metrum-ai-router-v1.2.3-docker-linux-amd64.tar.gz",
-    "metrum-ai-router-v1.2.3-docker-linux-arm64.tar.gz",
 ]
 
 
@@ -48,10 +46,7 @@ def main() -> int:
         for name in NAMES:
             (root / name).write_bytes(name.encode("utf-8"))
 
-        selected = inventory.select_complete_set(root, VERSION)
-        if len(selected) != 6:
-            raise AssertionError(f"expected six artifacts, got {selected}")
-        binary_only = inventory.select_complete_set(root, VERSION, required=inventory.REQUIRED_BINARY)
+        binary_only = inventory.select_complete_set(root, VERSION)
         if len(binary_only) != 4:
             raise AssertionError(f"expected four binary artifacts, got {binary_only}")
         expected_binary = {
@@ -71,10 +66,6 @@ def main() -> int:
             lambda: inventory.select_complete_set(root, VERSION, required=inventory.REQUIRED_BINARY),
         )
         (root / NAMES[2]).write_bytes(NAMES[2].encode("utf-8"))
-        (root / NAMES[5]).unlink()
-        require_raises("incomplete full set accepted", lambda: inventory.select_complete_set(root, VERSION))
-        if len(inventory.select_complete_set(root, VERSION, required=inventory.REQUIRED_BINARY)) != 4:
-            raise AssertionError("binary set should remain complete without Docker arm64")
 
         with patch.object(inventory, "run_content_validator"):
             result, checksums = inventory.create_inventory(

@@ -137,9 +137,15 @@ func TestRevokedKeyScopedSecurityLocalhostE2E(t *testing.T) {
 	statusReq.SetBasicAuth("other", "synthetic-admin-password")
 	statusRec = httptest.NewRecorder()
 	svc.Handler().ServeHTTP(statusRec, statusReq)
-	if statusRec.Code != http.StatusForbidden {
-		t.Fatalf("unauthorized containment status=%d body=%s", statusRec.Code, statusRec.Body.String())
+	missingReq := httptest.NewRequest(http.MethodGet, "http://reports.example/admin/reports/api/security/containment-status?caller_id=missing", nil)
+	missingReq.Host = statusReq.Host
+	missingReq.Header = statusReq.Header.Clone()
+	missing := httptest.NewRecorder()
+	svc.Handler().ServeHTTP(missing, missingReq)
+	if statusRec.Code != http.StatusNotFound || missing.Code != statusRec.Code || missing.Body.String() != statusRec.Body.String() {
+		t.Fatal("out-of-domain and missing callers returned distinguishable responses")
 	}
+
 	var containmentAudit configControlPlaneChangeEventRow
 	if err := svc.configControlPlane.Where("action = ?", "caller_containment_suspend").Order("at DESC").First(&containmentAudit).Error; err != nil || containmentAudit.Actor != "basic:scoped" {
 		t.Fatalf("containment audit missing or wrong actor: %+v err=%v", containmentAudit, err)

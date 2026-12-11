@@ -28,10 +28,6 @@ third-party components, assets, models, and datasets. Confirm the files match
 the exact artifact being reviewed; an inventory entry is not by itself a grant
 of rights or evidence that an unresolved term has been cleared.
 
-Do not confuse these files with a leftover runtime `license.json`. That file is
-inert in 3.0.0+ (never read) and must not be added to a release package or
-treated as software license text.
-
 Version-check the packaged binaries before operation, including `bin/metrum-ai-router-migrate --version`.
 
 Before a `deployment-job` serving startup, use the canonical `DATA_MIGRATIONS.md` procedure: `plan`, approved backup, `apply`, all release-defined data jobs until each safe state is `validated`, `verify-serving`, then final read-only `status`. `verify-serving` runs schema postconditions and fails unless the ledger is current/compatible and every bound data job is validated. New generic packages use `--driver=sqlite --db=/app/state/usage.sqlite`; PostgreSQL is an explicit deployment substitution using `--driver=postgres --dsn-env=ROUTER_USAGE_DB_DSN`, never a literal DSN. A successful ordinal `0` is not completion evidence.
@@ -41,16 +37,14 @@ Packages must not contain:
 - private production runbooks;
 - private hostnames, IP addresses, SSH usernames, or key paths;
 - raw router tokens, token hashes, provider keys, GitHub tokens, or signing material;
-- leftover `license.json` or other local state (unused in 3.0.0+), usage databases, logs, or JSONL state;
+- local state, usage databases, logs, or JSONL state;
 - source checkout directories such as `docs-site/`, `internal/`, `cmd/`, or `.git`;
 - Go source files (`.go`), `go.mod`, or `go.sum`;
 - full production config files.
 
 Packaged CLIs (`metrum-ai-router`, `metrum-ai-routerctl`, and related
 runtime tools) are prebuilt ELF binaries only. Operator and customer hosts
-must not require a Go toolchain or product source tree to run them. Leftover
-`license.json` files must not appear
-in customer runtime Docker images.
+must not require a Go toolchain or product source tree to run them.
 
 ## Runtime Health Checks
 

@@ -24,6 +24,9 @@ func newRelationalProjectionTestDB(t *testing.T, configSetID string) (*migration
 	if err := r.db.Exec(`INSERT INTO router_config_sets (id, runtime_scope, name, status, validation_status, created_at) VALUES (?, ?, ?, ?, ?, ?)`, configSetID, "staging", configSetID, "draft", "valid", now).Error; err != nil {
 		t.Fatal(err)
 	}
+	if err := r.db.Exec("INSERT INTO router_config_documents (config_set_id, canonical_yaml,content_sha256,updated_at) VALUES (?,?,?,?)", configSetID, "server: {quota_defaults: {day: {requests: 5000}}}", "test", now).Error; err != nil {
+		t.Fatal(err)
+	}
 	return r, closeDB
 }
 
@@ -101,7 +104,7 @@ func TestProjectConfigToRelationalWritesServerProviderGroupAndCallerRows(t *test
 		t.Fatal(err)
 	}
 
-	// Server row carries the scalar fields; license columns stay at defaults.
+	// Server row carries the scalar fields.
 	var server serverConfigRow
 	if err := db.Where("config_set_id = ?", "set-1").First(&server).Error; err != nil {
 		t.Fatal(err)

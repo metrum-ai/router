@@ -17,7 +17,7 @@ body:
     id: deployment
     attributes:
       label: Deployment type
-      options: [Docker Compose, Kubernetes, Binary, From source, Other]
+      options: [Kubernetes, Binary, From source, Other]
     validations:
       required: true
   - type: textarea

@@ -14,13 +14,9 @@ Upstream references checked on 2026-06-17:
 
 ## Reference deployments
 
-`deploy/reference/<vendor>-<tier>/` holds deployable reference configurations for
+`deploy/reference/<vendor>-<tier>/` holds reference configurations for
 one mid-range NVIDIA datacenter GPU, an NVIDIA GB10 edge system, an AMD Instinct
-MI350P and an AMD Strix Halo edge system. Each tier has the same file set
-(`config.yaml` model groups, `compose.yaml`, `images.lock`, `SIZING.md`, README,
-`results/`) and uses only official upstream images pinned by digest, so moving
-between vendors is a configuration change. Start from the tier README; the
-model-group shape and the escalation group are identical across tiers.
+MI350P and an AMD Strix Halo edge system. Each tier includes router model groups in `config.yaml`, a sizing guide and historical results. Configure provider endpoints for your own serving infrastructure.
 
 ## Configuration Pattern
 

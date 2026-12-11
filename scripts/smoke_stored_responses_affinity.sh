@@ -80,6 +80,7 @@ callers:
     status: active
     token_hash: {token_hash}
     token_id: {token_id}
+    quota: {{day: {{requests: 100, tokens: 500000}}}}
     allow: [live]
     rate: {{rpm: 60, tpm: 100000, concurrent: 2}}
 """)

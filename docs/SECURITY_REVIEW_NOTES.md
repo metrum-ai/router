@@ -9,7 +9,7 @@ This document records product security expectations for implementation and opera
 Never commit or print provider API keys, raw router tokens, token hashes, full production config, `env.json`, `ROUTER_TOKEN*.txt`, or production DB dumps.
 Keep `env.example.json` placeholder-only and run `make secret-check` before publishing changes that touch runtime configuration or package contents. Real provider keys belong in ignored `env.json`, process environment, or the deployment secret manager.
 
-Release package review must include `scripts/validate_package_contents.py` on every binary and Docker artifact. The validator rejects AppleDouble `._*` metadata, non-allowlisted docs, internal production runbooks, private host/IP/SSH/live-compose markers, raw provider keys, raw router tokens, GitHub tokens, token-like filenames, real license files/state, signing material, local DBs, logs, JSONL state, source-checkout files, and unexpected package paths. Binary packages also validate `linux-amd64` and `linux-arm64` ELF machine types; Docker packages validate the saved image tar path and required runtime binaries in the image layers.
+Release package review must include `scripts/validate_package_contents.py` on every binary artifact. The validator rejects AppleDouble `._*` metadata, non-allowlisted docs, internal production runbooks, private host/IP/SSH/live-compose markers, raw provider keys, raw router tokens, GitHub tokens, token-like filenames, signing material, local DBs, logs, JSONL state, source-checkout files, and unexpected package paths. Binary packages also validate `linux-amd64` and `linux-arm64` ELF machine types.
 
 Retired local agent integrations may leave credential-bearing files under
 `.metrum-agents/` in older checkouts. Its tombstone ignore rules must remain
@@ -27,11 +27,7 @@ Admin browser reports under `/admin/reports/*` are disabled by default. When ena
 
 Security access events may record authorized calls, unauthorized caller-token attempts, model access denials, report/metrics/content authorization failures, Basic admin auth checks, and admin report reads/exports. Safe fields include timestamp, surface, endpoint, method, status, reason, caller/admin subject, owner user, project, public token ID, client or user agent, source IP or trusted-proxy-derived IP metadata, and coarse location enrichment when a deployment adds it. They must not store raw bearer tokens, token hashes, provider keys, prompts, images, raw tool outputs, raw cookies, OIDC tokens, full config, or unsanitized upstream responses.
 
-Signed-license enforcement uses detached Ed25519 signatures over canonical JSON payloads. Normal release builds require license enforcement and cannot be made unlicensed through runtime YAML; temporary no-license operation is limited to explicit internal dev builds. The router embeds public verification keys only and must not shell out to OpenSSL at runtime. Private signing keys, real license files, customer-specific payloads, and license state files are deployment secrets and must not be committed, logged, embedded in public docs, copied into diagnostics, or placed in container images beyond the issued runtime `license.json`. Runtime logs, usage rows, metrics, and admin status expose only safe scalar license metadata.
-
-Runtime licensing was removed in 3.0.0. Security review should confirm public docs do not reintroduce license issuance/signing guidance or real license payloads.
-
-Commercial/control-plane systems must remain separated from router runtime secrets. Payment-provider credentials, webhook secrets, commercial-system administration, and fulfillment replay records belong in the approved control-plane environment, not router config or deployment packages. An approved commercial event may authorize license issuance or online-lease renewal, but it must not grant access to raw license-signing keys. The router must not store or process card details.
+Commercial/control-plane systems must remain separated from router runtime secrets. Payment-provider credentials, webhook secrets, commercial-system administration, and fulfillment replay records belong in the approved control-plane environment, not router config or deployment packages. The router must not store or process card details.
 
 Payment and commercial fulfillment are out of band for this public tree. Public docs must not claim an in-tree commercial checkout mechanism.
 
@@ -82,9 +78,9 @@ Release packages are external administrator artifacts. They may be forwarded to 
 Threats to review for every package change:
 
 - accidental inclusion of private production runbooks, SSH procedures, private hostnames, live config paths, source-maintenance notes, or issue-triage material;
-- accidental inclusion of raw provider keys, raw router tokens, token hashes, GitHub tokens, signing keys, signing-service credentials, real license files, license state, DB files, logs, or JSONL state;
+- accidental inclusion of raw provider keys, raw router tokens, token hashes, GitHub tokens, signing keys, signing-service credentials, DB files, logs, or JSONL state;
 - accidental inclusion of source checkout directories, build artifacts, sourcemaps, platform archive metadata, or Docker image layers containing source-only paths;
-- stale bootstrap docs that tell external admins to use source checkout commands instead of packaged binaries, Compose files, or embedded `/docs/`;
+- stale bootstrap docs that tell external admins to use source checkout commands instead of packaged binaries, or embedded `/docs/`;
 - package docs that omit validation, upgrade, rollback, or support paths and cause administrators to depend on internal runbooks.
 
 Required controls:
@@ -101,12 +97,12 @@ For production changes, take timestamped backups, use structured config edits, k
 
 ## Dependency Scans
 
-Release Docker builds must use the pinned Go builder image from `Dockerfile`; do not replace it with a floating `golang:<minor>-alpine` tag during packaging. When Go standard-library advisories are reported by `govulncheck`, verify both the local toolchain and the Docker builder image patch version.
+Review the Go toolchain used for the release binary when assessing standard-library advisories.
 
 For hosted docs, run `npm audit --prefix docs-site --audit-level=moderate` after dependency updates. As of 2026-06-24, remaining moderate npm audit findings are Docusaurus-transitive `gray-matter` usage of `js-yaml@3` with no patched Docusaurus dependency path available. The docs dependency tree is used to build trusted repository documentation and is not part of the router API request path.
 
 ## Kubernetes Deployment Artifacts
 
-Kubernetes manifests under `deploy/kubernetes/` must stay placeholder-only. They may show example Secret keys and file names, but must never include real provider credentials, router tokens, token hashes, signed license payloads, Postgres passwords, private registry names, private hostnames, private IPs, or full production config. Do not include `secret.example.yaml` in applied kustomizations because it can overwrite deployment-owned Secrets with placeholders. Review ConfigMaps and examples for secret interpolation before packaging or publishing docs.
+Kubernetes manifests under `deploy/kubernetes/` must stay placeholder-only. They may show example Secret keys and file names, but must never include real provider credentials, router tokens, token hashes, Postgres passwords, private registry names, private hostnames, private IPs, or full production config. Do not include `secret.example.yaml` in applied kustomizations because it can overwrite deployment-owned Secrets with placeholders. Review ConfigMaps and examples for secret interpolation before packaging or publishing docs.
 
-The default manifests should preserve least-privilege posture: service account token automounting disabled, non-root container, read-only root filesystem, dropped Linux capabilities, read-only config/license mounts, readiness/liveness probes, and explicit ingress/egress NetworkPolicy examples. The generic SQLite base must have no database credential or TCP/5432 egress; an explicit PostgreSQL overlay must narrowly permit its reviewed database endpoint. Any production rollout must validate CNI enforcement and that `/metrics` and `/admin/reports/` remain restricted to authorized subjects.
+The default manifests should preserve least-privilege posture: service account token automounting disabled, non-root container, read-only root filesystem, dropped Linux capabilities, read-only config mounts, readiness/liveness probes, and explicit ingress/egress NetworkPolicy examples. The generic SQLite base must have no database credential or TCP/5432 egress; an explicit PostgreSQL overlay must narrowly permit its reviewed database endpoint. Any production rollout must validate CNI enforcement and that `/metrics` and `/admin/reports/` remain restricted to authorized subjects.

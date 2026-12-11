@@ -19,6 +19,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"strings"
 	"time"
 
@@ -43,7 +44,7 @@ const (
 // authenticated subject and enforces the operation's declared policy.
 // AfterMutate is invoked once after every successful mutation so the runtime can bump its configuration revision and
 // schedule a reload; it is called outside the database transaction. If
-// AfterMutate returns an error, the mutation is rolled back.
+// AfterMutate returns an error, the issue operation reports a reload failure after commit.
 type CallerAdminDeps struct {
 	DB           *gorm.DB
 	RuntimeScope string
@@ -310,6 +311,7 @@ func (h *callerAdminHandler) handlerKeys() map[string]http.HandlerFunc {
 	for _, entry := range h.callerAdminPatterns() {
 		out[entry.key] = entry.handler
 	}
+	out["honeytokens.issue"] = h.handlePreparedHoneytoken
 	out["callers.containment"] = h.handleContainment
 	out["containment.webhook"] = h.handleWebhookContainment
 	return out
@@ -399,21 +401,27 @@ func (h *callerAdminHandler) activeConfigSet() (configSetRow, error) {
 	return sets[0], nil
 }
 
+type callerAdminPublicView struct {
+	EffectiveQuota      *ResolvedCallerQuota `json:"effective_quota,omitempty"`
+	ID                  string               `json:"id"`
+	OwnerUser           string               `json:"owner_user"`
+	Project             string               `json:"project"`
+	Environment         string               `json:"environment"`
+	Status              string               `json:"status"`
+	TokenID             string               `json:"token_id"`
+	TokenIssuedAt       string               `json:"token_issued_at,omitempty"`
+	Allow               []string             `json:"allow"`
+	MetricsAdmin        bool                 `json:"metrics_admin"`
+	ContentAdmin        bool                 `json:"content_admin"`
+	Rate                RateConfig           `json:"rate"`
+	HoneytokenLabel     string               `json:"honeytoken_label,omitempty"`
+	HoneytokenPlantedAt string               `json:"honeytoken_planted_at,omitempty"`
+	HoneytokenLastSeen  string               `json:"honeytoken_last_seen,omitempty"`
+}
+
 type callerAdminCallerView struct {
-	ID                  string     `json:"id"`
-	OwnerUser           string     `json:"owner_user"`
-	Project             string     `json:"project"`
-	Environment         string     `json:"environment"`
-	Status              string     `json:"status"`
-	TokenID             string     `json:"token_id"`
-	TokenHash           string     `json:"token_hash,omitempty"`
-	Allow               []string   `json:"allow"`
-	MetricsAdmin        bool       `json:"metrics_admin"`
-	ContentAdmin        bool       `json:"content_admin"`
-	Rate                RateConfig `json:"rate"`
-	HoneytokenLabel     string     `json:"honeytoken_label,omitempty"`
-	HoneytokenPlantedAt string     `json:"honeytoken_planted_at,omitempty"`
-	HoneytokenLastSeen  string     `json:"honeytoken_last_seen,omitempty"`
+	callerAdminPublicView
+	TokenHash string `json:"token_hash,omitempty"`
 }
 
 type callerAdminListResponse struct {
@@ -422,26 +430,72 @@ type callerAdminListResponse struct {
 	Callers      []callerAdminCallerView `json:"callers"`
 }
 
+// The versioned response exposes only public caller metadata.
+type callerAdminPublicListResponse struct {
+	GeneratedUTC string                  `json:"generated_utc"`
+	ConfigSetID  string                  `json:"config_set_id"`
+	Callers      []callerAdminPublicView `json:"callers"`
+}
+
 func (h *callerAdminHandler) handleList(w http.ResponseWriter, r *http.Request) {
 	if !h.authorize(w, r, authzActionList) {
 		return
 	}
+	var allowDomain func(string) bool
+	adminPlane := adminPlaneAuthorized(r)
+	if adminPlane {
+		allowDomain = func(domain string) bool {
+			return h.allowInDomain(r, domain, authzObjectAdminCallers, authzActionList)
+		}
+	}
+	resp, failure := h.listCallers(allowDomain, adminPlane)
+	if failure != nil {
+		writeCallerAdminError(w, failure.status, failure.code)
+		return
+	}
+	if adminPlane {
+		public := callerAdminPublicListResponse{GeneratedUTC: resp.GeneratedUTC, ConfigSetID: resp.ConfigSetID, Callers: make([]callerAdminPublicView, 0, len(resp.Callers))}
+		for _, row := range resp.Callers {
+			public.Callers = append(public.Callers, row.callerAdminPublicView)
+		}
+		writeJSON(w, http.StatusOK, public)
+		return
+	}
+	writeJSON(w, http.StatusOK, resp)
+}
+
+type callerListError struct {
+	status int
+	code   string
+}
+
+func (h *callerAdminHandler) listCallers(allowDomain func(string) bool, omitVerifier bool) (callerAdminListResponse, *callerListError) {
 	set, err := h.activeConfigSet()
 	if err != nil {
-		writeCallerAdminError(w, http.StatusServiceUnavailable, "callers-config-set-unavailable")
-		return
+		return callerAdminListResponse{}, &callerListError{http.StatusServiceUnavailable, "callers-config-set-unavailable"}
 	}
 	var rows []callerRow
 	if err := h.deps.DB.Where("config_set_id = ?", set.ID).Order("caller_id ASC").Find(&rows).Error; err != nil {
-		writeCallerAdminError(w, http.StatusInternalServerError, "callers-query-failed")
-		return
+		return callerAdminListResponse{}, &callerListError{http.StatusInternalServerError, "callers-query-failed"}
+	}
+	// Issuance timestamps live in the canonical document for this config set.
+	var doc configControlPlaneDocumentRow
+	if err := h.deps.DB.Select("canonical_yaml").Where("config_set_id = ?", set.ID).Limit(1).Find(&doc).Error; err != nil {
+		return callerAdminListResponse{}, &callerListError{http.StatusInternalServerError, "callers-query-failed"}
+	}
+	var canonical Config
+	if err := yaml.Unmarshal([]byte(os.ExpandEnv(doc.CanonicalYAML)), &canonical); err != nil {
+		return callerAdminListResponse{}, &callerListError{http.StatusInternalServerError, "callers-query-failed"}
+	}
+	declared := make(map[string]CallerConfig, len(canonical.Callers))
+	for _, caller := range canonical.Callers {
+		declared[caller.ID] = caller
 	}
 	lastSeen := map[string]string{}
 	if h.deps.HoneytokenLastSeen != nil {
 		lastSeen, err = h.deps.HoneytokenLastSeen()
 		if err != nil {
-			writeCallerAdminError(w, http.StatusInternalServerError, "callers-query-failed")
-			return
+			return callerAdminListResponse{}, &callerListError{http.StatusInternalServerError, "callers-query-failed"}
 		}
 	}
 	resp := callerAdminListResponse{
@@ -449,60 +503,71 @@ func (h *callerAdminHandler) handleList(w http.ResponseWriter, r *http.Request) 
 		ConfigSetID:  set.ID,
 		Callers:      []callerAdminCallerView{},
 	}
-	adminPlane := adminPlaneAuthorized(r)
+
 	for _, row := range rows {
 		var allowed []callerAllowedGroupRow
 		if err := h.deps.DB.Where("config_set_id = ? AND caller_id = ?", set.ID, row.CallerID).Order("group_name ASC").Find(&allowed).Error; err != nil {
-			writeCallerAdminError(w, http.StatusInternalServerError, "callers-query-failed")
-			return
+			return callerAdminListResponse{}, &callerListError{http.StatusInternalServerError, "callers-query-failed"}
 		}
 		allow := make([]string, 0, len(allowed))
 		for _, a := range allowed {
 			allow = append(allow, a.GroupName)
 		}
-		if adminPlane && !h.allowInDomain(r, authzDomainForProjectEnvironment(row.Project, row.Environment), authzObjectAdminCallers, authzActionList) {
+		if allowDomain != nil && !allowDomain(authzDomainForProjectEnvironment(row.Project, row.Environment)) {
 			// A row is listed only in its own stored domain.
 			continue
 		}
 		tokenHash := strings.TrimSpace(row.TokenVerifier)
 		if !isCallerTokenHashValue(tokenHash) && !(row.Status == accountStatusDisabled && tokenHash == "") {
-			writeCallerAdminError(w, http.StatusServiceUnavailable, "callers-legacy-verifier-present")
-			return
+			return callerAdminListResponse{}, &callerListError{http.StatusServiceUnavailable, "callers-legacy-verifier-present"}
 		}
-		if adminPlane {
+		if omitVerifier {
 			// Verification material never leaves the router on the versioned surface.
 			tokenHash = ""
 		}
+		caller, exists := declared[row.CallerID]
+		if !exists || authzDomainForProjectEnvironment(caller.Project, caller.Environment) != authzDomainForProjectEnvironment(row.Project, row.Environment) {
+			return callerAdminListResponse{}, &callerListError{http.StatusServiceUnavailable, "callers-config-set-unavailable"}
+		}
+		effective, err := canonical.ResolveCallerQuota(caller)
+		if err != nil {
+			return callerAdminListResponse{}, &callerListError{http.StatusServiceUnavailable, "callers-config-set-unavailable"}
+		}
 		resp.Callers = append(resp.Callers, callerAdminCallerView{
-			ID:                  row.CallerID,
-			OwnerUser:           row.OwnerUser,
-			Project:             row.Project,
-			Environment:         row.Environment,
-			Status:              row.Status,
-			TokenID:             row.TokenID,
-			TokenHash:           tokenHash,
-			Allow:               allow,
-			MetricsAdmin:        row.MetricsAdmin,
-			ContentAdmin:        row.ContentAdmin,
-			Rate:                RateConfig{RPM: row.RPM, TPM: row.TPM, Concurrent: row.Concurrent},
-			HoneytokenLabel:     row.HoneytokenLabel,
-			HoneytokenPlantedAt: row.HoneytokenPlantedAt,
-			HoneytokenLastSeen:  lastSeen[row.CallerID],
+			TokenHash: tokenHash,
+			callerAdminPublicView: callerAdminPublicView{
+				ID:             row.CallerID,
+				OwnerUser:      row.OwnerUser,
+				Project:        row.Project,
+				Environment:    row.Environment,
+				Status:         row.Status,
+				TokenID:        row.TokenID,
+				TokenIssuedAt:  caller.TokenIssuedAt,
+				EffectiveQuota: &effective,
+
+				Allow:               allow,
+				MetricsAdmin:        row.MetricsAdmin,
+				ContentAdmin:        row.ContentAdmin,
+				Rate:                RateConfig{RPM: row.RPM, TPM: row.TPM, Concurrent: row.Concurrent},
+				HoneytokenLabel:     row.HoneytokenLabel,
+				HoneytokenPlantedAt: row.HoneytokenPlantedAt,
+				HoneytokenLastSeen:  lastSeen[row.CallerID]},
 		})
 	}
-	writeJSON(w, http.StatusOK, resp)
+	return resp, nil
 }
 
 type callerAdminIssueRequest struct {
-	OwnerUser       string     `json:"owner_user"`
-	Project         string     `json:"project"`
-	Environment     string     `json:"environment"`
-	KeySlug         string     `json:"key_slug"`
-	Allow           []string   `json:"allow"`
-	MetricsAdmin    bool       `json:"metrics_admin"`
-	ContentAdmin    bool       `json:"content_admin"`
-	Rate            RateConfig `json:"rate"`
-	HoneytokenLabel string     `json:"honeytoken_label,omitempty"`
+	Quota           *QuotaConfig `json:"quota,omitempty"`
+	OwnerUser       string       `json:"owner_user"`
+	Project         string       `json:"project"`
+	Environment     string       `json:"environment"`
+	KeySlug         string       `json:"key_slug"`
+	Allow           []string     `json:"allow"`
+	MetricsAdmin    bool         `json:"metrics_admin"`
+	ContentAdmin    bool         `json:"content_admin"`
+	Rate            RateConfig   `json:"rate"`
+	HoneytokenLabel string       `json:"honeytoken_label,omitempty"`
 }
 
 type callerAdminIssueResponse struct {
@@ -512,11 +577,50 @@ type callerAdminIssueResponse struct {
 }
 
 func (h *callerAdminHandler) handleIssue(w http.ResponseWriter, r *http.Request) {
+	h.issue(w, r, false)
+}
+
+func (h *callerAdminHandler) handlePreparedHoneytoken(w http.ResponseWriter, r *http.Request) {
+	h.issue(w, r, true)
+}
+
+type preparedHoneytokenRequest struct {
+	Quota           *QuotaConfig `json:"quota,omitempty"`
+	OwnerUser       string       `json:"owner_user"`
+	Project         string       `json:"project"`
+	Environment     string       `json:"environment"`
+	KeySlug         string       `json:"key_slug"`
+	Allow           []string     `json:"allow"`
+	MetricsAdmin    bool         `json:"metrics_admin"`
+	ContentAdmin    bool         `json:"content_admin"`
+	Rate            RateConfig   `json:"rate"`
+	HoneytokenLabel string       `json:"honeytoken_label,omitempty"`
+	TokenHash       string       `json:"token_hash"`
+	TokenID         string       `json:"token_id"`
+}
+
+func (h *callerAdminHandler) issue(w http.ResponseWriter, r *http.Request, prepared bool) {
 	if !h.authorize(w, r, authzActionIssue) {
 		return
 	}
-	var req callerAdminIssueRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	var req preparedHoneytokenRequest
+	decoder := json.NewDecoder(r.Body)
+	var decodeErr error
+	if prepared {
+		decodeErr = decoder.Decode(&req)
+	} else {
+		fields := struct {
+			*preparedHoneytokenRequest
+			TokenHash json.RawMessage `json:"token_hash"`
+			TokenID   json.RawMessage `json:"token_id"`
+		}{preparedHoneytokenRequest: &req}
+		decodeErr = decoder.Decode(&fields)
+		if decodeErr == nil && (fields.TokenHash != nil || fields.TokenID != nil) {
+			writeCallerAdminError(w, http.StatusUnprocessableEntity, "callers-prepared-verifier-forbidden")
+			return
+		}
+	}
+	if decodeErr != nil {
 		writeCallerAdminError(w, http.StatusBadRequest, "callers-invalid-request")
 		return
 	}
@@ -544,8 +648,21 @@ func (h *callerAdminHandler) handleIssue(w http.ResponseWriter, r *http.Request)
 		writeCallerAdminError(w, http.StatusBadRequest, "callers-invalid-request")
 		return
 	}
+	if prepared {
+		verifier, err := parseCallerTokenHash(req.TokenHash)
+		if generated.Caller.Honeytoken == nil || req.TokenID != generated.TokenID ||
+			err != nil || verifier.iterations != CallerTokenHashDefaultIterations {
+			writeCallerAdminError(w, http.StatusBadRequest, "callers-invalid-request")
+			return
+		}
+		generated.Caller.TokenHash = req.TokenHash
+		generated.Token = ""
+	}
 	caller := generated.Caller
-	if caller.Honeytoken != nil {
+	if req.Quota != nil {
+		caller.Quota = *req.Quota
+	}
+	{
 		var document configControlPlaneDocumentRow
 		if err := h.deps.DB.Where("config_set_id = ?", set.ID).First(&document).Error; err != nil {
 			writeCallerAdminError(w, http.StatusServiceUnavailable, "callers-config-set-unavailable")
@@ -603,6 +720,7 @@ func (h *callerAdminHandler) handleIssue(w http.ResponseWriter, r *http.Request)
 		// Sync the canonical document with the new caller.
 		if err := h.syncCanonicalDocument(tx, set.ID, func(callers []CallerConfig) ([]CallerConfig, error) {
 			newCaller := CallerConfig{
+				Quota:              caller.Quota,
 				ID:                 row.CallerID,
 				OwnerUser:          row.OwnerUser,
 				Project:            row.Project,
@@ -656,18 +774,20 @@ func (h *callerAdminHandler) handleIssue(w http.ResponseWriter, r *http.Request)
 	// the non-secret token identifier were persisted above.
 	writeJSON(w, http.StatusCreated, callerAdminIssueResponse{
 		Caller: callerAdminCallerView{
-			ID:              row.CallerID,
-			OwnerUser:       row.OwnerUser,
-			Project:         row.Project,
-			Environment:     row.Environment,
-			Status:          row.Status,
-			TokenID:         row.TokenID,
-			TokenHash:       caller.TokenHash,
-			Allow:           append([]string(nil), caller.Allow...),
-			MetricsAdmin:    row.MetricsAdmin,
-			ContentAdmin:    row.ContentAdmin,
-			Rate:            rate,
-			HoneytokenLabel: row.HoneytokenLabel,
+			TokenHash: caller.TokenHash,
+			callerAdminPublicView: callerAdminPublicView{
+				ID:          row.CallerID,
+				OwnerUser:   row.OwnerUser,
+				Project:     row.Project,
+				Environment: row.Environment,
+				Status:      row.Status,
+				TokenID:     row.TokenID,
+
+				Allow:           append([]string(nil), caller.Allow...),
+				MetricsAdmin:    row.MetricsAdmin,
+				ContentAdmin:    row.ContentAdmin,
+				Rate:            rate,
+				HoneytokenLabel: row.HoneytokenLabel},
 		},
 		Token:   generated.Token,
 		TokenID: generated.TokenID,
@@ -1015,6 +1135,9 @@ func PatchCanonicalCallersYAML(raw []byte, mutate func(callers []CallerConfig) (
 	out, err := yaml.Marshal(doc)
 	if err != nil {
 		return nil, fmt.Errorf("marshal canonical config YAML: %w", err)
+	}
+	if err := validateDocumentQuotaPolicies(out); err != nil {
+		return nil, err
 	}
 	return out, nil
 }
