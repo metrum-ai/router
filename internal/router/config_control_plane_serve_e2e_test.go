@@ -121,6 +121,7 @@ func serveAuthCanonicalYAML() string {
 	return `server:
   identifiers:
     mode: passthrough
+  quota_defaults: {day: {requests: 5000}}
 providers:
   mock:
     base_url: https://mock.example/v1

@@ -719,6 +719,11 @@ func TestAdminAuditRetentionUsesInjectedClock(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	for _, row := range []adminOperationReceipt{{RequestID: "expired", At: fakeNow.Add(-31 * 24 * time.Hour)}, {RequestID: "fresh", At: fakeNow.Add(-29 * 24 * time.Hour)}} {
+		if err := control.Create(&row).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
 	stop := make(chan struct{})
 	done := startAdminAuditJanitor(store.db, time.Hour, 30, stop, func() time.Time { return fakeNow })
 	controlStop := make(chan struct{})
@@ -734,6 +739,10 @@ func TestAdminAuditRetentionUsesInjectedClock(t *testing.T) {
 	case <-controlDone:
 	case <-time.After(5 * time.Second):
 		t.Fatal("control-plane retention janitor did not stop")
+	}
+	var remaining []adminOperationReceipt
+	if err := control.Find(&remaining).Error; err != nil || len(remaining) != 1 || remaining[0].RequestID != "fresh" {
+		t.Fatal("receipt retention did not preserve exactly the fresh row", err)
 	}
 	var expired, fresh int64
 	if err := store.db.Table(usageAdminAuditTable).Where("event_id = ?", "expired").Count(&expired).Error; err != nil {

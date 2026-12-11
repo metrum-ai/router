@@ -101,6 +101,8 @@ func (h *configAdminHandler) adminConfigHandlerPatterns() []struct {
 		{"/config/groups/{group}/shadow", "config.group.shadow.status", h.handleShadowStatus},
 		{"/config/groups/{group}/shadow/promote", "config.group.shadow.promote", h.handleShadowPromote},
 		{"/config/groups/{group}/shadow", "config.group.shadow.stop", h.handleShadowStop},
+		{"/config/quota-defaults/plan", "config.quota-defaults.plan", h.handleQuotaDefaultsPlan},
+		{"/config/quota-defaults", "config.quota-defaults.apply", h.handleQuotaDefaultsApply},
 		{"/config/status", "config.status", h.handleConfigStatus},
 		{"/config/sets", "config.sets.import", h.handleImportSet},
 		{"/config/sets", "config.sets.list", h.handleListSets},
@@ -130,7 +132,7 @@ func (h *configAdminHandler) adminConfigHandlerPatterns() []struct {
 
 // handlerKeys maps each config handler to the registry's HandlerKey.
 func (h *configAdminHandler) handlerKeys() map[string]http.HandlerFunc {
-	out := map[string]http.HandlerFunc{"callers.update": h.handleUpdateCaller}
+	out := map[string]http.HandlerFunc{"callers.delete": h.handleDeleteCaller, "callers.update": h.handleUpdateCaller}
 	for _, entry := range h.adminConfigHandlerPatterns() {
 		out[entry.key] = entry.handler
 	}
@@ -182,7 +184,7 @@ func (h *configAdminHandler) register(handle func(pattern string, handler http.H
 	for _, entry := range h.adminConfigHandlerPatterns() {
 		// The v5 resource APIs are mounted only on the dedicated /admin/v1
 		// listener. Keep the legacy serving-port surface unchanged.
-		if entry.key == "config.group.targets.bulk" || strings.HasPrefix(entry.key, "providers.") || entry.key == "models.list" || strings.HasPrefix(entry.key, "callers.quota.") || entry.key == "retention.put" || strings.HasPrefix(entry.key, "projects.") || strings.HasPrefix(entry.key, "memberships.") {
+		if strings.HasPrefix(entry.key, "config.quota-defaults.") || entry.key == "config.group.targets.bulk" || strings.HasPrefix(entry.key, "providers.") || entry.key == "models.list" || strings.HasPrefix(entry.key, "callers.quota.") || entry.key == "retention.put" || strings.HasPrefix(entry.key, "projects.") || strings.HasPrefix(entry.key, "memberships.") {
 			continue
 		}
 		handle(methods[entry.key]+" "+prefix+entry.suffix, entry.handler)

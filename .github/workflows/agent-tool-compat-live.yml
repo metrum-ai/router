@@ -39,7 +39,7 @@ concurrency:
 
 jobs:
   live-matrix:
-    # Hosted provider calls and the dedicated matrix caller token live in this
+    # Hosted provider credentials live in this
     # environment, whose deployment policy allows main only.
     environment: evaluation
     if: github.ref == 'refs/heads/main'
@@ -111,9 +111,6 @@ jobs:
           # are only ever read into the environment of this step.
           OPENAI_API_KEY: ${{ secrets.COMPAT_MATRIX_OPENAI_API_KEY }}
           ANTHROPIC_API_KEY: ${{ secrets.COMPAT_MATRIX_ANTHROPIC_API_KEY }}
-          # The gate builds its own disposable router and mints the caller token
-          # hash at runtime, so no hash is committed anywhere.
-          PARALLEL_LIVE_TOKEN: ${{ secrets.COMPAT_MATRIX_CALLER_TOKEN }}
         run: |
           set -euo pipefail
           uv run --project tests/api_compat --locked python scripts/parallel_tool_live.py \

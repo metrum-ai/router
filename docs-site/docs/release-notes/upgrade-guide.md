@@ -5,9 +5,25 @@ doc_type: reference
 
 # Upgrade Guide
 
+## Set caller quotas before upgrading
+
+Check the active configuration for every caller, including suspended and expired callers. Set a finite global, project, environment, or caller quota, or explicitly declare an unlimited policy. Use the installation's required limits. For example, `server.quota_defaults.month.tokens: 2000000` caps each inheriting caller at two million tokens per month. Stage and validate a copy of the configuration before activation. Retain the previous configuration for rollback.
+
 ## Caller metadata and scoped edits
 
 Existing callers load with empty descriptive labels. To delegate caller edits, grant the operator `admin:callers` action `update` on the intended project/environment and, for scoped API keys, enable `admin:callers:update`. Existing credentials continue to work. No database migration is required.
+
+To delegate retired caller deletion, grant `admin:callers` action `delete` in the caller’s project/environment and enable `admin:callers:delete` for scoped API keys. Revoke the caller before running `metrum-ai-routerctl callers delete [admin flags] CALLER_ID`.
+
+## Instance storage paths
+
+On startup and config refresh, the router resolves relative state, SQLite, request and security log, Unix socket, authorization policy and TLS material paths against the instance base. By default the base is the directory containing the configuration file. A relative `server.data_dir` selects a subdirectory of that directory. DB-backed deployments use the bootstrap file to choose the base on each replica.
+
+Before upgrading an installation that launched from another working directory, locate its existing databases, logs and state. Set the data directory to their existing base, or use their existing absolute paths, so the router reopens them after restart. Keep the configured files in place for rollback.
+
+## Existing ACME caches
+
+The serving and admin ACME listeners now default to the `tls` subdirectory of the instance base (the configuration file’s directory, or its `server.data_dir` override). Relative `cache_dir` values also resolve from the instance base. Before restarting an instance that used the former default, set `server.tls.acme.cache_dir` or `admin.tls.acme.cache_dir` explicitly to `/var/lib/metrum-ai-router/tls` to reuse its account key and certificates. For a previously relative setting, use the absolute path to the existing cache. Run `metrum-ai-routerctl doctor --security --config <file>` to check for the former default directory. The router does not move existing keys or certificates.
 
 ## Upgrading a former Compose installation to v5.1.0
 
@@ -278,7 +294,7 @@ response and do not reach an upstream. Unsupported features still return the
 usual feature validation error. The config-control-plane migration advances
 schema 17 → 18 with ID `2026111611`, depending on admin-client migration `2026111610`, to
 persist honeytoken label and planting time. Database-mode issuance and canary
-group grants use the active canonical config store. See
+group grants use the active canonical config store. Rebuilding a configuration revision now copies each caller’s honeytoken label and planting time from canonical configuration into the caller inventory. See
 [Honeytokens and canary groups](/docs/security-governance/honeytokens) for
 setup, reporting, and key handling.
 
@@ -618,10 +634,10 @@ deliberate direct database operations while the router is stopped.
 
 ## Pre-Upgrade Checklist
 
-1. Read the release notes for operator impact, database changes, license changes, and caller-visible behavior.
+1. Read the release notes for operator impact, database changes, and caller-visible behavior.
 2. Confirm the page banner and `/version` identify the expected router version and build timestamp.
 3. Confirm the package architecture matches the host.
-4. Back up runtime config, provider env file, license file, license state, and usage database; verify the backup can be restored within the planned window and has sufficient free space.
+4. Back up runtime config, provider env file, and usage database; verify the backup can be restored within the planned window and has sufficient free space.
 5. Record the current router version and build timestamp from `/version`.
 6. Confirm `/readyz`, `/v1/models`, metrics, and admin reports are healthy before the change.
 7. Prepare a rollback package and the previous reviewed config.

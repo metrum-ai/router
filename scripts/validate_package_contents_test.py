@@ -247,7 +247,6 @@ def main() -> int:
                 "metrum-ai-router-v1.0.0-linux-amd64/config/env.json": "{}\n",
                 "metrum-ai-router-v1.0.0-linux-amd64/config/config.production.yaml": "server: {}\n",
                 "metrum-ai-router-v1.0.0-linux-amd64/ROUTER_TOKEN.txt": "placeholder\n",
-                "metrum-ai-router-v1.0.0-linux-amd64/config/license.json": "{}\n",
                 "metrum-ai-router-v1.0.0-linux-amd64/state/usage.sqlite": "not actually sqlite\n",
             }
         )

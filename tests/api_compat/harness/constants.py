@@ -3,19 +3,29 @@
 
 import base64
 import hashlib
+import secrets
+import zlib
 
-CALLER_ID = "rtr_api_compat_allowed"
-CALLER = CALLER_ID + "_secret"
-DENIED_CALLER_ID = "rtr_api_compat_denied"
-DENIED_CALLER = DENIED_CALLER_ID + "_secret"
+GENERATED_TOKEN_IDS: set[str] = set()
 
-def _token_hash(token: str, salt: bytes) -> str:
+
+def generate_caller(key):
+    token_id = f"rtr_metrum_api_compat_local_{key}"
+    body = f"{token_id}_{secrets.token_urlsafe(32)}"
+    token = f"{body}_v2_{zlib.crc32(body.encode()):08x}"
+    salt = secrets.token_bytes(16)
     derived = hashlib.pbkdf2_hmac("sha3_512", token.encode(), salt, 10000)
-    enc = lambda value: base64.urlsafe_b64encode(value).decode().rstrip("=")
-    return f"pbkdf2-sha3-512:i=10000:{enc(salt)}:{enc(derived)}"
 
-CALLER_DIGEST = _token_hash(CALLER, b"api-compat-caller")
-DENIED_CALLER_DIGEST = _token_hash(DENIED_CALLER, b"api-compat-denied")
+    def encode(value):
+        return base64.urlsafe_b64encode(value).decode().rstrip("=")
+
+    digest = f"pbkdf2-sha3-512:i=10000:{encode(salt)}:{encode(derived)}"
+    GENERATED_TOKEN_IDS.add(token_id)
+    return token_id, token, digest
+
+
+CALLER_ID, CALLER, CALLER_DIGEST = generate_caller("allowed")
+DENIED_CALLER_ID, DENIED_CALLER, DENIED_CALLER_DIGEST = generate_caller("denied")
 PROMPT_CANARY = "api-compat-prompt-canary"
 TOOL_CANARY = "api-compat-tool-canary"
 # token_id is a public correlation identifier intentionally included in usage logs;
