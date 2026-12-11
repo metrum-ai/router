@@ -23,7 +23,7 @@ import eval_nightly_live as nightly
 
 class NightlySafetyTest(unittest.TestCase):
     def test_router_config_uses_a_salted_verifier_and_structured_token_id(self):
-        token = "rtr_metrum_nightly_project_env_key_secret"
+        token = nightly.generate_token("rtr_metrum_nightly_project_env_key")
         caller = nightly.nightly_caller_config(token)
         self.assertEqual(caller["token_id"], "rtr_metrum_nightly_project_env_key")
         self.assertRegex(caller["token_hash"], r"pbkdf2-sha3-512:i=20000:[^:]+:[^:]+")
@@ -80,7 +80,7 @@ class NightlySafetyTest(unittest.TestCase):
     def test_cli_without_credentials_emits_sanitized_failure_report(self):
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory) / "failed.json"
-            with patch.dict(os.environ, {"OPENAI_API_KEY": "", "PARALLEL_LIVE_TOKEN": ""}), \
+            with patch.dict(os.environ, {"OPENAI_API_KEY": ""}), \
                     patch("sys.argv", ["eval_nightly_live.py", "--out", str(output)]):
                 self.assertEqual(nightly.main(), 1)
             report = json.loads(output.read_text(encoding="utf-8"))

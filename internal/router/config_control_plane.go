@@ -41,7 +41,7 @@ const configControlPlaneProviderHeaderNameCIIndex = "router_config_provider_head
 
 const configControlPlaneOneActiveSetPerScopeIndex = "router_config_one_active_set_per_scope"
 
-var configControlPlaneCompatibility = MigrationCompatibility{MinSchema: 0, MaxSchema: 21, MinData: 0, MaxData: 0}
+var configControlPlaneCompatibility = MigrationCompatibility{MinSchema: 0, MaxSchema: 23, MinData: 0, MaxData: 0}
 
 var configControlPlaneMigrationDefinitions = []MigrationDefinition{
 	{
@@ -142,7 +142,7 @@ var configControlPlaneMigrationDefinitions = []MigrationDefinition{
 
 func init() {
 	// Append the exported phase-6 definition after phase 5 so MaxSchema stays aligned.
-	configControlPlaneMigrationDefinitions = append(configControlPlaneMigrationDefinitions, ConfigControlPlanePhase6MigrationDefinition(), configCacheWriteMigration(), ConfigControlPlanePhase8MigrationDefinition(), ConfigControlPlanePhase9MigrationDefinition(), ConfigControlPlanePhase10MigrationDefinition(), ConfigControlPlanePhase11MigrationDefinition(), adminKeyMigrationDefinition(configControlPlanePhase11MigrationID, 12), v5AdminConfigCleanupMigration(), callerTokenMetadataMigrationDefinition(), callerTokenRevocationMigrationDefinition(), adminOperationsMigrationDefinition(), adminClientMigrationDefinition(adminOperationsMigrationID, 17), configControlPlaneHoneytokenMigrationDefinition(), offlineOperationMarkerControlMigrationDefinition(), AdminAuditChainControlMigrationDefinition(), adminCredentialAuditCounterMigration())
+	configControlPlaneMigrationDefinitions = append(configControlPlaneMigrationDefinitions, ConfigControlPlanePhase6MigrationDefinition(), configCacheWriteMigration(), ConfigControlPlanePhase8MigrationDefinition(), ConfigControlPlanePhase9MigrationDefinition(), ConfigControlPlanePhase10MigrationDefinition(), ConfigControlPlanePhase11MigrationDefinition(), adminKeyMigrationDefinition(configControlPlanePhase11MigrationID, 12), v5AdminConfigCleanupMigration(), callerTokenMetadataMigrationDefinition(), callerTokenRevocationMigrationDefinition(), adminOperationsMigrationDefinition(), adminClientMigrationDefinition(adminOperationsMigrationID, 17), configControlPlaneHoneytokenMigrationDefinition(), offlineOperationMarkerControlMigrationDefinition(), AdminAuditChainControlMigrationDefinition(), adminCredentialAuditCounterMigration(), adminReceiptMigration(configControlPlaneScope, 22), retiredMetadataMigration(configControlPlaneScope, 23))
 	for i := range configControlPlaneMigrationDefinitions {
 		configControlPlaneMigrationDefinitions[i] = FinalizeMigrationDefinition(configControlPlaneMigrationDefinitions[i])
 	}
@@ -218,6 +218,7 @@ func LoadActiveConfigFromDB(db *gorm.DB, runtimeScope string, identifiers ...Ide
 	// The relational projection intentionally excludes listener-only settings.
 	// When a canonical document exists, retain its admin block before defaults
 	// are applied so an explicit enabled: false survives this legacy load path.
+	declaredCallers := map[string]CallerConfig{}
 	if db.Migrator().HasTable(&configControlPlaneDocumentRow{}) {
 		var canonical configControlPlaneDocumentRow
 		if err := db.Where("config_set_id = ?", set.ID).First(&canonical).Error; err == nil {
@@ -231,6 +232,11 @@ func LoadActiveConfigFromDB(db *gorm.DB, runtimeScope string, identifiers ...Ide
 			}
 			if err := applyV5AdminConfig(raw, &canonicalConfig); err != nil {
 				return nil, fmt.Errorf("parse active canonical YAML: %w", err)
+			}
+			cfg.Server.QuotaDefaults = canonicalConfig.Server.QuotaDefaults
+			cfg.Projects, cfg.Users, cfg.ProjectMemberships = canonicalConfig.Projects, canonicalConfig.Users, canonicalConfig.ProjectMemberships
+			for _, declared := range canonicalConfig.Callers {
+				declaredCallers[declared.ID] = declared
 			}
 			cfg.Admin = canonicalConfig.Admin
 			cfg.Security = canonicalConfig.Security
@@ -332,6 +338,8 @@ func LoadActiveConfigFromDB(db *gorm.DB, runtimeScope string, identifiers ...Ide
 			return nil, fmt.Errorf("caller %s uses a removed token verifier; export the active config and migrate an active caller with `metrum-ai-routerctl callers migrate-legacy --config <config.yaml> --id %s --token-file <private-file>|-`, then import and activate the migrated config; remove a disabled or revoked caller with `metrum-ai-routerctl callers migrate-legacy --config <config.yaml> --id %s --remove-disabled` (or rotate an active caller)", row.CallerID, row.CallerID, row.CallerID)
 		}
 		caller := CallerConfig{ID: row.CallerID, OwnerUser: row.OwnerUser, Project: row.Project, Environment: row.Environment, Status: row.Status, TokenHash: strings.TrimSpace(row.TokenVerifier), TokenID: row.TokenID, TokenFormatVersion: row.TokenFormatVersion, TokenEntropyBits: row.TokenEntropyBits, RevokedTokenHash: row.RevokedTokenHash, MetricsAdmin: row.MetricsAdmin, ContentAdmin: row.ContentAdmin, Rate: RateConfig{RPM: row.RPM, TPM: row.TPM, Concurrent: row.Concurrent}}
+		declared := declaredCallers[row.CallerID]
+		caller.Quota, caller.Key = declared.Quota, declared.Key
 		if row.HoneytokenLabel != "" {
 			caller.Honeytoken = &HoneytokenConfig{Label: row.HoneytokenLabel, PlantedAt: row.HoneytokenPlantedAt}
 		}
@@ -972,7 +980,7 @@ var configControlPlanePhase4Tables = []string{
 
 var configControlPlaneRequiredColumns = map[string][]string{
 	"router_config_sets":                  {"id", "runtime_scope", "name", "status", "validation_status", "created_by", "created_at", "activated_at"},
-	"router_config_server":                {"config_set_id", "listen", "default_model_group", "state_path", "license_enabled", "license_path", "license_state_path"},
+	"router_config_server":                {"config_set_id", "listen", "default_model_group", "state_path"},
 	"router_config_providers":             {"config_set_id", "provider_name", "base_url", "dialect", "api_key_env", "key_id", "auth_scheme"},
 	"router_config_provider_headers":      {"config_set_id", "provider_name", "header_name", "header_value"},
 	"router_config_provider_models":       {"config_set_id", "provider_name", "model_ref", "model", "dialect", "display_name", "context_tokens", "input_price_per_million_usd", "output_price_per_million_usd", "pricing_source", "pricing_updated_at", "pricing_notes"},
@@ -1108,7 +1116,7 @@ func verifyConfigControlPlaneForeignKey(tx *gorm.DB, required configControlPlane
 var configControlPlaneDDL = []string{
 	`CREATE TABLE IF NOT EXISTS router_config_sets (id TEXT PRIMARY KEY, runtime_scope TEXT NOT NULL, name TEXT NOT NULL, status TEXT NOT NULL, validation_status TEXT NOT NULL, created_by TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, activated_at TEXT NOT NULL DEFAULT '', UNIQUE (runtime_scope, name))`,
 	`CREATE UNIQUE INDEX IF NOT EXISTS router_config_one_active_set_per_scope ON router_config_sets(runtime_scope) WHERE status = 'active'`,
-	`CREATE TABLE IF NOT EXISTS router_config_server (config_set_id TEXT PRIMARY KEY REFERENCES router_config_sets(id), listen TEXT NOT NULL DEFAULT '', default_model_group TEXT NOT NULL DEFAULT '', state_path TEXT NOT NULL DEFAULT '', license_enabled BOOLEAN NOT NULL DEFAULT TRUE, license_path TEXT NOT NULL DEFAULT '', license_state_path TEXT NOT NULL DEFAULT '')`,
+	`CREATE TABLE IF NOT EXISTS router_config_server (config_set_id TEXT PRIMARY KEY REFERENCES router_config_sets(id), listen TEXT NOT NULL DEFAULT '', default_model_group TEXT NOT NULL DEFAULT '', state_path TEXT NOT NULL DEFAULT '')`,
 	`CREATE TABLE IF NOT EXISTS router_config_providers (config_set_id TEXT NOT NULL REFERENCES router_config_sets(id), provider_name TEXT NOT NULL, base_url TEXT NOT NULL, dialect TEXT NOT NULL, api_key_env TEXT NOT NULL DEFAULT '', key_id TEXT NOT NULL DEFAULT '', auth_scheme TEXT NOT NULL DEFAULT '', PRIMARY KEY (config_set_id, provider_name))`,
 	`CREATE TABLE IF NOT EXISTS router_config_provider_headers (config_set_id TEXT NOT NULL, provider_name TEXT NOT NULL, header_name TEXT NOT NULL, header_value TEXT NOT NULL, PRIMARY KEY (config_set_id, provider_name, header_name), FOREIGN KEY (config_set_id, provider_name) REFERENCES router_config_providers(config_set_id, provider_name))`,
 	`CREATE TABLE IF NOT EXISTS router_config_provider_models (config_set_id TEXT NOT NULL, provider_name TEXT NOT NULL, model_ref TEXT NOT NULL, model TEXT NOT NULL, dialect TEXT NOT NULL DEFAULT '', display_name TEXT NOT NULL DEFAULT '', context_tokens BIGINT NOT NULL DEFAULT 0, input_price_per_million_usd DOUBLE PRECISION NOT NULL DEFAULT 0, output_price_per_million_usd DOUBLE PRECISION NOT NULL DEFAULT 0, pricing_source TEXT NOT NULL DEFAULT '', pricing_updated_at TEXT NOT NULL DEFAULT '', pricing_notes TEXT NOT NULL DEFAULT '', PRIMARY KEY (config_set_id, provider_name, model_ref), FOREIGN KEY (config_set_id, provider_name) REFERENCES router_config_providers(config_set_id, provider_name))`,
@@ -1146,9 +1154,6 @@ var configControlPlanePostgresComments = []string{
 	`COMMENT ON COLUMN router_config_server.listen IS 'Router listener address.'`,
 	`COMMENT ON COLUMN router_config_server.default_model_group IS 'Default deployment-defined model group.'`,
 	`COMMENT ON COLUMN router_config_server.state_path IS 'Runtime state path, not a secret.'`,
-	`COMMENT ON COLUMN router_config_server.license_enabled IS 'Whether license enforcement is enabled for this configuration set.'`,
-	`COMMENT ON COLUMN router_config_server.license_path IS 'Deployment-managed path to the signed license file.'`,
-	`COMMENT ON COLUMN router_config_server.license_state_path IS 'Deployment-managed path to non-secret license state.'`,
 	`COMMENT ON TABLE router_config_providers IS 'Provider endpoint and secret-reference metadata; no raw provider secret is stored.'`,
 	`COMMENT ON COLUMN router_config_providers.config_set_id IS 'Owning configuration-set identifier.'`,
 	`COMMENT ON COLUMN router_config_providers.provider_name IS 'Deployment-local provider reference.'`,
@@ -1324,9 +1329,6 @@ type serverConfigRow struct {
 	Listen            string `gorm:"column:listen"`
 	DefaultModelGroup string `gorm:"column:default_model_group"`
 	StatePath         string `gorm:"column:state_path"`
-	LicenseEnabled    bool   `gorm:"column:license_enabled"`
-	LicensePath       string `gorm:"column:license_path"`
-	LicenseStatePath  string `gorm:"column:license_state_path"`
 }
 
 func (serverConfigRow) TableName() string { return "router_config_server" }

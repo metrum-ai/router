@@ -58,7 +58,6 @@ var defaultImageURLLookup egressLookupIPFunc = func(ctx context.Context, host st
 }
 
 type Service struct {
-	assistantLimits    assistantLimits
 	identifiers        IdentifierTransform
 	cfg                *Config
 	mux                *http.ServeMux
@@ -609,6 +608,7 @@ func newServiceWithUsageStore(cfg *Config, openUsageStore func(UsageDBConfig) (*
 		s.securityEventStream = stream
 	}
 	s.routes()
+	s.registerAdminReportsContainmentRoute()
 	s.initAdminPlane()
 	// Admin v1 is mounted only after machine auth has been initialized. A
 	// listener with no configured authenticator remains health-only and fails
@@ -645,8 +645,8 @@ func newUpstreamHTTPClient(cfg UpstreamConfig) *http.Client {
 func (s *Service) Handler() http.Handler {
 	// Event streams get a progress deadline instead of the server's absolute
 	// write deadline; unary responses are untouched (#759).
-	var h http.Handler = s.withStreamProgressDeadline(s.consoleHandler(s.mux))
-	h = s.observeAssistantRun(s.withMissionTokenRouteAllowList(h))
+	var h http.Handler = s.withStreamProgressDeadline(s.mux)
+	h = s.withMissionTokenRouteAllowList(h)
 	return h
 }
 
@@ -844,6 +844,7 @@ func (s *Service) reloadActiveConfigFromDB() error {
 	// Preserve the bootstrap config_source block so runtime refresh keeps the
 	// same database coordinates without requiring them inside the document.
 	newCfg.Server.ConfigSource = s.cfg.Server.ConfigSource
+	newCfg.inheritBootstrapPaths(s.cfg)
 	if err := newCfg.Validate(); err != nil {
 		return fmt.Errorf("reload active config: validate: %w", err)
 	}
@@ -1056,6 +1057,8 @@ func (s *Service) routes() {
 	s.mux.HandleFunc("POST /admin/auth/logout", s.handleAdminOIDCLogout)
 	s.mux.HandleFunc("GET /admin/auth/me", s.handleAdminAuthMe)
 	s.mux.HandleFunc("GET /admin/auth/check", s.handleAdminAuthCheck)
+	s.mux.HandleFunc("GET /admin/reports", s.handleAdminReports)
+	s.mux.HandleFunc("GET /admin/reports/", s.handleAdminReports)
 	s.mux.HandleFunc("DELETE /v1/content-captures/{request_id}", s.handleContentCaptureDelete)
 	s.mux.HandleFunc("POST /v1/content-captures/purge-expired", s.handleContentCapturePurgeExpired)
 	s.mux.HandleFunc("POST /anthropic/v1/messages/count_tokens", s.handleCountTokens)

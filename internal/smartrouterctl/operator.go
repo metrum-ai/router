@@ -86,7 +86,7 @@ spec:
                 users: { type: array, items: { type: object, x-kubernetes-preserve-unknown-fields: true } }
                 projects: { type: array, items: { type: object, x-kubernetes-preserve-unknown-fields: true } }
                 project_memberships: { type: array, items: { type: object, x-kubernetes-preserve-unknown-fields: true } }
-              # Prohibited Kubernetes-only fields (replicas, ingress, licenseSecretRef,
+              # Prohibited Kubernetes-only fields (replicas, ingress,
               # telemetry_sinks, usageStore) MUST NOT be added until router schema owns them.
             status:
               type: object

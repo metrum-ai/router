@@ -48,7 +48,7 @@ def main():
             binary = work / "router"
             env = os.environ.copy()
             env["OVERHEAD_SMOKE_TOKEN"] = TOKEN
-            subprocess.run(["go", "build", "-tags", "dev_no_license", "-o", str(binary), "./cmd/metrum-ai-router"], cwd=ROOT, env=env, check=True, timeout=300)
+            subprocess.run(["go", "build", "-o", str(binary), "./cmd/metrum-ai-router"], cwd=ROOT, env=env, check=True, timeout=300)
             port = free_port()
             (work / "config.yaml").write_text(f'''server:
   listen: "127.0.0.1:{port}"

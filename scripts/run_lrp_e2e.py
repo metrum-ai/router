@@ -69,6 +69,13 @@ def run(command: list[str], stage: str, *, cwd: Path = ROOT) -> None:
         raise HarnessError(stage + "_nonzero_exit")
 
 
+def print_diagnostic_tail(path: Path, sensitive: list[str]) -> None:
+    diagnostic = path.read_text(encoding="utf-8", errors="replace")
+    for value in sensitive:
+        diagnostic = diagnostic.replace(value, "[redacted]")
+    print(diagnostic.rstrip()[-4000:], file=sys.stderr)
+
+
 def stop(process: subprocess.Popen[bytes]) -> None:
     if process.poll() is None:
         process.terminate()
@@ -111,10 +118,13 @@ def http(url: str, payload: Any = None, headers: dict[str, str] | None = None,
         return response.code, response.read(4 * 1024 * 1024), response.headers.get("X-Request-Id", "")
 
 
-def ready(url: str, process: subprocess.Popen[bytes], stage: str) -> None:
+def ready(url: str, process: subprocess.Popen[bytes], stage: str,
+          *, log: Path | None = None, sensitive: list[str] | None = None) -> None:
     deadline = time.monotonic() + 60
     while time.monotonic() < deadline:
         if process.poll() is not None:
+            if log is not None:
+                print_diagnostic_tail(log, sensitive or [])
             raise HarnessError(stage + "_exited_before_ready")
         try:
             if http(url, timeout=.5)[0] == 200:
@@ -274,6 +284,8 @@ def execute(args: argparse.Namespace, checks: list[dict[str, Any]]) -> dict[str,
         binary = args.router_binary.resolve() if args.router_binary else temp / "metrum-genai-smartrouter"
         if args.router_binary is None:
             run(["go", "build", "-buildvcs=false", "-o", str(binary), "./cmd/metrum-ai-router"], "router_build")
+        validator = temp / "routerctl"
+        run(["go", "build", "-buildvcs=false", "-o", str(validator), "./cmd/metrum-ai-routerctl"], "routerctl_build")
         upstream = mock_server(stack)
         router_sock, policy_sock, admin_sock, down_sock = [reserved_port(stack) for _ in range(4)]
         router_port, policy_port, admin_port, down_port = [sock.getsockname()[1] for sock in
@@ -323,7 +335,7 @@ def execute(args: argparse.Namespace, checks: list[dict[str, Any]]) -> dict[str,
             "state_path": str(temp / "state.json"), "providers": providers, "models": models,
             "callers": [{"id": "lrp-e2e-test-caller", "user": "test-user", "project": "test-project",
                          "environment": "test", "status": "active", "token_hash": token_hash,
-                         "token_id": token_id, "allow": list(GROUPS),
+                         "token_id": token_id, "allow": list(GROUPS), "quota": {"unlimited": True},
                          "rate": {"rpm": 100000, "tpm": 100000000, "concurrent": 8}}]})
         # Do not pass operator provider credentials or proxy settings into test children.
         env = {key: os.environ[key] for key in ("PATH", "HOME", "TMPDIR", "SYSTEMROOT", "LD_LIBRARY_PATH")
@@ -331,6 +343,15 @@ def execute(args: argparse.Namespace, checks: list[dict[str, Any]]) -> dict[str,
         env.update({"LRP_POLICY_AUTH_HEADER": auth, "PYTHONPATH": str(args.service_dir.resolve()),
                     "PYTHONUNBUFFERED": "1", "OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1",
                     "MKL_NUM_THREADS": "1", "GOMAXPROCS": str(len(cpus) or 4)})
+        sensitive = [token, auth, provider_key, token_hash, SHORT, LONG,
+                     "Review this multi-file code and identify the invariant."]
+        validation_log = temp / "config-validation.stderr"
+        with validation_log.open("wb") as stderr:
+            validation = subprocess.run([validator, "config", "validate", "--config", temp / "router.json"],
+                                        cwd=temp, env=env, stdout=subprocess.DEVNULL, stderr=stderr, timeout=60)
+        if validation.returncode:
+            print_diagnostic_tail(validation_log, sensitive)
+            raise HarnessError("router_config_invalid")
         policy_sock.close()
         admin_sock.close()
         # Preserve a virtualenv interpreter symlink: resolving it selects the
@@ -343,9 +364,7 @@ def execute(args: argparse.Namespace, checks: list[dict[str, Any]]) -> dict[str,
         router_sock.close()
         router = start(stack, [str(binary), "-config", str(temp / "router.json")], temp / "router.log", env, cpus)
         base = f"http://127.0.0.1:{router_port}"
-        ready(base + "/readyz", router, "router")
-        sensitive = [token, auth, provider_key, token_hash, SHORT, LONG,
-                     "Review this multi-file code and identify the invariant."]
+        ready(base + "/readyz", router, "router", log=temp / "router.log", sensitive=sensitive)
 
         def chat(group: str = GROUPS[0], text: str = SHORT,
                  messages: list[dict[str, str]] | None = None) -> tuple[int, bytes, str, dict[str, Any]]:

@@ -4,21 +4,18 @@
 """ANTH-13/14: independently validated Messages tool translations (#295)."""
 
 import json
-import subprocess
-import time
-from pathlib import Path
 
 import pytest
+import yaml
 
-from conftest import request as http_request, unused_port
-from harness import CALLER, CALLER_ID, CALLER_DIGEST
+from conftest import request as http_request, spawn_router, stop_router
+from harness import CALLER_ID, CALLER_DIGEST
 from harness.scripted_upstream import FakeUpstream, ScriptedScenario
 
 
 @pytest.fixture(params=["openai-chat", "openai-responses"])
 def translated_tools_router(request, router, tmp_path):
     dialect = request.param
-    port = unused_port()
     target = {
         "provider": "translated", "model": "synthetic-tools",
         "modalities": ["text", "image", "document"], "structured_output": True,
@@ -34,7 +31,7 @@ def translated_tools_router(request, router, tmp_path):
     }
     config = {
         "server": {
-            "listen": f"127.0.0.1:{port}", "identifiers": {"mode": "passthrough"},
+            "listen": "127.0.0.1:{port}", "identifiers": {"mode": "passthrough"},
             "cache": {"enabled": False}, "usage_db": {"enabled": False},
             "logging": {"path": str(tmp_path / "router.jsonl")},
         },
@@ -46,27 +43,11 @@ def translated_tools_router(request, router, tmp_path):
         "models": {"translated": {"strategy": "static", "targets": [target]}},
         "callers": [{"id": "synthetic", "token_hash": CALLER_DIGEST, "token_id": CALLER_ID, "allow": ["translated"]}],
     }
-    path = tmp_path / "config.json"
-    path.write_text(json.dumps(config))
-    process = subprocess.Popen(
-        [str(Path(router["work"]) / "router"), "--config", str(path)],
-        cwd=tmp_path, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-    )
-    base = f"http://127.0.0.1:{port}"
+    handle = spawn_router(router, tmp_path, yaml.safe_dump(config))
     try:
-        for _ in range(100):
-            try:
-                if http_request(base, "/readyz", token=CALLER)[0] == 200:
-                    break
-            except OSError:
-                pass
-            time.sleep(0.05)
-        else:
-            pytest.fail("translated tool router did not become ready")
-        yield base, dialect
+        yield handle["base"], dialect
     finally:
-        process.terminate()
-        process.wait(timeout=5)
+        stop_router(handle)
 
 
 def test_anthropic_translated_tools_roundtrip(translated_tools_router):

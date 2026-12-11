@@ -272,8 +272,8 @@ def assert_eval_infra_nightly_workflow() -> None:
     require("contents: read" in text and "actions: read" in text,
             "evaluation nightly permissions must stay read-only")
     secret_refs = set(re.findall(r"\$\{\{\s*secrets\.([A-Za-z0-9_]+)\s*\}\}", text))
-    require(secret_refs == {"COMPAT_MATRIX_OPENAI_API_KEY", "COMPAT_MATRIX_CALLER_TOKEN"},
-            "evaluation nightly must expose only the two required environment secrets")
+    require(secret_refs == {"COMPAT_MATRIX_OPENAI_API_KEY"},
+            "evaluation nightly must expose only the required provider secret")
     require("artifacts/run-report.json" in text and "artifacts/rolling-aggregate.json" in text
             and "artifacts/history" not in text.split("      - name: Publish sanitized evaluation reports", 1)[1],
             "evaluation nightly artifacts must contain only the current report and aggregate")
@@ -360,6 +360,7 @@ def assert_arc_runners() -> None:
         "ft-example.yml": {"offline"},
         "governance-example-smoke.yml": {"governance"},
         "inspect-coding-evaluation.yml": {"contract"},
+        "multi-instance.yml": {"instance-paths"},
         "run3-gate-smoke.yml": {"gate"},
         "run3-gpu-safety-smoke.yml": {"gpu-safety"},
         "security-evidence.yml": {"secret-scan"},
@@ -381,6 +382,14 @@ def assert_arc_runners() -> None:
                         "the paid Harbor Docker job must use the hosted runner")
                 require("environment: evaluation" in body and "if: always() && github.ref == 'refs/heads/main'" in body,
                         "the hosted Harbor exception must remain main-only and protected")
+                continue
+            if path.name == "multi-instance.yml" and name == "two-users":
+                # The managed VM provisions two disposable Unix accounts for this test.
+                require(re.search(r"(?m)^    runs-on: ubuntu-latest$", body) is not None,
+                        "multi-user isolation needs the VM runner")
+                require("sudo useradd" in body and "tests/multi_instance/two_users.py" in body
+                        and "secrets." not in text and "contents: read" in text,
+                        "the multi-user VM job must stay credential-free and test separate accounts")
                 continue
             if path.name == "ci.yml" and name == "harbor-task-images":
                 # Docker builds require a daemon unavailable on the ARC runner.

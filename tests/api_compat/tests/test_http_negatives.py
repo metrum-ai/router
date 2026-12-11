@@ -17,6 +17,7 @@ from urllib.request import Request, urlopen
 import pytest
 
 from conftest import (
+    write_fixture_config,
     CALLER,
     CALLER_ID,
     CALLER_DIGEST,
@@ -257,7 +258,7 @@ callers:
     allow: [chat]
 '''
     config_path = work / "config.yaml"
-    config_path.write_text(config)
+    write_fixture_config(config_path, config, router["validator"])
     binary = Path(router["work"]) / "router"
     assert binary.is_file(), "session fixture must have built the router binary"
     build_env = os.environ | {"GOPROXY": "off", "GOSUMDB": "off", "GOTOOLCHAIN": "local"}

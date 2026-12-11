@@ -49,7 +49,7 @@ func TestLegacyMachineAdminRoutesRemovedButReportsRemain(t *testing.T) {
 		}
 	}
 	reports := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodGet, "/admin/", nil)
+	req := httptest.NewRequest(http.MethodGet, "/admin/reports/", nil)
 	req.Header.Set("Authorization", "Basic "+base64.StdEncoding.EncodeToString([]byte("browser-admin:test-password")))
 	svc.Handler().ServeHTTP(reports, req)
 	if reports.Code != http.StatusOK {

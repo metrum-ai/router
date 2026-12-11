@@ -247,7 +247,7 @@ def race_build(tmp_path_factory):
     log = (out_dir / "build.log").open("w", encoding="utf-8")
     env = os.environ | {"GOPROXY": "off", "GOSUMDB": "off", "GOTOOLCHAIN": "local", "CGO_ENABLED": "1"}
     proc = subprocess.Popen(
-        ["go", "build", "-race", "-tags", "dev_no_license", "-o", str(out_dir / "router"), "./cmd/metrum-ai-router"],
+        ["go", "build", "-race", "-o", str(out_dir / "router"), "./cmd/metrum-ai-router"],
         cwd=Path(__file__).parents[3],
         env=env,
         stdout=log,
@@ -263,13 +263,13 @@ def race_build(tmp_path_factory):
 
 
 @pytest.fixture(scope="module")
-def race_router(race_build, tmp_path_factory, limit_upstream_url):
+def race_router(router, race_build, tmp_path_factory, limit_upstream_url):
     rc = race_build["process"].wait(timeout=600)
     assert rc == 0, race_build["log"].read_text()[-4000:]
     work = tmp_path_factory.mktemp("stream-race")
     race_log = work / "race"
     handle = spawn_router(
-        {"work": race_build["dir"]},
+        {**router, "work": race_build["dir"]},
         work,
         _limits_config(work, limit_upstream_url),
         env={"GORACE": f"halt_on_error=1 log_path={race_log}"},

@@ -27,7 +27,7 @@ FORBIDDEN_RELEASE_NOTE_PATTERNS = [
     ("private freeze commit in customer notes", re.compile(r"\ba77be222e2c35c2ec839e4be09387a9cbc57365f\b")),
     ("private SSH detail", re.compile(r"(?:\bubuntu@[A-Za-z0-9_.-]+|~/.ssh/[^\s'\"`]+\.pem|\bssh\s+-i\s+[^\n]+\.pem)")),
     ("production config path", re.compile(r"/opt/smart-llmrouter/compose/[^\s'\"`]+")),
-    ("private license material", re.compile(r"(?i)(private signing key|customer-specific license payload value|signing-service credentials)")),
+    ("private signing material", re.compile(r"(?i)(private signing key|signing-service credentials)")),
     ("stale MiniMax model name", re.compile(r"MiniMax-Text-01")),
     ("stale Qwen VLM activation candidate", re.compile(r"qwen/qwen3-vl-32b-instruct:nitro")),
     ("fictional competitor version", re.compile(r"(?i)fictional competitor")),

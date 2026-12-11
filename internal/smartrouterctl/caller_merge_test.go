@@ -24,6 +24,7 @@ func TestRotateCallerTokenHashWritesEnforcedMetadata(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	old.Caller.Quota = router.QuotaConfig{Day: router.BudgetConfig{Requests: 5000}}
 	old.Caller.ID = "ops-p-prod"
 	cfg := &router.Config{Server: router.ServerConfig{Identifiers: router.IdentifierConfig{Mode: "passthrough"}}, Provider: map[string]router.ProviderConfig{"p": {BaseURL: "http://127.0.0.1", Dialect: "openai-chat"}}, Callers: []router.CallerConfig{old.Caller}, Models: map[string]router.ModelGroup{"local-tiny": {Strategy: "static", Targets: []router.Target{{Provider: "p", Model: "m"}}}}}
 	rotated, err := router.GenerateCallerToken(router.TokenGenerateOptions{OwnerUser: "ops", Project: "p", Environment: "prod", Allow: []string{"local-tiny"}, Reader: strings.NewReader(strings.Repeat("b", 64))})

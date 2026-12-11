@@ -1,0 +1,1979 @@
+{
+  "artifact_digest": "66195e6acb5dd08580694d1d78954996eb83b4c04bba9a0c7bad648e8d491c4a",
+  "base": "v5.0.0",
+  "base_commit": "40e210fe50de2ac350d7b3f63e92f4b1cdcd9a1a",
+  "codex_cli_version": "codex-cli 0.172.0",
+  "file_coverage": [
+    {
+      "diff_sha256": "45ffc73e86a03193ad84504a40b080cc8892b7e6ab39e626a79ddd46055e5ceb",
+      "file": ".dockerignore",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "76de81510a91854296e8b9c8f454e48df0b7ace3529c919812832c6b41cc00fc",
+      "file": ".github/ISSUE_TEMPLATE/bug.yml",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "575a189392423db3010fcc809c520a49d2910ae278d8d13f259e23c99b0ac4ee",
+      "file": ".github/workflows/agent-tool-compat-live.yml",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "196cf22ed97dc6e93054141093c6104afea82300f49d5535837307aeda433516",
+      "file": ".github/workflows/ci.yml",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "f5f1ad33feb1e8621563af59d5be518d840151f7de5aac73b4eb0b80ab713cdf",
+      "file": ".github/workflows/docs-qa.yml",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "e842c1abf0a44ff1a8c45fe32e10a2b61c1e74ca8427595952be5e6a665e287b",
+      "file": ".github/workflows/eval-infra-nightly.yml",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "f7d5d30a87d7c5fbdccae867fdb0744c02ce06c07f8a3f0f10ab7f8cc414e4f2",
+      "file": ".github/workflows/multi-instance.yml",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "ba5424d69686aadd88200c58b94d3354f2a4b2f23823e89e99721066df28ac48",
+      "file": ".gitignore",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "1d420b1d82d8fdfd256d8cd17890c5e7b5129355b08962f59756dfddcf532c66",
+      "file": "AGENTS.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "ff29f931bf7fef6d07b00a29a08681fc5cec7ea721b5d886e923377ebd2c30ee",
+      "file": "CHANGELOG.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "76529c906ccdc2ee927e05220037e46f0ec8cc30a33c85c54c4679bca55a03e5",
+      "file": "CONTRIBUTING.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "e0aec8fdbeee2c131ab19a6379660f17b8917142e7b59fb17cce15bfb03946ac",
+      "file": "Dockerfile",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "ce0c545c3a1be7206783f4a364407328c7c1d7d330fa6773a998c393ac4daf5b",
+      "file": "Makefile",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "0a7f7e823d22a94c309deaaad18e4420789c3538ebdb2ab39353bd71210becbb",
+      "file": "README.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "621050471c90549f8d73294a090b10153ee8f139795d1f42bb6177c9028c9af4",
+      "file": "benchmarks/overhead/decision_smoke.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "c1bba940a5592bfd1dedf886ed2eb8e66e2bbf3f8db47ee57ee641835803139b",
+      "file": "cmd/metrum-ai-router-migrate/main.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "4b6a07a23e5998789543db5a2d314d52038e1b187e35d9b9daa2cd5ffe616d6e",
+      "file": "cmd/metrum-ai-router-migrate/main_test.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "85ecaedb340c0e46bcd8041812e5c9b13fc1e46290c383f7b82769a54b07f35a",
+      "file": "cmd/metrum-ai-router-usage-report/main.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "37b8b3cf147e6bc36391dc9325206ccad5cee5b456591481c388be009ec4cde5",
+      "file": "cmd/metrum-ai-router/main.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "5062588b2d80595ba4305b8375f3841697d96e7673cf8d8dc95ef226b2c16c90",
+      "file": "cmd/metrum-ai-router/server_timeouts_test.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "2fba3853c8864d91a3979487c9b06f7506b52eee3479a7ad7d3bf154acef4086",
+      "file": "cmd/metrum-ai-router/tls_startup_test.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "beed82d4d3cba09c6774a0811976db6f97705afced5d0875b417b5e0edcb5c74",
+      "file": "cmd/metrum-ai-routerctl/admin_operations_cli_test.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "a2ddfc0d85b53838cb37276e673e4eb958334f0dee78cc46403a57a675df6bf4",
+      "file": "cmd/metrum-ai-routerctl/admin_read_source_test.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "43ee24b6351ae93b57ce146495f52b550e9463c123c27363af89617aae4a0744",
+      "file": "cmd/metrum-ai-routerctl/admin_route_parity_test.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "2c704b1ceeb0b8a38af9de03facbb2a81921c406a91006a8aea2219c4ac8587d",
+      "file": "cmd/metrum-ai-routerctl/admin_v1_parity_test.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "b039c7eb59f6bf2e9c59e8c2d55cf51a8d85c14e268e719bd51a74632960a654",
+      "file": "cmd/metrum-ai-routerctl/callers_generate_merge_test.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "df6d969bd3b607e96a68deae1f5e1035ae96d6acf6e136eaff691869a1cdfc76",
+      "file": "cmd/metrum-ai-routerctl/honeytoken.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "1f4c559b028849dfb90b9cb658f7920affdc23f73015d734d1eac9ae93c8b9db",
+      "file": "cmd/metrum-ai-routerctl/main.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "59cf8933b20b8e3af19ec73080a21008a4fe45306d3d509a88d7da381875fcd8",
+      "file": "cmd/metrum-ai-routerctl/main_test.go",
+      "redaction_count": 1,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "a73e00aa5f8db5210754b88cb80a69d2ade2eeade37a09b50816eaab8cdf14be",
+      "file": "cmd/metrum-ai-routerctl/quota_defaults_migrate.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "28633d15e690ddc3d688b5800425f45802ea6d8d2af5cc9cd99829eba78f9114",
+      "file": "cmd/metrum-ai-routerctl/quota_defaults_migrate_test.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "78acca7093fc43a19d71bcc0a21963d7cfd6e37aff2baff0257407f9b337aa7e",
+      "file": "cmd/metrum-ai-routerctl/security_doctor.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "d09cdb481ee852d6abdbd35da00367f847669825efbc780dd9fee7cea8116d67",
+      "file": "cmd/metrum-ai-routerctl/security_doctor_test.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "a7b8a18eb70232ba1f873b3426b357badfa6c80b5be4498428f4b3b4d3a1bd21",
+      "file": "config.example.yaml",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "32d6fd027011a2af0395d3cacdccc957f3954c9e2ee9a7b0a1118579103820b8",
+      "file": "config.minimal.example.yaml",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "924beacdaa0213ea5d4aac1aa2b7bb43f986c7f9b42a4ca7b603c82eac68eee3",
+      "file": "deploy/Caddyfile.compose",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "6891d111d1a16f7862ef95e15e561f873d96c735af078df344e9abda910aacb4",
+      "file": "deploy/aws/README.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "6cd82cc5ea17d46b64cac183eb7077b5a0d9403fdd970fdb4c3006b1acc1f847",
+      "file": "deploy/compose.env.example",
+      "redaction_count": 2,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "cd899da2dee77ae783d384ad468ffabbb5e19d64b4f77d51cf298a5e306cc1a5",
+      "file": "deploy/docker-compose.postgres-localhost.yml",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "4d7edc6981c8798067385ac7cc7afb8c8c9b7b101686960e10c850a4a8c5d130",
+      "file": "deploy/docker-compose.yml",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "14714db984493dd1d28491fd140ab224fb4459617105e00db141376e31a7a1bb",
+      "file": "deploy/edge/README.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "179606237e1e411837961cd6598085ea8851bb4cbb374293ec8ddc863d1b8591",
+      "file": "deploy/edge/compose.amd.yaml",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "ece19360a26165b37d90e572161634d998c10a8e60fd318c6db0c856fd0f34d0",
+      "file": "deploy/edge/compose.nvidia.yaml",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "e1c4d81b1d9ed9532a1e51581e7bc7d04a3f45c892b5dda222c0a5501e245594",
+      "file": "deploy/edge/compose.yaml",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "4069ced76e167a38de038d13b8825874f187ee65a20654f38f722e364f24da69",
+      "file": "deploy/edge/config.template.yaml",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "1dc37bd07ecc98671470455fd17aa814be7c31392e701b7b0cd25cc096f2c20c",
+      "file": "deploy/edge/demo.sh",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "cc42d7902a56fd66d13f3ce7d4db0e157838adb8e72b383e37f52dbe9fe26304",
+      "file": "deploy/edge/install.sh",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "4a78bd7b64fc033c2756b1f1564e1409f927581d68f51e3336f28095a7d4fec9",
+      "file": "deploy/edge/lib/common.sh",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "9b319a704b0d2d1a194f6ff3743e4d96977513e1ea9e70f035f141995b85bd71",
+      "file": "deploy/edge/mock/mock-upstream.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "e3103f6395119a49657a6e0a0ac7417818f5b79f5c53d9df511db98878bf3527",
+      "file": "deploy/edge/test/install_e2e.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "99d3fa1bcbcde90e70dc5d1ed5f32468b12767fba778ec87218bc4d7a44a163e",
+      "file": "deploy/edge/uninstall.sh",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "e32a75f3b530ba33e0562b82fbeca6f36b813c4cfb937d86dcfeb8012bccf38d",
+      "file": "deploy/edge/upgrade.sh",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "af15add0d79925fba2b39b8faf2f043a85249fbf1b8695b9c3b05ef424de7085",
+      "file": "deploy/github-runners-router/README.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "79796a4b2fc7a67fb5265a2fc78120479392b13dfbc7b2f0cbf61a12a72d528b",
+      "file": "deploy/kubernetes/base/configmap.yaml",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "c76418231f0b25c3d4c0aa7641a5e2e448b50764adec1b23681f2fba9ca9babd",
+      "file": "deploy/kubernetes/overlays/admin-plane/config.yaml",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "a698a009cfd09dcd8318cd0d13856f0b9f519dc3a5c5e53f73923126b09f33f6",
+      "file": "deploy/kubernetes/overlays/nvidia-local-serving/config.example.yaml",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "70dac834e3da5e43de59055a780597b055cd2acd64b8b487db2f7c847e05c9ea",
+      "file": "deploy/reference/README.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "65c34808ffa269150a338457c5f0fe5b5a54e56be0298d1cafbdb37f1f8bcf93",
+      "file": "deploy/reference/amd-mi350p-datacenter/README.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "1a07653b9ad4d99b3aa8127d62939345e9fdb452c7cd764c12e237aa08f70754",
+      "file": "deploy/reference/amd-mi350p-datacenter/compose.yaml",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "7070715897b99ebe467ae28571f9b3386cd449dcaab9371511268773f39ce0cf",
+      "file": "deploy/reference/amd-mi350p-datacenter/config.yaml",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "ca22224f1d7559472ae40fbb39a57d524f9b5cbd896aa3feb6f3eac4f58348a7",
+      "file": "deploy/reference/amd-mi350p-datacenter/images.lock",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "63fb9307ab5eaeeb6a758db27b7550caf91ea4303be34405ca6fcc804e48f7fc",
+      "file": "deploy/reference/amd-strix-halo-edge/README.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "8b3410a890bd1bf0ace30bffc3f90050e2079eafa347147bfafbb6cf81432344",
+      "file": "deploy/reference/amd-strix-halo-edge/compose.yaml",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "60bd41bf6eb0af79acae7e05c030612bd135625e8621077332f3e4f5dca69e8c",
+      "file": "deploy/reference/amd-strix-halo-edge/config.yaml",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "ae46d9b69876c851275bb453873f18d9c067a7347a61e5ebd97c97e834f23a80",
+      "file": "deploy/reference/amd-strix-halo-edge/images.lock",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "0edbf885916fb0d3c962f52dcff3f9bd35c85bb0bb1cf72afe1473731612ac08",
+      "file": "deploy/reference/harness/run_tier.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "c53ca2c1a3dad7017914072f278c52fbba8ddaab8f3942c8acc4e2d29fe31f29",
+      "file": "deploy/reference/hierarchy/README.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "f231b7eaa2b9a94eaa6b5d677a38e0e2ec5850b5b6c49b01d42d8def23ca71c8",
+      "file": "deploy/reference/hierarchy/check_env.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "926c5618f5833d4669906dbd75cdad0ee36d6610d47fc0fddfe0a80721ae7f3f",
+      "file": "deploy/reference/hierarchy/config/dc.yaml",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "6d986bdb118430148c6cbd20c78d54761611d98e2a6934036e4896d2c8a83e4c",
+      "file": "deploy/reference/hierarchy/config/edge.yaml",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "d9bd3f43a41f4181586853b22d9433ff6c2e2856855cea6a93996a84dd0966a4",
+      "file": "deploy/reference/hierarchy/docker-compose.yml",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "ac7a5a35f7fc59f2bd3f15fece84d9bbede12d6b5b06d2d331af2e53571d0820",
+      "file": "deploy/reference/hierarchy/docker-init.sql",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "4b342353162a8160fed6366dd7b6691cad117f9888832f3315f568389577ad78",
+      "file": "deploy/reference/hierarchy/env.example",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "81ca127c0f96d09e507d27a847dd7df034c800225ba7310fdadb16dce6f7e867",
+      "file": "deploy/reference/hierarchy/verify.sh",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "68148e5513358a46c7f6b5cf4c0e4c371b4d5f58c4aa7535db24a687a504aaff",
+      "file": "deploy/reference/nvidia-datacenter/README.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "a1a945df10a6391b70156f8d3a36d83609a5dfc86c4fbcdb41528aee2788930c",
+      "file": "deploy/reference/nvidia-datacenter/SIZING.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "d5561308e2feb935dfce8efe48f214cab56a5e3795d19d023208e69117113c4f",
+      "file": "deploy/reference/nvidia-datacenter/compose.yaml",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "da90019ad0e7bbdda2396ca3529b449b42f1edcacca0ad0e8f6853c3d7d3561a",
+      "file": "deploy/reference/nvidia-datacenter/config.yaml",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "d298837f6a21dd6c5f5f3063d680d16ea7c5100bd6689121e2ed3ff7ad84631b",
+      "file": "deploy/reference/nvidia-datacenter/images.lock",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "72333a87c3302d5699b98a5baff974c02aeef438062f708cbb894ddb64cdc197",
+      "file": "deploy/reference/nvidia-gb10-edge/README.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "4d49a23eef4bbc6271951c66a5969a13fdc0f4dbef23fdd542f397134f9f198a",
+      "file": "deploy/reference/nvidia-gb10-edge/compose.yaml",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "918eded17b98512447d5f19842d4152b375bc4c71a45ec6d27349895c7c4db07",
+      "file": "deploy/reference/nvidia-gb10-edge/config.yaml",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "0b28c10ff13e35c1cfa45e916c4fc7065070b9767e30ae286c8c9bb7a8a7ab06",
+      "file": "deploy/reference/nvidia-gb10-edge/images.lock",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "aa774525f4a257464a2e541866f43d6b8fe620c32fc68b2d8061b1df9b171f3e",
+      "file": "docs-site/docs/configuration/caller-tokens.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "c23f23983df6ed29a8645ee9fc7ec3a6416a148e1795688a017c01ef5cc69400",
+      "file": "docs-site/docs/configuration/router-config.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "f66b848607356147baa95cd5e646af18eff7dfff3594532e458db5a018a763c8",
+      "file": "docs-site/docs/configuration/tls.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "7fc086b8f4908ab9cb59aa23fec9af266394914655a44a6c8794f68bdcdcb2e6",
+      "file": "docs-site/docs/evaluation/deployment-security-assessment.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "ff919faef1429291c4853204b2644eb2dd5fee3b6faf59cdb0e389e0df267cb5",
+      "file": "docs-site/docs/evaluation/product-capabilities.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "452b75944328b7fa2180dcd40d5d19d19f27f0c932b1c81b2dadaeb728ff00f1",
+      "file": "docs-site/docs/faq.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "41c02e7abd4410ceb2947f5dc50a8bb4be7035fb99dcf99192cd7156f22243a8",
+      "file": "docs-site/docs/installation/binary.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "7365909dbe1237c2adeb771b5b367f1c48b797c189524a47585b44e76a329e86",
+      "file": "docs-site/docs/installation/edge-bundle.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "029f04286b36cf5321ae2cfbd3133332c848ed0adcb552dacc5f7bfef8a9477a",
+      "file": "docs-site/docs/operations/customer-administration.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "235b7e5954e8eb7674c6113539535f88c655de208318a238b70be03389a85330",
+      "file": "docs-site/docs/overview.mdx",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "1f4a9385ab0b56f2b4ad9e75d421181c3452ab7362ccc4248002f3d035a14ddf",
+      "file": "docs-site/docs/reference/architecture-limitations.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "78e57d6444674693a8d0933bc963ec723b74e1a9a9e3addd68519002c0c63381",
+      "file": "docs-site/docs/reference/routerctl-quota-migration.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "6cca824edcf2c37cbbaf5a725b7c297c61aedbd5d593d63f206f80c0aeb379cc",
+      "file": "docs-site/docs/release-notes/index.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "0da3e22b424bfbbc867e1f44bbb8b823b513b8927eac6edcbe430b4213882dab",
+      "file": "docs-site/docs/release-notes/upgrade-guide.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "b17310ce3b9f6f72368d98ea186082b746d900fa6529d7f651c390598066ba4d",
+      "file": "docs-site/docs/routing/lrp-train-and-serve.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "e9b07859a990f21fbaea9b2c380e529b7e251e78d06e0623d618d9a1cbc511c8",
+      "file": "docs-site/docs/security-governance/honeytokens.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "e193dc84d57965699b677066e249519850a6a14ba29f7b8a7f720e1cfa4fce7e",
+      "file": "docs-site/docs/security-governance/security-doctor.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "262c0fe3cbdaf71b436dd02e1919534e22d46ea5190ed5a9ebc3cc032077cd8f",
+      "file": "docs-site/docs/solution-brief.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "e26c6e0a963572bc5418b504873745fa05955dfd1c4e3a87f3ba48cfd9149d2e",
+      "file": "docs-site/package-lock.json",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "aa4835f884fd2defeec77456422a0a8dd3a718da0b5da780ac7977a85bddb719",
+      "file": "docs-site/package.json",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "85d97ec6dcefab5e23faee4edb8e2f315743eb81d340264bb77fb47f104ce11a",
+      "file": "docs-site/sidebars.js",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "7d1b14c03c55582f95ffc702bba00468943dc1f4d65c4faa38baba647507c75e",
+      "file": "docs-site/static/llms.txt",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "af44a1b0445f55f6d5d7ccd6603c30ecb3bd3c33d0c8cf434daa45f5611a7e0d",
+      "file": "docs-site/vendor/minimatch-callable/package.json",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "b02751faa45bc8712b2714f4cd5dd2fb7b1515fbad356b25a661b908666700b3",
+      "file": "docs/ADMIN_API_V1.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "4da6addf6340aef9813d2690f536a28380e05d4848b214f58969fa4fd125da12",
+      "file": "docs/ADMIN_AUDIT.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "54a5d638054a673d025be672158904211cb46e7d3e129d6f27de96ebdc6af58e",
+      "file": "docs/ADMIN_AUTH.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "045e2dc4711abf267beb0c61c907c8528c791207642dbe2a1aa4f613826b372e",
+      "file": "docs/ADMIN_PLANE_UPGRADE.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "015b94acdea716a6ed8fe6b4a65ace5fcab50e1386a6c240fc61b5cd350e93d4",
+      "file": "docs/BINARY_INSTALL.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "cedc7036af9f030293490c26f78467adf42a6b41bbdd926ed47109ca9c67f4b1",
+      "file": "docs/DATA_MIGRATIONS.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "d5e674b2baeb318944f96be8776a82e2d9870b6069463c5da7de6f892b09d499",
+      "file": "docs/DEPLOYMENT.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "c72b9f16fe5467b9e8dd4a12ca250219051749ad31c567f9608cab4a61e6a349",
+      "file": "docs/DEPLOYMENT_PATTERNS.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "f9248639a94e1c819c5820a5fec55d6947d1bda827432eb6597a8e945cca0dc8",
+      "file": "docs/DOCKER_DEPLOYMENT.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "7d79b063915f8bd446603a3ef9c6890b509badf5eb1ce3223122eb6fb65feb1b",
+      "file": "docs/DOCS_MAINTENANCE.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "ee4db74981bc4f07a67e7b918c2468e06227da2063af34d1685f5247eaa6c745",
+      "file": "docs/EVALUATION_INFRA.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "da1615e3c3f5d92312965ede62a07c4c9a57ea459fb3dc76dbf29f9c54eeb481",
+      "file": "docs/INSPECT_CODING_EVALUATIONS.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "f1cddfd2ec9ff3b08c1a95fda415b2d631eb8663d5021c6fdde2c48baaf77e3e",
+      "file": "docs/K3S_AMD_INSTINCT_LOCAL_SERVING_E2E.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "de04a4358931e5f3e5f8c6815131e58d9300fedf022d4d099af2c962a0c838e5",
+      "file": "docs/LEARNED_ROUTING_POLICY.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "89041697ec4e8bced6cbc133e5e4062cbfc12b9a9fb1d159ff9307bdb5f9ad87",
+      "file": "docs/LEGAL_PUBLICATION.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "60b316e9fc303d8e4d40ebe14886bd5907ad03dc180496cbff633d01b16112fb",
+      "file": "docs/LRP_DESIGN_RECONCILIATION.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "7079e01c780b904658c97c7515140b4ec8b94cb83eea5c16e6148c4c9277cc64",
+      "file": "docs/PACKAGE_VALIDATION.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "bd5a73da5d0a1e7ada6d6ea1970a1006fab26234fdb91c6de21221e766f5f17b",
+      "file": "docs/QUOTA_DEFAULTS_MIGRATION.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "a36b19aff32942bbd1fbdda52f84ecfcdca7724cc6041045b82f2b6e936852a7",
+      "file": "docs/RELEASING.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "b5dc330de0e44bfc2e96a91ca3f3d5ee2c714b2a2866b4b6bd0b7e6a46796943",
+      "file": "docs/SECURITY_REVIEW_NOTES.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "cfa965971e9124df52e33dae771e3d2cd5d0f3992f9793a3f815fc11215e8715",
+      "file": "docs/SELF_HOSTED_UPSTREAMS.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "b6e50bdfd088b0d0de9759456273c8836c5359885d6ecc3879c7092c39782486",
+      "file": "docs/SMOKE_TEST_MATRIX.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "0a72ccd4d40558961530f0fa433adde6ca858649b7e915352ec6fb6d29345faa",
+      "file": "docs/TROUBLESHOOTING_RUNBOOK.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "8fd39cde2532d1ee9bbf4c7003d0c886da90e881a2479a3e39da7ed0320c0c15",
+      "file": "docs/UPGRADE-v5.1.0.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "da1b5f82dc75188aa7549e9ce403414d967817787e3df376d1d4912e194a8982",
+      "file": "docs/USAGE_DB_DESIGN.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "aee94e824638fa6a10a01c20bc76780b926473db6127522c87a826566ce7f445",
+      "file": "docs/USAGE_REPORTING_PLAYBOOK.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "4cc8cbe05746cca33d5a044bec37c37f0c7f853b1f8b36920e13eacb561cdb0f",
+      "file": "docs/release-certification/CATALOG.csv",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "b80cb885fd872fba03c8ae21f7b814a7b686a65b2798428630a058d0c8beb906",
+      "file": "docs/release-certification/results/v5.1.0-rc.2-admin.csv",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "9c4e465ba506af70a3e8a17de774701a47dffc6b1faeee617a30d74f622e2e22",
+      "file": "docs/release-certification/results/v5.1.0-rc.2-api.csv",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "74db26c9beeb6b97fbd9f7230f513170f4010041f21dc9fbf7076dca32615273",
+      "file": "docs/release-certification/results/v5.1.0-rc.2-cfg.csv",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "f1eb0ce096b2149bffbed7ccf4115cca2c153e87cbbcb0a1fbb20aa548326334",
+      "file": "docs/release-certification/results/v5.1.0-rc.2-cli.csv",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "94ea8093e6b1ca37bdc08d7d2c4014decb6a1f1e90d71444d1b9f1197bf2586d",
+      "file": "docs/release-certification/results/v5.1.0-rc.2-db.csv",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "a03b620365ab0a9e09df6663eb5c0435d8c875703cffa201f16f9cc35438785c",
+      "file": "docs/release-certification/results/v5.1.0-rc.2-docs.csv",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "911131a3b5302443c38be212630d0cd710123bb3b6cbd78c8a4ee9915cf784f9",
+      "file": "docs/release-certification/results/v5.1.0-rc.2-perf-migrated-config.csv",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "1e23d03433a586fc4c6542863f2a15eb511845ac6e1bbe3b1fb23cde1129b02e",
+      "file": "docs/release-certification/results/v5.1.0-rc.2-perf.csv",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "3ac8587b182e03a0c1ca9ed88093ce577bd0ad05c18cea9cb30c04bd0a28a31b",
+      "file": "docs/release-certification/results/v5.1.0-rc.2-pkg.csv",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "88a65e235b4cbbcc5f669821f6530c23c05190490223c1ef7ff26e5d9278130a",
+      "file": "docs/release-certification/results/v5.1.0-rc.2-sec-a.csv",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "b57415c3206b88e88f6cb375e91d3cec5a6ae60aa2a775423525a990be0029e9",
+      "file": "docs/release-certification/results/v5.1.0-rc.2-sec-b.csv",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "a1bdcf3c27ee89c9126d19c2513c8e2e72b82533a2a048f78588321252d243e6",
+      "file": "docs/release-certification/results/v5.1.0-rc.2-upg.csv",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "524a1e4a133dc4f406003b6dc0508ac09804a30b5f0eeae29a278a66b95950e5",
+      "file": "docs/release-reviews/f20b60584fa13b0e31bbc308.json",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "1974eaf41a74c9df1513788e190d90c90c75e42f33333700a67b3b5efd282b31",
+      "file": "docs/solution-brief.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "file": "docs/specs/admin-v1.openapi.json",
+      "redaction_count": 0,
+      "status": "generated-and-verified",
+      "verification": "supplemental-checks / generated-release-files"
+    },
+    {
+      "diff_sha256": "49f83d5bed6b4cc3db5df08c93f4c3e0715dcefd362d1a3b8f86c918832d3977",
+      "file": "e2e/admin-control/server.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "a47260ee7da760b9b1ff907e3f53b157f1cdc1545ee39cc1753050003c772dc0",
+      "file": "e2e/admin-control/suite.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "d91158db7c6159b0e85516aa7928adb153a4dd91e11ca8650c6862bb88d718af",
+      "file": "examples/commerce-customer-runtime/config.example.yaml",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "7603b58f77c4388b17287726575afef5d83d808b3892c66d53642b2a6673a067",
+      "file": "examples/decision-models/run.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "4f9f892b0de4e453129f659cb7452d917c6750193d7e6fd6a1081e1209a2c0dc",
+      "file": "examples/external-routing-policy/config.openjev.example.yaml",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "88a8c65ef3507f20296abde1a7d2c43d0f6f45078225b27fdc2eaf58ae463613",
+      "file": "examples/fine-tune-qwen3p8-27b/config.qwen3p8-ft.example.yaml",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "9f87f44823c45cee1f76c5cbea1bb285eee894f2e04b45d64f19d40195771fad",
+      "file": "examples/harbor-algotune-pca/README.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "0cfe16e59d44cfbf6cd717094e66d8bec18acc0c6022ffefb30a69f195c0ecf3",
+      "file": "internal/router/admin_api_key.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "d824c43de3ef0c357f7b683999e8fe97e5985024807c94938d723872d7a331b8",
+      "file": "internal/router/admin_audit_export_test.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "080d48b26ac8e8becefc1d7ea8ad307d814f3f120c7dc2312a7209ce431b7e21",
+      "file": "internal/router/admin_audit_test.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "74babbde073ac8f23b4f294e21a54d8e97211892f10c8b2b98cdf5b13e1762fa",
+      "file": "internal/router/admin_cache_rate_chart_test.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "15b025588ea0336f975d392fceb867af66dcd0297c5d6dac927e7245b356c1c8",
+      "file": "internal/router/admin_caller_delete.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "7dd117d94165744d21468f3a333eba43c37052e691090e0a103b3f2a9d83f99b",
+      "file": "internal/router/admin_caller_delete_test.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "96aee567461bfdcdb8234f3820d70ff19e1ea874ec652054ca8373b54470e80f",
+      "file": "internal/router/admin_caller_update.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "2953061fbbbb05ee8f069aa532cb15ba3debd84c7c9c332c3bf2b7d136eff7f9",
+      "file": "internal/router/admin_caller_update_test.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "85805be91749b4bc0d1bc3547ee0d2a8e342498548963ef41ded282335371573",
+      "file": "internal/router/admin_cli_coverage_test.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "58e7379517eab40801b5d19ac39906a408d3c839c523e15ff57f391d53cc0ec7",
+      "file": "internal/router/admin_contract_mount.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "c9a6217722e8002af13403a7a5b9e6a801540bf5e0590d41e4d01c079838a951",
+      "file": "internal/router/admin_contract_mount_test.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "d25604020da524913e68b6fd9db4dd17c848dde81c6858cfd0312e9d901a2321",
+      "file": "internal/router/admin_contract_openapi.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "23bd450e4a022c29c2e0e11702f7bf51f8723bc37889f7b0cf012e673870819a",
+      "file": "internal/router/admin_contract_openapi_test.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "d4779b5f43b716e7ed06a164eb0fdb79ee355a0ce5d294179685f30ca0efbd00",
+      "file": "internal/router/admin_contract_v1_specs.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "05b839048030d8e1e0bfb74013f5fb2ba02d9730f6681265e73c1c5963b90bfb",
+      "file": "internal/router/admin_e2e_inventory_test.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "b7aec853733bbeba0bd004da144dcc09b67145897d06d4fa37be3f04ce95975a",
+      "file": "internal/router/admin_offline_restore.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "b0e38a051adc2dc620cfb778eae0250740801916b3f48d868e246317ee1c2622",
+      "file": "internal/router/admin_operation_receipts.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "b72f9cd15aacfbc6ce04bf23b51358377e40dd115f1da9be7bdb0c899f9d55ce",
+      "file": "internal/router/admin_operations.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "31435751b567cec184d3b4755076b9ae941c3dab02dedf993e3efc19922b2bda",
+      "file": "internal/router/admin_operations_test.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "08fad3310b7b5bd5f0865359e19c021514ed9f7730e8108bcf16632ca191b63b",
+      "file": "internal/router/admin_plane_config.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "2a64694983ae71486a190a738928acb8374eb2b99f7dc85a81a4094ea6a0b29b",
+      "file": "internal/router/admin_quota_defaults_migration.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "0c4c500751a79ce2fd1b46f336cf01e6147cf67de6b1e80ffe8dea16735cab50",
+      "file": "internal/router/admin_quota_defaults_migration_test.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "dccc323a227a79434d0cd1265f93e1eb4d809e84d72f089e2d6fb254020c9eb0",
+      "file": "internal/router/admin_quota_status.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "d2872ddfbcd28fffed22dca05f9078c961da4ad8cd8e5256c11ea61282b46e07",
+      "file": "internal/router/admin_reports.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "031d2fc4d642167cfa2c3d1e10b81f890b6b2c525a6b9382519bacfa6aa49229",
+      "file": "internal/router/admin_resources.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "0394c7ad26dbf0f659f5f92a8115a8e2685dc42af8aefcda3ae8c6740c1b46c1",
+      "file": "internal/router/admin_resources_test.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "efd7994047b0c7c25d91d3a2f3aa00739291e65a75e8313eb9d2e1e8218d3236",
+      "file": "internal/router/admin_v1_handlers.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "85db24dd10040e94d8abfe7e4d2ca103c9eb7cbbd6745ac2b784480defc60307",
+      "file": "internal/router/admin_v1_resolve.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "921c82bc723ac49f2f8848229bd16c3ccaeabc06fbbe907117bafe7c4827e0f2",
+      "file": "internal/router/admin_v1_service.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "ac491149c7f185ce5ae819ac5f5e9f34d63e0d88bed42e33a30d95ffba5b4512",
+      "file": "internal/router/admindist/index.html",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "file": "internal/router/admindist/static/assets/admin-BWbGG9Rn.js",
+      "redaction_count": 0,
+      "status": "generated-and-verified",
+      "verification": "supplemental-checks / generated-release-files"
+    },
+    {
+      "file": "internal/router/admindist/static/assets/admin-DVMTfKIr.js",
+      "redaction_count": 0,
+      "status": "generated-and-verified",
+      "verification": "supplemental-checks / generated-release-files"
+    },
+    {
+      "diff_sha256": "3ed858cfefc50130c6cde6999019c53c867e7a20183b801934655eca05c39529",
+      "file": "internal/router/admindist/web/e2e/admin-reports.spec.ts",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "79a42a4aa0e13df1aaff4ddafe73f4711c0e802163e2c42172c34f73f6a8070a",
+      "file": "internal/router/admindist/web/src/components/ReportCharts.test.ts",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "f4f56dca5610049e5a5302bb1c21694f1a1c75e71830d13d59c1ecc449d09ade",
+      "file": "internal/router/admindist/web/src/components/ReportCharts.tsx",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "60cc825e80bee11c5438e7c7cbd1012a08c94fe6c1f38ba385ce23c11a3cd2cf",
+      "file": "internal/router/authorization_fixture_matrix_test.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "62c1921ed29e810edc1c0c992c13525281169ccf8fa2c127d0e6531ed59672eb",
+      "file": "internal/router/automatic_containment_test.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "ddecb037e49bd4b29693f37ae89a582c2eb593b25aa64a2e05dc213e5e170a0d",
+      "file": "internal/router/config.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "cb7adda25e34466f3851d5ac5d0794b6994ef7cdfd0666d704a0f2d48ded7ccc",
+      "file": "internal/router/config_admin_api.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "61531d41dbea44bd87b38ec46cf2bb05b653b63dfba180a8420f88d5d3ab0a7f",
+      "file": "internal/router/config_admin_api_test.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "0442da3f2bf88432aa7a68a71f47cf4fe9a37b57d7276ab03a1391a7cb5d924b",
+      "file": "internal/router/config_admin_groups.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "5324e34abf306d3a8a627e3db317ffbd61234419687441e9ef2b45b14a6496f5",
+      "file": "internal/router/config_admin_serve_e2e_test.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "b0eae0fd7d0e3d8e7470b8ac429ea78785ce31c8eab48bacc75b5d8b35828d4d",
+      "file": "internal/router/config_apply_mode_inventory.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "73a272dff8a2a5da892b7f98533274ad876332456eab392c4a2634f6a8fb61bd",
+      "file": "internal/router/config_control_plane.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "1c26e46555781b8d973a8a9995e72c828a7065df2e3e734b77bbac4645c0ca40",
+      "file": "internal/router/config_control_plane_activate.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "e14cb0b29ed0b498f84b3a741c7716ba71b578f910f282076cf25adb5a2a3b4e",
+      "file": "internal/router/config_control_plane_callers_admin.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "820d5b023cb32f180eeed7d5a70924dd965cd0c8718e24bb9fc63472ac83fa88",
+      "file": "internal/router/config_control_plane_callers_admin_test.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "177576c6cd2156683fed7a9705aa14b15adb9a79845fdf79c2a3108bd9b6a24c",
+      "file": "internal/router/config_control_plane_document_test.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "7cfb26d248c574963743fc24c98f37d407be669560a90c181eda8ff476fe74ef",
+      "file": "internal/router/config_control_plane_project.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "d6c94f213dc66c93b3eccd539d98e9c86532404217496059c79193e9fdbce8ab",
+      "file": "internal/router/config_control_plane_project_test.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "9aa879be12537a4c5b80c9336ee499c56979e014f195c33e17d30b8e2a79bbd8",
+      "file": "internal/router/config_control_plane_serve.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "bf4695c835827a5af42068b49b7a4a8927802c73cd7e175d5db0f1109407993d",
+      "file": "internal/router/config_control_plane_serve_e2e_test.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "bb91d5a835f1298f02bfd0af8c92fc4cfb49a450939a6ad5be90d736b5f7d96a",
+      "file": "internal/router/config_control_plane_test.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "07649b554962e8b4053d0e6cc5a18f9e8467a0cebd0a66da6f81e16fd0f2f864",
+      "file": "internal/router/config_instance_storage.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "8d4853497a3346320767522cbf681b2f90adbc00d1202760cfc0b54760d57cac",
+      "file": "internal/router/config_instance_storage_test.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "71b99c16001c41b50a02e9fe4db5ee35e9986d1ca2a032b907a3964cf2a42489",
+      "file": "internal/router/config_test.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "991caa9d8164adb57143b912695b40f700f96d62387db03cf3b435fd24b5ffc1",
+      "file": "internal/router/config_tls.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "5fc4765c10e489f64d118dcb093333cf5d2d0dc75c915381d791e5e5c4f206a4",
+      "file": "internal/router/config_tls_test.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "affdf946dc76252a49017757164d5a3adcdaf9516c0b643bf11b3576cc733c56",
+      "file": "internal/router/governance_load_audit_test.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "ff87c28076712a4812284010da9fd66f7f693d9a940d31b468329b75c3db13f7",
+      "file": "internal/router/hierarchy.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "f6732e2bb8dd24fabdfc970cf3a1460b9db359f441899e8515cf576ef151ac5a",
+      "file": "internal/router/hierarchy_audit_migration_test.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "5acaaba4469a31665ae754ed8de10f2286538301acbaf1048f02995195f6c4e5",
+      "file": "internal/router/honeytoken_test.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "392fb3390bd4a5725956820b1cbb5b4ab09a058fda74a2f1e5e9f62ec98eeea6",
+      "file": "internal/router/license_removal_test.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "30520fb1a80d96b47e9581b7baf571724f3a2cd0595d596652c65cbf585befc3",
+      "file": "internal/router/migration_framework.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "678a43e99e716824a4ed816187db14e1b34ae1e3da66cfd6858c8bc7ca6e37eb",
+      "file": "internal/router/migration_framework_test.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "8814064f04672b8e6cd336ed4970d85247e6d8a2ad4f07bc97950b7acfdd18a6",
+      "file": "internal/router/offline_lock.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "221da3454eb5ebeca6bf7dba5a30f1fc5277a2c223fe2c31bf424cd98b8ca947",
+      "file": "internal/router/quota.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "a23c664b8130f4e46dc656cbf796c719b0353cc92e32bdd0d8bf21fb2e252b9e",
+      "file": "internal/router/quota_defaults_migration.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "3cb3d813673c18a7be5b93c2504671c4ec598447f319f8871e6af3ca5f5e37dd",
+      "file": "internal/router/quota_defaults_migration_test.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "1bed56eb0a0515093de3d48645b22ffa852774db594f8a8c6b16d282f6e9768a",
+      "file": "internal/router/quota_policy.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "cc3549565af3aa4fc5cf92fa92efa2f3d2dc112622f333263c22956d138fa39d",
+      "file": "internal/router/quota_policy_test.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "ff2f2a746ff681c4343ba7ec018ea2f5296d0dbf1b4bf724d615803fd54bc1ba",
+      "file": "internal/router/quota_posture.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "07ca01c328a914a63bb5f213164ae53651033c60409057f618f09517f1f0458d",
+      "file": "internal/router/raw_instance_base.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "7b04aa50f5136c33a02dc42da699a9e1a04f7e4da437dfd31c9ff3bf9a43e798",
+      "file": "internal/router/reasoning_telemetry_parity_test.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "7386a578ad56ddea2c9a2bedb49d059e8c6dd357fab3f9a7f6c083cee8e7807f",
+      "file": "internal/router/revoked_security_e2e_test.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "05a1c351b5c5ea1df39e8e75ebc29fca9b01dd426bae498bac1fa02223a489da",
+      "file": "internal/router/security_posture_report.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "6618e99167172e2374ff8edbcf87f1a6a2335137710a2ee6f364bc183d0b9133",
+      "file": "internal/router/security_posture_report_test.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "08b61db015cf6c684d10f6f17cc1eb736893ff3138fb40c83b081aed570d3752",
+      "file": "internal/router/service.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "0ba7e074c2ce73e7744cf36f4ed2d3dd208db680bb0fbc39dc8d2254c1326d5c",
+      "file": "internal/router/service_test.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "f0ae5426fc342db41d4fd2ccc2236fb81eda50ab616f976ffe62948c69ec0c28",
+      "file": "internal/router/testdata/authz-v47-matrix.golden",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "ada08a391e31fa531e84619d91dbb31b488a7b7ce226d5dde0125188597c98ed",
+      "file": "internal/router/token.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "2296bd9950a19ffecbf3581e989c45069f67f71a4d29ba7f0033d704e0339045",
+      "file": "internal/router/tool_routing_usage_migration_test.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "520cb5a7e03d1c925dabd412e7be5779de231f3033f05d5ddd32e8b9aafb0f56",
+      "file": "internal/router/usage_db.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "a43a0cae88505551bf21e0dd498078603ee7d68e521db44605aafb67e9adaad0",
+      "file": "internal/router/usage_migration_test_helpers_test.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "56bcd36a3f0a10990756d7a7714c29b150bd5bf170b908c39832869208747706",
+      "file": "internal/router/usage_mission_attribution_migration_test.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "6ac229e02384b0d984ba75ded0fbba0982912bcab249934886d38aeca0a97c31",
+      "file": "internal/router/usage_schema_contract_test.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "e0c5476794f2d1fb8c2077eb61419cde0d7fa113f9e0afabc60402c377febf96",
+      "file": "internal/router/usage_tool_defaults_test.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "33f99f1d8be715821651986e03467d63c4b7a390aad03eccefe65d9d58352275",
+      "file": "internal/router/usage_writer.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "bd2dffe05feb2e389149ae8b8afe90161a5a91fd69c21ad81d712279525a6590",
+      "file": "internal/router/usage_writer_test.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "8e3b69a84494741538f7fb62d11292c5e65869a9e32d22685fafda452cbcd2c3",
+      "file": "internal/smartrouterctl/caller_merge_test.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "34d4ddfb63f6e73aa383319156439b461f555351fad9d0e64364a9ac015eb2f5",
+      "file": "internal/smartrouterctl/configfile.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "94899ae48bd35e731a3f8b8bc5a9b4e9effe77402a727b3a41ac75b13ec933d2",
+      "file": "internal/smartrouterctl/configfile_backup_test.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "d7ee85d0fd28468b44377433a0f3a09d816447b0625c85a53dcf015d1f89951d",
+      "file": "internal/smartrouterctl/instance.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "a978e4774f4f4ebf7f69b12ebba2b1c273b5b685830350a718b5919e211c76b4",
+      "file": "internal/smartrouterctl/instance_test.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "115cd9e385375550d20505e77f0aac8132d116869eca3ba0a92a3c28fc523e2a",
+      "file": "internal/tlsacme/config.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "7a0adccf8ef59bbe66c6a9a71d005501ce5af1420c1f3efe63bdfd3c04e89c09",
+      "file": "scripts/archive_compose_usage.sh",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "314c382fa4292b0ddc0e9b5a1a4c10e1d940e8d4c154bcc83a5099b17080ca50",
+      "file": "scripts/backup_dist_restic.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "d606070d8d69e8daefb6c008924fd95cdc22fda70d2d0f1cb45af8e6da25dab3",
+      "file": "scripts/caller_token.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "92faf99a35ad44fca2d669b8eda582624081158f0878d1322022589f8db549a7",
+      "file": "scripts/caller_token_test.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "5536fdcb679dd20d669542305d2c7fcc27b4aeed81ace7ab31dadefa9a20a894",
+      "file": "scripts/canonical_product.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "867d6ec8f2a3cd7e3e150cb22f86f73f34a367d6e761371282c38963e9986ac7",
+      "file": "scripts/canonical_product_test.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "23e4c3b2dac8e6c37599c6358bc7ed4c897cf649a9eefd2e3490f540e6b6cc7b",
+      "file": "scripts/check_compose_security.sh",
+      "redaction_count": 3,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "79f84b7f686d26e93b31b1a859be8d0d97a32fb1bed509363c905a282a5e9d22",
+      "file": "scripts/check_compose_security_test.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "6b7bcf006e3d8b167f9ec4a8a389fcd60d7e90904c30b97b8cc5174aaaace832",
+      "file": "scripts/check_docs_origin.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "b0ec4e22b87c30d65deb104e42108a4ff383c376acc1d2f61d1849b9efeeaf77",
+      "file": "scripts/check_docs_public_face.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "26d43c52b9dd03cb23ebbc3f22321a622b34a538be799b9b3a2364721a542016",
+      "file": "scripts/check_docs_public_face_test.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "f525727dc6f9ad917aa1f7f93c4e830aeeb6dbe8b30c05a5baab6d4ff6cbf426",
+      "file": "scripts/check_reference_configs.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "ea383e55027492fc89a655b8956c563afc1780d20dd3b58a746daed0ba05e06a",
+      "file": "scripts/check_reference_configs_test.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "579a938e70d8b5533686f638b7153bac551e31f20174507ca5136e2b0be1ca73",
+      "file": "scripts/ci-local-postgres.sh",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "3b01e5241df4f5d668b41e286a4e18234115f1b4d5437adeab730357d839e82f",
+      "file": "scripts/ci-local.sh",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "bbecee6ffb11ea9a44763c392093b19d32566b4703aadfd179ace990106faae1",
+      "file": "scripts/ci_changes.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "159efbc0b51fdd6c86848f205ffc7250555430a04041f5519f2b65dfdb5d3eb9",
+      "file": "scripts/ci_changes_test.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "af04c1a568a1b6f39d413fee7a38c6b1a8b686288e39e4d7a4c3b16d8d4ff8e0",
+      "file": "scripts/ci_topology_test.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "58383ed4700d4b97389137db5668663e2ed602356b1a4637857e9ae3bc554022",
+      "file": "scripts/compose_clean_cutover.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "eacb5670936be7af7385d029c56c0ecab94d3b5a1e820ac23734c4b7919545dd",
+      "file": "scripts/compose_clean_cutover_test.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "4435c6202da7adee988ce98f73c602ae38f8e9122ee086c88989fc561857da53",
+      "file": "scripts/compose_live_e2e.sh",
+      "redaction_count": 1,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "ec173ffe463e13f7f43cdbde1fdbc94129dacce6554f1de2070e687761dab3de",
+      "file": "scripts/compose_package_upgrade.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "7787110da6b1df437d053ab48a721ab21b443b224b887ec04b35a117debcb712",
+      "file": "scripts/compose_package_upgrade_test.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "8c178e24469de321591ca6dcd3339639b083b5501470ff9508840f52d657f7a3",
+      "file": "scripts/engine_advisory_gate.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "725d3dd39f0ae176e110be3d705524f15b290386b502f08007a68305e41bb28b",
+      "file": "scripts/engine_advisory_gate_test.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "f34a7eb135e4fba591915308d8d51a9a8a4925768148ecc37775402b971611b9",
+      "file": "scripts/eval_nightly_live.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "bd9dbae05d42b3c085e9b0849f9efbaf90afc67602cde7acae0e0e202ba67fae",
+      "file": "scripts/eval_nightly_live_test.py",
+      "redaction_count": 1,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "d52d779f33b4b154c733a76b89e0806c12da90e0488bc8ba75dae766c0046e5b",
+      "file": "scripts/harness_security_test.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "f3b8381b38246449488d9ed1183e9197d0b77c3b869c8cc27f00ca2e841cf1f0",
+      "file": "scripts/local_dev_bootstrap.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "87d4c7d30f02632b83ca290696d746c6cabe4d5f2f2b7e4c65afd0920df11ee2",
+      "file": "scripts/local_image_analysis_smoke.sh",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "d9c88522f1c6063a9d390baf439a8304b8051575fa3a04266a624e11fb25dc05",
+      "file": "scripts/makefile_security_test.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "6b3c9fe1e0dadc246b51ec9b79cc5e67241efbfc4b50e6301183ee6bbc9f6ddc",
+      "file": "scripts/parallel_tool_live.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "1e86915eea81dd9d8d8ba309a8a864d86a55450c1c9b9d2dce31ef0eae9ad541",
+      "file": "scripts/provider_capability_smoke_test.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "b9bc18bbcf079d1139e3f2b9f86aa193ea8a611d1c224bea934ebe314a2e90dc",
+      "file": "scripts/release_artifact_inventory.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "e7301f6f438236788a77409e3855768056494939b92c7b751f2a043fec65a881",
+      "file": "scripts/release_artifact_inventory_test.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "7b58b85f5f3e72a043a975f2b851ef395ce1743931d1d386a134441c315af27b",
+      "file": "scripts/release_image_binary_test.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "704b97670c7449f98395332f977baf2832c2662a84886c4be1994bb75fcef906",
+      "file": "scripts/release_image_layer.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "4deed4524173f795fdc18fb900cb51cd16b8631359cc2dc4f21afac42384dbde",
+      "file": "scripts/release_image_layer_test.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "b4698a719ee6563422d418a26430585dad3b84906c34160f670a2a77d6b09f07",
+      "file": "scripts/release_image_oci_layout.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "6e3d654d1642f5549106b199463f4b1c9369f290185511bbf380669948006e1e",
+      "file": "scripts/release_image_oci_layout_test.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "a30bc68cb21a0e5920efd5ff8192d31fa14160cf84b08b37e98bea2b4ee46e6b",
+      "file": "scripts/release_image_smoke.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "e01b7428ad18a4e07aebb27c55e5ab112d8f313506be1a61ebf0e8f4e6910963",
+      "file": "scripts/release_upgrade_rollback.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "186ecef5b46e280324b6e18dc5470fc1f1afdc28fad06a535769b794491e4142",
+      "file": "scripts/release_upgrade_rollback_test.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "c1e9eb3d1af2bd7e8029f45f05428cd498747328aa6125c178f13e122c07762b",
+      "file": "scripts/run_d3_policy_e2e.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "53527eccf99ecb68599e4616a6b2129174130ebbc4824c71566bb702dcddc1fd",
+      "file": "scripts/run_lrp_e2e.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "d6138963665d05ead55a909800147643587abe5ca094798454d10b8d919498f6",
+      "file": "scripts/smoke_stored_responses_affinity.sh",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "7a52e7e995d0878632f6bbcbb40d6190b0692290717add0f7b9e33998a75c94d",
+      "file": "scripts/test_check_go_toolchain.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "ac0f2bbc3f08bdc9832c40956cd41c1418a3f849baf78c4cb4b8a0895bbe8210",
+      "file": "scripts/test_ci_local.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "3352552b6e30f9ef880f15001830b4f167ef1e527b909c1386d2902507f4aa8b",
+      "file": "scripts/validate_build_metadata.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "e78795ca605d225c27243e16ef50889c114b924b6ed246e2e83925c6d649b6e0",
+      "file": "scripts/validate_docker_context.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "f5b0944dd9112bc45b9ecc63fc2dc4df44472e5789f059dbdb9b2569b1dc81ef",
+      "file": "scripts/validate_package_contents.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "70a46edfbcef5aca9a3172c0aba6e444c950ab27ce0d9fb80ee4c9cfcfcacae7",
+      "file": "scripts/validate_package_contents_test.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "7389f83329782a66b9d697ebd6c3c04df1d227f87dae9e83cd1409cbddac0a15",
+      "file": "scripts/validate_release_matrix.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "19bef886ec760b2f0c76cc805e419ce3151bd87a4d9de63259dd6a6915d5aa16",
+      "file": "scripts/verify_release_image_binaries.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "2dd1168ec0945a750e3ebc18f9291fa8275ac7ee9873cf563749e73e6987d7e8",
+      "file": "services/learned-routing-policy/lrp/judge/README.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "932b22ca76f780e6585071d1afd67e9c3918715a6281fb8d49ecf30c54caf4c4",
+      "file": "tests/agent_compat/claude_mcp_smoke.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "7f590d4afaa023d72ee0ba52190208b7ec941f290481a929bd2c09eac07b5bc2",
+      "file": "tests/api_compat/harness/constants.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "e8a825193efc0d04837d87d6ad6f5dadafa40fad6a1b6c6b29c0afb053162a70",
+      "file": "tests/api_compat/tests/conftest.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "393b4fe83ee7abe26842009fe5ac8eef96238d1ef217a551fb3fcba0859d6a8f",
+      "file": "tests/api_compat/tests/test_anthropic_translated_tools.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "0a5f261647ed6ec5aa295084188385187ca7325c5ac34dcdce9034fc9ea5c668",
+      "file": "tests/api_compat/tests/test_fixture_config.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "0382b1375f7f16324575fd39a450d4d85f136abb07b1d04c673de406a25112e6",
+      "file": "tests/api_compat/tests/test_http_negatives.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "72f5ef4e15f3a49fb6e4a4605b90aedb27122fb4e9abac5ac3f4a7ace7473fac",
+      "file": "tests/api_compat/tests/test_media_eligibility.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "1f0738b9a1309611b9aa7aae6cce8ae134d8d9b918288199a589e6d60e85842b",
+      "file": "tests/api_compat/tests/test_ops_profile.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "936ea8a661780a33dfc1d6e4f081d61c4db63af03e0444072540370541f26ee8",
+      "file": "tests/api_compat/tests/test_ops_usage.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "b0a1a36ac49af71bb9d796770f9d301bb561fe86e40c6a4bcccefd9e2dbc93c7",
+      "file": "tests/api_compat/tests/test_route_matrix.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "44b5fa32f9a40607b6f6422640580f2293913c326c0af7118cf9478075cca2df",
+      "file": "tests/api_compat/tests/test_stream_faults.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "6eca64f8f0e2a4627c8dcf474fee16f98dd34844757b3198c1a2f3e154cdb1f3",
+      "file": "tests/api_compat/tests/test_stream_limits.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "bd90f515402308e53896bc427471422be96600983db992009917279db18c2f6d",
+      "file": "tests/api_compat/tests/test_w3_eligibility_local.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "1ec7e7c1c327a40c705b2ed7fe28fe771564fd261cdd712636801eb2150bbcb4",
+      "file": "tests/api_compat_ts/run_suite.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "86bf19f4d21a67f4e3e3295dc35994021edfa74f8e82464e1dad6da79cd41d7a",
+      "file": "tests/multi_instance/static_paths.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "9281b6edcc05724abc9a0aa16fdd428bb488d248c2799a44de680e295551f3ed",
+      "file": "tests/multi_instance/two_users.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    }
+  ],
+  "findings": [
+    {
+      "category": "correctness",
+      "files": [
+        "docs/release-certification/results/v5.1.0-rc.2-perf-migrated-config.csv"
+      ],
+      "id": "c635bfa1afd9",
+      "locations": [
+        {
+          "file": "docs/release-certification/results/v5.1.0-rc.2-perf-migrated-config.csv",
+          "line": 2
+        }
+      ],
+      "rationale": "The migrated-config follow-up records four failed paired cells and three failed replicated cells. Candidate p99 latency exceeds the stated limits in both runs. Configuration migration restores startup but does not resolve the measured regression. Fix the regression and obtain passing gate results before publication.",
+      "severity": "blocking",
+      "title": "Migrated configurations still fail the latency release gate"
+    },
+    {
+      "category": "release-integrity",
+      "files": [
+        "docs/release-certification/results/v5.1.0-rc.2-pkg.csv",
+        "docs/release-certification/results/v5.1.0-rc.2-upg.csv"
+      ],
+      "id": "5cea4d423a14",
+      "locations": [
+        {
+          "file": "docs/release-certification/results/v5.1.0-rc.2-pkg.csv",
+          "line": 3
+        },
+        {
+          "file": "docs/release-certification/results/v5.1.0-rc.2-upg.csv",
+          "line": 13
+        }
+      ],
+      "rationale": "Package certification records that the published release lacks changelog and migration notes. Upgrade evidence confirms that previously valid quota-less configurations fail candidate startup until migrated. Include the migration requirements in the published release notes before promotion.",
+      "severity": "blocking",
+      "title": "Published release omits required upgrade guidance"
+    }
+  ],
+  "head": "0df43bf8838d31a9a945cf9b8d99c96178206880",
+  "model": "gpt-6.1-sol",
+  "provider": "codex",
+  "schema": "metrum-ai-router-release-review-artifact/v3",
+  "summary": "Reviewed 1 changed text files across 1 bounded batches; reused prior results for 317 unchanged text files; recorded 0 binary file hashes and 3 generated-file checks within a 321-file release range.",
+  "verdict": "BLOCK"
+}

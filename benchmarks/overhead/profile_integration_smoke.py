@@ -59,7 +59,7 @@ def main():
             binary = root / "profiled-router"
             env = os.environ.copy()
             env["PROFILE_SMOKE_TOKEN"] = TOKEN
-            subprocess.run(["go", "build", "-tags", "dev_no_license", "-o", str(binary), "./benchmarks/overhead/profiled-router"], cwd=ROOT, env=env, check=True, timeout=300)
+            subprocess.run(["go", "build", "-o", str(binary), "./benchmarks/overhead/profiled-router"], cwd=ROOT, env=env, check=True, timeout=300)
             for concurrency, streaming, valid, percent in ((32, True, True, 100), (128, False, True, 100),
                                                              (32, False, True, 90), (128, False, True, 90),
                                                              (32, False, False, 100)):

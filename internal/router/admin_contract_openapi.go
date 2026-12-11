@@ -144,6 +144,9 @@ func (g *adminOpenAPIGenerator) operation(op Operation) (map[string]any, error) 
 		"x-admin-concurrency": string(op.Concurrency),
 		"x-admin-idempotency": string(op.Idempotency),
 	}
+	if op.Object == adminKeyObject {
+		item["x-admin-availability"] = map[string]string{"mount": "authoritative admin key store", "authenticate_issued_keys": "admin.authentication.api_keys.enabled"}
+	}
 	if op.Description != "" {
 		item["description"] = op.Description
 	}
@@ -383,11 +386,25 @@ func (g *adminOpenAPIGenerator) schemaFor(t reflect.Type) (any, error) {
 	}
 }
 
-func (g *adminOpenAPIGenerator) structSchema(t reflect.Type) (any, error) {
+func (g *adminOpenAPIGenerator) structSchema(t reflect.Type) (map[string]any, error) {
 	properties := map[string]any{}
 	required := []any{}
 	for i := 0; i < t.NumField(); i++ {
 		field := t.Field(i)
+		// encoding/json promotes exported fields of embedded structs, including
+		// an unexported embedded type used to share public response metadata.
+		if field.Anonymous && field.Type.Kind() == reflect.Struct && field.Tag.Get("json") == "" {
+			embedded, err := g.structSchema(field.Type)
+			if err != nil {
+				return nil, err
+			}
+			for name, property := range embedded["properties"].(map[string]any) {
+				properties[name] = property
+			}
+			fields, _ := embedded["required"].([]any)
+			required = append(required, fields...)
+			continue
+		}
 		if field.PkgPath != "" {
 			continue
 		}

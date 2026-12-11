@@ -90,3 +90,28 @@ curl -fsS "$ROUTER_BASE_URL/v1/chat/completions" \
 Before upgrading, back up `config.yaml`, `env.json`, router state, usage database data, and logs according to the deployment policy. Install the new package beside the old one, run `bin/metrum-ai-router --version`, review config changes, then restart the supervised service.
 
 Package rollback never runs a reverse migration. For a `restore-required` release contract, restore the approved pre-migration database snapshot before deploying the earlier package; otherwise preserve the usage database and restore only approved package/config inputs. Rerun migration verify/status, `/readyz`, `/docs/`, `/v1/models`, and one caller smoke.
+
+### Selecting an instance from the command line
+
+Set `ROUTER_CONFIG` to the bootstrap YAML or pass `--config FILE`. An explicit
+config flag takes precedence. The serving binary requires a selected config.
+Only the adjacent `env.json` supplies file-based environment values. Services
+that previously launched from their config directory should add `--config`
+to the service command.
+
+For example, with `ROUTER_CONFIG` set, run
+`metrum-ai-router-migrate --scope usage --action status` or
+`metrum-ai-routerctl usage backup --confirm-offline --out backups/usage.sqlite`.
+Stop the router before an offline backup or restore. A relative backup path
+is relative to the instance base (the config directory or `server.data_dir`).
+The same rule applies to a relative `ROUTER_CONFIG_BACKUP_DIR`. YAML edits
+keep the original path expressions and write the replacement beside the selected
+file. The backup defaults to the instance base. To retain an old backup location,
+set the backup directory explicitly.
+
+For database-owned configuration, use the Admin API or the offline control-plane
+commands to change the active configuration. The migration binary's
+`--scope router-config --config FILE` takes its database coordinates from the
+bootstrap; `--scope usage --config FILE` uses the active usage database. Direct
+`--db FILE` or PostgreSQL coordinates select a standalone target independently
+of `ROUTER_CONFIG`. PostgreSQL DSNs are never joined to a filesystem directory.

@@ -32,8 +32,6 @@ def main():
             router, routerctl = work / 'router', work / 'routerctl'
             for binary, package in [(router, './cmd/metrum-ai-router'), (routerctl, './cmd/metrum-ai-routerctl')]:
                 command = ['go', 'build']
-                if binary == router:
-                    command += ['-tags', 'dev_no_license']
                 subprocess.run(command + ['-o', str(binary), package], cwd=ROOT, check=True)
             mock_port, router_port = port(), port()
             if mock_port == router_port:

@@ -4,8 +4,10 @@
 package router
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"gopkg.in/yaml.v3"
 	"net/http"
 	"reflect"
 	"strings"
@@ -167,5 +169,53 @@ func TestCallerUpdateHoneytokenGuards(t *testing.T) {
 	w := h.do(t, "PATCH", "/admin/v1/callers/alice", map[string]any{"labels": map[string]string{"team": "ops"}}, headers)
 	if w.Code != 200 {
 		t.Fatalf("label edit: %d %s", w.Code, w.Body)
+	}
+}
+
+func TestCallerPatchPreservesCanonicalDefaults(t *testing.T) {
+	h := newAdminAuditHarness(t)
+	raw, err := LoadActiveCanonicalYAML(h.db, "prod")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var before map[string]any
+	if err := yaml.Unmarshal(raw, &before); err != nil {
+		t.Fatal(err)
+	}
+	before["admin"] = map[string]any{"enabled": true, "listen": "127.0.0.1:19999", "tls": map[string]any{"mode": "off"}}
+	minimal, err := yaml.Marshal(before)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := ImportCanonicalYAML(h.db, "prod", "minimal", minimal, "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored, err := ExportCanonicalYAML(h.db, id)
+	if err != nil || !bytes.Equal(stored, minimal) {
+		t.Fatal("import changed stored bytes", err)
+	}
+	if w := h.do(t, "POST", "/admin/v1/config/sets/"+id+"/activate", map[string]any{}, map[string]string{"If-Match": h.currentETag(t)}); w.Code != 200 {
+		t.Fatalf("activation status %d", w.Code)
+	}
+	if w := h.do(t, "PATCH", "/admin/v1/callers/alice", map[string]any{"labels": map[string]string{"team": "edited"}}, map[string]string{"If-Match": h.currentETag(t)}); w.Code != 200 {
+		t.Fatalf("patch status %d", w.Code)
+	}
+	for _, value := range before["callers"].([]any) {
+		row := value.(map[string]any)
+		if row["id"] == "alice" {
+			row["labels"] = map[string]any{"team": "edited"}
+		}
+	}
+	raw, err = LoadActiveCanonicalYAML(h.db, "prod")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var after map[string]any
+	if err := yaml.Unmarshal(raw, &after); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(before, after) {
+		t.Fatal("canonical document changed outside edited caller labels")
 	}
 }
