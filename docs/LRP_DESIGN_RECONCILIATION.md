@@ -34,7 +34,7 @@ service and training CLI require no router Go changes.
   first prompts can collide; this is a heuristic, not caller-isolated sessions.
 - The exact-host allowlist also enforces nonlocal default ports and rejects
   private/link-local IP destinations. Use loopback in the same network namespace
-  (same Kubernetes pod or Compose network sharing). A separate private Service
+  (same Kubernetes pod). A separate private Service
   on port 18093 does not work with the current egress contract. Admin binds
   loopback; explain/reload are disabled by default and authenticated when enabled.
 

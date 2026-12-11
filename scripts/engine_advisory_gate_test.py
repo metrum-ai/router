@@ -25,13 +25,6 @@ class ImageVersionTests(unittest.TestCase):
         with self.assertRaisesRegex(gate.GateError, "could not resolve"):
             gate.version_from_reference("vllm/vllm-openai:latest")
 
-    def test_resolves_compose_image_default(self):
-        self.assertEqual(
-            gate.resolve_variable_default("vllm/vllm-openai:${VLLM_VERSION:-v0.33.0}"),
-            "vllm/vllm-openai:v0.33.0",
-        )
-
-
 class ExceptionTests(unittest.TestCase):
     def test_exception_requires_exact_advisory_and_image(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -51,7 +44,7 @@ class ExceptionTests(unittest.TestCase):
                 gate.exceptions_in(readme)
 
     def test_missing_exact_exception_fails_gate(self):
-        image = gate.EngineImage(gate.ROOT / "deploy/reference/amd-mi350p-datacenter/compose.yaml",
+        image = gate.EngineImage(gate.ROOT / "deploy/kubernetes/overlays/test/serving/vllm-deployment.yaml",
                                  "rocm/vllm:rocm7.13.0_vllm_0.19.1", "vllm", "vllm", "0.19.1")
         with tempfile.TemporaryDirectory() as temp:
             readme = Path(temp) / "README.md"
@@ -65,9 +58,9 @@ class ExceptionTests(unittest.TestCase):
     def test_exact_exception_allows_documented_match_from_fixture_deploy_root(self):
         with tempfile.TemporaryDirectory() as temp:
             deploy = Path(temp) / "deploy"
-            tier = deploy / "reference" / "amd-mi350p-datacenter"
+            tier = deploy / "kubernetes" / "overlays" / "test"
             tier.mkdir(parents=True)
-            source = tier / "compose.yaml"
+            source = tier / "vllm-deployment.yaml"
             reference = "vllm/vllm-openai-rocm:v0.33.0@sha256:" + "a" * 64
             image = gate.EngineImage(source, reference, "vllm", "vllm", "0.33.0")
             item = {"advisory": "GHSA-test", "image": reference, "reason": "This exact tier disables the affected feature."}
@@ -137,7 +130,7 @@ class DeploymentTreeTests(unittest.TestCase):
 
 class NetworkFailureTests(unittest.TestCase):
     def test_too_many_images_fails_closed_before_network(self):
-        image = gate.EngineImage(gate.ROOT / "deploy/edge/compose.amd.yaml", "vllm/vllm-openai-rocm:v0.33.0", "vllm", "vllm", "0.33.0")
+        image = gate.EngineImage(gate.ROOT / "deploy/kubernetes/intents/model.example.yaml", "vllm/vllm-openai-rocm:v0.33.0", "vllm", "vllm", "0.33.0")
         images = [image] * (gate.MAX_ENGINE_IMAGES + 1)
         with patch.object(gate, "github_advisories") as github:
             with self.assertRaisesRegex(gate.GateError, "too many engine image references"):

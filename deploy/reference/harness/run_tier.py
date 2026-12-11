@@ -8,7 +8,7 @@ Creates `results/<YYYY-MM-DD>-<commit>/`, runs the functional suite and the
 concurrency sweep, and writes `ENV.md` from what the host reports. The result
 directory is what the tier README cites instead of "pending".
 
-Requirements on the host: the tier deployed from its own `compose.yaml`, reachable
+Requirements on the host: the tier configured on a running router, reachable
 router and model-server URLs, `ROUTER_TOKEN` in the environment, and `RUN_COMMIT`
 set to the commit the deployment was built from (defaults to `git rev-parse HEAD`
 of this checkout).
@@ -58,22 +58,6 @@ def git_commit() -> str:
     return result.stdout.strip() if result.returncode == 0 else "unknown"
 
 
-def locked_images(tier: Path) -> list[str]:
-    lock = tier / "images.lock"
-    lines: list[str] = []
-    for line in lock.read_text(encoding="utf-8").splitlines():
-        stripped = line.strip()
-        if stripped.startswith("image:"):
-            lines.append(stripped.removeprefix("image:").strip())
-        elif stripped.startswith("digest:") and lines:
-            lines[-1] = f"{lines[-1]}@{stripped.removeprefix('digest:').strip()}"
-        elif stripped.startswith("- id:"):
-            lines.append(f"model {stripped.removeprefix('- id:').strip()}")
-        elif stripped.startswith("revision:") and lines and lines[-1].startswith("model "):
-            lines[-1] = f"{lines[-1]} @ {stripped.removeprefix('revision:').strip()}"
-    return lines
-
-
 def environment_markdown(tier: Path, commit: str, base_url: str, sweep: bool) -> str:
     accelerator = command_output(["nvidia-smi", "-L"])
     rocm = command_output(["rocminfo"])
@@ -93,7 +77,6 @@ def environment_markdown(tier: Path, commit: str, base_url: str, sweep: bool) ->
         ("Concurrency sweep", "included (sweep.json)" if sweep else "not run for this collection"),
     ]
     table = "\n".join(f"| {key} | {value.replace('|', '/')} |" for key, value in rows)
-    images = "\n".join(f"- `{line}`" for line in locked_images(tier))
     return f"""<!-- Copyright 2026 Metrum AI -->
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
@@ -102,10 +85,6 @@ def environment_markdown(tier: Path, commit: str, base_url: str, sweep: bool) ->
 | Item | Value |
 |---|---|
 {table}
-
-## Pinned inputs
-
-{images}
 
 ## What this run is not
 

@@ -6,8 +6,6 @@
 #
 #   ./verify.sh --local     build the shipped binaries, start both tiers and
 #                           the demo frontier on loopback, run every check
-#   ./verify.sh --compose   check an already running `docker compose` stack
-#                           (EDGE_URL / DC_URL / token files from .env)
 #
 # Checks: readiness, model groups, a real two-hop request, hop-header hygiene
 # at the frontier, loop protection (508), edge-cache hit, per-hop usage rows,
@@ -18,12 +16,10 @@ set -euo pipefail
 cd "$(dirname "$0")"
 HERE="$(pwd)"
 
-MODE=""
-case "${1:-}" in
-  --local) MODE=local ;;
-  --compose) MODE=compose ;;
-  *) echo "usage: $0 --local|--compose" >&2; exit 2 ;;
-esac
+if [[ "${1:-}" != --local ]]; then
+  echo "usage: $0 --local" >&2
+  exit 2
+fi
 
 REPO_ROOT="$(cd ../../.. && pwd)"
 WORK=""
@@ -61,17 +57,6 @@ migrate_sqlite() {
   "$WORK/bin/metrum-ai-router-migrate" --action resume --job historical-usage-validation-v1 \
     --checkpoint-ordinal 0 --driver sqlite --db "$db" >>"$log" 2>&1 || return 1
   "$WORK/bin/metrum-ai-router-migrate" --action verify-serving --driver sqlite --db "$db" >>"$log" 2>&1 || return 1
-}
-
-migrate_compose() {
-  local dsn_env="$1" log="$2"
-  docker compose --env-file .env run --rm --no-deps --entrypoint /app/bin/metrum-ai-router-migrate migrate \
-    --action=apply --driver=postgres --dsn-env="$dsn_env" --scope=usage >"$log" 2>&1 || return 1
-  docker compose --env-file .env run --rm --no-deps --entrypoint /app/bin/metrum-ai-router-migrate migrate \
-    --action=resume --job=historical-usage-validation-v1 --checkpoint-ordinal=0 \
-    --driver=postgres --dsn-env="$dsn_env" --scope=usage >>"$log" 2>&1 || return 1
-  docker compose --env-file .env run --rm --no-deps --entrypoint /app/bin/metrum-ai-router-migrate migrate \
-    --action=verify-serving --driver=postgres --dsn-env="$dsn_env" --scope=usage >>"$log" 2>&1 || return 1
 }
 
 wait_ready() {
@@ -188,22 +173,6 @@ start_local() {
   export DC_USAGE_QUERY="python3 $HERE/usage_rows.py --sqlite $DC_USAGE_PATH"
 }
 
-start_compose() {
-  if [[ -z "${ACCESS_TOKEN:-}" ]]; then
-    echo "set ACCESS_TOKEN to the raw application caller token for the running stack" >&2
-    exit 2
-  fi
-  # Complete the reviewed migration gate for both hops before the routers may
-  # serve; they fail closed while the data job is pending.
-  migrate_compose EDGE_USAGE_DSN "$WORK/migrate-edge.log" \
-    && migrate_compose DC_USAGE_DSN "$WORK/migrate-dc.log" \
-    || { fail "usage migration gate"; tail -n 5 "$WORK/migrate-edge.log" "$WORK/migrate-dc.log"; }
-  wait_ready "$EDGE_URL" "edge tier"
-  wait_ready "$DC_URL" "datacenter tier"
-  export EDGE_USAGE_QUERY="docker compose --env-file .env exec -T postgres psql -U router -d edge_usage -A -t -F, -c"
-  export DC_USAGE_QUERY="docker compose --env-file .env exec -T postgres psql -U router -d dc_usage -A -t -F, -c"
-}
-
 # Auth headers go through a mode-0600 curl config, never argv.
 auth_header_file() {
   local path="$WORK/auth.curl" token="$1"
@@ -224,17 +193,13 @@ chat() {
     -w '\n%{http_code}' "$EDGE_URL/v1/chat/completions"
 }
 
-if [[ "$MODE" == local ]]; then
-  start_local
-else
-  WORK="$(mktemp -d)"; start_compose
-fi
+start_local
 AUTH="$(auth_header_file "${ACCESS_TOKEN}")"
 
 # Offline consistency check: every variable the configs reference must be
 # declared in env.example, so a copied .env cannot miss one.
 if python3 check_env.py --config config/edge.yaml --config config/dc.yaml \
-    --env env.example --compose docker-compose.yml >/dev/null; then
+    --env env.example >/dev/null; then
   pass "env.example declares every variable the configs use"
 else
   fail "env.example is missing a variable the configs use"
@@ -279,37 +244,31 @@ for _ in $(seq 1 20); do
   sleep 0.1
 done
 check "the compact request used the configured CPU model" "[[ '$cpu_row' == "$CPU_MODEL" ]]"
-if [[ "$MODE" == local ]]; then
-  cpu_echo="$(curl -sS --max-time 10 "$CPU_FIXTURE_URL/__echo")"
-  cpu_model_seen="$(json_field 'd["last_model"]' <<<"$cpu_echo")"
-  check "the CPU echo itself received the CPU model id" "[[ '$cpu_model_seen' == 'cpu-echo-demo' ]]"
-fi
+cpu_echo="$(curl -sS --max-time 10 "$CPU_FIXTURE_URL/__echo")"
+cpu_model_seen="$(json_field 'd["last_model"]' <<<"$cpu_echo")"
+check "the CPU echo itself received the CPU model id" "[[ '$cpu_model_seen' == 'cpu-echo-demo' ]]"
 large_work="$(curl -sS --max-time 30 -K "$AUTH" -H 'Content-Type: application/json' \
   -d '{"model":"agent-small","max_tokens":256,"messages":[{"role":"user","content":"classify this request"}]}' \
   -w '\n%{http_code}' "$EDGE_URL/v1/chat/completions")"
 check "an output cap above the CPU budget escalates to the frontier" "[[ '$(printf '%s' "$large_work" | tail -n1)' == 200 ]]"
-if [[ "$MODE" == local ]]; then
-  curl -sS --max-time 10 -X POST -H 'Content-Type: application/json' -d '{"mode":"down"}' "$CPU_FIXTURE_URL/__configure" >/dev/null
-  cpu_count_before="$(json_field 'd["count"]' <<<"$(curl -sS --max-time 10 "$CPU_FIXTURE_URL/__echo")")"
-  cpu_down="$(curl -sS --max-time 30 -K "$AUTH" -H 'Content-Type: application/json' -d '{"model":"agent-small","max_tokens":16,"messages":[{"role":"user","content":"classify invoice"}]}' -w '\n%{http_code}' "$EDGE_URL/v1/chat/completions")"
-  check "CPU-down request falls back to the frontier" "[[ '$(printf '%s' "$cpu_down" | tail -n1)' == 200 ]]"
-  cpu_count_after="$(json_field 'd["count"]' <<<"$(curl -sS --max-time 10 "$CPU_FIXTURE_URL/__echo")")"
-  frontier_after_down="$(curl -sS --max-time 10 "$FRONTIER_URL/__echo")"
-  frontier_model_after_down="$(json_field 'd["last_model"]' <<<"$frontier_after_down")"
-  check "CPU-down attempt hit the CPU target then the frontier target" "[[ '$cpu_count_after' -eq $((cpu_count_before+1)) && '$frontier_model_after_down' == 'frontier-demo' ]]"
-  restart_local_routers
-  curl -sS --max-time 10 -X POST -H 'Content-Type: application/json' -d '{"mode":"timeout"}' "$CPU_FIXTURE_URL/__configure" >/dev/null
-  cpu_count_before="$cpu_count_after"
-  cpu_timeout="$(curl -sS --max-time 30 -K "$AUTH" -H 'Content-Type: application/json' -d '{"model":"agent-small","max_tokens":16,"messages":[{"role":"user","content":"classify receipt"}]}' -w '\n%{http_code}' "$EDGE_URL/v1/chat/completions")"
-  check "CPU-timeout request falls back to the frontier" "[[ '$(printf '%s' "$cpu_timeout" | tail -n1)' == 200 ]]"
-  cpu_count_after="$(json_field 'd["count"]' <<<"$(curl -sS --max-time 10 "$CPU_FIXTURE_URL/__echo")")"
-  frontier_after_timeout="$(curl -sS --max-time 10 "$FRONTIER_URL/__echo")"
-  frontier_model_after_timeout="$(json_field 'd["last_model"]' <<<"$frontier_after_timeout")"
-  check "CPU-timeout attempt hit the CPU target then the frontier target" "[[ '$cpu_count_after' -eq $((cpu_count_before+1)) && '$frontier_model_after_timeout' == 'frontier-demo' ]]"
-  curl -sS --max-time 10 -X POST -H 'Content-Type: application/json' -d '{"mode":"ok"}' "$CPU_FIXTURE_URL/__configure" >/dev/null
-else
-  note "CPU-down and CPU-timeout injection is covered by the loaded-reference-config Go test; the live Compose CPU service is not modified"
-fi
+curl -sS --max-time 10 -X POST -H 'Content-Type: application/json' -d '{"mode":"down"}' "$CPU_FIXTURE_URL/__configure" >/dev/null
+cpu_count_before="$(json_field 'd["count"]' <<<"$(curl -sS --max-time 10 "$CPU_FIXTURE_URL/__echo")")"
+cpu_down="$(curl -sS --max-time 30 -K "$AUTH" -H 'Content-Type: application/json' -d '{"model":"agent-small","max_tokens":16,"messages":[{"role":"user","content":"classify invoice"}]}' -w '\n%{http_code}' "$EDGE_URL/v1/chat/completions")"
+check "CPU-down request falls back to the frontier" "[[ '$(printf '%s' "$cpu_down" | tail -n1)' == 200 ]]"
+cpu_count_after="$(json_field 'd["count"]' <<<"$(curl -sS --max-time 10 "$CPU_FIXTURE_URL/__echo")")"
+frontier_after_down="$(curl -sS --max-time 10 "$FRONTIER_URL/__echo")"
+frontier_model_after_down="$(json_field 'd["last_model"]' <<<"$frontier_after_down")"
+check "CPU-down attempt hit the CPU target then the frontier target" "[[ '$cpu_count_after' -eq $((cpu_count_before+1)) && '$frontier_model_after_down' == 'frontier-demo' ]]"
+restart_local_routers
+curl -sS --max-time 10 -X POST -H 'Content-Type: application/json' -d '{"mode":"timeout"}' "$CPU_FIXTURE_URL/__configure" >/dev/null
+cpu_count_before="$cpu_count_after"
+cpu_timeout="$(curl -sS --max-time 30 -K "$AUTH" -H 'Content-Type: application/json' -d '{"model":"agent-small","max_tokens":16,"messages":[{"role":"user","content":"classify receipt"}]}' -w '\n%{http_code}' "$EDGE_URL/v1/chat/completions")"
+check "CPU-timeout request falls back to the frontier" "[[ '$(printf '%s' "$cpu_timeout" | tail -n1)' == 200 ]]"
+cpu_count_after="$(json_field 'd["count"]' <<<"$(curl -sS --max-time 10 "$CPU_FIXTURE_URL/__echo")")"
+frontier_after_timeout="$(curl -sS --max-time 10 "$FRONTIER_URL/__echo")"
+frontier_model_after_timeout="$(json_field 'd["last_model"]' <<<"$frontier_after_timeout")"
+check "CPU-timeout attempt hit the CPU target then the frontier target" "[[ '$cpu_count_after' -eq $((cpu_count_before+1)) && '$frontier_model_after_timeout' == 'frontier-demo' ]]"
+curl -sS --max-time 10 -X POST -H 'Content-Type: application/json' -d '{"mode":"ok"}' "$CPU_FIXTURE_URL/__configure" >/dev/null
 frontier_id="$(json_field 'd["last_headers"].get("x-request-id","")' <<<"$echo_e")"
 note "edge request id: ${edge_request_id:-<none>}; frontier saw x-request-id: ${frontier_id:-<none>} (cross-hop correlation is not automatic)"
 

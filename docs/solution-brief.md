@@ -190,12 +190,12 @@ Core capabilities:
 - Server-side provider key injection, keeping upstream credentials out of client machines and application code.
 - Caller API tokens with traceable public prefixes, hashed token storage, per-caller allow lists, rate limits, quotas, and lifetime token budgets.
 - Configurable deployment-defined model groups. Names such as `small`, `medium`, `high`, `default`, `fast`, `big-coder`, or `vision` are example/reference deployment names, not product-required names.
-- Routing strategies including static, weighted, failover, dynamic_score observed-performance policy, and external policy services. Dynamic score includes caller-isolated, TTL-bounded, process-local conversation affinity. External policy supports baseline, shadow, and enforce promotion states without bypassing eligibility. Legacy `latency`/`cost`/`semantic` selectors remain compatibility stubs; `strategy: intelligent` is baseline-only licensed config, not an active decision-model picker.
+- Routing strategies including static, weighted, failover, dynamic_score observed-performance policy, and external policy services. Dynamic score includes caller-isolated, TTL-bounded, process-local conversation affinity. External policy supports baseline, shadow, and enforce promotion states without bypassing eligibility. Legacy `latency`/`cost`/`semantic` selectors remain compatibility stubs; `strategy: intelligent` is baseline-only config, not an active decision-model picker.
 - Same-dialect OpenAI Chat and Anthropic Messages native SSE with incremental tool/usage events, cancellation propagation, and no replay or fallback after response commitment. Same-dialect OpenAI Responses streaming and explicitly enabled Responses-to-Chat streaming are also incremental; the latter translates Chat SSE into Responses lifecycle events. Set `server.streaming.translator: synthesized` to retain unary upstream synthesis.
 - In-process LRU plus TTL cache for eligible unary responses.
 - Structured request logs, Prometheus-compatible metrics, and durable relational usage reporting with request-time pricing/cost fields.
 - Markdown usage reports by time period with per-key, per-model, hourly, daily, throughput, cost, and cache summaries.
-- Docker Compose and binary packaging for controlled deployment without shipping the source tree.
+- Binary packaging for controlled deployment without shipping the source tree.
 
 ## High-Level Architecture
 
@@ -553,7 +553,6 @@ For model-group evaluation, the Harbor agentic coding case study runs Harbor's `
 The router can be deployed as:
 
 - A Linux binary package with systemd and an external reverse proxy.
-- A Docker Compose package with the router container plus Caddy for TLS termination.
 
 The packaged deployment contains binaries, example config, docs, Caddy config, and routing script templates. The deployment host does not need the source repository.
 

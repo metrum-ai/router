@@ -218,7 +218,11 @@ func (s *usageStore) writeUsageJobs(ctx context.Context, batch []any) error {
 			ptr := reflect.New(values.Type())
 			ptr.Elem().Set(values)
 			// Bound child-table statements as well as the parent usage batch.
-			if err := tx.Clauses(clause.OnConflict{DoNothing: true}).CreateInBatches(ptr.Interface(), usageBatchSize).Error; err != nil {
+			insert := tx.Clauses(clause.OnConflict{DoNothing: true})
+			if rows, ok := values.Interface().([]*usageRecord); ok && hasDefaultToolFields(rows) {
+				insert = insert.Omit("ToolCallCount", "ToolFirstFailureClass", "ToolRetries", "ToolEscalations", "ToolReliabilityBucket", "ToolReliabilitySource")
+			}
+			if err := insert.CreateInBatches(ptr.Interface(), usageBatchSize).Error; err != nil {
 				return err
 			}
 		}
@@ -237,6 +241,17 @@ func (s *usageStore) writeUsageJobs(ctx context.Context, batch []any) error {
 		}
 		return nil
 	})
+}
+
+func hasDefaultToolFields(rows []*usageRecord) bool {
+	for _, row := range rows {
+		if row.ToolCallCount != 0 || row.ToolFirstFailureClass != "" ||
+			row.ToolRetries != 0 || row.ToolEscalations != 0 ||
+			row.ToolReliabilityBucket != "" || row.ToolReliabilitySource != "" {
+			return false
+		}
+	}
+	return true
 }
 
 func (w *usageWriter) prometheus() string {

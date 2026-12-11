@@ -13,7 +13,6 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"reflect"
 	"strconv"
 	"strings"
 	"sync"
@@ -169,7 +168,7 @@ func validateHierarchyCallers(hierarchy HierarchyConfig, callers []CallerConfig)
 				return fmt.Errorf("hierarchy child %s cannot widen parent caller %s model groups", child.ID, caller.ID)
 			}
 		}
-		if previous, ok := orgBudgets[child.OrganizationID]; ok && !reflect.DeepEqual(previous, caller.Quota) {
+		if previous, ok := orgBudgets[child.OrganizationID]; ok && (previous.Day != caller.Quota.Day || previous.Month != caller.Quota.Month || previous.SoftPct != caller.Quota.SoftPct) {
 			return fmt.Errorf("hierarchy organization %s callers must use the same parent quota", child.OrganizationID)
 		}
 		orgBudgets[child.OrganizationID] = caller.Quota

@@ -21,11 +21,8 @@ snapshots always replace the same paths:
   metrum-ai-router-linux-arm64.tar.gz
   metrum-ai-router-windows-amd64.zip
   metrum-ai-router-windows-arm64.zip
-  metrum-ai-router-docker-linux-amd64.tar.gz
-  metrum-ai-router-docker-linux-arm64.tar.gz
 
-Version identity is recorded in restic tags (version:<id>). Customer license
-payloads are never packaged and are not included in this backup.
+Version identity is recorded in restic tags (version:<id>).
 """
 
 from __future__ import annotations
@@ -42,6 +39,8 @@ import urllib.parse
 from collections import defaultdict
 from pathlib import Path
 
+import canonical_product as product
+
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_OPS_ENV_JSON = ROOT / "ops.env.json"
@@ -50,40 +49,26 @@ DEFAULT_ENV_JSON = ROOT / "env.json"
 # tmp/ is gitignored; local hashed dist/ filenames are left unchanged.
 STABLE_STAGE_DIR = ROOT / "tmp" / "restic-dist-upload"
 PACKAGE_GLOBS = ("*.tar.gz", "*.zip")
-DOCKER_PACKAGE_RE = re.compile(
-    r"^metrum-ai-router-.+-docker-linux-(amd64|arm64)\.tar\.gz$"
-)
-BINARY_PACKAGE_RE = re.compile(
-    r"^metrum-ai-router-.+-(linux-(amd64|arm64)\.tar\.gz|windows-(amd64|arm64)\.zip)$"
-)
 REQUIRED_KINDS = (
     ("binary", "linux", "amd64"),
     ("binary", "linux", "arm64"),
     ("binary", "windows", "amd64"),
     ("binary", "windows", "arm64"),
-    ("docker", "linux", "amd64"),
-    ("docker", "linux", "arm64"),
 )
 STABLE_NAMES = {
     ("binary", "linux", "amd64"): "metrum-ai-router-linux-amd64.tar.gz",
     ("binary", "linux", "arm64"): "metrum-ai-router-linux-arm64.tar.gz",
     ("binary", "windows", "amd64"): "metrum-ai-router-windows-amd64.zip",
     ("binary", "windows", "arm64"): "metrum-ai-router-windows-arm64.zip",
-    ("docker", "linux", "amd64"): "metrum-ai-router-docker-linux-amd64.tar.gz",
-    ("docker", "linux", "arm64"): "metrum-ai-router-docker-linux-arm64.tar.gz",
 }
 
 
-def is_docker_package(name: str) -> bool:
-    return DOCKER_PACKAGE_RE.match(name) is not None
-
-
 def is_binary_package(name: str) -> bool:
-    return BINARY_PACKAGE_RE.match(name) is not None and not is_docker_package(name)
+    return product.RELEASE_ARCHIVE_RE.fullmatch(name) is not None
 
 
 def is_release_package(name: str) -> bool:
-    return is_binary_package(name) or is_docker_package(name)
+    return is_binary_package(name)
 
 
 def package_arch(name: str) -> str | None:
@@ -100,27 +85,14 @@ def package_platform(name: str) -> str | None:
 
 
 def package_kind(name: str) -> str | None:
-    if is_docker_package(name):
-        return "docker"
     if is_binary_package(name):
         return "binary"
     return None
 
 
 def package_version(name: str) -> str | None:
-    if is_docker_package(name):
-        match = re.match(
-            r"^metrum-ai-router-(.+)-docker-linux-(?:amd64|arm64)\.tar\.gz$",
-            name,
-        )
-    elif is_binary_package(name):
-        match = re.match(
-            r"^metrum-ai-router-(.+)-(?:linux-(?:amd64|arm64)\.tar\.gz|windows-(?:amd64|arm64)\.zip)$",
-            name,
-        )
-    else:
-        return None
-    return match.group(1) if match else None
+    match = product.RELEASE_ARCHIVE_RE.fullmatch(name)
+    return match.group("version") if match else None
 
 
 def stable_package_name(path: Path) -> str:
@@ -175,7 +147,7 @@ def select_release_set(
     if not packages:
         raise SystemExit(
             "no release package archives found; "
-            "run `make package-all package-docker-all` first"
+            "run `make package-all` first"
         )
     groups = group_packages_by_version(packages)
     complete: dict[str, list[Path]] = {}
@@ -211,8 +183,8 @@ def select_release_set(
     if not complete:
         raise SystemExit(
             "incomplete release set for CTO backup; need binary linux/windows "
-            "amd64 and arm64 plus docker linux amd64 and arm64 for one VERSION. "
-            "Build with `make package-all package-docker-all`."
+            "amd64 and arm64 for one VERSION. "
+            "Build with `make package-all`."
         )
 
     # Prefer the complete set with the newest member mtime when files exist.
@@ -238,9 +210,7 @@ def version_tags(version: str, packages: list[Path]) -> list[str]:
     }
     for path in packages:
         kind = package_kind(path.name)
-        if kind == "docker":
-            tags.add("customer-docker")
-        elif kind == "binary":
+        if kind == "binary":
             tags.add("release-binary")
     return sorted(tags)
 
@@ -365,8 +335,7 @@ def backup_packages(
 
     print(f"backing up release {version} ({len(packages)} package(s)) with stable restic names:")
     for path in packages:
-        kind = "customer-docker" if is_docker_package(path.name) else "release-binary"
-        print(f"  - {path.name} -> {stable_package_name(path)} ({kind})")
+        print(f"  - {path.name} -> {stable_package_name(path)} (release-binary)")
 
     staged = stage_stable_packages(packages, STABLE_STAGE_DIR)
     try:
@@ -432,17 +401,11 @@ def self_test() -> None:
         Path("metrum-ai-router-v1-linux-arm64.tar.gz"),
         Path("metrum-ai-router-v1-windows-amd64.zip"),
         Path("metrum-ai-router-v1-windows-arm64.zip"),
-        Path("metrum-ai-router-v1-docker-linux-amd64.tar.gz"),
-        Path("metrum-ai-router-v1-docker-linux-arm64.tar.gz"),
     ]
     if missing_required_packages(names):
         raise AssertionError("complete set reported missing packages")
-    if not missing_required_packages(names[:4]):
-        raise AssertionError("binary-only set should report missing Docker packages")
-    if missing_required_packages(names[4:]) != [
-        "binary linux-amd64", "binary linux-arm64", "binary windows-amd64", "binary windows-arm64"
-    ]:
-        raise AssertionError("docker-only set should report missing binary packages")
+    if missing_required_packages(names[:-1]) != ["binary windows-arm64"]:
+        raise AssertionError("missing Windows arm64 package was not detected")
     if is_binary_package("metrum-ai-router-v1-docker-linux-amd64.tar.gz"):
         raise AssertionError("docker package must not classify as binary")
     if not is_binary_package("metrum-ai-router-v1-windows-arm64.zip"):
@@ -451,18 +414,14 @@ def self_test() -> None:
         raise AssertionError("Windows package version parse failed")
     if package_platform("metrum-ai-router-v1-windows-arm64.zip") != "windows":
         raise AssertionError("Windows package platform parse failed")
-    if package_version("metrum-ai-router-v1-docker-linux-amd64.tar.gz") != "v1":
-        raise AssertionError("docker package version parse failed")
 
     if stable_package_name(names[0]) != "metrum-ai-router-linux-amd64.tar.gz":
         raise AssertionError("Linux binary stable name mismatch")
     if stable_package_name(names[2]) != "metrum-ai-router-windows-amd64.zip":
         raise AssertionError("Windows binary stable name mismatch")
-    if stable_package_name(names[4]) != "metrum-ai-router-docker-linux-amd64.tar.gz":
-        raise AssertionError("Docker stable name mismatch")
 
     version, selected = select_release_set(names, requested_version="v1")
-    if version != "v1" or len(selected) != 6:
+    if version != "v1" or len(selected) != 4:
         raise AssertionError("select_release_set failed for explicit version")
 
     mixed = names + [
@@ -470,7 +429,7 @@ def self_test() -> None:
         Path("metrum-ai-router-old-linux-arm64.tar.gz"),
     ]
     version, selected = select_release_set(mixed)
-    if version != "v1" or len(selected) != 6:
+    if version != "v1" or len(selected) != 4:
         raise AssertionError("select_release_set should prefer the only complete set")
 
     tags = version_tags("v1", names)
@@ -479,13 +438,10 @@ def self_test() -> None:
         "metrum-ai-router",
         "release-packages",
         "release-binary",
-        "customer-docker",
         "version:v1",
     ):
         if required not in tags:
             raise AssertionError(f"missing tag {required!r} in {tags}")
-    if "version:v1-docker" in tags:
-        raise AssertionError(f"docker suffix leaked into version tag: {tags}")
 
     with tempfile.TemporaryDirectory() as tmp:
         stage = Path(tmp)
@@ -502,7 +458,7 @@ def self_test() -> None:
         if got != expected_names:
             raise AssertionError(f"staged names mismatch: {got} != {expected_names}")
         discovered = list_release_packages(source_dir)
-        if len(discovered) != 6 or not any(path.suffix == ".zip" for path in discovered):
+        if len(discovered) != 4 or not any(path.suffix == ".zip" for path in discovered):
             raise AssertionError(f"release package discovery omitted Windows zips: {discovered}")
 
     print("backup_dist_restic self-test passed")

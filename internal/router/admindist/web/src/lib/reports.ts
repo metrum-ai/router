@@ -105,7 +105,6 @@ export type VersionResponse = {
   go_version?: string;
   goos?: string;
   goarch?: string;
-  license_compile_mode?: string;
 };
 
 export type ReportColumn = {

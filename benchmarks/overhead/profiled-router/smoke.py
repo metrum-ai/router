@@ -32,7 +32,7 @@ def main():
             work = Path(temp)
             env = runtime_environment()
             binary = work / 'profiled-router'
-            subprocess.run(['go', 'build', '-tags', 'dev_no_license', '-o', str(binary), './benchmarks/overhead/profiled-router'], cwd=ROOT, env=env, check=True)
+            subprocess.run(['go', 'build', '-o', str(binary), './benchmarks/overhead/profiled-router'], cwd=ROOT, env=env, check=True)
             port = free_port()
             config = f'''server:
   listen: "127.0.0.1:{port}"

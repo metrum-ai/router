@@ -62,17 +62,15 @@ export CASE_ID="case-$(date -u +%Y%m%dT%H%M%SZ)"
 Collect production usage for the reusable Harbor caller by filtering on the configured caller project/environment and the run time window:
 
 ```bash
-cd /opt/smart-llmrouter/compose
-dsn="$(sed -n 's/^ROUTER_USAGE_DB_DSN=//p' .env | tail -n 1)"
-
-docker compose exec -T router /app/bin/metrum-ai-router-usage-report \
+# Load ROUTER_USAGE_DB_DSN from the deployment secret store.
+metrum-ai-router-usage-report \
   --driver postgres \
-  --dsn "$dsn" \
+  --dsn "$ROUTER_USAGE_DB_DSN" \
   --caller-project harbor \
   --caller-environment prod \
   --from "<case-start-utc>" \
   --to "<case-end-utc>" \
-  --out /app/logs/harbor-agentic-usage.md
+  --out ./harbor-agentic-usage.md
 ```
 
 ## Legacy Test Tokens
@@ -96,10 +94,10 @@ Register the caller entries from `callers.yaml` in the router config before runn
 
 Avoid this path for routine production Harbor runs. If temporary production callers are required for an isolated investigation, follow the normal production config process:
 
-1. Back up `/opt/smart-llmrouter/compose/config/config.yaml`.
+1. Back up the active router configuration.
 2. Append the generated caller blocks with structured YAML tooling.
-3. Run `sudo docker compose config >/dev/null`.
-4. Restart the router container.
+3. Validate the updated router configuration.
+4. Restart the router service.
 5. Verify `https://<router-host>/readyz`.
 
 After the report is collected, remove the temporary caller blocks from production config and restart the router again. Historical usage remains queryable by `token_id`.
@@ -235,15 +233,13 @@ export ROUTER_USAGE_DB_PATH="../../usage.sqlite"
 For production Postgres, run from the deployment host or from an environment that can reach the DB:
 
 ```bash
-cd /opt/smart-llmrouter/compose
-dsn="$(sed -n 's/^ROUTER_USAGE_DB_DSN=//p' .env | tail -n 1)"
-
-docker compose exec -T router /app/bin/metrum-ai-router-usage-report \
+# Load ROUTER_USAGE_DB_DSN from the deployment secret store.
+metrum-ai-router-usage-report \
   --driver postgres \
-  --dsn "$dsn" \
+  --dsn "$ROUTER_USAGE_DB_DSN" \
   --caller-project harbor-algotune-pca \
   --caller-environment "<generated-case-id-lowercase>" \
-  --out /app/logs/harbor-agentic-usage.md
+  --out ./harbor-agentic-usage.md
 ```
 
 From this repository, the helper has the same filters:

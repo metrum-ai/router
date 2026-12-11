@@ -71,7 +71,6 @@ This path should prove both caller-visible behavior and operator controls. The c
 - One image request through the same group users would normally call.
 - A `/v1/models` allow-list check for the evaluation token.
 - A usage/report excerpt for the test window.
-- A safe license-status summary when evaluating an enterprise or on-prem licensed deployment.
 - A security summary covering provider-key handling, diagnostics redaction, metrics-admin isolation, and private-upstream network controls.
 - A retention and rollup summary explaining raw operational rows, finalized daily rollups, legal holds, archived exports, and dry-run-only purge status.
 - A rollback plan for disabling a target or reducing its weight.

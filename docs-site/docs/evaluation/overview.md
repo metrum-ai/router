@@ -29,7 +29,7 @@ For a commercial or production evaluation, collect:
 - selected upstream provider/model evidence;
 - outcome pass/fail evidence;
 - usage, cost, savings, latency, throughput, fallback, and error reports;
-- security, license, deployment, and operational readiness checks.
+- security, deployment, and operational readiness checks.
 
 ## Related Pages
 

@@ -60,7 +60,7 @@ Tokens expire in about an hour. If containers loop on registration errors, run `
 - **Privileged** containers so nested `bubblewrap` user namespaces work for LRP.
 - **AppArmor is not required**; LRP CI uses bubblewrap namespaces only.
 - **Ephemeral runners**: one job per registration life; compose `restart: unless-stopped` brings a fresh listener back.
-- **No Docker-in-Docker / host socket**: do not mount `/var/run/docker.sock`. Release CI publishes binary packages only (`make package`); build `make package-docker` on a Docker-capable host.
+- **No Docker-in-Docker / host socket**: do not mount `/var/run/docker.sock`. Release CI publishes binary packages only (`make package`).
 
 ## Do not
 

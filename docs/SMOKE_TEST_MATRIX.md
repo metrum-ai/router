@@ -28,7 +28,7 @@ Repeated upstream HTTP 400s are compatibility evidence. Do not rely on weighted 
 
 | Change type | Required smoke |
 |---|---|
-| Config validation | YAML parse and `docker compose config` |
+| Config validation | YAML parse |
 | API compatibility dependency bootstrap | `python3 scripts/api_compat_bootstrap_test.py`; it proves a failed locked Python provision stops before Go provisioning, a failed normal bootstrap stops before offline conformance, clean-cache offline use fails closed, and offline conformance succeeds only after bootstrap |
 | Health/deploy | `/readyz`, `/version`, router logs |
 | Auth/allow list | `/v1/models` with caller token |
@@ -218,13 +218,13 @@ On 2026-06-30, direct Fireworks `accounts/fireworks/models/deepseek-v4-flash` pa
 
 ## Release Validation Matrix
 
-Use the release validation matrix before handing a binary, Docker package, Compose bundle, or Kubernetes manifest set to another operator:
+Use the release validation matrix before handing a binary or Kubernetes manifest set to another operator:
 
 ```bash
 make release-validation-matrix
 ```
 
-The target runs the package-content self-tests, build-metadata validator, clean-tree validator self-test, Docker build-context guard, Compose security check, and Kubernetes overlay rendering when `kubectl` or `kustomize` is available. It does not require provider keys, router tokens, a Docker daemon, or a live Kubernetes cluster. After packages are built, run the same matrix with artifact validation:
+The target runs the package-content self-tests, build-metadata validator, clean-tree validator self-test, and Kubernetes overlay rendering when `kubectl` or `kustomize` is available. It does not require provider keys, router tokens, a Docker daemon, or a live Kubernetes cluster. After packages are built, run the same matrix with artifact validation:
 
 ```bash
 python3 scripts/validate_release_matrix.py --include-artifacts
@@ -234,8 +234,6 @@ Full package creation and live deployment validation remain separate, potentiall
 
 ```bash
 make package-all
-make package-docker-all
-make e2e-compose-live
 ```
 
 ## Release Package Smokes
@@ -247,10 +245,7 @@ Release packaging smokes prove that artifacts are deterministic, external-safe, 
 | Package validation self-test | `python3 scripts/validate_package_contents_test.py` and `python3 scripts/validate_release_clean_test.py` |
 | Binary amd64 package | Clean tree, `make package-all`, validate `dist/metrum-ai-router-*-linux-amd64.tar.gz`, confirm x86-64 ELF binaries |
 | Binary arm64 package | Clean tree, `make package-all`, validate `dist/metrum-ai-router-*-linux-arm64.tar.gz`, confirm aarch64 ELF binaries |
-| Docker amd64 package | Docker daemon available, `make package-docker-all`, validate `dist/metrum-ai-router-*-docker-linux-amd64.tar.gz`, load image tar, run `/app/bin/metrum-ai-router --version` and helper `--version` commands |
-| Docker arm64 package | Docker daemon and buildx platform support available, `make package-docker-all`, validate `dist/metrum-ai-router-*-docker-linux-arm64.tar.gz`, load image tar, run `/app/bin/metrum-ai-router --version` and helper `--version` commands where runner architecture or emulation allows |
 | macOS release host | Confirm package tarballs contain no AppleDouble `._*` entries; package recipes set `COPYFILE_DISABLE=1` and validator rejects any accidental metadata entries |
-| Compose assets | Extract Docker package, verify `compose/.env` pins `SMART_LLMROUTER_VERSION=<version>-linux-<arch>`, set deployment-owned passwords/DSNs, and run `docker compose config >/dev/null` |
 
 ## Evidence Evaluation Smokes
 
@@ -413,7 +408,7 @@ For direct MiniMax and Kimi coding-agent routes, the 2026-06-30 opencode API cap
 
 MiniMax `MiniMax-M3` also has a separate OpenAI Responses skin at `https://api.minimax.io/v1/responses`. MiniMax documentation checked on 2026-06-30 lists non-streaming and streaming Responses calls, `max_output_tokens`, `tools`, `tool_choice` values `auto` and `none`, `store`, and `reasoning.effort`. Direct MiniMax Responses smokes on 2026-06-30 passed text with `store:false`, SSE streaming, `max_output_tokens:1` cap behavior, function calls with `tool_choice:"auto"`, and reasoning efforts `none`, `minimal`, `low`, `medium`, and `high`. MiniMax documents non-`none` efforts as compatibility values that enable Adaptive Thinking for `MiniMax-M3`, not as depth controls. The reference config therefore uses a dedicated `minimax_responses` provider with `dialect: openai-responses`, text-only modalities, `force_store_false: true`, `tool_support.openai_responses: [function]`, and opt-in reasoning metadata. Do not route Codex/OpenAI Responses traffic through the `minimax` OpenAI Chat provider skin or infer image support for Responses until exact direct and router-level image smokes pass.
 
-Router-level MiniMax Responses smokes on 2026-06-30 passed against `minimax-responses-smoke` and `minimax-responses-tool-smoke` for text, SSE streaming, function calls, tiny output cap, and an explicit `reasoning.effort` request. The local smoke used the `dev_no_license` build tag with a generated temporary config and did not touch production.
+Router-level MiniMax Responses smokes on 2026-06-30 passed against `minimax-responses-smoke` and `minimax-responses-tool-smoke` for text, SSE streaming, function calls, tiny output cap, and an explicit `reasoning.effort` request. The local smoke used a generated temporary config and did not touch production.
 
 xAI Grok 4.5 is configured as an external OpenAI-compatible Chat target at `https://api.x.ai/v1` with `api_key_env: XAI_API_KEY`. xAI docs checked on 2026-07-09 list `grok-4.5`, Chat Completions and Responses APIs, 500K context, $2.00/M input, $0.50/M cached input, $6.00/M output, low/medium/high reasoning controls, function calling, and structured outputs. Direct xAI smokes on 2026-07-09 passed Chat text, Chat streaming, `max_tokens: 1`, OpenAI Chat auto tools, forced `tool_choice`, JSON schema structured outputs, `reasoning_effort` low/medium, Responses text, and Responses JSON schema structured outputs. Local router-level OpenAI Chat smokes passed the same day for `/v1/models` reasoning metadata, text, `reasoning_effort: low`, forced function tools, structured outputs, usage, request-time cost, latency, and no fallback. Keep the reference catalog entry text-only until direct and router-level image smokes pass for this exact model and endpoint. For broad coding groups, use the OpenAI Chat skin for validated Cursor/OpenCode-style tools and reasoning, but keep the production-derived opencode/AI SDK `stream_options` shape gated until exact direct and router smokes pass; do not infer Anthropic Messages client-tool compatibility from Chat smokes.
 

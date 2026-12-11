@@ -14,7 +14,7 @@ This sanitized evidence record supports parent issue #961 and subissue #968 (rel
 ## Demonstrated facts
 
 - The repository documents a release-note process: draft from available release tags, then review and hand-edit the entry before publication so it covers highlights, operator impact, caller impact, validation, and rollback.
-- Public release notes are required to include available version/date/build information, applicable operational and caller-visible changes, validation evidence, and rollback guidance; they must exclude credentials, protected configuration, private signing details, customer-specific license data, and internal source-control workflow details.
+- Public release notes are required to include available version/date/build information, applicable operational and caller-visible changes, validation evidence, and rollback guidance; they must exclude credentials, protected configuration, private signing details, and internal source-control workflow details.
 - The packaged documentation banner, releases index, and `/version` are the documented authoritative sources for the exact running router version and build timestamp; documentation dates alone are not sufficient.
 - The upgrade process requires an operator-defined maintenance window, approval process, and rollback policy, along with backups, migration gating where applicable, readiness/model/API validation, and rollback validation.
 

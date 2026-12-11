@@ -20,8 +20,6 @@ RULES: dict[str, re.Pattern[str]] = {
     "GOARCH": re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$"),
     "PKG_NAME": re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"),
     "DIST_DIR": re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,127}$"),
-    "IMAGE_NAME": re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,127}$"),
-    "IMAGE_TAG": re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"),
 }
 
 

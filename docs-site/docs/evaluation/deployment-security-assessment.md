@@ -12,7 +12,6 @@ Use this checklist to assess a Metrum AI Router deployment before production rol
 Confirm:
 
 - provider API keys are loaded server-side from the deployment environment or protected config files;
-- licensed deployments mount only the issued runtime license file; private signing keys, full license payloads, and detached signatures are excluded from images, logs, reports, browser docs, tickets, shared configuration systems, and shared support bundles;
 - caller tokens are distributed only to approved users, services, or validation jobs;
 - runtime config stores caller token hashes, not raw caller token secrets;
 - raw provider keys, raw router tokens, token hashes, and full production config are excluded from browser docs, logs, tickets, and announcements;
@@ -84,13 +83,12 @@ Each deployment should follow the organization's security process for:
 
 - container image vulnerability scanning;
 - dependency scanning for packaged docs and runtime dependencies;
-- verification that release images are built with the pinned Docker builder Go patch version, not a floating language image tag;
 - secret scanning of release artifacts;
 - security review for external policy services;
 - review of third-party script dependencies before packaging;
 - verification that the router does not install packages or fetch dependency code at runtime.
 
-The Docker builder image is pinned to a patched Go toolchain tag so reachable Go standard-library advisories are controlled by the image patch version used for the release build.
+Record the Go toolchain version used to build the release binaries.
 
 Release reviews should include dependency and artifact scan evidence for the shipped package. If a release has a residual documentation-build or packaging advisory that does not affect the router request path, record the residual in the private release evidence and keep authored documentation inputs trusted until a patched dependency path is available.
 

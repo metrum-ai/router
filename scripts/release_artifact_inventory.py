@@ -25,14 +25,6 @@ ROOT = Path(__file__).resolve().parents[1]
 CANONICAL_ARCHIVE_PREFIX = "metrum-ai-router"
 assert CANONICAL_ARCHIVE_PREFIX == product.PRODUCT_SLUG
 PACKAGE_RE = product.RELEASE_ARCHIVE_RE
-REQUIRED_FULL = {
-    ("binary", "linux", "amd64"),
-    ("binary", "linux", "arm64"),
-    ("binary", "windows", "amd64"),
-    ("binary", "windows", "arm64"),
-    ("docker", "linux", "amd64"),
-    ("docker", "linux", "arm64"),
-}
 REQUIRED_BINARY = {
     ("binary", "linux", "amd64"),
     ("binary", "linux", "arm64"),
@@ -40,7 +32,7 @@ REQUIRED_BINARY = {
     ("binary", "windows", "arm64"),
 }
 REQUIRED_SETS = {
-    "full": REQUIRED_FULL,
+    "full": REQUIRED_BINARY,
     "binary": REQUIRED_BINARY,
 }
 COMMIT_RE = re.compile(r"^[0-9a-f]{7,64}$")
@@ -63,10 +55,7 @@ def parse_package(path: Path) -> tuple[str, str, str, str, str]:
     archive_format = match.group("format")
     if (os_name, archive_format) not in {("linux", "tar.gz"), ("windows", "zip")}:
         raise ValueError(f"unsupported release artifact platform/format: {path.name}")
-    if match.group("docker") and os_name != "linux":
-        raise ValueError(f"Docker release artifacts must target Linux: {path.name}")
-    kind = "docker" if match.group("docker") else "binary"
-    return match.group("version"), kind, os_name, match.group("arch"), archive_format
+    return match.group("version"), "binary", os_name, match.group("arch"), archive_format
 
 
 def select_complete_set(
@@ -74,7 +63,7 @@ def select_complete_set(
     version: str,
     required: set[tuple[str, str, str]] | None = None,
 ) -> list[tuple[Path, str, str, str, str]]:
-    required_keys = required if required is not None else REQUIRED_FULL
+    required_keys = required if required is not None else REQUIRED_BINARY
     selected: dict[tuple[str, str, str], tuple[Path, str]] = {}
     errors: list[str] = []
     for path in sorted(dist_dir.glob(f"{product.PKG_NAME}-*")):
@@ -176,19 +165,10 @@ def create_inventory(
         if release_url:
             item["release_url"] = release_url.rstrip("/") + "/" + path.name
         artifacts.append(item)
-    if artifact_set == "binary":
-        build_commands = [
-            f"VERSION={version} COMMIT={commit} BUILD_DATE={build_date} make package-all",
-            (
-                f"VERSION={version} COMMIT={commit} BUILD_DATE={build_date} "
-                "make release-artifact-inventory RELEASE_ARTIFACT_SET=binary"
-            ),
-        ]
-    else:
-        build_commands = [
-            f"VERSION={version} COMMIT={commit} BUILD_DATE={build_date} make package-all package-docker-all",
-            f"VERSION={version} COMMIT={commit} BUILD_DATE={build_date} make release-artifact-inventory",
-        ]
+    build_commands = [
+        f"VERSION={version} COMMIT={commit} BUILD_DATE={build_date} make package-all",
+        f"VERSION={version} COMMIT={commit} BUILD_DATE={build_date} make release-artifact-inventory RELEASE_ARTIFACT_SET={artifact_set}",
+    ]
     inventory: dict[str, object] = {
         "schema": f"{product.PRODUCT_SLUG}.release-artifact-inventory/v1",
         "version": version,
@@ -212,7 +192,7 @@ def main() -> int:
         dest="artifact_set",
         choices=sorted(REQUIRED_SETS),
         default=os.environ.get("RELEASE_ARTIFACT_SET", "full"),
-        help="full = binary+docker (local handoff); binary = GitHub Actions self-hosted release",
+        help="Linux and Windows binaries (full is a compatibility alias for binary)",
     )
     parser.add_argument("--advisories-snapshot", action="store_true", help="require the engine advisory snapshot in every binary release package")
     parser.add_argument("--allowlist", type=Path, default=ROOT / "scripts/package_docs_allowlist.txt")

@@ -30,13 +30,11 @@ from decimal import Decimal
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from caller_token import generate_token, verifier
 from parallel_live_budget import Budget, read_usage  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
-# The gate always mints its own router caller: the default local token for a
-# developer run, or the value a CI job supplies through PARALLEL_LIVE_TOKEN so a
-# dedicated rotating token can be used without ever committing its hash.
-TOKEN = os.environ.get("PARALLEL_LIVE_TOKEN") or "rtr_metrum_parallel_gate_local_k1_localsecret"
+TOKEN = generate_token("rtr_metrum_parallel_gate_local_k1")
 MAX_OUTPUT = 256
 MARKERS = {"a": "GATE-A-7731", "b": "GATE-B-4192", "c": "GATE-C-6605"}
 RELEASE_CLIENT_CELLS = (
@@ -415,7 +413,6 @@ def router_config(temp: Path, openai_key: str | None, anthropic_key: str | None)
     if anthropic_key:
         providers["anthropic"] = {"base_url": "https://api.anthropic.com", "dialect": "anthropic", "api_key": "${ANTHROPIC_API_KEY}", "api_key_env": "ANTHROPIC_API_KEY"}
         targets.append({"provider": "anthropic", "model": "claude-haiku-4-5", "input_price_per_million_usd": 1, "output_price_per_million_usd": 5, "pricing_source": "https://platform.claude.com/docs/en/about-claude/pricing", "pricing_updated_at": "2026-11-02", "request_shape_support": {"supported_inbound_dialects": ["anthropic", "openai-chat", "openai-responses"], "validation_status": "passed"}, "tool_support": {"anthropic_messages": ["client_tools", "tool_choice"], "openai_chat": ["tools", "tool_choice"], "openai_responses": ["function", "tool_choice"]}})
-    from caller_token import verifier
     token_hash, token_id = verifier(TOKEN)
     config = {
         "server": {"listen": f"127.0.0.1:{port}", "identifiers": {"mode": "passthrough"}, "default_model_group": "gate", "cache": {"enabled": False}, "usage_db": {"enabled": True, "driver": "sqlite", "path": str(temp / "usage.sqlite"), "migration_policy": "auto-safe"}, "logging": {"path": str(temp / "requests.jsonl")}},
@@ -429,7 +426,7 @@ def router_config(temp: Path, openai_key: str | None, anthropic_key: str | None)
             "openai-responses-sdk": {"strategy": "static", "targets": [t for t in targets if t["provider"] == "openai-responses"]},
             "anthropic-messages-sdk": {"strategy": "static", "targets": [t for t in targets if t["provider"] == "anthropic"]},
         },
-        "callers": [{"id": "live-gate", "token_hash": token_hash, "token_id": token_id, "allow": ["gate", "gate-chat-to-messages", "gate-messages-to-chat", "openai-chat-sdk", "openai-responses-sdk", "anthropic-messages-sdk"], "rate": {"rpm": 60, "tpm": 400000, "concurrent": 2}, "quota": {"day": {"requests": 100, "tokens": 1000000}, "month": {"tokens": 5000000}}, "key": {"lifetime_tokens": 5000000}}],
+        "callers": [{"id": "live-gate", "token_hash": token_hash, "token_id": token_id, "token_format_version": 2, "token_entropy_bits": 256, "allow": ["gate", "gate-chat-to-messages", "gate-messages-to-chat", "openai-chat-sdk", "openai-responses-sdk", "anthropic-messages-sdk"], "rate": {"rpm": 60, "tpm": 400000, "concurrent": 2}, "quota": {"day": {"requests": 100, "tokens": 1000000}, "month": {"tokens": 5000000}}, "key": {"lifetime_tokens": 5000000}}],
     }
     path = temp / "config.yaml"
     import yaml  # noqa: PLC0415 - optional dependency for this harness only
@@ -492,6 +489,8 @@ def main() -> int:
             binary = temp / "router"
             subprocess.run(["go", "build", "-o", str(binary), "./cmd/metrum-ai-router"], cwd=ROOT, check=True)
         config, port = router_config(temp, openai_key, anthropic_key)
+        subprocess.run(["go", "run", "./cmd/metrum-ai-routerctl", "config", "validate", "--config", str(config)],
+                       cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
         log = (temp / "router.log").open("w", encoding="utf-8")
         process = subprocess.Popen([str(binary), "-config", str(config)], cwd=temp, stdout=log, stderr=log)
         try:

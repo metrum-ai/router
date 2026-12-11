@@ -29,7 +29,7 @@ Call `/v1/models` with your router token and use one returned model-group ID. Se
 
 It returns only model groups allowed for the caller token. See [Available Models And Access](./getting-started/available-models) and [Concepts](./concepts).
 
-### How do I choose Docker Compose, binary, or Kubernetes?
+### How do I choose between binary and Kubernetes deployments?
 
 Use the matrix in [Installation](./installation/) and the topology guidance in [Enterprise Deployment Patterns](./operations/deployment-patterns).
 

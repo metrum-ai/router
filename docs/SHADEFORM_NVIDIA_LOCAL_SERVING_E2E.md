@@ -34,15 +34,10 @@ if not v:
 assert v, "SHADEFORM_API_KEY missing"
 print("SHADEFORM_API_KEY: present")'
 command -v k3sup kubectl helm jq curl
-test -r "${LICENSE_SIGNING_KEY_FILE:?LICENSE_SIGNING_KEY_FILE is required}"
 ```
 
 The router image must be pullable by the chosen node and have an immutable tag or
-digest. Keep the signed `license.json`, caller token, kubeconfig, runtime `env.json`,
-approved entitlement, and any registry credentials outside Git. The normal operator
-flow supplies `LICENSE_SIGNING_KEY_FILE` from the protected lifecycle intent; its
-private material MUST NOT enter Helm values, Kubernetes, the router image, or a
-generated safe summary.
+digest. Keep caller tokens, kubeconfig, runtime `env.json`, and registry credentials outside Git.
 
 A three-service model matrix needs **at least three schedulable NVIDIA GPUs**:
 one GPU-requesting vLLM Deployment per model. Confirm this before downloading any
@@ -152,7 +147,7 @@ a Helm chart for the router. Its `config.yaml` supplies only `*.svc.cluster.loca
 provider URLs and one static local target for each model group.
 
 ```bash
-# Create the caller file locally. The wrapper issues the license, creates the
+# Create the caller file locally. The wrapper creates the
 # namespace, atomically replaces the runtime Secret, and runs Helm.
 # Adjust --allow to the live model groups (local-tiny/... or local-qwen38/...).
 metrum-ai-routerctl callers generate \

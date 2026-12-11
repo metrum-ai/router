@@ -4,12 +4,10 @@ Use this runbook for production issues reported by users or monitoring.
 
 ## Deployment Shape
 
-First identify the deployment under test: standalone binary, Docker Compose,
-or generic Kubernetes. Use only the procedure for that deployment and its
+First identify the deployment under test: standalone binary or generic Kubernetes. Use only the procedure for that deployment and its
 currently authenticated operator session.
 
-Docker Compose remains a supported self-hosted option documented in [Docker
-deployment](DOCKER_DEPLOYMENT.md). Keep all hosts, namespaces, protected
+Keep all hosts, namespaces, protected
 profile references, credentials, and live evidence deployment-owned and
 outside this public tree.
 
@@ -91,20 +89,8 @@ kubectl logs deploy/router -n <namespace> --tail=200
 ```
 
 Release and configuration changes follow the deployment owner's approved
-change process for the binary, Compose, or Kubernetes install under test.
-See [Deployment](DEPLOYMENT.md) and [Docker deployment](DOCKER_DEPLOYMENT.md).
-
-For self-hosted Compose installs, inspect the operator host with the deployment
-owner's SSH identity and path—never commit private IPs, key paths, or production
-hostnames into this runbook:
-
-```bash
-# Compose example on the operator host (paths are deployment-owned):
-# ssh -i <operator-ssh-key> <user>@<operator-host> \
-#   'cd /opt/smart-llmrouter/compose && sudo docker compose ps'
-```
-
-Self-hosted Compose package refreshes use `scripts/compose_package_upgrade.py` (`plan`, then `apply --remote`). A deliberate empty Compose Postgres usage store uses `scripts/compose_clean_cutover.py` (`plan`, then `apply --confirm-reset-usage reset-postgres-data --remote`). Do not invent a host unpacker or `docker compose down` with volumes. See `docs/DOCKER_DEPLOYMENT.md` and `docs/DATA_MIGRATIONS.md`.
+change process for the binary or Kubernetes install under test.
+See [Deployment](DEPLOYMENT.md).
 
 ## Request ID Investigation
 
@@ -339,7 +325,7 @@ When the workload is trusted and production-critical, raising TPM for that key c
 
 ### Traffic Shaping
 
-`429 traffic-shaped` is separate from `tpm-exceeded`, `rpm-exceeded`, `concurrency-exceeded`, and upstream `503 upstream-rate-limited`. Traffic shaping smooths how quickly one caller can start requests or reserve estimated input/output token capacity after auth, model allow-list checks, and token estimation, but before upstream calls. Request-start queueing happens before the active concurrency slot is acquired so queued requests do not occupy `concurrent`; hard `rpm`, `tpm`, `concurrent`, quota, lifetime-budget, and license checks still run and cannot be bypassed. It is disabled unless `server.traffic_shape.enabled` or a caller `traffic_shape.enabled` block is configured.
+`429 traffic-shaped` is separate from `tpm-exceeded`, `rpm-exceeded`, `concurrency-exceeded`, and upstream `503 upstream-rate-limited`. Traffic shaping smooths how quickly one caller can start requests or reserve estimated input/output token capacity after auth, model allow-list checks, and token estimation, but before upstream calls. Request-start queueing happens before the active concurrency slot is acquired so queued requests do not occupy `concurrent`; hard `rpm`, `tpm`, `concurrent`, quota and lifetime-budget checks still run and cannot be bypassed. It is disabled unless `server.traffic_shape.enabled` or a caller `traffic_shape.enabled` block is configured.
 
 Use the response `bucket`, `Retry-After`, and `X-Request-Id` first. Then inspect safe scalar usage fields: `traffic_shape_applied`, `traffic_shape_decision`, `traffic_shape_scope`, `traffic_shape_bucket`, `traffic_shape_retry_after_ms`, `traffic_shape_queue_wait_ms`, `traffic_shape_estimated_input_tokens`, `traffic_shape_reserved_output_tokens`, and `traffic_shape_total_reserved_tokens`.
 
@@ -385,7 +371,7 @@ event as an interrupted stream even though the caller already received HTTP
 and inspect the internal terminal status (`499` for cancellation, `502` for
 another committed interruption), selected attempt's cancellation, timeout,
 status, and byte counts. Caller cancellation should cancel the upstream
-context, release quota/license reservations, and should not create a fallback
+context, release quota reservations, and should not create a fallback
 transition; partially observed streamed tokens are not reconciled into those
 durable counters on the failed path. For Chat callers using
 `stream_options.include_usage: true`, verify that compatible targets receive
@@ -393,12 +379,6 @@ the field and return a final usage event—the router forwards but does not
 synthesize a missing caller-visible usage chunk.
 
 For `routing-policy-error`, inspect the external policy outcome, duration, timeout, response class, and selected candidate index. `mode: shadow` records recommendations without changing the served target, `mode: enforce` applies valid recommendations, and `mode: baseline` skips the policy call. User code never runs inside the router process. Roll back policy influence with `baseline`; do not weaken target eligibility or caller model-group access to work around policy failures.
-
-## License Errors
-
-Runtime licensing was removed in 3.0.0. The router no longer emits `license-*` error codes. `server.license` is rejected at startup in 4.0.0; remove the block. Existing `license.json` files are inert and need no migration.
-
-Runtime licensing was removed in 3.0.0. Do not triage `license-*` errors as a current product path. A leftover `server.license` block fails startup until it is removed.
 
 Provider rate limits are recorded as `upstream_rate_limited` and return `503 upstream-rate-limited` only after eligible fallbacks are exhausted. When adaptive backoff is configured, the next requests can skip that provider/model/target and either route around it or return `503 upstream-capacity-throttled` if no alternative is available. Do not paste raw provider error bodies, account IDs, API keys, router tokens, token hashes, prompts, images, or tool outputs into incident notes.
 
@@ -522,13 +502,7 @@ ORDER BY events DESC;
 
 ## Logs
 
-Recent router logs on a Compose operator host (replace identity and path with
-deployment-owned values):
-
-```bash
-# ssh -i <operator-ssh-key> <user>@<operator-host> \
-#   'cd /opt/smart-llmrouter/compose && sudo docker compose logs --tail=200 router'
-```
+Read recent logs from the service manager on the router host.
 
 Prefer DB traces for request-level details because logs should remain sanitized and compact.
 

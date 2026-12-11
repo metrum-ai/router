@@ -165,7 +165,7 @@ The checked-in demo has two deliberately controlled jobs: short arithmetic and
 long synthetic code-review context. The mock `cheap` target passes short jobs
 only; `strong` passes both. Mock verifier outcomes and synthetic embeddings make
 the example deterministic. LightGBM training, bundle loading, LRP HTTP inference,
-the normal licensed router binary and relational decision telemetry are real.
+the normal router binary and relational decision telemetry are real.
 
 ```bash
 uv sync --project services/learned-routing-policy --locked
@@ -443,7 +443,7 @@ the tested 512-token one-thread feature latency might fit within 500 ms, but
 that does not establish service/router performance on your workload or hardware.
 
 The current router egress rules require same-network-namespace loopback for a
-private LRP sidecar: use one Kubernetes pod or explicit Compose network sharing.
+private LRP sidecar: use one Kubernetes pod.
 A separate private Docker/Kubernetes Service on port 18093 is rejected, even if
 allowlisted. Nonlocal endpoints must meet the router's public-address/default-port
 rules. Use HTTPS for nonlocal trusted infrastructure.

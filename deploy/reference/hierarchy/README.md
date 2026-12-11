@@ -27,11 +27,10 @@ loop protection, per-hop usage stores and edge-local response caching.
 
 | Path | Purpose |
 |---|---|
-| `docker-compose.yml` | edge router, datacenter router, PostgreSQL (one instance, one database per hop), usage migrations, demo frontier |
 | `config/edge.yaml` | edge tier: caller auth, cache, hop limits, handoff to the DC router |
 | `config/dc.yaml` | datacenter tier: accepts the edge router token, frontier targets, hop limits |
 | `env.example` | every value the stack needs, including the two router tokens and the identifier key |
-| `verify.sh` | one-command verification against compose (`--compose`) or local binaries (`--local`) |
+| `verify.sh` | one-command verification against local binaries (`--local`) |
 | `demo-frontier/echo.py` | loopback OpenAI-Chat fixture used only for the credential-free demo |
 
 ## Run it
@@ -46,63 +45,6 @@ bash verify.sh --local
 It builds the shipped binaries, generates three deployment tokens, applies the
 reviewed usage migration gate to both throwaway SQLite stores, starts both tiers
 and the demo frontier on loopback, and runs every check below.
-
-### Compose deployment
-
-```sh
-cd deploy/reference/hierarchy
-cp env.example .env
-
-# 1. Identifier key (the transformer needs 64 bytes) and the Postgres password.
-printf 'ROUTER_ID_TRANSFORM_KEY=%s\n' "$(openssl rand -hex 64)"
-printf 'POSTGRES_PASSWORD=%s\n' "$(openssl rand -base64 24)"
-
-# 2. Three deployment tokens. Each writes a raw token file; only the hash goes
-#    into .env. Never commit either.
-for slug in app edge-to-dc dc-to-edge; do
-  ../../bin/metrum-ai-routerctl callers generate --owner-user ops --project edge-prod \
-    --env prod --key "$slug" --allow edge-default --allow dc-frontier \
-    --allow edge-loop-demo --allow loop-demo --token-out "./secrets/$slug.token"
-  ../../bin/metrum-ai-routerctl callers hash --token-file "./secrets/$slug.token"
-done
-```
-
-Paste the `token_hash` and `token_id` from the second command into the matching
-`EDGE_CALLER_*`, `EDGE_LOOPBACK_*` and `DC_CALLER_*` pairs in `.env`
-(`dc-to-edge` is the edge's loopback caller, `edge-to-dc` is the datacenter's
-caller, `app` is the application caller). Set `DC_ROUTER_TOKEN` and
-`DC_LOOPBACK_TOKEN` to the raw `edge-to-dc` and `dc-to-edge` token values.
-
-```sh
-# 3. Start Postgres, then complete the reviewed migration gate for both hops.
-docker compose --env-file .env up -d postgres
-for env in EDGE_USAGE_DSN DC_USAGE_DSN; do
-  docker compose --env-file .env run --rm --no-deps \
-    --entrypoint /app/bin/metrum-ai-router-migrate migrate \
-    --action=apply --driver=postgres --dsn-env="$env" --scope=usage
-  docker compose --env-file .env run --rm --no-deps \
-    --entrypoint /app/bin/metrum-ai-router-migrate migrate \
-    --action=resume --job=historical-usage-validation-v1 --checkpoint-ordinal=0 \
-    --driver=postgres --dsn-env="$env" --scope=usage
-  docker compose --env-file .env run --rm --no-deps \
-    --entrypoint /app/bin/metrum-ai-router-migrate migrate \
-    --action=verify-serving --driver=postgres --dsn-env="$env" --scope=usage
-done
-
-# 4. Start both tiers and verify.
-docker compose --env-file .env up -d
-ACCESS_TOKEN="$(cat ./secrets/app.token)" bash verify.sh --compose
-```
-
-The routers use `migration_policy: deployment-job`, so they refuse to serve
-while the gate is pending. That is the intended production posture: a router
-that has not passed the reviewed migration gate fails closed.
-
-By default the datacenter tier sends to the `frontier-echo` demo service, which
-returns fixed OpenAI-Chat responses and records the headers it received, so the
-stack needs no provider credentials. Point it at a real frontier API or a
-self-hosted vLLM endpoint by setting `FRONTIER_BASE_URL`, `FRONTIER_API_KEY` and
-`FRONTIER_MODEL` in `.env`; no config change is needed.
 
 `verify.sh` checks:
 
@@ -192,8 +134,7 @@ the host.
 
 The local hierarchy verification script exercises a compact request, an
 over-budget request, CPU failure and CPU timeout through both router handlers.
-The CPU service itself is started by the Compose reference and requires an
-operator host with a container runtime.
+Provision the CPU model service separately.
 
 The 2026-11-16 case study ran 60 synthetic invoice/receipt classifications
 through the same `agent-small` group, using native vLLM
@@ -229,9 +170,7 @@ archived by the run operator.
 
 `bash verify.sh --local` passed all checks on a dedicated node (hop-header
 hygiene, loop 508, edge cache hit, both hops' usage rows, env/config drift
-check). The compose path uses the same configs and the same script; it was not
-exercised in the measurement window because the run used one process per tier
-directly.
+check). The run used one process per tier.
 
 ### Edge-tier run (Strix Halo)
 

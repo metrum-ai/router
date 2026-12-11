@@ -14,7 +14,6 @@ PYTHON ?= python3
 # cmd/, internal/, or go.mod. Packages ship canonical metrum-ai-router* binaries
 # only.
 PACKAGE_BINARIES := metrum-ai-router metrum-ai-router-token-gen metrum-ai-router-usage-report metrum-ai-router-migrate metrum-ai-routerctl
-DOCKER_RUNTIME_BINARIES := metrum-ai-router metrum-ai-router-token-gen metrum-ai-router-usage-report metrum-ai-router-migrate metrum-ai-routerctl
 
 
 # Inspect coding evaluations are deliberately opt-in: they call a live endpoint
@@ -60,14 +59,6 @@ export EVAL_MODEL EVAL_BASE_URL EVAL_API EVAL_LIMIT EVAL_CONCURRENCY EVAL_TIMEOU
 # analysis does not execute the repository's full test suite.
 .DEFAULT_GOAL := build-package-binaries
 
-# Tenant discovery/network-policy helpers (not staging delivery).
-DOCKER ?= docker
-
-DOCKER_BUILDX ?= $(DOCKER) buildx
-DOCKER_PLATFORM ?= linux/$(GOARCH)
-# Local image tag for Docker builds, Compose and offline exports.
-IMAGE_NAME ?= metrum-ai-router
-IMAGE_TAG ?= $(VERSION)-$(GOOS)-$(GOARCH)
 DOCS_SITE_DIR ?= docs-site
 DOCS_EMBED_DIR ?= internal/router/docsdist
 PACKAGE_DOC_ALLOWLIST ?= scripts/package_docs_allowlist.txt
@@ -95,7 +86,7 @@ EKS_MFA_KEYCHAIN_SERVICE ?=
 EKS_MFA_KEYCHAIN_ACCOUNT ?= smartrouter
 EKS_SESSION_DURATION ?= 3600
 COPYFILE_DISABLE ?= 1
-export VERSION COMMIT BUILD_DATE SOURCE_DATE_EPOCH DIST_DIR PKG_NAME GOOS GOARCH IMAGE_NAME IMAGE_TAG PYTHON AWS_REGION EKS_CLUSTER K8S_NAMESPACE KUSTOMIZE_OVERLAY ENVIRONMENT EKS_AWS_PROFILE EKS_ACCOUNT_ID EKS_REGION EKS_NAMESPACE EKS_LINKERD_NAMESPACE EKS_INGRESS_NAMESPACE EKS_INGRESS_SERVICE_ACCOUNT EKS_INGRESS_DEPLOYMENT EKS_LINKERD_TRUST_DOMAIN EKS_ECR_REPOSITORY EKS_DISCOVERY_OUTPUT EKS_LINKERD_POLICY_OUTPUT EKS_INGRESS_NETWORK_POLICY_OUTPUT EKS_POLICY_AWS_PROFILE EKS_POLICY_KUBECONFIG EKS_POLICY_CONTEXT EKS_POLICY_APPLY_CONFIRM EKS_ADMIN_PROFILE EKS_SOURCE_USER EKS_MFA_SERIAL EKS_MFA_KEYCHAIN_SERVICE EKS_MFA_KEYCHAIN_ACCOUNT EKS_SESSION_DURATION
+export VERSION COMMIT BUILD_DATE SOURCE_DATE_EPOCH DIST_DIR PKG_NAME GOOS GOARCH PYTHON AWS_REGION EKS_CLUSTER K8S_NAMESPACE KUSTOMIZE_OVERLAY ENVIRONMENT EKS_AWS_PROFILE EKS_ACCOUNT_ID EKS_REGION EKS_NAMESPACE EKS_LINKERD_NAMESPACE EKS_INGRESS_NAMESPACE EKS_INGRESS_SERVICE_ACCOUNT EKS_INGRESS_DEPLOYMENT EKS_LINKERD_TRUST_DOMAIN EKS_ECR_REPOSITORY EKS_DISCOVERY_OUTPUT EKS_LINKERD_POLICY_OUTPUT EKS_INGRESS_NETWORK_POLICY_OUTPUT EKS_POLICY_AWS_PROFILE EKS_POLICY_KUBECONFIG EKS_POLICY_CONTEXT EKS_POLICY_APPLY_CONFIRM EKS_ADMIN_PROFILE EKS_SOURCE_USER EKS_MFA_SERIAL EKS_MFA_KEYCHAIN_SERVICE EKS_MFA_KEYCHAIN_ACCOUNT EKS_SESSION_DURATION
 export COPYFILE_DISABLE
 TAR_ENV := COPYFILE_DISABLE=1
 
@@ -108,7 +99,7 @@ LOCAL_ROUTER_BASE_URL ?= http://$(subst 0.0.0.0,127.0.0.1,$(LOCAL_ROUTER_LISTEN)
 LOCAL_ROUTER_GROUP ?= big-coder
 LOCAL_ROUTER_MODEL_IDENTITY ?= requested_group
 
-.PHONY: help test test-fast test-full secret-contract capability-smoke-contracts test-k8s-nvidia-local-serving test-k8s-amd-instinct-local-serving test-migration-operational-postgres test-migration-data-jobs-postgres test-migration-data-job-ownership-postgres test-reasoning-telemetry-postgres test-usage-schema-postgres-indexes capability-smoke capability-smoke-unit capability-smoke-live api-compat-bootstrap api-compat-bootstrap-go-provision api-compat-mock api-compat-mock-offline api-compat-ts api-compat-live harbor-local harbor-local-offline harbor-adapter-test outcome-calibrated-demo outcome-calibrated-synthetic-demo adaptive-signal-policy-demo openjev-routing-demo d3-policy-test d3-policy-e2e secret-check validate-build-metadata validate-release-clean release-validation-matrix release-artifact-inventory release-security-evidence launch-operational-readiness release-notes-from-git docs-diag-schema docs-diag-schema-check docs-qa docs-build docs-dev docs-clean admin-build admin-e2e build build-go-only build-package-binaries build-all package package-one package-one-no-docs package-all docker-image docker-image-no-docs package-docker package-docker-one package-docker-one-no-docs package-docker-all dist-backup package-dist-backup compose-security-check eks-session-bootstrap eks-session-recovery-status eks-identity-check eks-discovery-validate eks-discover eks-render-ingress-network-policy eks-validate-tenant-network-policies eks-apply-tenant-network-policies e2e-live-c e2e-live-full e2e-compose-live e2e-mock eval-humaneval eval-bigcodebench eval-report eval-ci-smoke eval-ci-full livecodebench-contract-test livecodebench-target-test livecodebench-validate livecodebench-run proof-routing sse-capture local-router local-router-setup local-router-configure-pi local-router-pi-smoke clean
+.PHONY: help test test-fast test-full secret-contract capability-smoke-contracts test-k8s-nvidia-local-serving test-k8s-amd-instinct-local-serving test-migration-operational-postgres test-migration-data-jobs-postgres test-migration-data-job-ownership-postgres test-reasoning-telemetry-postgres test-usage-schema-postgres-indexes capability-smoke capability-smoke-unit capability-smoke-live api-compat-bootstrap api-compat-bootstrap-go-provision api-compat-mock api-compat-mock-offline api-compat-ts api-compat-live harbor-local harbor-local-offline harbor-adapter-test outcome-calibrated-demo outcome-calibrated-synthetic-demo adaptive-signal-policy-demo openjev-routing-demo d3-policy-test d3-policy-e2e secret-check validate-build-metadata validate-release-clean release-validation-matrix release-artifact-inventory release-security-evidence launch-operational-readiness release-notes-from-git docs-diag-schema docs-diag-schema-check docs-qa docs-build docs-dev docs-clean admin-build admin-e2e build build-go-only build-package-binaries build-all package package-one package-one-no-docs package-all dist-backup package-dist-backup eks-session-bootstrap eks-session-recovery-status eks-identity-check eks-discovery-validate eks-discover eks-render-ingress-network-policy eks-validate-tenant-network-policies eks-apply-tenant-network-policies e2e-live-c e2e-live-full e2e-mock eval-humaneval eval-bigcodebench eval-report eval-ci-smoke eval-ci-full livecodebench-contract-test livecodebench-target-test livecodebench-validate livecodebench-run proof-routing sse-capture local-router local-router-setup local-router-configure-pi local-router-pi-smoke clean
 
 help:
 	@echo "Metrum AI Router make targets."
@@ -121,7 +112,6 @@ help:
 	@echo "  proof-routing          same-group different-upstream dynamic_score proof"
 	@echo "  harbor-adapter-test    offline Harbor agent-adapter contracts (AGENT-01..06)"
 	@echo "  compat-live            guarded live API compatibility subset (opt-in)"
-	@echo "  package-docker         build customer Docker packages"
 	@echo "  docs-build             build embedded public docs"
 	@echo "  sse-capture            generate synthetic SSE fixtures and replay goldens"
 
@@ -339,30 +329,14 @@ capability-smoke-unit: capability-smoke-contracts
 capability-smoke-live:
 	@$(PYTHON) scripts/provider_capability_smoke.py live
 
-# Edge bundle (#432): renders a real deployment, installs it in native mode
-# against CPU mock upstreams, runs the demo (local-first, escalation, budget hit,
-# spend report) and exercises upgrade-plan/uninstall. No accelerator, no
-# container runtime, and no network beyond the module cache.
-.PHONY: test-edge-bundle
-test-edge-bundle:
-	bash -n deploy/edge/install.sh deploy/edge/demo.sh deploy/edge/upgrade.sh deploy/edge/uninstall.sh
-	uv run --with pyyaml python deploy/edge/test/install_e2e.py
-
-# Gate for deploy/reference/<vendor>-<tier>: one file set per tier, official
-# upstream images pinned by digest, README sections, and a config that the
-# router's own loader accepts. No hardware and no registry access.
 .PHONY: test-reference-configs
-# A reference tier is a directory that ships an images.lock; anything else under
-# deploy/reference/ (a matrix, an experiment) is outside the contract.
-REFERENCE_TIERS := $(patsubst deploy/reference/%/,%,$(dir $(wildcard deploy/reference/*/images.lock)))
+REFERENCE_TIERS := $(patsubst deploy/reference/%/,%,$(dir $(wildcard deploy/reference/*/config.yaml)))
 # A bcrypt hash is required by the admin-auth block; the value never leaves CI.
 REFERENCE_CONFIG_ENV := REFERENCE_ADMIN_PASSWORD_HASH='$$2b$$12$$o8v1ntt3UOcyHUoCRKF4.eYHga/4SHaiGlOTrw8YEcp97knODcP/m' \
 	LOCAL_VLLM_API_KEY=reference-config-check \
 	ROUTER_ID_TRANSFORM_KEY=00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
 
 test-reference-configs:
-	uv run --with pyyaml python scripts/check_reference_configs.py
-	uv run --with pyyaml python -m unittest scripts/check_reference_configs_test.py -q
 	@tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
 	go build -buildvcs=false -ldflags "$(BUILD_LDFLAGS)" -o "$$tmp/routerctl" ./cmd/metrum-ai-routerctl || exit 1; \
 	for tier in $(REFERENCE_TIERS); do \
@@ -490,11 +464,11 @@ ci-python: secret-contract capability-smoke-contracts
 	$(PYTHON) benchmarks/overhead/decision_smoke.py
 	python3 scripts/router_test_time_guard_test.py
 	uv run --with pyyaml python scripts/check_admin_plane_manifests_test.py
-	$(MAKE) test-edge-bundle
 	uv run --with pyyaml python scripts/tenant_provisioner_rbac_test.py
 	$(PYTHON) scripts/compat_results_test.py
 	$(PYTHON) scripts/tool_compat_matrix_test.py
 	$(PYTHON) scripts/tool_compat_live_matrix_test.py
+	$(PYTHON) scripts/caller_token_test.py
 	$(PYTHON) scripts/parallel_tool_live_client_test.py
 	uv run --project tests/api_compat --locked python scripts/parallel_tool_live_router_test.py
 	$(PYTHON) scripts/ci_changes_test.py
@@ -725,16 +699,12 @@ secret-check: secret-contract
 
 	python3 scripts/launch_operational_readiness_test.py
 	python3 scripts/validate_package_contents_test.py
-	python3 scripts/check_compose_security_test.py
 	python3 scripts/make_release_zip_test.py
 	python3 scripts/sign_windows_exes_test.py
 	python3 scripts/release_artifact_inventory_test.py
 	python3 scripts/validate_release_clean_test.py
-	python3 scripts/compose_package_upgrade_test.py
-	python3 scripts/compose_clean_cutover_test.py
 	python3 scripts/backup_dist_restic.py --self-test
 
-	python3 scripts/validate_docker_context.py
 	python3 scripts/harness_security_test.py
 	python3 scripts/makefile_security_test.py
 	python3 scripts/api_compat_live_test.py
@@ -794,6 +764,7 @@ docs-origin-test:
 	python3 scripts/check_docs_origin_test.py
 
 docs-qa: docs-diag-schema-check docs-brand-policy-test docs-origin-test
+	python3 scripts/check_retired_runtime_policy.py
 	python3 scripts/check_docs_eligibility_errors_test.py
 	python3 scripts/check_docs_eligibility_errors.py
 	go run ./cmd/metrum-ai-routerctl config validate --config examples/fine-tune-qwen3p8-27b/config.qwen3p8-ft.example.yaml
@@ -823,7 +794,8 @@ admin-build:
 	npm ci --prefix internal/router/admindist/web
 	npm run build --prefix internal/router/admindist/web
 
-admin-e2e: admin-build
+.PHONY: admin-ui-e2e
+admin-ui-e2e: admin-build
 	npx --prefix internal/router/admindist/web playwright install chromium
 	npm run e2e --prefix internal/router/admindist/web
 
@@ -914,64 +886,15 @@ package-all: validate-release-clean docs-build admin-build capability-smoke-unit
 	RELEASE_CLEAN_VALIDATED=1 GOOS=windows GOARCH=amd64 $(MAKE) package-one-no-docs
 	RELEASE_CLEAN_VALIDATED=1 GOOS=windows GOARCH=arm64 $(MAKE) package-one-no-docs
 
-docker-image: docs-build admin-build capability-smoke-unit docker-image-no-docs
-
-docker-image-no-docs: capability-smoke-unit
-	$(MAKE) validate-build-metadata
-	$(DOCKER_BUILDX) build --platform "$(DOCKER_PLATFORM)" --load --build-arg "VERSION=$${VERSION}" --build-arg "COMMIT=$${COMMIT}" --build-arg "BUILD_DATE=$${BUILD_DATE}" -t "$${IMAGE_NAME}:$${IMAGE_TAG}" .
-
-package-docker: package-docker-all
-
-package-docker-one: validate-release-clean docs-build admin-build capability-smoke-unit
-	RELEASE_CLEAN_VALIDATED=1 $(MAKE) package-docker-one-no-docs
-
-package-docker-one-no-docs: capability-smoke-unit
-	@if [ "$${RELEASE_CLEAN_VALIDATED}" != "1" ]; then $(MAKE) validate-release-clean; fi
-	$(MAKE) validate-build-metadata
-	docker_pkg_dir="$${DIST_DIR}/docker/$${PKG_NAME}-$${VERSION}-docker-$${GOOS}-$${GOARCH}"; \
-	rm -rf "$${docker_pkg_dir}"; \
-	mkdir -p "$${docker_pkg_dir}/images" "$${docker_pkg_dir}/compose" "$${docker_pkg_dir}/config" "$${docker_pkg_dir}/docs"
-	GOOS="$${GOOS}" GOARCH="$${GOARCH}" DOCKER_PLATFORM="linux/$${GOARCH}" IMAGE_TAG="$${VERSION}-$${GOOS}-$${GOARCH}" $(MAKE) docker-image-no-docs
-	docker_pkg_dir="$${DIST_DIR}/docker/$${PKG_NAME}-$${VERSION}-docker-$${GOOS}-$${GOARCH}"; \
-	$(DOCKER) save "$${IMAGE_NAME}:$${VERSION}-$${GOOS}-$${GOARCH}" -o "$${docker_pkg_dir}/images/$${IMAGE_NAME}-$${VERSION}-$${GOOS}-$${GOARCH}.tar"; \
-	cp deploy/docker-compose.yml "$${docker_pkg_dir}/compose/docker-compose.yml"; \
-	cp deploy/docker-compose.postgres-localhost.yml "$${docker_pkg_dir}/compose/docker-compose.postgres-localhost.yml"; \
-	cp deploy/Caddyfile.compose "$${docker_pkg_dir}/compose/Caddyfile.compose"; \
-	cp deploy/compose.env.example "$${docker_pkg_dir}/compose/.env.example"; \
-	sed "s/^METRUM_AI_ROUTER_VERSION=.*/METRUM_AI_ROUTER_VERSION=$${VERSION}-$${GOOS}-$${GOARCH}/" deploy/compose.env.example > "$${docker_pkg_dir}/compose/.env"; \
-	cp config.example.yaml "$${docker_pkg_dir}/config/config.example.yaml"; \
-	cp config.minimal.example.yaml "$${docker_pkg_dir}/config/config.dev.example.yaml"; \
-	cp env.example.json "$${docker_pkg_dir}/config/env.example.json"; \
-	for legal in LICENSE NOTICE THIRD_PARTY_NOTICES.md MODEL_LICENSES.md; do \
-		cp "$$legal" "$${docker_pkg_dir}/$$legal"; \
-	done; \
-	while IFS= read -r doc; do \
-		case "$$doc" in ""|\#*) continue ;; esac; \
-		cp "$$doc" "$${DIST_DIR}/docker/$${PKG_NAME}-$${VERSION}-docker-$${GOOS}-$${GOARCH}/docs/$$(basename "$$doc")"; \
-	done < "$(PACKAGE_DOC_ALLOWLIST)"
-	find "$${DIST_DIR}/docker/$${PKG_NAME}-$${VERSION}-docker-$${GOOS}-$${GOARCH}" -type d -exec chmod 0755 {} \;
-	find "$${DIST_DIR}/docker/$${PKG_NAME}-$${VERSION}-docker-$${GOOS}-$${GOARCH}" -type f -exec chmod 0644 {} \;
-	$(TAR_ENV) tar --sort=name --mtime="@$${SOURCE_DATE_EPOCH}" --owner=0 --group=0 --numeric-owner -C "$${DIST_DIR}/docker" -czf "$${DIST_DIR}/$${PKG_NAME}-$${VERSION}-docker-$${GOOS}-$${GOARCH}.tar.gz" "$${PKG_NAME}-$${VERSION}-docker-$${GOOS}-$${GOARCH}"
-	python3 scripts/validate_package_contents.py --allowlist "$(PACKAGE_DOC_ALLOWLIST)" "$${DIST_DIR}/$${PKG_NAME}-$${VERSION}-docker-$${GOOS}-$${GOARCH}.tar.gz"
-
-package-docker-all: validate-release-clean docs-build admin-build capability-smoke-unit
-	RELEASE_CLEAN_VALIDATED=1 GOOS=linux GOARCH=amd64 $(MAKE) package-docker-one-no-docs
-	RELEASE_CLEAN_VALIDATED=1 GOOS=linux GOARCH=arm64 $(MAKE) package-docker-one-no-docs
-
 # Back up one complete release set from DIST_DIR to the Metrum CTO restic
 # repository using stable snapshot basenames (version stays in local filenames
 # and restic tags). Requires BACKUP_USER, BACKUP_PASS, and RESTIC_PASSWORD from
 # ignored env.json (or the process environment). Never prints those values.
-# Includes binary packages and the shared customer Docker packages;
-# customer license files stay out of packages and out of this backup.
 dist-backup:
 	$(PYTHON) scripts/backup_dist_restic.py --dist-dir "$${DIST_DIR}" --env-json env.json --version "$${VERSION}"
 
-# Build both package families, then restic-backup the release tarballs.
-package-dist-backup: package-all package-docker-all dist-backup
-
-compose-security-check:
-	bash scripts/check_compose_security.sh
+# Build the binary packages, then restic-backup the release tarballs.
+package-dist-backup: package-all dist-backup
 
 eks-session-bootstrap:
 	@test -n "$$EKS_CLEANUP_RECORD" || (echo "EKS_CLEANUP_RECORD is required" >&2; exit 2)
@@ -1042,9 +965,6 @@ e2e-live-c: build
 e2e-live-full: build
 	bash scripts/live_full_e2e.sh
 
-e2e-compose-live:
-	bash scripts/compose_live_e2e.sh
-
 .PHONY: lrp-test lrp-synthetic-demo lrp-e2e lrp-routing-benchmark-harness-test
 LRP_PROJECT := services/learned-routing-policy
 LRP_DEMO_DIR ?= /var/tmp/metrum-lrp-synthetic-demo
@@ -1086,3 +1006,20 @@ clean:
 	rm -rf router router-token router-token-gen router-usage-report examples/cli-e2e-c/cli-e2e "$${DIST_DIR}"
 	rm -rf "$(DOCS_SITE_DIR)/build" "$(DOCS_SITE_DIR)/.docusaurus"
 	find "$(DOCS_EMBED_DIR)" -mindepth 1 ! -name .keep -exec rm -rf {} +
+
+.PHONY: admin-test-server admin-e2e admin-test-binaries
+ADMIN_TEST_BIN ?= $(CURDIR)/tmp/admin-control/bin
+admin-test-binaries:
+	@mkdir -p "$(ADMIN_TEST_BIN)"
+	@go build -buildvcs=false -ldflags "$(BUILD_LDFLAGS)" -o "$(ADMIN_TEST_BIN)/" ./cmd/metrum-ai-router ./cmd/metrum-ai-routerctl ./cmd/metrum-ai-router-migrate
+
+admin-test-server: admin-test-binaries
+	@$(PYTHON) e2e/admin-control/server.py --bindir "$(ADMIN_TEST_BIN)" $(if $(filter 1,$(FULL)),--full)
+
+admin-e2e: admin-test-binaries
+	@ADMIN_E2E_INVENTORY="$(ADMIN_TEST_BIN)/inventory.json" go test ./internal/router -run '^TestAdminE2EInventory$$' -count=1
+	@$(PYTHON) e2e/admin-control/suite.py --bindir "$(ADMIN_TEST_BIN)" $(if $(filter 1,$(FULL)),--full)
+
+.PHONY: admin-test-server-stop
+admin-test-server-stop:
+	@$(PYTHON) e2e/admin-control/server.py --bindir "$(ADMIN_TEST_BIN)" --stop

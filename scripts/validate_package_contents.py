@@ -7,7 +7,6 @@
 from __future__ import annotations
 
 import argparse
-import io
 import json
 import re
 import sys
@@ -31,42 +30,9 @@ BINARY_PACKAGE_FILES = _PACKAGE_BINARY_PATHS | {
     "THIRD_PARTY_NOTICES.md",
     "MODEL_LICENSES.md",
 }
-DOCKER_PACKAGE_FILES = {
-    "compose/docker-compose.yml",
-    "compose/docker-compose.postgres-localhost.yml",
-    "compose/Caddyfile.compose",
-    "compose/.env.example",
-    "compose/.env",
-    "config/config.example.yaml",
-    "config/config.dev.example.yaml",
-    "config/env.example.json",
-    "LICENSE",
-    "NOTICE",
-    "THIRD_PARTY_NOTICES.md",
-    "MODEL_LICENSES.md",
-}
 PACKAGE_BINARIES = set(_PACKAGE_BINARY_PATHS)
-DOCKER_RUNTIME_BINARIES = {f"/app/bin/{name}" for name in product.PACKAGE_RUNTIME_BINARIES}
 EXPECTED_ELF_MACHINE = {"amd64": 62, "arm64": 183}
 EXPECTED_PE_MACHINE = {"amd64": 0x8664, "arm64": 0xAA64}
-DOCKER_IMAGE_RE = re.compile(
-    rf"^images/{re.escape(product.IMAGE_NAME)}-.+-linux-(amd64|arm64)\.tar$"
-)
-FORBIDDEN_IMAGE_PATH_RE = re.compile(
-    r"^/?(?:"
-    r"src/|"
-    r"app/(?:docs/|docs-site/|internal/|cmd/|go\.mod|go\.sum|env\.json|config\.production\.yaml|ROUTER_TOKEN[^/]*\.txt|license\.json)|"
-    r"docs/|"
-    r"docs-site/|"
-    r".*\.go$|"
-    r".*\.map|"
-    r".*\.log|"
-    r".*\.jsonl|"
-    r".*\.sqlite3?|"
-    r".*\.db"
-    r")"
-)
-
 # Packaged artifacts must never include Go source or repo layout for CLIs.
 FORBIDDEN_SOURCE_PATH_RE = re.compile(
     r"(^|/)"
@@ -87,9 +53,6 @@ FORBIDDEN_NAME_RE = re.compile(
     r"config\.production\.yaml|"
     r"env\.json|"
     r"ROUTER_TOKENS?[^/]*\.txt|"
-    r"license\.json|"
-    r".*license-state.*\.json|"
-    r".*license-private.*\.json|"
     r".*signing.*\.(?:json|key)|"
     r".*private-key.*\.pem|"
     r".*\.sqlite3?|"
@@ -113,7 +76,6 @@ FORBIDDEN_TEXT_PATTERNS = [
         ),
     ),
     ("private AWS account", re.compile(r"\b121701826775\b")),
-    ("stale Metrum-issued license wording", re.compile(r"Metrum-issued")),
     ("private personal Caddy email default", re.compile(r"CADDY_EMAIL:chetan@metrum\.ai|chetan@metrum\.ai\}")),
     (
         "private SSH user or key path",
@@ -184,17 +146,11 @@ def is_windows_package(archive: Path) -> bool:
     return "-windows-" in archive.name and archive.suffix == ".zip"
 
 
-def is_docker_package(archive: Path) -> bool:
-    return "-docker-linux-" in archive.name
-
-
 def expected_package_files(archive: Path, allowed_docs: set[str], require_advisory_snapshot: bool = False) -> tuple[set[str], str | None]:
     docs = {f"docs/{doc}" for doc in allowed_docs}
     arch = expected_arch(archive)
-    if is_docker_package(archive):
-        return DOCKER_PACKAGE_FILES | docs, arch
     package_files = set(BINARY_PACKAGE_FILES)
-    if require_advisory_snapshot and not is_docker_package(archive):
+    if require_advisory_snapshot:
         package_files.add("bin/engine-advisories.json")
     if is_windows_package(archive):
         package_files.difference_update(_PACKAGE_BINARY_PATHS)
@@ -233,78 +189,6 @@ def validate_pe_arch(blob: bytes, arch: str) -> str | None:
     return None
 
 
-def validate_docker_image_tar(archive: Path, image_rel: str, blob: bytes, expected_arch: str) -> list[str]:
-    errors: list[str] = []
-    required = set(DOCKER_RUNTIME_BINARIES)
-    actual: set[str] = set()
-    try:
-        with tarfile.open(fileobj=io.BytesIO(blob), mode="r:*") as image:
-            image_members = {member.name: member for member in image.getmembers()}
-            layer_names: list[str] = []
-            config_names: list[str] = []
-            for image_member in image.getmembers():
-                if has_appledouble_component(image_member.name):
-                    errors.append(f"{archive}: {image_rel} contains AppleDouble metadata entry: {image_member.name}")
-                if image_member.name == "manifest.json" and image_member.isfile():
-                    manifest_file = image.extractfile(image_member)
-                    if manifest_file is not None:
-                        manifest = json.loads(manifest_file.read().decode("utf-8"))
-                        if isinstance(manifest, list):
-                            for item in manifest:
-                                layers = item.get("Layers") if isinstance(item, dict) else None
-                                if isinstance(layers, list):
-                                    layer_names.extend(layer for layer in layers if isinstance(layer, str))
-                                config_name = item.get("Config") if isinstance(item, dict) else None
-                                if isinstance(config_name, str):
-                                    config_names.append(config_name)
-                elif image_member.isfile() and (
-                    image_member.name == "layer.tar" or image_member.name.endswith("/layer.tar")
-                ):
-                    layer_names.append(image_member.name)
-
-            for config_name in dict.fromkeys(config_names):
-                config_member = image_members.get(config_name)
-                if config_member is None or not config_member.isfile():
-                    errors.append(f"{archive}: {image_rel} manifest references missing config {config_name}")
-                    continue
-                config_file = image.extractfile(config_member)
-                if config_file is None:
-                    continue
-                config = json.loads(config_file.read().decode("utf-8"))
-                actual_arch = config.get("architecture") if isinstance(config, dict) else None
-                actual_os = config.get("os") if isinstance(config, dict) else None
-                if actual_os != "linux" or actual_arch != expected_arch:
-                    errors.append(
-                        f"{archive}: {image_rel} image platform {actual_os}/{actual_arch} "
-                        f"does not match linux/{expected_arch}"
-                    )
-
-            for layer_name in dict.fromkeys(layer_names):
-                layer_member = image_members.get(layer_name)
-                if layer_member is None:
-                    errors.append(f"{archive}: {image_rel} manifest references missing layer {layer_name}")
-                    continue
-                layer_file = image.extractfile(layer_member)
-                if layer_file is None:
-                    continue
-                with tarfile.open(fileobj=io.BytesIO(layer_file.read()), mode="r:*") as layer:
-                    for layer_member in layer.getmembers():
-                        name = "/" + layer_member.name.lstrip("./")
-                        normalized_layer_name = name.lstrip("/")
-                        if has_appledouble_component(layer_member.name):
-                            errors.append(f"{archive}: {image_rel} layer contains AppleDouble metadata entry: {layer_member.name}")
-                        if FORBIDDEN_IMAGE_PATH_RE.search(normalized_layer_name):
-                            errors.append(f"{archive}: {image_rel} layer contains forbidden runtime/source path: {layer_member.name}")
-                        if name in required and layer_member.isfile():
-                            actual.add(name)
-    except (json.JSONDecodeError, tarfile.TarError, UnicodeDecodeError) as exc:
-        return [f"{archive}: {image_rel} is not a readable Docker image tar: {exc}"]
-
-    for path in sorted(required - actual):
-        errors.append(f"{archive}: {image_rel} is missing required image file {path}")
-    return errors
-
-
 def should_scan_text(member_name: str, size: int) -> bool:
     if size > TEXT_SCAN_LIMIT:
         return False
@@ -325,9 +209,10 @@ def decode_text(blob: bytes) -> str | None:
 
 def validate_archive(archive: Path, allowed_docs: set[str], require_advisory_snapshot: bool = False) -> list[str]:
     errors: list[str] = []
+    if archive.name.endswith(("-docker-linux-amd64.tar.gz", "-docker-linux-arm64.tar.gz")):
+        return [f"{archive}: unsupported release package"]
     actual_docs: set[str] = set()
     actual_files: set[str] = set()
-    image_files: set[str] = set()
     expected_files, arch = expected_package_files(archive, allowed_docs, require_advisory_snapshot)
     windows_package = is_windows_package(archive)
     windows_binary_paths = {f"{path}.exe" for path in _PACKAGE_BINARY_PATHS}
@@ -346,8 +231,6 @@ def validate_archive(archive: Path, allowed_docs: set[str], require_advisory_sna
 
         if is_file:
             actual_files.add(rel)
-            if DOCKER_IMAGE_RE.fullmatch(rel):
-                image_files.add(rel)
         if is_docs_member(name) and is_file:
             actual_docs.add(Path(rel).name)
         if not is_file:
@@ -369,9 +252,6 @@ def validate_archive(archive: Path, allowed_docs: set[str], require_advisory_sna
             arch_error = validate_pe_arch(blob, arch)
             if arch_error:
                 errors.append(f"{archive}: {rel} {arch_error}")
-        image_match = DOCKER_IMAGE_RE.fullmatch(rel)
-        if image_match:
-            errors.extend(validate_docker_image_tar(archive, rel, blob, arch or image_match.group(1)))
         if not should_scan_text(name, size):
             return
         text = decode_text(blob[: TEXT_SCAN_LIMIT + 1])
@@ -430,18 +310,8 @@ def validate_archive(archive: Path, allowed_docs: set[str], require_advisory_sna
 
     unexpected_files = actual_files - expected_files
     missing_files = expected_files - actual_files
-    if is_docker_package(archive):
-        for path in sorted(unexpected_files - image_files):
-            errors.append(f"{archive}: unexpected package file included: {path}")
-        if len(image_files) != 1:
-            errors.append(f"{archive}: expected exactly one packaged Docker image tar, found {len(image_files)}")
-        elif arch is not None:
-            image_arch = DOCKER_IMAGE_RE.fullmatch(next(iter(image_files))).group(1)
-            if image_arch != arch:
-                errors.append(f"{archive}: Docker image tar architecture {image_arch} does not match package linux-{arch}")
-    else:
-        for path in sorted(unexpected_files):
-            errors.append(f"{archive}: unexpected package file included: {path}")
+    for path in sorted(unexpected_files):
+        errors.append(f"{archive}: unexpected package file included: {path}")
 
     for path in sorted(missing_files):
         errors.append(f"{archive}: required package file is missing: {path}")
