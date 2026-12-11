@@ -464,8 +464,17 @@ jobs:
           test "${#ASSETS[@]}" -eq 21
           if gh release view "${VERSION}" >/dev/null 2>&1; then echo "GitHub Release ${VERSION} already exists; releases are immutable" >&2; exit 1; fi
           NOTES_FILE="${RUNNER_TEMP}/release-notes.md"
-          git tag -l --format='%(contents)' "${VERSION}" > "$NOTES_FILE"
-          if [ ! -s "$NOTES_FILE" ]; then printf 'Metrum AI Router %s\n' "${VERSION}" > "$NOTES_FILE"; fi
+          section="${VERSION%%-rc.*}"
+          test "$(git cat-file -t "refs/tags/${VERSION}")" = tag
+          awk -v heading="## $section" '/^## / {if (found) exit; found=($0 == heading)} found' CHANGELOG.md > "$NOTES_FILE"
+          test -s "$NOTES_FILE"
+          expected=$(cat "$NOTES_FILE")
+          actual=$(git tag -l --format='%(contents:subject)%0a%0a%(contents:body)' "${VERSION}")
+          if [[ "$actual" != "$expected" ]]; then
+            echo "Annotated tag message must match the full $section changelog section" >&2
+            exit 1
+          fi
+          printf '%s\n' "$expected" > "$NOTES_FILE"
           python3 scripts/publish_github_release.py \
             --version "${VERSION}" \
             --title "Metrum AI Router ${VERSION}" \

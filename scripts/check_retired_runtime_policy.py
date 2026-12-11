@@ -40,6 +40,9 @@ def main():
             if (name == "examples/expert-routing-benchmark/PLAN.md"
                     and line == "commercial use under its terms. Verify license files, dependencies and current"):
                 continue
+            # The upgrade guide must quote the diagnostic for the retired key.
+            if name == "docs/UPGRADE-v5.2.0.md" and "config key server.license is rejected in 4.0.0; remove the server.license block" in line:
+                line = line.replace("server.license", "")
             if TERMS.search(line) or BINDING.search(line) or (path.suffix in {".yaml", ".yml", ".md", ".mdx"} and CONFIG.search(line)):
                 print(f"{name}:{number}: obsolete router deployment policy", file=sys.stderr)
                 failed = True
