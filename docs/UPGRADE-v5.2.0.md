@@ -9,7 +9,7 @@
 
 ## Rollback
 
-Stop all writers. The v5.1.0 binary refuses config schema 23 and usage schema 27. Restore **both** pre-upgrade databases and the original configuration before starting v5.1.0 as the service user. Verify that the restored service handles a request. Restoring the backups discards writes made after the backup point.
+Stop all writers. The v5.1.0 binary refuses usage schema 27. With config schema 23 and a restored v5.1.0 usage database, the older binary can start and report ready. Its readiness check cannot establish that the configuration backup was restored. Restore **both** pre-upgrade databases and the original configuration before starting v5.1.0 as the service user. Verify that the restored service handles a request. Restoring the backups discards writes made after the backup point.
 
 ## Build and configuration references
 
