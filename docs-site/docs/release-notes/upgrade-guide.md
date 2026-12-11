@@ -634,10 +634,10 @@ deliberate direct database operations while the router is stopped.
 
 ## Pre-Upgrade Checklist
 
-1. Read the release notes for operator impact, database changes, license changes, and caller-visible behavior.
+1. Read the release notes for operator impact, database changes, and caller-visible behavior.
 2. Confirm the page banner and `/version` identify the expected router version and build timestamp.
 3. Confirm the package architecture matches the host.
-4. Back up runtime config, provider env file, license file, license state, and usage database; verify the backup can be restored within the planned window and has sufficient free space.
+4. Back up runtime config, provider env file, and usage database; verify the backup can be restored within the planned window and has sufficient free space.
 5. Record the current router version and build timestamp from `/version`.
 6. Confirm `/readyz`, `/v1/models`, metrics, and admin reports are healthy before the change.
 7. Prepare a rollback package and the previous reviewed config.

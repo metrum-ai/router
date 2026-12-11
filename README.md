@@ -467,7 +467,7 @@ no routing-decision row.
 ### Sovereignty by default
 
 Hosted gateways keep prompts and keys on someone else's control plane. This
-core is Apache-2.0. No license key required. Prompts and responses are not
+core is Apache-2.0. Prompts and responses are not
 retained by default (zero-day retention unless you enable capture). The
 documented policy is not to train on traffic. Linux binary and
 Kubernetes are the documented runtimes. Operators can run on-premises or
@@ -725,7 +725,7 @@ routing, providers and models, API compatibility,
 agents/tools/vision, usage and reports, security and governance, operations,
 troubleshooting, evaluation, reference, and release/upgrade guidance.
 
-Internal operator and maintainer docs live under `docs/`. Use [docs/DOCS_MAINTENANCE.md](docs/DOCS_MAINTENANCE.md) to decide which internal runbook owns each public section and which verification commands to run. Behavior changes affecting routing, auth, models, CLI/API usage, telemetry, deployment, licensing, security, or production operations normally require both public Docusaurus updates and matching internal/operator doc updates.
+Internal operator and maintainer docs live under `docs/`. Use [docs/DOCS_MAINTENANCE.md](docs/DOCS_MAINTENANCE.md) to decide which internal runbook owns each public section and which verification commands to run. Behavior changes affecting routing, auth, models, CLI/API usage, telemetry, deployment, security, or production operations normally require both public Docusaurus updates and matching internal/operator doc updates.
 
 
 
@@ -1180,8 +1180,6 @@ curl http://127.0.0.1:8080/version
 
 Usage is written to both JSONL and a GORM-backed relational database. SQLite is the default for local and single-writer installations; it is created with private `0600` file modes, including sidecars when present. The generic container path is one writer using `/app/state/usage.sqlite`; PostgreSQL is an explicit multi-replica or externally managed database choice. The schema is scalar and relational only: no JSONB, JSON, array, or packed multi-value DB columns.
 
-When license enforcement is enabled, request logs and `request_usage` store only safe scalar license metadata such as status, reason, license ID, customer ID, SKU, key ID, expiry, and grace-active flag. They do not store the license payload, detached signature, public/private key bytes, or signing material.
-
 Safe request-shape and provider-translation rows are written with usage when usage DB persistence is enabled; they do not depend on optional decision telemetry. Additional diagnostics such as attempt, trace, upstream-shaping, sanitized upstream-error detail, and terminal-error rows are written when `server.diagnostics.enabled` is true. Each request can have child rows in `request_attempts`, `request_trace_events`, `request_traffic_shape_events`, `request_upstream_shape_events`, `request_shapes`, `request_translation_shapes`, `request_translation_field_events`, `request_upstream_error_details`, and `request_errors`, all keyed by `request_id`. Use the `X-Request-Id` response header or the `request_id` in an error body to join these rows during incident response or query `/admin/reports/api/request-evidence?request_id=<request_id>` with a drilldown-authorized admin for a safe completeness-scored bundle. Diagnostic rows store provider/model/status/timing/error-class data, safe caller and upstream shaping bucket decisions, inbound request-shape counts/buckets/fingerprints, translated upstream attempt-shape counts/buckets, bridge direction (`chat_to_responses` or `responses_to_chat`), translated reasoning-control field, and bounded provider 4xx/5xx fields such as `code`, `type`, `param`, request ID, and categorized provider message when `store_sanitized_upstream_errors` is not explicitly disabled. This setting defaults to true with diagnostics and can be set false to suppress provider detail rows. Legacy Chat-to-Responses session bookkeeping uses bounded trace names such as `bridge_session_lookup_hit`, `bridge_session_lookup_miss`, `bridge_session_set`, and `bridge_session_backend_error`. Bridged requests are always stateless: they send `store:false`, never send `previous_response_id`, and never replay stale-state errors. Diagnostics do not store raw prompts, images, image URLs, tool schemas, tool outputs, bearer tokens, provider keys, token hashes, Redis credentials, full upstream headers, raw upstream response bodies, raw session headers, or free-form provider prose. `store_sanitized_upstream_errors` is not content capture: arbitrary upstream bodies are collapsed to a redaction marker, and prompt-like fields, nested upstream bodies, free-form messages, and secret-shaped values are redacted or categorized before JSONL or usage DB persistence.
 
 Governed content capture is a separate opt-in feature under `server.content_capture`. It is disabled by default and writes redacted request, response, and upstream-error content to `request_content_captures` plus allowlisted headers in `request_content_headers`, both joinable to `request_usage` by `request_id`. Admin delete and retention purge write `request_content_audit_events` and require a caller subject authorized for `content:capture` `delete|purge`; delete-by-request also requires delete authorization in the captured row's caller project/environment domain before rows are removed. Existing caller entries with `content_admin: true` receive equivalent Casbin grants at startup for their own domain. Metrics-admin tokens do not grant content maintenance access. The first slice always requires `redact_before_storage: true`, rejects forbidden header names such as authorization/API-key/token headers, and requires `encryption.enabled: true` with a configured `local_key_id` plus `CONTENT_CAPTURE_LOCAL_KEY` (32-byte hex/base64 local AES key material) when capture is enabled.
@@ -1575,7 +1573,7 @@ These require live provider keys in `env.json` or the shell plus locally install
 
 ## Editions
 
-- **Community**: this Apache-2.0 repository. No license key is required. You
+- **Community**: this Apache-2.0 repository. You
   may use, modify, and distribute the software under Apache-2.0 without
   payment; Enterprise offerings never condition those Apache rights on payment.
 - **Enterprise**: a separate distribution with production validation, named
@@ -1603,10 +1601,7 @@ release. Third-party components, assets, and models remain governed by their
 own applicable terms; the Apache-2.0 license does not replace them. See
 [TRADEMARKS.md](TRADEMARKS.md) for mark usage.
 
-Runtime licensing was removed in 3.0.0. Existing `license.json` files are
-inert and are never read. `server.license` is rejected at startup in 4.0.0;
-remove the block. See [docs/LICENSE.md](docs/LICENSE.md) for the
-complete scope map and Apache terms.
+See [docs/LICENSE.md](docs/LICENSE.md) for the scope map and Apache terms.
 
 Current MVP capabilities:
 
@@ -1643,4 +1638,4 @@ Current MVP capabilities:
 - Disk-persisted quota/key state.
 - JSONL request logs using the SRS schema.
 - Metrics-admin-only Prometheus-compatible `/metrics` with caller/user/project labels.
-- Usage reports, admin browser reports, and optional signed runtime-policy licensing.
+- Usage reports and admin browser reports.

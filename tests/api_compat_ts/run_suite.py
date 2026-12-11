@@ -87,7 +87,7 @@ def main() -> int:
         build_env = os.environ | {"GOPROXY": "off", "GOSUMDB": "off", "GOTOOLCHAIN": "local"}
         router_binary = work / "router"
         subprocess.run(
-            ["go", "build", "-tags", "dev_no_license", "-o", str(router_binary), "./cmd/metrum-ai-router"],
+            ["go", "build", "-o", str(router_binary), "./cmd/metrum-ai-router"],
             cwd=ROOT, env=build_env, check=True,
         )
         config = CONFIG.format(

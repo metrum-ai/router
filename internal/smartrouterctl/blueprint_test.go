@@ -210,8 +210,6 @@ server:
     driver: sqlite
     path: ` + dbPath + `
     migration_policy: auto-safe
-  license:
-    enabled: false
 providers:
   local:
     base_url: http://127.0.0.1:8000/v1
@@ -321,8 +319,6 @@ server:
     driver: sqlite
     path: /tmp/unused.sqlite
     migration_policy: auto-safe
-  license:
-    enabled: false
 providers:
   seed:
     base_url: http://seed.svc:8000/v1

@@ -31,7 +31,7 @@ Request only artifacts that can be shared safely:
 | Config version or safe routing/config summary | Describes candidate group, target classes, weights, and capability filters without provider keys or full config. |
 | Aggregate usage report | Shows selected provider/model, tokens, cost, latency, throughput, attempts, fallbacks, and errors. |
 
-Never request provider keys, bearer tokens, router token hashes, raw prompts, raw images, raw tool outputs, private repo contents, private hostnames, full production config, signing keys, or license private material unless a governed support path explicitly allows that content.
+Never request provider keys, bearer tokens, router token hashes, raw prompts, raw images, raw tool outputs, private repo contents, private hostnames, full production config or signing keys unless a governed support path explicitly allows that content.
 
 ## Experiment Template
 
