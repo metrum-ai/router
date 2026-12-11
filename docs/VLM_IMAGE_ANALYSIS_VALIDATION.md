@@ -75,7 +75,7 @@ environment:
 scripts/local_image_analysis_smoke.sh
 ```
 
-The script starts a temporary `dev_no_license` router, sends a synthetic receipt
+The script starts a temporary router, sends a synthetic receipt
 as an OpenAI Responses image request with a forced function tool, and repeats
 the request with SSE streaming. It writes no credentials, prompts, images, or
 responses to the repository.

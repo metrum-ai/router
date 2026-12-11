@@ -20,7 +20,7 @@ production effects.
 ## Mock check
 
 ```sh
-GOFLAGS=-p=2 go build -tags dev_no_license -o /tmp/kv-router ./cmd/metrum-ai-router
+GOFLAGS=-p=2 go build -o /tmp/kv-router ./cmd/metrum-ai-router
 ROUTER_TEST_BINARY=/tmp/kv-router uv run --with pyyaml python examples/kv-cache-cost/test_run.py -v
 uv run --with pyyaml python examples/kv-cache-cost/run.py --router /tmp/kv-router --backend mock
 ```

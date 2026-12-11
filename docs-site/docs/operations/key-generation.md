@@ -104,7 +104,7 @@ Generating a token is not the same as activating it.
   `callers rotate` to replace the hash and emit a new token file, optionally adding
   `--reactivate` to restore a disabled/revoked caller, or `callers
   revoke` to disable a caller. The CLI never activates config on a remote managed
-  hostname or signs licenses.
+  hostname.
 
 Never paste raw tokens, token hashes, or provider keys into tickets, chat, or public docs. Distribute the raw token once over an approved channel, then confirm access with `/v1/models`.
 

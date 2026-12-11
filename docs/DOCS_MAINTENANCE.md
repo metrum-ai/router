@@ -33,7 +33,7 @@ Use this map when public Docusaurus content changes. Public pages should explain
 | Structured outputs | `docs-site/docs/agents-tools-vision/structured-outputs.md`, `docs-site/docs/reference/api-compatibility.md`, `docs-site/docs/reference/model-metadata.md` | `docs/SMOKE_TEST_MATRIX.md`, provider smoke notes, routing tests | Chat `response_format`, Responses `text.format`, eligibility metadata, combined tool plus structured-output smokes, limitations around validation and repair |
 | PII filtering | `docs-site/docs/configuration/pii-filtering.md` | `docs/PII_FILTERING.md`, `config.example.yaml`, redaction tests | Model-group `pii_filter`, redaction timing, safe telemetry, non-persistence of placeholder maps |
 | Self-hosted upstreams | `docs-site/docs/configuration/self-hosted-upstreams.md`, `docs-site/docs/providers-models/overview.md` | `docs/SELF_HOSTED_UPSTREAMS.md`, `config.example.yaml`, smoke scripts | vLLM/SGLang-style setup, served model IDs, tool parser validation, private URL handling |
-| API compatibility and errors | `docs-site/docs/reference/api-compatibility.md`, `docs-site/docs/reference/errors.md` | `README.md`, router handlers, tests, `docs/SMOKE_TEST_MATRIX.md` | OpenAI/Anthropic compatibility, structured error types, auth, quota, license, no-eligible-target, and upstream error semantics |
+| API compatibility and errors | `docs-site/docs/reference/api-compatibility.md`, `docs-site/docs/reference/errors.md` | `README.md`, router handlers, tests, `docs/SMOKE_TEST_MATRIX.md` | OpenAI/Anthropic compatibility, structured error types, auth, quota, no-eligible-target, and upstream error semantics |
 | Native streaming and cancellation | `docs-site/docs/reference/api-compatibility.md`, `docs-site/docs/reference/errors.md`, `docs-site/docs/troubleshooting/requests.md` | `docs/SMOKE_TEST_MATRIX.md`, `docs/SELF_HOSTED_UPSTREAMS.md`, `docs/TROUBLESHOOTING_RUNBOOK.md`, native-stream tests | Same-dialect native SSE, cross-dialect unary behavior, tool/usage events, response commitment, cancellation, fallback prohibition, PII placeholders |
 | Request-path bounds | `docs-site/docs/configuration/routing-typescript.md`, `docs-site/docs/configuration/external-routing-policy.md`, `docs-site/docs/configuration/image-analysis-vlm.md`, `docs-site/docs/troubleshooting/requests.md` | `docs/EXTERNAL_ROUTING_POLICY.md`, `docs/TROUBLESHOOTING_RUNBOOK.md`, config comments and request-path hardening tests | Script VM concurrency, policy client timeout/cancellation, image DNS budget, safe errors, rollout and rollback |
 | Runtime package boundaries | `docs-site/docs/reference/architecture-limitations.md`, installation artifact pages | Package validation scripts and binary packaging | Serving/request-path isolation from optional operator tooling, binary archive contents |
@@ -48,7 +48,7 @@ Use this map when public Docusaurus content changes. Public pages should explain
 | Deployment readiness and operational acceptance | `docs-site/docs/evaluation/deployment-readiness.md`, `docs-site/docs/evaluation/operational-acceptance.md` | `docs/DEPLOYMENT.md`, `docs/SMOKE_TEST_MATRIX.md` | Rollout, rollback, smoke tests, package validation, operational cleanup |
 | Security and trust | `docs-site/docs/evaluation/security-and-trust.md`, `docs-site/docs/evaluation/deployment-security-assessment.md` | `docs/SECURITY_REVIEW_NOTES.md`, `docs/AUTHORIZATION.md`, `docs/USAGE_REPORTING_PLAYBOOK.md` | Metrics isolation, admin/report/content authorization, diagnostics redaction, dependency/container scan notes |
 | Competitive landscape | `docs-site/docs/evaluation/competitive-landscape.md` | Source-dated market notes and current product capability docs | Primary-source citations, dated pricing, customer-value framing, no private deployment facts |
-| Release notes and upgrades | `docs-site/docs/release-notes/*.md` | Package/release scripts, `README.md`, `docs/DEPLOYMENT.md`, `docs/SECURITY_REVIEW_NOTES.md`, release validation notes | Customer-safe shipped behavior, config/database/license changes, validation checklist, rollback notes, no source-control or private deployment details |
+| Release notes and upgrades | `docs-site/docs/release-notes/*.md` | Package/release scripts, `README.md`, `docs/DEPLOYMENT.md`, `docs/SECURITY_REVIEW_NOTES.md`, release validation notes | Customer-safe shipped behavior, config/database changes, validation checklist, rollback notes, no source-control or private deployment details |
 
 ## Release Notes Workflow
 
@@ -60,12 +60,12 @@ Each public release-note entry should include:
 
 - release version, release date, and build timestamp when available;
 - package architecture or artifact notes when operators must choose a package;
-- config, database, license, metrics, reporting, or deployment changes;
+- config, database, metrics, reporting, or deployment changes;
 - client-visible API, error, model metadata, routing, tool, VLM, or CLI compatibility changes;
-- validation evidence such as `/readyz`, `/version`, `/v1/models`, completion smokes, metrics, reports, license checks, package validation, and changed model-group/API-skin smokes;
-- rollback guidance naming the previous package/config/license/database action when relevant.
+- validation evidence such as `/readyz`, `/version`, `/v1/models`, completion smokes, metrics, reports, package validation, and changed model-group/API-skin smokes;
+- rollback guidance naming the previous package/config/database action when relevant.
 
-Never include private hostnames, SSH details, raw router tokens, token hashes, provider API keys, full production config, private signing details, customer-specific license payloads, internal source-control workflow, or placeholder release-note template text in public release notes.
+Never include private hostnames, SSH details, raw router tokens, token hashes, provider API keys, full production config, private signing details, internal source-control workflow, or placeholder release-note template text in public release notes.
 
 Run `make docs-qa` before `make docs-build`. The docs QA checks that the hosted docs include a version banner component, per-page docs metadata, a releases index, at least one release-note entry, and no forbidden public release-note patterns. Public release notes should name shipped router versions and build timestamps, not internal source-control workflow details.
 
@@ -151,7 +151,6 @@ Docs and examples must never expose:
 - provider API keys;
 - raw router tokens or token suffixes;
 - token hashes;
-- real `license.json` payloads, signing keys, signing-service credentials, or customer-specific license data;
 - full production config contents;
 - raw prompts, raw images, raw tool outputs, raw policy request/response JSON, cookies, OIDC tokens, or unsanitized provider responses;
 - private hostnames, IP addresses, SSH usernames, key paths, live compose paths, backup paths, or production token-file paths in public Docusaurus docs;
@@ -167,7 +166,7 @@ make docs-qa
 make secret-check
 ```
 
-Run `docs-diag-schema` whenever diagnostics, usage, reporting, retention, security-access, or governed content-capture schema structs change. `docs-qa` checks public-facing docs for known private deployment markers and stale current-route claims. `secret-check` verifies environment examples, package-content validation tests, and license SKU checks. For public docs changes, run `make docs-build` when feasible.
+Run `docs-diag-schema` whenever diagnostics, usage, reporting, retention, security-access, or governed content-capture schema structs change. `docs-qa` checks public-facing docs for known private deployment markers and stale current-route claims. `secret-check` verifies environment examples and package contents. For public docs changes, run `make docs-build` when feasible.
 
 ## Packaging Boundaries
 

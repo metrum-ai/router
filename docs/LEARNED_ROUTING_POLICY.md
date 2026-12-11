@@ -165,7 +165,7 @@ The checked-in demo has two deliberately controlled jobs: short arithmetic and
 long synthetic code-review context. The mock `cheap` target passes short jobs
 only; `strong` passes both. Mock verifier outcomes and synthetic embeddings make
 the example deterministic. LightGBM training, bundle loading, LRP HTTP inference,
-the normal licensed router binary and relational decision telemetry are real.
+the normal router binary and relational decision telemetry are real.
 
 ```bash
 uv sync --project services/learned-routing-policy --locked
