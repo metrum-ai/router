@@ -7,7 +7,6 @@
 This script composes existing CLIs. It does not add signing authority
 to metrum-ai-routerctl. Do not commit the output directory.
 
-Runtime licensing was removed in 3.0.0. Generated config omits server.license.
 """
 
 from __future__ import annotations
@@ -15,7 +14,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import re
 import shutil
 import subprocess
 import sys
@@ -33,13 +31,6 @@ SECRET_BASENAMES = frozenset(
     }
 )
 
-_LICENSE_BLOCK = re.compile(
-    r"(?m)^[ \t]*#.*license\.json.*\n"  # optional preceding comment
-    r"^[ \t]*license:\n"
-    r"(?:^[ \t]+.*\n|^[ \t]*\n)*",
-)
-
-
 def die(message: str, code: int = 2) -> None:
     print(message, file=sys.stderr)
     raise SystemExit(code)
@@ -53,17 +44,6 @@ def run(cmd: list[str], cwd: Path | None = None) -> str:
         detail = (result.stderr or result.stdout or "").strip()
         die(f"command failed ({result.returncode}): {' '.join(cmd)}\n{detail}")
     return result.stdout
-
-
-def omit_server_license(config_text: str) -> str:
-    """Drop server.license (and its preceding comment) from generated YAML."""
-    if "\n  license:\n" not in config_text and not config_text.startswith("  license:\n"):
-        # Tolerate templates that already omit the block.
-        return config_text
-    stripped, count = _LICENSE_BLOCK.subn("", config_text, count=1)
-    if count != 1:
-        die("minimal config is missing an expected server.license block to omit")
-    return stripped
 
 
 def rewrite_local_paths(config_text: str, out_dir: Path) -> str:
@@ -189,7 +169,7 @@ def main() -> None:
     env_path = out_dir / "env.json"
     token_path = out_dir / "router.token"
 
-    generated = omit_server_license(config_src.read_text(encoding="utf-8"))
+    generated = config_src.read_text(encoding="utf-8")
     generated = rewrite_local_paths(generated, out_dir)
     if args.upstream_base_url:
         url = urlsplit(args.upstream_base_url)
@@ -199,8 +179,6 @@ def main() -> None:
         if generated.count(original) != 2:
             die("minimal config must contain two OpenAI base URLs")
         generated = generated.replace(original, "base_url: " + json.dumps(args.upstream_base_url))
-    if re.search(r"(?m)^[ \t]*license:", generated):
-        die("generated config still contains a license key")
     config_path.write_text(generated, encoding="utf-8")
     shutil.copyfile(env_src, env_path)
     os.chmod(env_path, 0o600)

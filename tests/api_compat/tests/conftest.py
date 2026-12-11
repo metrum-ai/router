@@ -135,7 +135,7 @@ callers:
     build_env = os.environ | {"GOPROXY": "off", "GOSUMDB": "off", "GOTOOLCHAIN": "local"}
     router_binary = work / "router"
     subprocess.run(
-        ["go", "build", "-tags", "dev_no_license", "-o", str(router_binary), "./cmd/metrum-ai-router"],
+        ["go", "build", "-o", str(router_binary), "./cmd/metrum-ai-router"],
         cwd=Path(__file__).parents[3],
         env=build_env,
         check=True,
@@ -145,7 +145,7 @@ callers:
     )
     validator = work / "routerctl"
     subprocess.run(
-        ["go", "build", "-tags", "dev_no_license", "-o", validator, "./cmd/metrum-ai-routerctl"],
+        ["go", "build", "-o", validator, "./cmd/metrum-ai-routerctl"],
         cwd=Path(__file__).parents[3], env=build_env, check=True,
     )
     write_fixture_config(config_path, config, validator, build_env)

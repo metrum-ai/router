@@ -66,8 +66,7 @@ The serving process starts from:
 
 - a YAML configuration file;
 - optional adjacent `env.json`, then working-directory `env.json` when that differs;
-- an issued `license.json` at `server.license.path`;
-- durable state under `state_path` and related license or usage paths.
+- durable state under `state_path` and usage paths.
 
 `LoadConfig` expands `${NAME}` and `$NAME` before YAML decode. Existing process
 environment values take precedence over `env.json`. Environment names match
@@ -109,14 +108,6 @@ environment names. CRD examples MUST include the `${ENV}` expression in `api_key
 SQLite uses one active writer. PostgreSQL permits concurrent writers and multi-replica
 router Deployments. There is no Kubernetes-native `usageStore` configuration field.
 
-### License entitlement
-
-License entitlement is not a caller CRD field. A normal release build validates a signed
-`license.json` locally with embedded Ed25519 public keys. Offline validation needs no
-Metrum network call. Optional signed revocation uses a local file when
-`server.license.revocation.mode: file`. `fail_open_for_dev` is forbidden in normal
-builds.
-
 ### Caller and account directory
 
 `Config` contains top-level `users`, `projects`, `project_memberships`, and `callers`.
@@ -153,7 +144,7 @@ Image entrypoint:
 Generic Kustomize uses name `smart-llmrouter`, one replica, `Recreate`, RWO PVC,
 probes on `/readyz` and `/healthz`, PDB `minAvailable: 1`, NetworkPolicy egress for DNS
 and TCP/443, and Ingress included in the base render. Production docs require
-`config.yaml`, `env.json`, and `license.json` under Secret controls when they contain
+`config.yaml` and `env.json` under Secret controls when they contain
 sensitive material. The generic base still mounts example `config.yaml` from a
 ConfigMap. Staging and Fleet place runtime configuration in a Secret.
 
@@ -178,7 +169,6 @@ client.
 | Level 1 Helm chart exists | Only Kustomize exists |
 | `telemetry_sinks` config field | Absent. Use `logging`, `decision_telemetry`, `diagnostics` |
 | Caller `entitlement` / `contention_class` | Absent |
-| `licenseSecretRef` in config | Chart or Secret mount only; config keeps filesystem paths |
 | `replicas` / `ingress` in config | Packaging topology only |
 | Provider needs only `api_key_env` | YAML serving needs `api_key: ${ENV}` |
 | `allowed_validation_status: validated` | Illegal; use `passed` |
@@ -193,9 +183,9 @@ Every target below is first-class. Kubernetes is optional.
 
 | Target | Runtime contract | State and secrets | Scale boundary | Status in this repo |
 |---|---|---|---|---|
-| Single binary on bare metal | `router --config <path>` under the local supervisor | Local protected config directory, `env.json`, issued license, durable state | One process with SQLite. Use PostgreSQL for concurrent writers. | Supported |
+| Single binary on bare metal | `router --config <path>` under the local supervisor | Local protected config directory, `env.json`, durable state | One process with SQLite. Use PostgreSQL for concurrent writers. | Supported |
 | Docker and Compose | Packaged image, Compose command, and Caddy reverse proxy to `router:8080` | Read-only config mount, writable state and log mounts, Caddy data volume | One Compose router with SQLite. Use explicit PostgreSQL for scale-out. | Supported |
-| Single-node air-gapped appliance | Binary or image with no required outbound license call | Secure offline transfer of issued license and optional revocation bundle | One local router. No feature depends on a cluster. | Supported as a packaging profile |
+| Single-node air-gapped appliance | Locally installed binary or image | Secure offline transfer of config and credentials | One local router. No feature depends on a cluster. | Supported as a packaging profile |
 | VM image for OEM bundling | Same binary or container contract | OEM-owned secret injection and durable state disk | OEM selects SQLite or PostgreSQL. | Design target. Not a shipped artifact. |
 | Kubernetes and OpenShift | Image, Secret, ConfigMap where safe, Service, Caddy reverse proxy by default, or alternate Ingress/HTTPRoute, PVC or PostgreSQL | Namespace-scoped Secret plus PVC or database Secret | SQLite uses one active writer. PostgreSQL permits replicas. | Kubernetes Kustomize shipped. Helm with Caddy edge and OpenShift qualification proposed. |
 | Hosted multi-tenant | Same router process and YAML schema per deployment scope | Managed secret and database controls | Tenant isolation is an operating-model decision. | Commercial path. Same config contract. |
@@ -306,10 +296,10 @@ in the router packaging.
 | `image.repository` | required | Router image repository. |
 | `image.digest` | required for production | Immutable image selection. |
 | `replicaCount` | `1` | Standard Deployment scale. Requires PostgreSQL above one. |
-| `runtimeSecret.name` | required | Secret containing `env.json`, `license.json`, and any sensitive full config. |
+| `runtimeSecret.name` | required | Secret containing `env.json` and any sensitive full config. |
 | `config.existingConfigMap` | empty | Non-sensitive generated `config.yaml` ConfigMap. |
 | `config.existingSecretKey` | empty | Secret key containing the full production `config.yaml`. |
-| `persistence.state` | enabled | State path, SQLite file, and license state. |
+| `persistence.state` | enabled | State path and SQLite file. |
 | `usageDatabase.mode` | `sqlite` | Must match `server.usage_db.driver`. |
 | `usageDatabase.existingSecret` | empty | PostgreSQL DSN source. It becomes `${ROUTER_USAGE_DB_DSN}` in `config.yaml`. |
 | `service` | enabled | ClusterIP Service on port 80 to container port 8080. Not the public listener when Caddy is enabled. |
@@ -379,15 +369,6 @@ data:
         driver: sqlite
         path: /app/state/usage.sqlite
         migration_policy: deployment-job
-      license:
-        enabled: true
-        path: /app/config/license.json
-        state_path: /app/state/license-state.json
-        recheck_interval: 1h
-        grace_period_on_validation_error: 24h
-        revocation:
-          mode: off
-        fail_open_for_dev: false
       client_ip:
         trusted_proxy_cidrs: []
         header_order:
@@ -458,7 +439,6 @@ without human edits:
    and Dynamo `DynamoGraphDeployment` frontends. Generate ordinary provider entries and
    keep them current as pools scale. This is the main reason the operator exists.
 2. Provider keys via External Secrets or the Secrets Store CSI driver. Never in a CRD.
-3. Offline license entitlement as a Secret. No phone-home.
 4. Rolling upgrades, HA topology hooks that remain chart-owned for objects, drift
    correction of generated configuration, and status conditions.
 
@@ -466,7 +446,7 @@ No CRD operator exists today. A current, compliant operator can generate only ex
 configuration fields. It can also create standard objects that mount that
 configuration.
 
-The requested fields `replicas`, `ingress`, license Secret reference,
+The requested fields `replicas`, `ingress`,
 `telemetry_sinks`, usage-store Kubernetes backing, discovered target references, and
 caller `contention_class` are absent from the router schema. They MUST NOT enter a CRD
 now.
@@ -502,15 +482,6 @@ spec:
       driver: sqlite
       path: /app/state/usage.sqlite
       migration_policy: deployment-job
-    license:
-      enabled: true
-      path: /app/config/license.json
-      state_path: /app/state/license-state.json
-      recheck_interval: 1h
-      grace_period_on_validation_error: 24h
-      revocation:
-        mode: off
-      fail_open_for_dev: false
     client_ip:
       trusted_proxy_cidrs: []
       header_order:
@@ -667,7 +638,6 @@ usable without it.
 |---|---|---|---|
 | `config.yaml` ConfigMap or Secret key | Operator after it exists | `smartrouter-operator-config` | Operator owns only generated configuration content. |
 | Runtime Secret and `env.json` | Deployment secret system | External Secrets, CSI provider, or human operator | Router operator has no Secret read permission. |
-| `license.json` Secret key | License delivery process | License delivery field manager | Router operator only consumes the mounted file path already in config. |
 | Deployment, Service, PDB, HPA, Caddy Deployment/Service/ConfigMap, alternate Ingress or HTTPRoute, PVC | Helm chart | `smartrouter-helm` | Chart owns topology and the caller-facing edge. |
 | Provider Services, pools, GPU resources, and cache engines | Their installed controllers | Upstream controller manager | Router operator reads discovery sources only after schema support exists. |
 | Fleet lifecycle objects | Fleet CLI | Fleet field manager | Separate packaging authority. Do not dual-own the same fields. |
@@ -696,8 +666,8 @@ The CRDs MUST expose these conditions when implemented:
 | `Degraded` | A non-required optional integration is absent or stale. | Continue with the configured static targets. |
 | `Conflict` | Another field manager owns a required field. | Do not force apply. |
 
-No status condition may include a provider key, router token, token hash, DSN, full
-license payload, or configuration body.
+No status condition may include a provider key, router token, token hash, DSN,
+or full configuration body.
 
 ### Admission and validation
 
@@ -858,10 +828,9 @@ the standalone router API and the Level 0 to Level 2 deployment paths.
 | EKS | Minimal profile, EKS-compatible registry and storage class, Caddy by default | SQLite for one writer. PostgreSQL for HPA or replicas. | Keep NVIDIA GPU Operator off when an accelerated AMI owns the driver. Use EFA only when selected. NVIDIA-backed upstreams remain supported. Do not require Linkerd. |
 | AMD Instinct reference | Minimal or PostgreSQL profile plus AMD GPU Operator `v1.5.1` and ROCm `7.13+` for Instinct nodes | SQLite for one writer. PostgreSQL for multi-replica router. | DRA or device plugin, exclusive per DeviceConfig. Serving claims Instinct devices. |
 | On-prem reference stack | PostgreSQL, Caddy edge, private DNS, and NetworkPolicy | PostgreSQL and at least two router replicas through the chart | Gateway API and `InferencePool` only when llm-d or Inference Extension serving is selected. GPU Operator for NVIDIA or AMD, Network Operator, llm-d, Dynamo, LMCache, Mooncake, KServe, Kueue. |
-| Air-gapped | Binary or loaded router and Caddy images, local config, Secret or protected files, durable state | SQLite, one router | Signed offline license and optional signed revocation file. Caddy uses `tls.mode: secret` with a mounted certificate. ACME off. No external control-plane dependency. No mesh. |
+| Air-gapped | Binary or loaded router and Caddy images, local config, Secret or protected files, durable state | SQLite, one router | Caddy uses `tls.mode: secret` with a mounted certificate. ACME off. No external control-plane dependency. No mesh. |
 
 The EKS and on-prem profiles require a reviewed database migration job before serving.
-The air-gapped profile validates license state locally and requires no phone-home path.
 
 Conservative integrated Kubernetes profile for this document: Kubernetes `1.35` with
 DRA GA, ValidatingAdmissionPolicy GA, and NVIDIA Network Operator inside its published
@@ -881,8 +850,6 @@ The table maps CRD fields to existing router YAML. A missing mapping is a blocke
 | `SmartRouter.spec.users` | `users` | Direct map. Required for a complete account directory. |
 | `SmartRouter.spec.projects` | `projects` | Direct map. |
 | `SmartRouter.spec.project_memberships` | `project_memberships` | Direct map. |
-| `SmartRouter.spec.server.license.path` | `server.license.path` | Direct map. Secret mounting is chart behavior. |
-| `SmartRouter.spec.server.license.state_path` | `server.license.state_path` | Direct map. |
 | `SmartRouter.spec.server.usage_db` | `server.usage_db` | Direct map. SQLite path or PostgreSQL DSN expression. |
 | `SmartRouter.spec.server.logging` | `server.logging` | Direct map. |
 | `SmartRouter.spec.server.decision_telemetry` | `server.decision_telemetry` | Direct map. |
@@ -897,12 +864,10 @@ The table maps CRD fields to existing router YAML. A missing mapping is a blocke
 | Caller allowed groups | `callers[].allow` | Direct map. |
 | `SmartRouter.spec.replicas` | none | Prohibited. Chart value only. |
 | `SmartRouter.spec.ingress` | none | Prohibited. Chart edge uses Caddy by default, or alternate Ingress/HTTPRoute objects. |
-| `SmartRouter.spec.licenseSecretRef` | none | Prohibited. Chart mounting convention only. |
 | `SmartRouter.spec.telemetry_sinks` | none | Prohibited. There is no router field. |
 | `SmartRouter.spec.usageStore` Kubernetes reference | none | Prohibited. Only `server.usage_db` exists. |
 | discovered `InferencePool` target reference | none | Deferred pending router schema. |
 | `ModelGroup.spec.cacheBinding` for LMCache or Mooncake | none | Deferred pending router schema. |
-| `CallerToken.spec.entitlement` | none | Deferred. Entitlement is license payload, not caller YAML. |
 | `CallerToken.spec.contention_class` | none | Deferred pending router schema. |
 | RoutingPolicy ConfigMap reference | none | Deferred pending router schema. |
 
@@ -920,8 +885,8 @@ router core.
 4. Run one accepted request for every enabled caller API shape. Include Chat, Responses,
    Anthropic Messages, streaming, tools, images, and structured output only when the
    fixture advertises each shape.
-5. Check caller rate, traffic-shape burst, quota, and license enforcement boundaries.
-6. Stop and restart the runtime. Verify durable router state, license state, and usage
+5. Check caller rate, traffic-shape burst, and quota boundaries.
+6. Stop and restart the runtime. Verify durable router state and usage
    data according to the selected storage design.
 7. For SQLite, assert one writer and no overlapping router Pods. For PostgreSQL, run two
    replicas and verify concurrent usage recording.
@@ -929,7 +894,7 @@ router core.
    print the Secret.
 9. In Kubernetes, use server-side dry-run, render the chart or Kustomize overlay, and
    test allowed and denied NetworkPolicy paths.
-10. In air-gapped mode, block all Metrum egress and verify a valid offline license still
+10. In air-gapped mode, block all Metrum egress and verify the router
     reaches ready state.
 
 Existing commands that feed the suite include `make test`, `make secret-check`,
@@ -964,7 +929,7 @@ Secrets Store CSI Driver `secrets-store.csi.x-k8s.io/v1` MAY mount provider-back
 secret material. The router operator never reads either source. Both integrations are
 optional.
 
-A Secret contains provider credentials, DSNs, license payloads, caller token hashes,
+A Secret contains provider credentials, DSNs, caller token hashes,
 and admin credentials. Do not place these values in a CRD, ConfigMap, status condition,
 Event, metric label, log, test fixture, or screenshot.
 
@@ -975,7 +940,7 @@ removal procedure. The chart MUST remain deployable when every add-on is absent.
 ## Upgrade and API deprecation policy
 
 The chart MUST pin production router images by digest. It MUST keep the prior image,
-runtime configuration, license state, and usage-store backup until post-upgrade smoke
+runtime configuration and usage-store backup until post-upgrade smoke
 passes.
 
 A database migration MUST finish before new serving Pods start. Roll back image and

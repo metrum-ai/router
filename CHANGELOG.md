@@ -6,6 +6,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+- Back up the config and usage databases before upgrading. Config schema 23 removes three obsolete server license columns. Usage schema 27 removes eight legacy request metadata columns and their two indexes from older installations. Restore both pre-upgrade backups before reverting the binary. Delete the obsolete `server.license` block from YAML before startup or canonical import.
+
 ## v5.1.0
 
 Read the [upgrade notes](docs/UPGRADE-v5.1.0.md) before replacing a v5.0.0 binary.

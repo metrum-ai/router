@@ -785,7 +785,6 @@ function responseForRoute(route: Route) {
       go_version: "go1.26.0",
       goos: "linux",
       goarch: "amd64",
-      license_compile_mode: "release",
     };
   }
   if (endpoint === "provider-catalog-status") {

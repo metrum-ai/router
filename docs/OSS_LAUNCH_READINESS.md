@@ -63,5 +63,5 @@ Withheld / separately gated:
 - `python3 scripts/validate_docker_context.py`: pass (`commerce.env.json` excluded)
 - `make docs-qa`: pass
 - Targeted `go test` for quota, cache, security.txt, PII cache ordering, affinity, and stream settlement: pass
-- `python3 scripts/local_dev_bootstrap.py --out-dir /tmp/metrum-ai-router-launch-smoke`: wrote config/license/token files (`BOOTSTRAP_OK`)
+- `python3 scripts/local_dev_bootstrap.py --out-dir /tmp/metrum-ai-router-launch-smoke`: wrote config and token files (`BOOTSTRAP_OK`)
 

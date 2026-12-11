@@ -11,7 +11,7 @@ group named `local`, and SQLite with `auto-safe` migrations. Packaged
 production installs use [Installation](../installation/) and
 `config.example.yaml`.
 
-The software is Apache-2.0. Runtime licensing is not required.
+The software is Apache-2.0.
 
 ```mermaid
 sequenceDiagram
@@ -45,7 +45,7 @@ python3 scripts/local_dev_bootstrap.py --out-dir tmp/local-dev
 ```
 
 The script copies `config.minimal.example.yaml` and
-`env.minimal.example.json`, omits any legacy `server.license` block, and
+`env.minimal.example.json` and
 merges one hashed caller with
 `metrum-ai-routerctl callers generate --write`. It does not print the raw
 caller token. The token is in `tmp/local-dev/router.token` (mode `0600`).

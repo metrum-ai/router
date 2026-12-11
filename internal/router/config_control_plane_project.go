@@ -123,7 +123,6 @@ func deleteControlPlaneSetChildren(tx *gorm.DB, configSetID string) error {
 }
 
 // projectControlPlaneServer writes the single scalar server row for the set.
-// License columns are deployment-owned and stay at their SQL defaults.
 func projectControlPlaneServer(tx *gorm.DB, configSetID string, cfg *Config) error {
 	row := map[string]any{
 		"config_set_id":       configSetID,

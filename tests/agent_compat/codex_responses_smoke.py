@@ -108,7 +108,7 @@ def main():
         with retrying_temporary_directory(prefix="router-codex-compat-") as work:
             env = {"PATH": os.environ["PATH"], "HOME": os.environ["HOME"], "GOPROXY": "off", "GOSUMDB": "off", "GOTOOLCHAIN": "local"}
             binary = work / "router"
-            subprocess.run(["go", "build", "-tags", "dev_no_license", "-o", str(binary), "./cmd/metrum-ai-router"], cwd=ROOT, env=env, check=True)
+            subprocess.run(["go", "build", "-o", str(binary), "./cmd/metrum-ai-router"], cwd=ROOT, env=env, check=True)
             ports = []
             while len(ports) < depth:
                 candidate = free_port()

@@ -1,7 +1,5 @@
 # Usage Reporting Playbook
 
-License enforcement metadata is reportable as safe scalar request fields when enabled: `license_status`, `license_reason`, `license_id`, `license_customer_id`, `license_sku`, `license_key_id`, `license_expiry`, and `license_grace_active`. Use these fields to separate license-denied requests from caller quota, auth, upstream, and routing failures. Reports and exports must not include full license payloads, detached signatures, public/private key bytes, or signing-service details.
-
 Usage reports support cost governance, quota reviews, incident analysis, and savings analysis.
 
 For router-versus-fixed-model quality decisions, pair usage reports with the [Evaluation Evidence Playbook](EVALUATION_EVIDENCE_PLAYBOOK.md). Reports explain which providers/models served the run, how much they cost, how fast they were, and whether retries or fallbacks occurred; the external evaluator explains whether the task outcome was acceptable.
@@ -112,7 +110,7 @@ router-usage-report \
 
 Use `--rollup-type hourly` for recent operational trend aggregates, `daily` for customer/project/key/provider chargeback, and `monthly` for **customer internal chargeback and optional enterprise contract true-up summaries**. The command writes scalar rows to `usage_rollup_runs`, the selected aggregate table (`usage_rollup_hourly`, `usage_rollup_daily`, or `usage_rollup_monthly_billing`), `usage_rollup_decision_buckets`, and `usage_rollup_audit_events` from stored rows for the selected UTC `[from,to)` window. Rollup runs store source row count, source min/max request timestamp, deterministic source checksum, aggregate row counts, router version/commit, and generation/finalization timestamps.
 
-These rollups support **customer governance and optional commercial true-up reviews**. Metrum enterprise commercial billing is handled outside the router by Metrum finance (signed license + external contract); these tables are **not** a Metrum product billing ledger.
+These rollups support **customer governance and optional commercial true-up reviews**. Metrum enterprise commercial billing is handled outside the router by Metrum finance; these tables are **not** a Metrum product billing ledger.
 
 Rows retain reporting dimensions for caller, token, client, model group, upstream provider/model/dialect, status class, stream/cache, image input, PII filter, contract bucket, validation status, and optional baseline ID. Measures include request/success/error counts, input/output/total tokens, input image count, input image tokens, request-time calculated cost, upstream-reported cost, optional baseline input/output/total cost and savings, latency, throughput, cache, fallback, and attempt counts. To store a commercial savings baseline on rollup rows, pass `--baseline-id`, `--baseline-name`, `--baseline-version`, `--baseline-input-price-per-million-usd`, and `--baseline-output-price-per-million-usd`.
 
@@ -150,7 +148,7 @@ Invoices and commercial savings reports must sum stored request-time cost fields
 
 ## Browser Admin Reports
 
-Deployments can enable authenticated browser reports under `/admin/reports/` for routine operator inspection. The browser surface is disabled by default, requires HTTP Basic admin identity plus Casbin authorization for `admin:reports`, and serves embedded Metrum-branded HTML/CSS/JavaScript/logo/font/chart assets from the router binary without CDN dependencies. The header stacks the Metrum brand/title row above a full-width global filter row. It shows a version chip populated from `/admin/reports/api/version`, which is protected by the same admin report auth and returns safe build fields (`version`, `commit`, `build_date`, `go_version`, `goos`, `goarch`, and `license_compile_mode`) without requiring usage-report storage.
+Deployments can enable authenticated browser reports under `/admin/reports/` for routine operator inspection. The browser surface is disabled by default, requires HTTP Basic admin identity plus Casbin authorization for `admin:reports`, and serves embedded Metrum-branded HTML/CSS/JavaScript/logo/font/chart assets from the router binary without CDN dependencies. The header stacks the Metrum brand/title row above a full-width global filter row. It shows a version chip populated from `/admin/reports/api/version`, which is protected by the same admin report auth and returns safe build fields (`version`, `commit`, `build_date`, `go_version`, `goos`, and `goarch`) without requiring usage-report storage.
 
 Security access reports can be enabled with `server.admin_reports.security.enabled: true`. They persist safe scalar access events for authorized calls, unauthorized caller-token attempts, report/metrics/content authorization failures, and Basic admin auth checks. Grant `admin:security_reports` separately from `admin:reports`, configure `server.client_ip.trusted_proxy_cidrs` before trusting forwarded IP headers, and verify exports contain no bearer tokens, token hashes, provider keys, prompts, images, raw cookies, OIDC tokens, or raw spreadsheet formulas.
 

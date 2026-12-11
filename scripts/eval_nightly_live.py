@@ -183,7 +183,7 @@ def run_nightly(args: argparse.Namespace) -> dict[str, Any]:
     with tempfile.TemporaryDirectory(prefix="router-eval-nightly-") as temp_text:
         temp = Path(temp_text)
         binary = temp / "router"
-        subprocess.run(["go", "build", "-tags", "dev_no_license", "-o", str(binary), "./cmd/metrum-ai-router"],
+        subprocess.run(["go", "build", "-o", str(binary), "./cmd/metrum-ai-router"],
                        cwd=ROOT, check=True, timeout=600, stdout=subprocess.DEVNULL)
         port = free_port()
         pinned_cfg = router_config(temp, port, PINNED_MODEL, token)

@@ -764,6 +764,7 @@ docs-origin-test:
 	python3 scripts/check_docs_origin_test.py
 
 docs-qa: docs-diag-schema-check docs-brand-policy-test docs-origin-test
+	python3 scripts/check_retired_runtime_policy.py
 	python3 scripts/check_docs_eligibility_errors_test.py
 	python3 scripts/check_docs_eligibility_errors.py
 	go run ./cmd/metrum-ai-routerctl config validate --config examples/fine-tune-qwen3p8-27b/config.qwen3p8-ft.example.yaml
@@ -889,7 +890,6 @@ package-all: validate-release-clean docs-build admin-build capability-smoke-unit
 # repository using stable snapshot basenames (version stays in local filenames
 # and restic tags). Requires BACKUP_USER, BACKUP_PASS, and RESTIC_PASSWORD from
 # ignored env.json (or the process environment). Never prints those values.
-# Customer license files stay out of packages and out of this backup.
 dist-backup:
 	$(PYTHON) scripts/backup_dist_restic.py --dist-dir "$${DIST_DIR}" --env-json env.json --version "$${VERSION}"
 
