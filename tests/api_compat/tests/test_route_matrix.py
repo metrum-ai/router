@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from conftest import PROMPT_CANARY, TOOL_CANARY, request, unused_port
+from conftest import PROMPT_CANARY, TOOL_CANARY, request, unused_port, write_fixture_config
 from harness import CALLER, CALLER_ID, CALLER_DIGEST
 from harness.manifest_loader import cases_by_id, load_manifests
 from harness.scripted_upstream import FakeUpstream, ScriptedScenario
@@ -217,7 +217,7 @@ callers:
     allow: [tools-fallback]
 '''
     config_path = work / "config.yaml"
-    config_path.write_text(config)
+    write_fixture_config(config_path, config, router["validator"])
     binary = Path(router["work"]) / "router"
     assert binary.is_file()
     process = subprocess.Popen(

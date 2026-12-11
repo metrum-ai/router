@@ -26,11 +26,12 @@ import (
 )
 
 type securityDoctorFinding struct {
-	Check    string `json:"check"`
-	Status   string `json:"status"`
-	Severity string `json:"severity"`
-	Detail   string `json:"detail"`
-	Fix      string `json:"fix,omitempty"`
+	Check            string                   `json:"check"`
+	Status           string                   `json:"status"`
+	Severity         string                   `json:"severity"`
+	Detail           string                   `json:"detail"`
+	Fix              string                   `json:"fix,omitempty"`
+	UnlimitedCallers []router.UnlimitedCaller `json:"explicitly_unlimited_callers,omitempty"`
 }
 
 type securityDoctorReport struct {
@@ -43,7 +44,7 @@ type securityDoctorReport struct {
 func securityDoctorCommand(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("doctor", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	configPath := fs.String("config", "", "router configuration file")
+	configPath := routerConfigFlag(fs, "router configuration file")
 	security := fs.Bool("security", false, "run security posture checks")
 	format := fs.String("format", "text", "output format: text or json")
 	failOn := fs.String("fail-on", "fail", "exit non-zero on: fail or warn")
@@ -75,6 +76,16 @@ func securityDoctorCommand(args []string, stdout, stderr io.Writer) int {
 	}
 	report := securityDoctorReport{Schema: "metrum.ai/router-security-posture/v1", Generated: time.Now().UTC().Format(time.RFC3339), Target: safeTarget(*target)}
 	report.Findings = securityDoctorConfigFindings(cfg)
+	quotaConfig := cfg
+	if strings.EqualFold(cfg.Server.ConfigSource.Mode, "database") {
+		quotaConfig, err = router.LoadConfigForServe(*configPath)
+	}
+	if err != nil {
+		report.Findings = append(report.Findings, doctorNotChecked("explicitly-unlimited-callers", "The active quota configuration could not be read.", "Run doctor with access to the active configuration database."))
+	} else {
+		report.Findings = append(report.Findings, unlimitedQuotaFinding(quotaConfig))
+	}
+	report.Findings = append(report.Findings, legacyACMECacheFindings(cfg, "/var/lib/metrum-ai-router/tls")...)
 	report.Findings = append(report.Findings, engineAdvisoryFinding(*configPath, *advisories))
 	if strings.TrimSpace(*target) != "" {
 		report.Findings = append(report.Findings, probeSecurityTarget(*target)...)
@@ -96,6 +107,9 @@ func securityDoctorCommand(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stdout, "Security posture (%s)\n", report.Generated)
 		for _, f := range report.Findings {
 			fmt.Fprintf(stdout, "%-5s %-28s %s", strings.ToUpper(f.Status), f.Check, f.Detail)
+			for _, key := range f.UnlimitedCallers {
+				fmt.Fprintf(stdout, "\n  %s (%s/%s, %s: %s)", key.ID, key.Project, key.Environment, key.Source, key.Scope)
+			}
 			if f.Fix != "" {
 				fmt.Fprintf(stdout, " Fix: %s", f.Fix)
 			}
@@ -119,8 +133,22 @@ func submitSecurityDoctorReport(routerURL, adminKeyFile, socketPath string, repo
 		Schema: "metrum.ai/router-security-posture-summary/v1", GeneratedAt: report.Generated,
 		Outcome: "pass", Findings: make([]router.SecurityPostureReportCheck, 0, len(report.Findings)),
 	}
+	positions := make(map[string]int)
+	rank := map[string]int{"pass": 0, "not checked": 1, "warn": 2, "fail": 3}
 	for _, finding := range report.Findings {
-		latest.Findings = append(latest.Findings, router.SecurityPostureReportCheck{Check: finding.Check, Status: finding.Status, Severity: finding.Severity})
+		if finding.Check == "explicitly-unlimited-callers" {
+			continue // The server projects its current authorized keys on GET.
+		}
+		check := router.SecurityPostureReportCheck{Check: finding.Check, Status: finding.Status, Severity: finding.Severity}
+		if index, ok := positions[finding.Check]; ok {
+			if rank[finding.Status] <= rank[latest.Findings[index].Status] {
+				continue
+			}
+			latest.Findings[index] = check
+		} else {
+			positions[finding.Check] = len(latest.Findings)
+			latest.Findings = append(latest.Findings, check)
+		}
 		if finding.Status == "fail" {
 			latest.Outcome = "fail"
 		} else if finding.Status == "warn" && latest.Outcome == "pass" {
@@ -330,6 +358,49 @@ func collectEngineImages(value any, images map[string]struct{}) {
 	}
 }
 
+func unlimitedQuotaFinding(cfg *router.Config) securityDoctorFinding {
+	keys, err := cfg.ExplicitlyUnlimitedCallers()
+	if err != nil {
+		return doctorFinding("explicitly-unlimited-callers", "fail", "A caller has no valid effective quota.", "Validate the configuration and run config migrate --quota-defaults on a copy.")
+	}
+	if len(keys) == 0 {
+		return doctorPass("explicitly-unlimited-callers", "No caller has an explicitly unlimited quota.")
+	}
+	finding := doctorFinding("explicitly-unlimited-callers", "warn", fmt.Sprintf("%d caller(s) have explicitly unlimited quotas.", len(keys)), "Review these callers and configure finite quotas where appropriate.")
+	finding.UnlimitedCallers = keys
+	return finding
+}
+
+// Inspect directory metadata only. Never open old account keys or certificates.
+func legacyACMECacheFindings(cfg *router.Config, oldPath string) []securityDoctorFinding {
+	info, err := os.Stat(oldPath)
+	if err != nil || !info.IsDir() {
+		return nil
+	}
+	if strings.EqualFold(strings.TrimSpace(cfg.Server.ConfigSource.Mode), "database") {
+		return []securityDoctorFinding{doctorInfo("legacy-acme-cache",
+			"An ACME cache directory exists at the former default "+oldPath+". Check the active database configuration and explicitly set server.tls.acme.cache_dir or admin.tls.acme.cache_dir to reuse it.")}
+	}
+	var findings []securityDoctorFinding
+	for _, listener := range []struct {
+		key     string
+		tls     router.ListenerTLSConfig
+		enabled bool
+	}{
+		{"server.tls.acme.cache_dir", cfg.Server.TLS.ListenerTLSConfig, true},
+		{"admin.tls.acme.cache_dir", cfg.Admin.TLS.ListenerTLSConfig, cfg.Admin.Enabled},
+	} {
+		if !listener.enabled || !listener.tls.Enabled() || !strings.EqualFold(strings.TrimSpace(listener.tls.CertificateSource), "acme") ||
+			strings.TrimSpace(listener.tls.ACME.CacheDir) != "" {
+			continue
+		}
+		findings = append(findings, doctorFinding("legacy-acme-cache", "warn",
+			"An ACME cache directory exists at the former default "+oldPath+".",
+			"To reuse it, set "+listener.key+" explicitly to "+oldPath+" before restarting."))
+	}
+	return findings
+}
+
 func securityDoctorConfigFindings(cfg *router.Config) []securityDoctorFinding {
 	var out []securityDoctorFinding
 	if strings.TrimSpace(cfg.Server.Listen) != "" && !router.AdminListenIsLoopback(cfg.Server.Listen) && !cfg.Server.TLS.Enabled() {
@@ -385,7 +456,8 @@ func securityDoctorConfigFindings(cfg *router.Config) []securityDoctorFinding {
 		if !activeDoctorCaller(caller) {
 			continue
 		}
-		if caller.Rate.RPM <= 0 && caller.Rate.TPM <= 0 && caller.Rate.Concurrent <= 0 && caller.Quota.Day.Requests <= 0 && caller.Quota.Day.Tokens <= 0 && caller.Quota.Month.Requests <= 0 && caller.Quota.Month.Tokens <= 0 {
+		_, quotaErr := cfg.ResolveCallerQuota(caller)
+		if caller.Rate.RPM <= 0 && caller.Rate.TPM <= 0 && caller.Rate.Concurrent <= 0 && quotaErr != nil {
 			unbounded++
 		}
 	}
@@ -532,6 +604,9 @@ func doctorPass(check, detail string) securityDoctorFinding {
 }
 
 func doctorFinding(check, status, detail, fix string) securityDoctorFinding {
+	if status == "pass" {
+		return doctorPass(check, detail)
+	}
 	severity := "high"
 	if status == "warn" {
 		severity = "medium"

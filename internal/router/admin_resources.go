@@ -739,6 +739,14 @@ func (h *configAdminHandler) handleUpdateCallerQuota(w http.ResponseWriter, r *h
 	writeJSON(w, http.StatusOK, map[string]any{"caller_id": callerID, "quota": body.Quota, "revision": result.Revision, "set_id": result.SetID})
 }
 
+type callerQuotaReadResponse struct {
+	CallerID       string              `json:"caller_id"`
+	Quota          QuotaConfig         `json:"quota"`
+	EffectiveQuota ResolvedCallerQuota `json:"effective_quota"`
+	Revision       int64               `json:"revision"`
+	SetID          string              `json:"set_id"`
+}
+
 func (h *configAdminHandler) handleGetCallerQuota(w http.ResponseWriter, r *http.Request) {
 	subject, ok := h.authenticate(w, r)
 	if !ok || !h.authorize(w, r, subject, adminPermissionQuotasRead) {
@@ -757,7 +765,12 @@ func (h *configAdminHandler) handleGetCallerQuota(w http.ResponseWriter, r *http
 	for _, caller := range cfg.Callers {
 		if caller.ID == callerID {
 			w.Header().Set("Cache-Control", "no-store")
-			writeJSON(w, http.StatusOK, map[string]any{"caller_id": callerID, "quota": caller.Quota, "revision": revision, "set_id": setID})
+			effective, err := cfg.ResolveCallerQuota(caller)
+			if err != nil {
+				writeConfigAdminError(w, http.StatusServiceUnavailable, "config-unavailable", "the effective caller quota is unavailable")
+				return
+			}
+			writeJSON(w, http.StatusOK, callerQuotaReadResponse{CallerID: callerID, Quota: effective.Quota, EffectiveQuota: effective, Revision: revision, SetID: setID})
 			return
 		}
 	}
@@ -850,7 +863,8 @@ func (h *configAdminHandler) handleValidateProvider(w http.ResponseWriter, r *ht
 		cfg.Provider = map[string]ProviderConfig{}
 	}
 	cfg.Provider[name] = ProviderConfig{BaseURL: body.BaseURL, Dialect: body.Dialect, UpstreamKind: body.UpstreamKind, APIKeyEnv: body.APIKeyEnv, KeyID: body.KeyID, AuthScheme: body.AuthScheme, Headers: body.Headers, Models: body.Models}
-	if err := cfg.validate(false); err != nil {
+	cfg.setDefaults()
+	if err := cfg.ValidateForImport(); err != nil {
 		writeConfigAdminError(w, http.StatusUnprocessableEntity, "config-invalid", "the proposed provider or model capabilities are invalid")
 		return
 	}
@@ -938,7 +952,40 @@ func writeAdminConfigRevision(db *gorm.DB, runtimeScope, actor string, expected 
 }
 
 func writeAdminConfigRevisionWithEncoder(db *gorm.DB, runtimeScope, actor string, expected int64, audit AdminAuditMeta, name string, now time.Time, mutate func(*Config) error, encode func([]byte, *Config) ([]byte, error)) (adminConfigWriteResult, error) {
-	if db == nil || mutate == nil {
+	if mutate == nil {
+		return adminConfigWriteResult{}, configAdminError(http.StatusConflict, "config_source_mode_file", "configuration writes require database mode")
+	}
+	return writeAdminDocumentRevision(db, runtimeScope, actor, expected, audit, name, now, func(raw []byte) ([]byte, *Config, error) {
+		var cfg Config
+		if err := yaml.Unmarshal(raw, &cfg); err != nil {
+			return nil, nil, configAdminError(http.StatusBadRequest, "config-invalid", "the active configuration cannot be decoded")
+		}
+		if err := mutate(&cfg); err != nil {
+			return nil, nil, err
+		}
+		patched, err := encode(raw, &cfg)
+		if err != nil {
+			return nil, nil, fmt.Errorf("encode updated configuration: %w", err)
+		}
+		// Validate the encoded candidate with startup defaults. The canonical
+		// document retains the operator's choices across future releases.
+		var candidate Config
+		if err := yaml.Unmarshal(patched, &candidate); err != nil {
+			return nil, nil, err
+		}
+		if err := applyV5AdminConfig(patched, &candidate); err != nil {
+			return nil, nil, err
+		}
+		candidate.setDefaults()
+		if err := candidate.ValidateForImport(); err != nil {
+			return nil, nil, configAdminError(http.StatusUnprocessableEntity, "config-invalid", "the proposed resource is invalid")
+		}
+		return patched, &candidate, nil
+	})
+}
+
+func writeAdminDocumentRevision(db *gorm.DB, runtimeScope, actor string, expected int64, audit AdminAuditMeta, name string, now time.Time, patch func([]byte) ([]byte, *Config, error)) (adminConfigWriteResult, error) {
+	if db == nil {
 		return adminConfigWriteResult{}, configAdminError(http.StatusConflict, "config_source_mode_file", "configuration writes require database mode")
 	}
 	var result adminConfigWriteResult
@@ -961,21 +1008,15 @@ func writeAdminConfigRevisionWithEncoder(db *gorm.DB, runtimeScope, actor string
 			if err != nil {
 				return err
 			}
-			var cfg Config
-			if err := yaml.Unmarshal(raw, &cfg); err != nil {
-				return configAdminError(http.StatusBadRequest, "config-invalid", "the active configuration cannot be decoded")
-			}
-			if err := mutate(&cfg); err != nil {
+			patched, cfg, err := patch(raw)
+			if err != nil {
 				return err
 			}
-			if err := cfg.validate(false); err != nil {
-				return configAdminError(http.StatusUnprocessableEntity, "config-invalid", "the proposed resource is invalid")
+			if cfg == nil {
+				result = adminConfigWriteResult{SetID: state.ActiveSetID, Revision: state.Revision}
+				return nil
 			}
-			patched, err := encode(raw, &cfg)
-			if err != nil {
-				return fmt.Errorf("encode updated configuration: %w", err)
-			}
-			setID, err := importCanonicalDocumentTx(tx, runtimeScope, name, patched, &cfg, actor, now)
+			setID, err := importCanonicalDocumentTx(tx, runtimeScope, name, patched, cfg, actor, now)
 			if err != nil {
 				return err
 			}

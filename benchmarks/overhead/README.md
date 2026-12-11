@@ -20,7 +20,7 @@ make overhead-profile-smoke
 This provisions the pinned local test dependencies, runs the profiler's race
 tests, starts the wrapper and a synthetic localhost upstream, executes an OpenAI
 Agents SDK streaming tool continuation, and parses the generated CPU and heap
-profiles. It uses the `dev_no_license` build tag solely for this offline smoke.
+profiles.
 It makes no hosted model calls and is not a performance benchmark.
 
 `make overhead-decision-smoke` exercises the paired load driver against the
@@ -35,7 +35,7 @@ cost/latency, high-concurrency behavior or evidence for #422 acceptance.
 `profiled-router` instantiates the same router service and HTTP timeout defaults
 as the main binary but is a separate benchmark binary. Record its exact commit,
 build flags and host; do not claim it is byte-identical to the production
-binary. Build with the same intended licensing/build configuration as the
+binary. Build with the same intended build configuration as the
 measured deployment. Use a private local state directory and a router config
 with a loopback listener and environment references for credentials; never
 commit credentials or config-expanded secrets.

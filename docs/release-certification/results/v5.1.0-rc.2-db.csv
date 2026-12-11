@@ -1,0 +1,3 @@
+id,status,version,commit,target_digest,run_id,command,observed,evidence
+RT-DB-001,NOT-SELECTED,v5.1.0-rc.2,f34d54b91684ded55e9410d89d504161c6c4d8ba,,,,"Migration, reporting and retention matrix deferred.",
+RT-DB-002,NOT-SELECTED,v5.1.0-rc.2,f34d54b91684ded55e9410d89d504161c6c4d8ba,,,,Seed ingestion provenance audit deferred.,

@@ -38,9 +38,10 @@ callers:
   - id: local-vlm-smoke
     token_hash: "$hash"
     token_id: "$token_id"
+    quota: {day: {requests: 100, tokens: 500000}}
     allow: [image-analysis-smoke-gpt54, image-analysis-smoke-grok45, image-analysis-smoke-claude46, image-analysis-smoke-minimax-m3]
 YAML
-go run -tags dev_no_license ./cmd/metrum-ai-router -config "$work/config.yaml" >"$work/router.log" 2>&1 & pid=$!
+go run ./cmd/metrum-ai-router -config "$work/config.yaml" >"$work/router.log" 2>&1 & pid=$!
 for _ in $(seq 1 25); do curl -fsS "http://127.0.0.1:$port/readyz" >/dev/null && break; sleep 1; done
 curl -fsS "http://127.0.0.1:$port/readyz" >/dev/null
 for group in image-analysis-smoke-gpt54 image-analysis-smoke-grok45 image-analysis-smoke-claude46 image-analysis-smoke-minimax-m3; do

@@ -43,9 +43,7 @@ Keep the four root legal files together during publication and redistribution.
 distributed notices; `THIRD_PARTY_NOTICES.md` records dependency and asset
 terms and surfaces; and `MODEL_LICENSES.md` records model and dataset term
 boundaries. Review unresolved entries for the exact artifact rather than
-assuming the first-party license grants third-party rights. Leftover
-`license.json` files are inert in 3.0.0+ and must not be added to the package
-legal set.
+assuming the first-party license grants third-party rights.
 
 Package docs are an explicit Tier 2 bootstrap allowlist maintained in `scripts/package_docs_allowlist.txt`. Internal production runbooks, source-maintenance notes, and troubleshooting notes with private hostnames, SSH paths, live compose paths, router token files, or provider-key material must stay out of release packages. Full external admin guidance belongs in the embedded Docusaurus docs served under `/docs/`.
 
@@ -103,9 +101,6 @@ back by removing the config field and preserving the additive column; a
 package downgrade follows the migration contract and may require restoring
 the approved pre-migration database.
 
-Runtime licensing was removed in 3.0.0. Leftover `license.json` files are
-inert (never read). `server.license` is rejected at startup in 4.0.0; remove
-the block. Do not mount or issue a license as a deployment prerequisite.
 
 Build binary release archives and generate the inventory with the same release metadata:
 

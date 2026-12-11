@@ -25,6 +25,12 @@ func usageDBUsesSQLite(cfg UsageDBConfig) bool {
 // AcquirePostgresConfigRuntimeLock holds a session advisory lock until release.
 // The key is stable across router and routerctl processes.
 func AcquirePostgresConfigRuntimeLock(db *gorm.DB, shared bool) (func() error, error) {
+	return acquirePostgresRuntimeLock(db, shared, 1)
+}
+
+// Key 1 protects the config store. Key 2 independently protects the usage store,
+// including when both schemas share a PostgreSQL database.
+func acquirePostgresRuntimeLock(db *gorm.DB, shared bool, key int) (func() error, error) {
 	if db == nil {
 		return nil, fmt.Errorf("config database is required for runtime lock")
 	}
@@ -43,17 +49,17 @@ func AcquirePostgresConfigRuntimeLock(db *gorm.DB, shared bool) (func() error, e
 		unlock = "pg_advisory_unlock_shared"
 	}
 	var acquired bool
-	if err := conn.QueryRowContext(context.Background(), "SELECT "+fn+"(822, 1)").Scan(&acquired); err != nil {
+	if err := conn.QueryRowContext(context.Background(), "SELECT "+fn+"(822, $1)", key).Scan(&acquired); err != nil {
 		_ = conn.Close()
 		return nil, err
 	}
 	if !acquired {
 		_ = conn.Close()
-		return nil, fmt.Errorf("offline operation refused: a router or maintenance command holds the config runtime lock")
+		return nil, fmt.Errorf("offline operation refused: a router or maintenance command holds the database runtime lock")
 	}
 	return func() error {
 		var released bool
-		err := conn.QueryRowContext(context.Background(), "SELECT "+unlock+"(822, 1)").Scan(&released)
+		err := conn.QueryRowContext(context.Background(), "SELECT "+unlock+"(822, $1)", key).Scan(&released)
 		closeErr := conn.Close()
 		if err != nil {
 			return err

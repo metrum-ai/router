@@ -468,6 +468,7 @@ ci-python: secret-contract capability-smoke-contracts
 	$(PYTHON) scripts/compat_results_test.py
 	$(PYTHON) scripts/tool_compat_matrix_test.py
 	$(PYTHON) scripts/tool_compat_live_matrix_test.py
+	$(PYTHON) scripts/caller_token_test.py
 	$(PYTHON) scripts/parallel_tool_live_client_test.py
 	uv run --project tests/api_compat --locked python scripts/parallel_tool_live_router_test.py
 	$(PYTHON) scripts/ci_changes_test.py
@@ -763,6 +764,7 @@ docs-origin-test:
 	python3 scripts/check_docs_origin_test.py
 
 docs-qa: docs-diag-schema-check docs-brand-policy-test docs-origin-test
+	python3 scripts/check_retired_runtime_policy.py
 	python3 scripts/check_docs_eligibility_errors_test.py
 	python3 scripts/check_docs_eligibility_errors.py
 	go run ./cmd/metrum-ai-routerctl config validate --config examples/fine-tune-qwen3p8-27b/config.qwen3p8-ft.example.yaml
@@ -792,7 +794,8 @@ admin-build:
 	npm ci --prefix internal/router/admindist/web
 	npm run build --prefix internal/router/admindist/web
 
-admin-e2e: admin-build
+.PHONY: admin-ui-e2e
+admin-ui-e2e: admin-build
 	npx --prefix internal/router/admindist/web playwright install chromium
 	npm run e2e --prefix internal/router/admindist/web
 
@@ -887,7 +890,6 @@ package-all: validate-release-clean docs-build admin-build capability-smoke-unit
 # repository using stable snapshot basenames (version stays in local filenames
 # and restic tags). Requires BACKUP_USER, BACKUP_PASS, and RESTIC_PASSWORD from
 # ignored env.json (or the process environment). Never prints those values.
-# Customer license files stay out of packages and out of this backup.
 dist-backup:
 	$(PYTHON) scripts/backup_dist_restic.py --dist-dir "$${DIST_DIR}" --env-json env.json --version "$${VERSION}"
 
@@ -1004,3 +1006,20 @@ clean:
 	rm -rf router router-token router-token-gen router-usage-report examples/cli-e2e-c/cli-e2e "$${DIST_DIR}"
 	rm -rf "$(DOCS_SITE_DIR)/build" "$(DOCS_SITE_DIR)/.docusaurus"
 	find "$(DOCS_EMBED_DIR)" -mindepth 1 ! -name .keep -exec rm -rf {} +
+
+.PHONY: admin-test-server admin-e2e admin-test-binaries
+ADMIN_TEST_BIN ?= $(CURDIR)/tmp/admin-control/bin
+admin-test-binaries:
+	@mkdir -p "$(ADMIN_TEST_BIN)"
+	@go build -buildvcs=false -ldflags "$(BUILD_LDFLAGS)" -o "$(ADMIN_TEST_BIN)/" ./cmd/metrum-ai-router ./cmd/metrum-ai-routerctl ./cmd/metrum-ai-router-migrate
+
+admin-test-server: admin-test-binaries
+	@$(PYTHON) e2e/admin-control/server.py --bindir "$(ADMIN_TEST_BIN)" $(if $(filter 1,$(FULL)),--full)
+
+admin-e2e: admin-test-binaries
+	@ADMIN_E2E_INVENTORY="$(ADMIN_TEST_BIN)/inventory.json" go test ./internal/router -run '^TestAdminE2EInventory$$' -count=1
+	@$(PYTHON) e2e/admin-control/suite.py --bindir "$(ADMIN_TEST_BIN)" $(if $(filter 1,$(FULL)),--full)
+
+.PHONY: admin-test-server-stop
+admin-test-server-stop:
+	@$(PYTHON) e2e/admin-control/server.py --bindir "$(ADMIN_TEST_BIN)" --stop
