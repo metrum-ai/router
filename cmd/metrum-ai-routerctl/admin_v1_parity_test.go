@@ -4,6 +4,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -47,6 +48,9 @@ func TestOnlineCommandsUseAdminV1WithoutDatabaseCredentials(t *testing.T) {
 		}
 		requests = append(requests, r.Method+" "+r.URL.Path)
 		w.Header().Set("Content-Type", "application/json")
+		if key == "DELETE /admin/v1/callers/alice" && r.Header.Get("Idempotency-Key") != "retire-alice" {
+			t.Error("missing caller delete idempotency key")
+		}
 		if key == "PATCH /admin/v1/callers/alice" {
 			var patch struct{ Rate struct{ Remove []string } }
 			if err := json.NewDecoder(r.Body).Decode(&patch); err != nil || len(patch.Rate.Remove) != 1 || patch.Rate.Remove[0] != "tpm" {
@@ -77,6 +81,7 @@ func TestOnlineCommandsUseAdminV1WithoutDatabaseCredentials(t *testing.T) {
 		t.Fatal(err)
 	}
 	commands := [][]string{
+		{"callers", "delete", "--router-url", server.URL, "--idempotency-key", "retire-alice", "alice"},
 		{"callers", "update", "--router-url", server.URL, "--file", patchPath, "alice"},
 		{"config", "diff", "--api", "--router-url", server.URL},
 		{"config", "import", "--router-url", server.URL, "--yaml", yamlPath, "--name", "demo"},
@@ -99,7 +104,7 @@ func TestOnlineCommandsUseAdminV1WithoutDatabaseCredentials(t *testing.T) {
 		{"reports", "cfo", "--router-url", server.URL, "--format", "markdown"},
 	}
 	want := []string{
-		"PATCH /admin/v1/callers/alice",
+		"DELETE /admin/v1/callers/alice", "PATCH /admin/v1/callers/alice",
 		"GET /admin/v1/config/diff", "POST /admin/v1/config/sets", "GET /admin/v1/config/sets/active",
 		"POST /admin/v1/config/sets/set-1/activate", "POST /admin/v1/config/rollback",
 		"GET /admin/v1/config/groups", "GET /admin/v1/config/groups/default",
@@ -146,9 +151,11 @@ func TestOnlineCommandsUseAdminV1WithoutDatabaseCredentials(t *testing.T) {
 		cmd := exec.Command(binary, args...)
 		cmd.Dir = dir
 		cmd.Env = envWithoutDatabaseCredentials(token)
-		output, err := cmd.CombinedOutput()
+		var stderr bytes.Buffer
+		cmd.Stderr = &stderr
+		output, err := cmd.Output()
 		if err != nil {
-			t.Fatalf("routerctl %v: %v: %s", args, err, output)
+			t.Fatalf("routerctl %v: %v: %s", args, err, stderr.String())
 		}
 		if args[0] == "callers" && args[1] == "update" {
 			var receipt struct {
@@ -158,7 +165,7 @@ func TestOnlineCommandsUseAdminV1WithoutDatabaseCredentials(t *testing.T) {
 				t.Fatal("removed rate limit missing from CLI output")
 			}
 		}
-		if strings.Contains(string(output), token) {
+		if strings.Contains(string(output), token) || strings.Contains(stderr.String(), token) {
 			t.Fatalf("routerctl %v leaked admin credential", args)
 		}
 	}

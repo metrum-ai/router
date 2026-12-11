@@ -153,7 +153,7 @@ func TestLoadActiveConfigFromDBReadsValidatedCoreProjection(t *testing.T) {
 		values []any
 	}{
 		{`INSERT INTO router_config_sets (id, runtime_scope, name, status, validation_status, created_at) VALUES (?, ?, ?, ?, ?, ?)`, []any{"set-1", "staging", "initial", "active", "valid", now}},
-		{`INSERT INTO router_config_server (config_set_id, listen, default_model_group, state_path, license_enabled, license_path, license_state_path) VALUES (?, ?, ?, ?, ?, ?, ?)`, []any{"set-1", ":8080", "default", "router-state.json", true, "license.json", "license-state.json"}},
+		{`INSERT INTO router_config_server (config_set_id, listen, default_model_group, state_path) VALUES (?, ?, ?, ?)`, []any{"set-1", ":8080", "default", "router-state.json"}},
 		{`INSERT INTO router_config_providers (config_set_id, provider_name, base_url, dialect, api_key_env) VALUES (?, ?, ?, ?, ?)`, []any{"set-1", "mock", "https://mock.example/v1", "openai", "MOCK_API_KEY"}},
 		{`INSERT INTO router_config_provider_headers (config_set_id, provider_name, header_name, header_value) VALUES (?, ?, ?, ?)`, []any{"set-1", "mock", "X-Title", "test"}},
 		{`INSERT INTO router_config_provider_models (config_set_id, provider_name, model_ref, model, context_tokens, input_price_per_million_usd, output_price_per_million_usd) VALUES (?, ?, ?, ?, ?, ?, ?)`, []any{"set-1", "mock", "small", "mock-small", 8192, 0.1, 0.2}},
@@ -164,6 +164,9 @@ func TestLoadActiveConfigFromDBReadsValidatedCoreProjection(t *testing.T) {
 		if err := db.Exec(seed.sql, seed.values...).Error; err != nil {
 			t.Fatal(err)
 		}
+	}
+	if err := db.Exec("INSERT INTO router_config_documents (config_set_id, canonical_yaml, content_sha256, updated_at) VALUES (?,?,?,?)", "set-1", "server: {quota_defaults: {day: {requests: 5000}}}", "test", now).Error; err != nil {
+		t.Fatal(err)
 	}
 	honey, err := GenerateCallerToken(TokenGenerateOptions{OwnerUser: "security", Project: "decoys", Environment: "prod", KeySlug: "honey", HoneytokenLabel: "database reload test", Now: time.Date(2026, 11, 16, 0, 0, 0, 0, time.UTC)})
 	if err != nil {
@@ -231,7 +234,7 @@ func TestLoadActiveConfigFromDBLoadsNormalizedProviderModelCapabilities(t *testi
 		values []any
 	}{
 		{`INSERT INTO router_config_sets (id, runtime_scope, name, status, validation_status, created_at) VALUES (?, ?, ?, ?, ?, ?)`, []any{"set-1", "staging", "capabilities", "active", "valid", now}},
-		{`INSERT INTO router_config_server (config_set_id, default_model_group, license_enabled, license_path) VALUES (?, ?, ?, ?)`, []any{"set-1", "default", true, "license.json"}},
+		{`INSERT INTO router_config_server (config_set_id, default_model_group) VALUES (?, ?)`, []any{"set-1", "default"}},
 		{`INSERT INTO router_config_providers (config_set_id, provider_name, base_url, dialect) VALUES (?, ?, ?, ?)`, []any{"set-1", "mock", "https://mock.example/v1", "openai-chat"}},
 		{`INSERT INTO router_config_provider_models (config_set_id, provider_name, model_ref, model, context_tokens) VALUES (?, ?, ?, ?, ?)`, []any{"set-1", "mock", "capable", "mock-capable", 32768}},
 		{`INSERT INTO router_config_provider_model_capabilities (config_set_id, provider_name, model_ref, image_input_price_per_million_tokens_usd, image_input_price_per_image_usd, rpm, tier, cost, reasoning_supported, reasoning_mode, reasoning_control, reasoning_default_on, reasoning_min_budget_tokens, reasoning_max_budget_tokens, reasoning_budget_must_be_less_than_max_tokens, reasoning_stream_block, reasoning_rejects_max_tokens, reasoning_rejects_temperature, reasoning_rejects_top_p, reasoning_supports_summaries, honors_max_tokens, force_store_false, output_token_field, max_request_bytes, max_estimated_input_tokens, min_requested_output_tokens, max_requested_output_tokens, max_tool_schema_bytes, supports_large_coding_agent_payloads, request_shape_validation_status, request_shape_validation_notes, responses_to_chat_enabled, responses_to_chat_text, responses_to_chat_function_tools, responses_to_chat_tool_choice, responses_to_chat_structured_outputs, responses_to_chat_reasoning, responses_to_chat_images, responses_to_chat_streaming, responses_to_chat_validation_status, responses_to_chat_validation_notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, []any{"set-1", "mock", "capable", 1.25, 0.006, 17, "tested", 2, true, "opt_in", "effort_enum", true, 32, 256, false, "thinking", true, true, false, true, false, true, "max_completion_tokens", 2048, 400, 16, 256, 512, false, "passed", "synthetic capability projection", true, true, true, true, true, true, true, true, "passed", "synthetic bridge projection"}},
@@ -350,7 +353,7 @@ func TestLoadActiveConfigFromDBFailsClosedWithoutProviderModelCapabilityRecord(t
 		values []any
 	}{
 		{`INSERT INTO router_config_sets (id, runtime_scope, name, status, validation_status, created_at) VALUES (?, ?, ?, ?, ?, ?)`, []any{"set-1", "staging", "missing-capabilities", "active", "valid", now}},
-		{`INSERT INTO router_config_server (config_set_id, default_model_group, license_enabled, license_path) VALUES (?, ?, ?, ?)`, []any{"set-1", "default", true, "license.json"}},
+		{`INSERT INTO router_config_server (config_set_id, default_model_group) VALUES (?, ?)`, []any{"set-1", "default"}},
 		{`INSERT INTO router_config_providers (config_set_id, provider_name, base_url, dialect) VALUES (?, ?, ?, ?)`, []any{"set-1", "mock", "https://mock.example/v1", "openai-chat"}},
 		{`INSERT INTO router_config_provider_models (config_set_id, provider_name, model_ref, model) VALUES (?, ?, ?, ?)`, []any{"set-1", "mock", "missing", "mock-missing"}},
 		{`INSERT INTO router_config_model_groups (config_set_id, group_name, strategy) VALUES (?, ?, ?)`, []any{"set-1", "default", "static"}},
@@ -686,7 +689,7 @@ func TestLoadActiveConfigFromDBRejectsCaseVariantHeadersBeforePhase3(t *testing.
 		values []any
 	}{
 		{`INSERT INTO router_config_sets (id, runtime_scope, name, status, validation_status, created_at) VALUES (?, ?, ?, ?, ?, ?)`, []any{"set-1", "staging", "one", "active", "valid", now}},
-		{`INSERT INTO router_config_server (config_set_id, default_model_group, license_enabled, license_path) VALUES (?, ?, ?, ?)`, []any{"set-1", "default", true, "license.json"}},
+		{`INSERT INTO router_config_server (config_set_id, default_model_group) VALUES (?, ?)`, []any{"set-1", "default"}},
 		{`INSERT INTO router_config_providers (config_set_id, provider_name, base_url, dialect) VALUES (?, ?, ?, ?)`, []any{"set-1", "mock", "https://mock.example/v1", "openai"}},
 		{`INSERT INTO router_config_provider_headers (config_set_id, provider_name, header_name, header_value) VALUES (?, ?, ?, ?)`, []any{"set-1", "mock", "X-Title", "one"}},
 		{`INSERT INTO router_config_provider_headers (config_set_id, provider_name, header_name, header_value) VALUES (?, ?, ?, ?)`, []any{"set-1", "mock", "x-title", "two"}},
@@ -826,7 +829,7 @@ func TestLoadActiveConfigFromDBAcceptsInlineTargetWithoutModelRef(t *testing.T) 
 		values []any
 	}{
 		{`INSERT INTO router_config_sets (id, runtime_scope, name, status, validation_status, created_at) VALUES (?, ?, ?, ?, ?, ?)`, []any{"set-1", "staging", "one", "active", "valid", now}},
-		{`INSERT INTO router_config_server (config_set_id, default_model_group, license_enabled, license_path) VALUES (?, ?, ?, ?)`, []any{"set-1", "default", true, "license.json"}},
+		{`INSERT INTO router_config_server (config_set_id, default_model_group) VALUES (?, ?)`, []any{"set-1", "default"}},
 		{`INSERT INTO router_config_providers (config_set_id, provider_name, base_url, dialect) VALUES (?, ?, ?, ?)`, []any{"set-1", "mock", "https://mock.example/v1", "openai"}},
 		{`INSERT INTO router_config_model_groups (config_set_id, group_name, strategy) VALUES (?, ?, ?)`, []any{"set-1", "default", "static"}},
 		{`INSERT INTO router_config_model_group_targets (config_set_id, group_name, sequence, provider_name, model, weight) VALUES (?, ?, ?, ?, ?, ?)`, []any{"set-1", "default", 1, "mock", "inline-model", 100}},
@@ -842,5 +845,81 @@ func TestLoadActiveConfigFromDBAcceptsInlineTargetWithoutModelRef(t *testing.T) 
 	target := cfg.Models["default"].Targets[0]
 	if target.ModelRef != "" || target.Model != "inline-model" {
 		t.Fatalf("inline target = %+v, want empty model_ref and inline model", target)
+	}
+}
+
+func TestConfigControlPlaneUpgradeFromV510(t *testing.T) {
+	r, closeDB, err := ConfigControlPlaneMigrationRunner(UsageDBConfig{Driver: "sqlite", Path: filepath.Join(t.TempDir(), "config.sqlite")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeDB()
+	var defs []MigrationDefinition
+	for _, d := range configControlPlaneMigrationDefinitions {
+		if d.SchemaVersion <= 22 {
+			defs = append(defs, d)
+		}
+	}
+	old, err := NewMigrationRunner(r.db, configControlPlaneScope, MigrationCompatibility{MaxSchema: 22}, defs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	applyConfigControlPlaneMigrationsForTest(t, old)
+	// Reproduce the released v5.1.0 server layout, including non-default data.
+	for _, stmt := range []string{
+		"ALTER TABLE router_config_server ADD COLUMN license_enabled BOOLEAN NOT NULL DEFAULT TRUE",
+		"ALTER TABLE router_config_server ADD COLUMN license_path TEXT NOT NULL DEFAULT ''",
+		"ALTER TABLE router_config_server ADD COLUMN license_state_path TEXT NOT NULL DEFAULT ''",
+		"INSERT INTO router_config_sets (id,runtime_scope,name,status,validation_status,created_at) VALUES ('upgrade','prod','example','active','valid','2026-12-01')",
+		"INSERT INTO router_config_server (config_set_id,listen,license_enabled,license_path,license_state_path) VALUES ('upgrade',':8090',FALSE,'old','old-state')",
+	} {
+		if err := r.db.Exec(stmt).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := r.ApplyPending("upgrade"); err != nil {
+		t.Fatal(err)
+	}
+	if err := verifyRetiredServerMetadata(r.db); err != nil {
+		t.Fatal(err)
+	}
+	var listen string
+	if err := r.db.Raw("SELECT listen FROM router_config_server WHERE config_set_id = 'upgrade'").Scan(&listen).Error; err != nil || listen != ":8090" {
+		t.Fatalf("upgraded listen=%q err=%v", listen, err)
+	}
+}
+
+func TestRetiredRequestMetadataPreservesRows(t *testing.T) {
+	db, err := openUsageDB(UsageDBConfig{Driver: "sqlite", Path: filepath.Join(t.TempDir(), "usage.sqlite")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sqlDB, err := db.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sqlDB.Close()
+	for _, stmt := range []string{
+		"CREATE TABLE request_usage (request_id TEXT PRIMARY KEY, license_status TEXT, license_reason TEXT, license_id TEXT, license_customer_id TEXT, license_sku TEXT, license_key_id TEXT, license_expiry TEXT, license_grace_active BOOLEAN)",
+		"CREATE INDEX idx_request_usage_license_status ON request_usage(license_status)",
+		"CREATE INDEX idx_request_usage_license_reason ON request_usage(license_reason)",
+		"INSERT INTO request_usage(request_id, license_status) VALUES ('retained', 'old')",
+	} {
+		if err := db.Exec(stmt).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := 0; i < 2; i++ {
+		if err := db.Transaction(applyRetiredRequestMetadata); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var id string
+	if err := db.Raw("SELECT request_id FROM request_usage").Scan(&id).Error; err != nil || id != "retained" {
+		t.Fatalf("request=%q err=%v", id, err)
+	}
+	cols, err := db.Migrator().ColumnTypes("request_usage")
+	if err != nil || len(cols) != 1 {
+		t.Fatalf("columns=%d err=%v", len(cols), err)
 	}
 }

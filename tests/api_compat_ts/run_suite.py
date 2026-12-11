@@ -45,6 +45,8 @@ callers:
   - id: ts-sdk-suite
     token_hash: "{digest}"
     token_id: "{token_id}"
+    token_format_version: 2
+    token_entropy_bits: 256
     allow: [chat, responses, messages]
     rate: {{rpm: 2400, tpm: 100000000, concurrent: 160}}
     quota: {{day: {{requests: 100000, tokens: 400000000}}, month: {{tokens: 8000000000}}}}
@@ -85,7 +87,7 @@ def main() -> int:
         build_env = os.environ | {"GOPROXY": "off", "GOSUMDB": "off", "GOTOOLCHAIN": "local"}
         router_binary = work / "router"
         subprocess.run(
-            ["go", "build", "-tags", "dev_no_license", "-o", str(router_binary), "./cmd/metrum-ai-router"],
+            ["go", "build", "-o", str(router_binary), "./cmd/metrum-ai-router"],
             cwd=ROOT, env=build_env, check=True,
         )
         config = CONFIG.format(

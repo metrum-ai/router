@@ -30,8 +30,7 @@ Release tarballs include a small package-safe Markdown bootstrap set under `docs
 The binary artifact root (including Windows ZIPs) also carries `LICENSE`,
 `NOTICE`, `THIRD_PARTY_NOTICES.md`, and `MODEL_LICENSES.md`. Preserve and review
 all four when copying or redistributing an artifact. See [Software License And Third-Party Notices](../legal/software-licenses)
-for the scope of each notice file. Leftover runtime `license.json` files are
-inert in 3.0.0+.
+for the scope of each notice file.
 
 Use the embedded `/docs/` site for the full product guide after the router starts. Keep deployment-specific credentials, host paths, and operational notes in the customer's approved private systems.
 

@@ -123,7 +123,6 @@ func deleteControlPlaneSetChildren(tx *gorm.DB, configSetID string) error {
 }
 
 // projectControlPlaneServer writes the single scalar server row for the set.
-// License columns are deployment-owned and stay at their SQL defaults.
 func projectControlPlaneServer(tx *gorm.DB, configSetID string, cfg *Config) error {
 	row := map[string]any{
 		"config_set_id":       configSetID,
@@ -577,6 +576,10 @@ func projectControlPlaneCallers(tx *gorm.DB, configSetID string, cfg *Config) er
 			"rpm":                  caller.Rate.RPM,
 			"tpm":                  caller.Rate.TPM,
 			"concurrent":           caller.Rate.Concurrent,
+		}
+		if caller.Honeytoken != nil {
+			row["honeytoken_label"] = caller.Honeytoken.Label
+			row["honeytoken_planted_at"] = caller.Honeytoken.PlantedAt
 		}
 		if err := tx.Table("router_config_callers").Create(row).Error; err != nil {
 			return fmt.Errorf("insert caller %q: %w", caller.ID, err)

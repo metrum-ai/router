@@ -384,3 +384,32 @@ defaults.
 Remove `admin.legacy_routes_on_serving_port` and `admin.legacy_sunset` from configuration. Either
 key causes config loading to fail with a migration message. `/admin/reports/*` and `/admin/auth/*`
 remain on the serving port.
+
+Existing v5.0.0 configuration files and stored configuration sets can omit
+`admin.tls.client_auth`. Online edits apply the same defaults as startup.
+No schema migration or manual configuration change is required.
+
+Control-plane backups created by v5.0.x retain their original digest format.
+For a stopped, migrated recovery target, use `routerctl control-plane restore
+--offline --config bootstrap.yaml --in backup.json`. The bootstrap selects
+both stores. The default audit reason is `disaster-recovery`. Supply a different
+short reason with `--reason`. Start the instance normally after recovery.
+
+Offline restore acquires exclusive runtime locks on both databases. The configuration store commits first and the usage store commits second. A failure or interruption between the commits leaves a partially restored target. Keep the instance stopped, re-create and re-migrate both target stores, then retry with the verified bundle.
+
+Existing admin-resource invocations retain their response format. Use
+`--query` for encoded query values, `--page-info` for cursor metadata and
+`--all` to stream every audit export page.
+
+`callers list`, `providers list`, `models list` and `status` read the admin
+listener when ROUTER_URL and an admin credential are configured. Explicit
+connection flags also select online mode. Output labels the source as
+`admin-api` or `local-file`. Online lists contain the corresponding API rows.
+Use `--offline` or an explicit `--config FILE` to inspect YAML. An online
+authorization or network failure returns an error.
+
+Security doctor stores unchecked findings as `not checked` with informational severity. Repeated check identifiers retain the worst result. The existing latest-report row needs no migration. Use `--target` for the serving listener and `--router-url` for admin submission.
+
+Use GET /admin/v1/containment with caller_id to read containment status under the caller-domain containment permission. Scalar console reports also accept their existing filters at /admin/v1/reports/<report>.
+
+Apply the operation receipt migration to each configured admin database before upgrading. Successful versioned admin reads, writes and replays now require durable receipt storage.

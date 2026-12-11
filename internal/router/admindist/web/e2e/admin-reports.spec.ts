@@ -202,7 +202,10 @@ test("reasoning and cache coverage, cost partitions and rollup source stay visib
   await expect(page.getByText("12.5%", { exact: true })).toBeVisible();
   await expect(page.getByText("30.0%", { exact: true })).toBeVisible();
   await expect(page.getByText("2 / 4 requests reported", { exact: true })).toBeVisible();
-  await expect(page.getByText("3 / 4 requests reported", { exact: true })).toBeVisible();
+  for (const label of ["Cached input share", "Recomputed input share"]) {
+    const tile = page.getByText(label, { exact: true }).locator("..");
+    await expect(tile.getByText("3 / 4 requests reported", { exact: true })).toBeVisible();
+  }
   await expect(page.getByText("Cache write: $0.000250", { exact: true })).toBeVisible();
   await expect(page.getByText(/History source: finalized daily rollups/)).toBeVisible();
   expect(apiRequests.some(value => new URL(value).searchParams.get("history_source") === "rollup")).toBe(true);
@@ -782,7 +785,6 @@ function responseForRoute(route: Route) {
       go_version: "go1.26.0",
       goos: "linux",
       goarch: "amd64",
-      license_compile_mode: "release",
     };
   }
   if (endpoint === "provider-catalog-status") {

@@ -9,6 +9,8 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/hmac"
+	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/hex"
@@ -126,17 +128,21 @@ func controlPlaneCommand(args []string) {
 	mode := args[0]
 	fs, api := addAdminAPIFlags("control-plane " + mode)
 	file := ""
+	var offline bool
+	var configPath, reason string
 	if mode == "backup" {
 		fs.StringVar(&file, "out", "", "new mode-0600 file for the control-plane backup")
 	} else {
 		fs.StringVar(&file, "in", "", "control-plane backup bundle file")
+		fs.BoolVar(&offline, "offline", false, "restore directly into a stopped instance")
+		fs.StringVar(&configPath, "config", "", "target instance bootstrap configuration")
+		fs.StringVar(&reason, "reason", "disaster-recovery", "short audit reason code")
 	}
 	timeout := fs.Duration("timeout", 3*time.Minute, "maximum wait for the asynchronous operation")
 	fs.Parse(args[1:])
 	if fs.NArg() != 0 || strings.TrimSpace(file) == "" {
 		die("control-plane %s requires --%s FILE", mode, map[string]string{"backup": "out", "restore": "in"}[mode])
 	}
-	client := mustAdminAPIClient(api)
 	var payload any
 	if mode == "restore" {
 		info, err := os.Stat(file)
@@ -150,12 +156,25 @@ func controlPlaneCommand(args []string) {
 		if len(raw) > 32<<20 {
 			die("backup input must be a readable file no larger than 32 MiB")
 		}
-		decoder := json.NewDecoder(bytes.NewReader(raw))
-		decoder.UseNumber()
-		if err := decoder.Decode(&payload); err != nil {
-			die("backup input is not valid JSON")
+		if err := router.VerifyControlPlaneBackup(raw); err != nil {
+			die("control-plane backup integrity check failed")
 		}
+		if offline {
+			if configPath == "" || flagProvided(fs, "router-url") || flagProvided(fs, "admin-key-file") || flagProvided(fs, "socket") {
+				die("offline restore requires --config and local instance access")
+			}
+			if err := router.RestoreControlPlaneOffline(context.Background(), configPath, raw, reason); err != nil {
+				die("offline restore: %v", err)
+			}
+			fmt.Println("control-plane restore completed")
+			return
+		}
+		if configPath != "" || flagProvided(fs, "reason") {
+			die("--config and --reason apply only to --offline restore")
+		}
+		payload = json.RawMessage(raw)
 	}
+	client := mustAdminAPIClient(api)
 	path := "/admin/v1/control-plane/backups"
 	if mode == "restore" {
 		path = "/admin/v1/control-plane/restores"
@@ -220,7 +239,7 @@ func controlPlaneCommand(args []string) {
 		if err := json.Unmarshal(body, &downloaded); err != nil || len(downloaded.Bundle) == 0 {
 			die("control-plane backup response is invalid")
 		}
-		if err := verifyControlPlaneBackupDigest(downloaded.Bundle); err != nil {
+		if err := router.VerifyControlPlaneBackup(downloaded.Bundle); err != nil {
 			die("control-plane backup integrity check failed")
 		}
 		fileHandle, err := os.OpenFile(file, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
@@ -239,53 +258,49 @@ func controlPlaneCommand(args []string) {
 	}
 }
 
-func verifyControlPlaneBackupDigest(raw []byte) error {
-	var bundle map[string]any
-	decoder := json.NewDecoder(bytes.NewReader(raw))
-	decoder.UseNumber()
-	if err := decoder.Decode(&bundle); err != nil {
-		return err
-	}
-	digest, ok := bundle["sha256"].(string)
-	if !ok || len(digest) != sha256.Size*2 {
-		return errors.New("backup digest is missing")
-	}
-	bundle["sha256"] = ""
-	canonical, err := json.Marshal(bundle)
-	if err != nil {
-		return err
-	}
-	actual := sha256.Sum256(canonical)
-	if hex.EncodeToString(actual[:]) != digest {
-		return errors.New("backup digest mismatch")
-	}
-	return nil
-}
-
 // adminResourceCommand exposes the versioned resource API to operators without
 // duplicating every route's request schema in the CLI.
 func adminResourceCommand(args []string) {
 	if len(args) == 0 {
-		die("usage: metrum-ai-routerctl admin-resource <GET|POST|PUT|DELETE> --path /admin/v1/... [--body JSON] [flags]")
+		die("usage: metrum-ai-routerctl admin-resource <GET|POST|PUT|PATCH|DELETE> --path /admin/v1/... [--body JSON] [flags]")
 	}
 	method := strings.ToUpper(strings.TrimSpace(args[0]))
-	if method != http.MethodGet && method != http.MethodPost && method != http.MethodPut && method != http.MethodDelete {
+	if method != http.MethodGet && method != http.MethodPost && method != http.MethodPut && method != http.MethodDelete && method != http.MethodPatch {
 		die("unsupported admin-resource method %q", method)
 	}
 	fs, api := addAdminAPIFlags("admin-resource")
 	path := fs.String("path", "", "versioned Admin API path")
 	bodyJSON := fs.String("body", "", "JSON request body for POST/PUT")
+	webhookKey := fs.String("webhook-secret-file", "", "private secret file for the signed containment webhook")
+	queries := stringListFlag(fs, "query", "query parameter key=value (repeatable)")
+	all := fs.Bool("all", false, "write one JSON document per export page")
+	pageInfo := fs.Bool("page-info", false, "wrap a JSON page with its next cursor")
 	fs.Parse(args[1:])
 	if fs.NArg() != 0 || !strings.HasPrefix(*path, "/admin/v1/") || strings.Contains(*path, "?") || strings.Contains(*path, "#") {
 		die("admin-resource requires a clean --path under /admin/v1")
 	}
+	if (*all || *pageInfo) && method != http.MethodGet {
+		die("pagination flags require GET")
+	}
+	if *all && *path != "/admin/v1/audit-events/export" {
+		die("--all requires the paginated audit export")
+	}
+	query := url.Values{}
+	for _, pair := range *queries {
+		name, value, ok := strings.Cut(pair, "=")
+		if !ok || name == "" {
+			die("--query requires key=value")
+		}
+		query.Add(name, value)
+	}
 	var body any
 	if strings.TrimSpace(*bodyJSON) != "" {
-		if err := json.Unmarshal([]byte(*bodyJSON), &body); err != nil {
+		if err := json.Unmarshal([]byte(*bodyJSON), new(json.RawMessage)); err != nil {
 			die("invalid --body JSON: %v", err)
 		}
+		body = json.RawMessage(*bodyJSON)
 	}
-	if (method == http.MethodPost || method == http.MethodPut) && body == nil {
+	if (method == http.MethodPost || method == http.MethodPut || method == http.MethodPatch) && body == nil {
 		die("%s requires --body JSON", method)
 	}
 	var headers map[string]string
@@ -311,11 +326,97 @@ func adminResourceCommand(args []string) {
 			headers = api.revisionMutationHeaders()
 		}
 	}
-	response, _, err := mustAdminAPIClient(api).Do(method, *path, body, headers)
-	if err != nil {
-		dieAdmin(err)
+	client := mustAdminAPIClient(api)
+	if *webhookKey != "" {
+		if method != http.MethodPost || *path != "/admin/v1/containment/webhook" || len(query) != 0 {
+			die("--webhook-secret-file requires POST /admin/v1/containment/webhook")
+		}
+		file, err := os.Open(*webhookKey)
+		if err != nil {
+			die("cannot open webhook secret file")
+		}
+		defer file.Close()
+		info, err := file.Stat()
+		if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 {
+			die("webhook secret requires a private regular file")
+		}
+		secret, err := io.ReadAll(io.LimitReader(file, 4098))
+		if len(secret) > 4097 {
+			die("oversized webhook secret file")
+		}
+		secret = bytes.TrimSuffix(secret, []byte("\n"))
+		if err != nil || len(secret) < 32 || len(secret) > 4096 {
+			die("invalid webhook secret file")
+		}
+		nonce := make([]byte, 16)
+		if _, err := rand.Read(nonce); err != nil {
+			die("cannot generate webhook nonce")
+		}
+		timestamp := fmt.Sprint(time.Now().Unix())
+		nonceText := hex.EncodeToString(nonce)
+		raw, err := json.Marshal(body)
+		if err != nil {
+			die("invalid webhook body")
+		}
+		mac := hmac.New(sha256.New, secret)
+		fmt.Fprintf(mac, "%s\n%s\n", timestamp, nonceText)
+		mac.Write(raw)
+		headers = map[string]string{"X-Containment-Timestamp": timestamp, "X-Containment-Nonce": nonceText, "X-Containment-Signature": "sha256=" + hex.EncodeToString(mac.Sum(nil))}
 	}
-	writeRawJSON(response)
+	seen := map[string]bool{}
+	for {
+		target := *path
+		if len(query) != 0 {
+			target += "?" + query.Encode()
+		}
+		response, _, metadata, err := client.DoWithHeaders(method, target, body, headers)
+		if err != nil {
+			dieAdmin(err)
+		}
+		if !*all && !*pageInfo {
+			writeRawJSON(response)
+			return
+		}
+		next, err := adminNextCursor(metadata.Get("Link"), *path)
+		if err != nil {
+			die("%v", err)
+		}
+		var output any = json.RawMessage(response)
+		if *pageInfo {
+			output = struct {
+				Data       json.RawMessage `json:"data"`
+				NextCursor string          `json:"next_cursor,omitempty"`
+			}{response, next}
+		}
+		if err := json.NewEncoder(os.Stdout).Encode(output); err != nil {
+			die("could not write JSON export page")
+		}
+		if !*all || next == "" {
+			return
+		}
+		if seen[next] || next == query.Get("cursor") {
+			die("repeated pagination cursor")
+		}
+		seen[next] = true
+		query.Set("cursor", next)
+	}
+}
+
+// The server emits origin-relative next links. Only take the cursor from
+// the link, preserving the operator's original resource and query filters.
+func adminNextCursor(link, path string) (string, error) {
+	if link == "" {
+		return "", nil
+	}
+	location, ok := strings.CutSuffix(link, `>; rel="next"`)
+	if !ok || !strings.HasPrefix(location, "<") {
+		return "", errors.New("invalid next-page link")
+	}
+	u, err := url.Parse(location[1:])
+	if err != nil || u.IsAbs() || u.Host != "" || u.Path != path || u.Fragment != "" || u.Query().Get("cursor") == "" {
+		return "", errors.New("invalid next-page link")
+	}
+	return u.Query().Get("cursor"), nil
 }
 
 func containmentCommand(action string, args []string) {
@@ -350,7 +451,7 @@ func emergencyCommand(args []string) {
 	// One parse for bootstrap and lifecycle flags: the inner controller receives
 	// only lifecycle arguments, so it never sees --config/--db.
 	fs := flag.NewFlagSet("emergency", flag.ExitOnError)
-	configPath := fs.String("config", "", "router configuration file with emergency enrollments")
+	configPath := routerConfigFlag(fs, "router configuration file with emergency enrollments")
 	credentialID := fs.String("credential-id", "", "enrolled credential ID")
 	reason := fs.String("reason", "", "bounded activation/deactivation reason")
 	until := fs.String("until", "", "absolute activation deadline (RFC3339)")
@@ -389,9 +490,13 @@ func configCommand(args []string) {
 		die("usage: metrum-ai-routerctl config <validate|diff|patch-eligibility|import|export|activate|rollback> [flags]")
 	}
 	switch args[0] {
+	case "migrate":
+		if err := migrateQuotaDefaults(args[1:]); err != nil {
+			die("%v", err)
+		}
 	case "patch-eligibility":
 		fs := flag.NewFlagSet("config patch-eligibility", flag.ExitOnError)
-		path := fs.String("config", "", "router configuration path")
+		path := routerConfigFlag(fs, "router configuration path")
 		out := fs.String("output", "", "write patched config here (default stdout)")
 		dry := fs.Bool("dry-run", false, "preview without writing")
 		diff := fs.Bool("diff", false, "show before/after diff")
@@ -424,7 +529,7 @@ func configCommand(args []string) {
 		}
 	case "validate":
 		fs := flag.NewFlagSet("config validate", flag.ExitOnError)
-		path := fs.String("config", "", "router configuration path")
+		path := routerConfigFlag(fs, "router configuration path")
 		fs.Parse(args[1:])
 		cfg := loadConfig(*path)
 		writeJSON(configSummary(cfg))
@@ -1020,9 +1125,21 @@ func recordOfflineConfigOperation(db *gorm.DB, command, scope, actor string) err
 
 func callersCommand(args []string) {
 	if len(args) == 0 {
-		die("usage: metrum-ai-routerctl callers <list|update|generate|revoke|rotate|migrate-legacy|hash|verify> [flags]")
+		die("usage: metrum-ai-routerctl callers <list|update|delete|generate|revoke|rotate|migrate-legacy|hash|verify> [flags]")
 	}
 	switch args[0] {
+	case "delete":
+		fs, api := addAdminAPIFlags("callers delete")
+		fs.Parse(args[1:])
+		id := fs.Arg(0)
+		if fs.NArg() != 1 || id == "." || id == ".." || strings.Contains(id, "/") || strings.TrimSpace(id) == "" {
+			die("usage: callers delete [admin flags] CALLER_ID")
+		}
+		body, _, err := mustAdminAPIClient(api).Do(http.MethodDelete, "/admin/v1/callers/"+url.PathEscape(id), nil, api.revisionMutationHeaders())
+		if err != nil {
+			dieAdmin(err)
+		}
+		fmt.Println(string(body))
 	case "update":
 		fs, api := addAdminAPIFlags("callers update")
 		file := fs.String("file", "", "JSON patch document")
@@ -1049,9 +1166,11 @@ func callersCommand(args []string) {
 		}
 		fmt.Println(string(body))
 	case "list":
-		fs := flag.NewFlagSet("callers list", flag.ExitOnError)
-		path := fs.String("config", "", "router configuration path")
-		fs.Parse(args[1:])
+		path, online := readAdminSource("callers list", args[1:])
+		if online != nil {
+			writeOnlineAdminList(online, "callers", "callers", "metrum.ai/smartrouter-caller-list/v2")
+			return
+		}
 		cfg := loadConfigRaw(*path)
 		rows := make([]map[string]any, 0, len(cfg.Callers))
 		for _, caller := range cfg.Callers {
@@ -1061,7 +1180,7 @@ func callersCommand(args []string) {
 			})
 		}
 		sort.Slice(rows, func(i, j int) bool { return rows[i]["id"].(string) < rows[j]["id"].(string) })
-		writeJSON(map[string]any{"schema": "metrum.ai/smartrouter-caller-list/v1", "data": rows})
+		writeJSON(map[string]any{"schema": "metrum.ai/smartrouter-caller-list/v1", "source": "local-file", "data": rows})
 	case "generate":
 		fs := flag.NewFlagSet("callers generate", flag.ExitOnError)
 		owner := fs.String("owner-user", "", "caller owner user id")
@@ -1070,7 +1189,7 @@ func callersCommand(args []string) {
 		key := fs.String("key", "", "visible key slug")
 		allow := fs.String("allow", "", "comma-separated allowed model groups")
 		tokenOut := fs.String("token-out", "", "new mode-0600 token file; must not already exist")
-		configPath := fs.String("config", "", "optional config to merge hashed caller into")
+		configPath := routerConfigFlag(fs, "optional config to merge hashed caller into")
 		writeCfg := fs.Bool("write", false, "merge hashed caller into --config")
 		replaceCfg := fs.Bool("replace", false, "with --write, replace an existing caller that has the same id")
 		hashIterations := addTokenHashFlags(fs)
@@ -1099,11 +1218,20 @@ func callersCommand(args []string) {
 		}
 		// Callers are credentials: a silently replaced entry invalidates a token
 		// another process already holds (#755). Refuse before writing anything.
-		if *writeCfg && !*replaceCfg {
+		if *writeCfg {
 			for _, existing := range cfg.Callers {
-				if existing.ID == generated.Caller.ID {
+				if existing.ID != generated.Caller.ID {
+					continue
+				}
+				if !*replaceCfg {
 					die("caller %q already exists in %s; refusing to replace its credential (pass --replace to replace that caller, or a distinct --owner-user/--project/--env for a separate caller)", generated.Caller.ID, *configPath)
 				}
+				generated.Caller.Quota = existing.Quota
+				generated.Caller.Key = existing.Key
+				break
+			}
+			if _, err := cfg.ResolveCallerQuota(generated.Caller); err != nil {
+				die("caller %q quota: %v", generated.Caller.ID, err)
 			}
 		}
 		if err := writeNewPrivateFile(*tokenOut, []byte(generated.Token+"\n")); err != nil {
@@ -1150,7 +1278,7 @@ func callersCommand(args []string) {
 		writeJSON(out)
 	case "revoke":
 		fs := flag.NewFlagSet("callers revoke", flag.ExitOnError)
-		path := fs.String("config", "", "router configuration path")
+		path := routerConfigFlag(fs, "router configuration path")
 		id := fs.String("id", "", "caller id")
 		fs.Parse(args[1:])
 		cfg := loadConfigRaw(*path)
@@ -1167,7 +1295,7 @@ func callersCommand(args []string) {
 		})
 	case "rotate":
 		fs := flag.NewFlagSet("callers rotate", flag.ExitOnError)
-		path := fs.String("config", "", "router configuration path")
+		path := routerConfigFlag(fs, "router configuration path")
 		id := fs.String("id", "", "caller id")
 		tokenOut := fs.String("token-out", "", "new mode-0600 token file")
 		reactivate := fs.Bool("reactivate", false, "explicitly enable the caller and clear its revocation marker after rotation")
@@ -1220,7 +1348,7 @@ func callersCommand(args []string) {
 		})
 	case "migrate-legacy":
 		fs := flag.NewFlagSet("callers migrate-legacy", flag.ExitOnError)
-		path := fs.String("config", "", "router configuration path")
+		path := routerConfigFlag(fs, "router configuration path")
 		id := fs.String("id", "", "caller id")
 		tokenFile := fs.String("token-file", "", "private file containing the existing raw token, or - to read stdin")
 		removeDisabled := fs.Bool("remove-disabled", false, "remove an entire disabled or revoked legacy caller for v4.8 compatibility")
@@ -1314,7 +1442,7 @@ func callersCommand(args []string) {
 		fs := flag.NewFlagSet("callers verify", flag.ExitOnError)
 		tokenFile := fs.String("token-file", "", "file containing the raw caller token")
 		tokenHash := fs.String("token-hash", "", "token_hash value to check; alternative to --config/--id")
-		path := fs.String("config", "", "router configuration path")
+		path := routerConfigFlag(fs, "router configuration path")
 		id := fs.String("id", "", "caller id in --config")
 		fs.Parse(args[1:])
 		token := readTokenFile(*tokenFile)
@@ -1404,9 +1532,11 @@ func providersCommand(args []string) {
 	}
 	switch args[0] {
 	case "list":
-		fs := flag.NewFlagSet("providers list", flag.ExitOnError)
-		path := fs.String("config", "", "router configuration path")
-		fs.Parse(args[1:])
+		path, online := readAdminSource("providers list", args[1:])
+		if online != nil {
+			writeOnlineAdminList(online, "providers", "providers", "metrum.ai/smartrouter-provider-list/v2")
+			return
+		}
 		cfg := loadConfigRaw(*path)
 		rows := make([]map[string]any, 0, len(cfg.Provider))
 		for name, provider := range cfg.Provider {
@@ -1416,10 +1546,10 @@ func providersCommand(args []string) {
 			})
 		}
 		sort.Slice(rows, func(i, j int) bool { return rows[i]["name"].(string) < rows[j]["name"].(string) })
-		writeJSON(map[string]any{"schema": "metrum.ai/smartrouter-provider-list/v1", "data": rows})
+		writeJSON(map[string]any{"schema": "metrum.ai/smartrouter-provider-list/v1", "source": "local-file", "data": rows})
 	case "upsert":
 		fs := flag.NewFlagSet("providers upsert", flag.ExitOnError)
-		path := fs.String("config", "", "router configuration path")
+		path := routerConfigFlag(fs, "router configuration path")
 		name := fs.String("name", "", "provider name")
 		baseURL := fs.String("base-url", "", "upstream base URL")
 		dialect := fs.String("dialect", "openai-chat", "upstream dialect")
@@ -1469,7 +1599,7 @@ func providersCommand(args []string) {
 		})
 	case "remove":
 		fs := flag.NewFlagSet("providers remove", flag.ExitOnError)
-		path := fs.String("config", "", "router configuration path")
+		path := routerConfigFlag(fs, "router configuration path")
 		name := fs.String("name", "", "provider name")
 		fs.Parse(args[1:])
 		cfg := loadConfigRaw(*path)
@@ -1495,19 +1625,21 @@ func modelsCommand(args []string) {
 	}
 	switch args[0] {
 	case "list":
-		fs := flag.NewFlagSet("models list", flag.ExitOnError)
-		path := fs.String("config", "", "router configuration path")
-		fs.Parse(args[1:])
+		path, online := readAdminSource("models list", args[1:])
+		if online != nil {
+			writeOnlineAdminList(online, "config/groups", "groups", "metrum.ai/smartrouter-model-list/v2")
+			return
+		}
 		cfg := loadConfigRaw(*path)
 		groups := make([]map[string]any, 0, len(cfg.Models))
 		for name, group := range cfg.Models {
 			groups = append(groups, map[string]any{"name": name, "strategy": group.Strategy, "target_count": len(group.Targets)})
 		}
 		sort.Slice(groups, func(i, j int) bool { return groups[i]["name"].(string) < groups[j]["name"].(string) })
-		writeJSON(map[string]any{"schema": "metrum.ai/smartrouter-model-list/v1", "data": groups})
+		writeJSON(map[string]any{"schema": "metrum.ai/smartrouter-model-list/v1", "source": "local-file", "data": groups})
 	case "upsert-group", "set-targets":
 		fs := flag.NewFlagSet("models upsert-group", flag.ExitOnError)
-		path := fs.String("config", "", "router configuration path")
+		path := routerConfigFlag(fs, "router configuration path")
 		name := fs.String("name", "", "model group name")
 		strategy := fs.String("strategy", "static", "routing strategy")
 		targetsRaw := fs.String("targets", "", "comma-separated provider:model_ref[:weight]")
@@ -1534,12 +1666,60 @@ func modelsCommand(args []string) {
 	}
 }
 
-func statusCommand(args []string) {
-	fs := flag.NewFlagSet("status", flag.ExitOnError)
-	path := fs.String("config", "", "router configuration path")
+func readAdminSource(name string, args []string) (*string, *smartrouterctl.AdminAPIClient) {
+	fs, api := addAdminAPIFlags(name)
+	path := routerConfigFlag(fs, "router configuration path")
+	offline := fs.Bool("offline", false, "read local configuration")
 	fs.Parse(args)
+	if fs.NArg() != 0 {
+		die("unexpected arguments for %s", name)
+	}
+	explicitOnline := flagProvided(fs, "router-url") || flagProvided(fs, "socket") || flagProvided(fs, "admin-key-file")
+	if *offline || flagProvided(fs, "config") {
+		if explicitOnline {
+			die("choose local or online configuration")
+		}
+		return path, nil
+	}
+	if explicitOnline || (os.Getenv("ROUTER_URL") != "" && (os.Getenv("ROUTER_ADMIN_KEY_FILE") != "" || os.Getenv("ROUTER_ADMIN_KEY") != "")) {
+		return path, mustAdminAPIClient(api)
+	}
+	if os.Getenv("ROUTER_URL") != "" {
+		fmt.Fprintln(os.Stderr, "ROUTER_URL is set without an admin credential; reading local configuration")
+	}
+	return path, nil
+}
+
+func readOnlineAdminDocument(client *smartrouterctl.AdminAPIClient, path string) map[string]json.RawMessage {
+	response, _, err := client.Do(http.MethodGet, "/admin/v1/"+path, nil, nil)
+	if err != nil {
+		dieAdmin(err)
+	}
+	var doc map[string]json.RawMessage
+	if json.Unmarshal(response, &doc) != nil || doc == nil {
+		die("invalid admin response")
+	}
+	return doc
+}
+
+func writeOnlineAdminList(client *smartrouterctl.AdminAPIClient, path, field, schema string) {
+	doc := readOnlineAdminDocument(client, path)
+	rows := doc[field]
+	if len(rows) == 0 {
+		die("admin response missing list")
+	}
+	writeJSON(map[string]any{"schema": schema, "source": "admin-api", "data": rows})
+}
+
+func statusCommand(args []string) {
+	path, online := readAdminSource("status", args)
+	if online != nil {
+		status := readOnlineAdminDocument(online, "config/status")
+		writeJSON(map[string]any{"schema": "metrum.ai/smartrouter-customer-status/v2", "authority": "active-admin-api", "source": "admin-api", "config": status})
+		return
+	}
 	cfg := loadConfig(*path)
-	writeJSON(map[string]any{"schema": "metrum.ai/smartrouter-customer-status/v1", "config": configSummary(cfg), "authority": "local-file-owned"})
+	writeJSON(map[string]any{"schema": "metrum.ai/smartrouter-customer-status/v1", "config": configSummary(cfg), "authority": "local-file-owned", "source": "local-file"})
 }
 
 func usageCommand(args []string) {
@@ -1549,10 +1729,10 @@ func usageCommand(args []string) {
 	switch args[0] {
 	case "summary":
 		fs := flag.NewFlagSet("usage summary", flag.ExitOnError)
-		path := fs.String("config", "", "router configuration path")
+		path := routerConfigFlag(fs, "router configuration path")
 		since := fs.Duration("since", 24*time.Hour, "summary window")
 		fs.Parse(args[1:])
-		cfg := loadConfig(*path)
+		cfg := loadInstanceUsageConfig(*path)
 		if cfg.Server.UsageDB.Enable == nil || !*cfg.Server.UsageDB.Enable {
 			die("usage database is disabled")
 		}
@@ -1567,30 +1747,30 @@ func usageCommand(args []string) {
 		fmt.Print(markdown)
 	case "backup":
 		fs := flag.NewFlagSet("usage backup", flag.ExitOnError)
-		path := fs.String("config", "", "router configuration path")
+		path := routerConfigFlag(fs, "router configuration path")
 		out := fs.String("out", "", "destination sqlite path")
 		confirm := fs.Bool("confirm-offline", false, "confirm router is stopped and SQLite is exclusive")
 		fs.Parse(args[1:])
 		if strings.TrimSpace(*out) == "" {
 			die("--out is required")
 		}
-		cfg := loadConfigRaw(*path)
-		result, err := smartrouterctl.BackupSQLiteUsage(cfg, *out, *confirm)
+		cfg := loadInstanceUsageConfig(*path)
+		result, err := smartrouterctl.BackupSQLiteUsage(cfg, smartrouterctl.InstanceFile(cfg, *out), *confirm)
 		if err != nil {
 			die("%v", err)
 		}
 		writeJSON(result)
 	case "restore":
 		fs := flag.NewFlagSet("usage restore", flag.ExitOnError)
-		path := fs.String("config", "", "router configuration path")
+		path := routerConfigFlag(fs, "router configuration path")
 		from := fs.String("from", "", "backup sqlite path")
 		confirm := fs.Bool("confirm-offline", false, "confirm router is stopped and SQLite is exclusive")
 		fs.Parse(args[1:])
 		if strings.TrimSpace(*from) == "" {
 			die("--from is required")
 		}
-		cfg := loadConfigRaw(*path)
-		result, err := smartrouterctl.RestoreSQLiteUsage(cfg, *from, *confirm)
+		cfg := loadInstanceUsageConfig(*path)
+		result, err := smartrouterctl.RestoreSQLiteUsage(cfg, smartrouterctl.InstanceFile(cfg, *from), *confirm)
 		if err != nil {
 			die("%v", err)
 		}
@@ -1864,4 +2044,17 @@ func verifyReleaseCommand(args []string) {
 	if err := json.NewEncoder(os.Stdout).Encode(result); err != nil {
 		die("write verification result: %v", err)
 	}
+}
+
+func loadInstanceUsageConfig(path string) *router.Config {
+	cfg, err := smartrouterctl.LoadInstanceUsageConfig(path)
+	if err != nil {
+		die("load usage config: %v", err)
+	}
+	return cfg
+}
+
+// routerConfigFlag selects a local instance. Remote API operations take their own coordinates.
+func routerConfigFlag(fs *flag.FlagSet, help string) *string {
+	return fs.String("config", os.Getenv("ROUTER_CONFIG"), help+" (or ROUTER_CONFIG)")
 }

@@ -299,6 +299,7 @@ def execute(args: argparse.Namespace, checks: list[dict[str, Any]]) -> dict[str,
                 "timeout_ms": 300, "max_response_bytes": 65536, "include_request": spec["include_request"],
                 "mode": spec["mode"], "on_error": spec["on_error"]}}
         config = {"server": {
+            "quota_defaults": {"day": {"requests": 5000}},
             "listen": f"127.0.0.1:{router_port}", "default_model_group": "d3-enforce",
             "logging": {"path": str(temp / "requests.jsonl")}, "cache": {"enabled": False},
             "decision_telemetry": {"enabled": True}, "diagnostics": {"enabled": True},

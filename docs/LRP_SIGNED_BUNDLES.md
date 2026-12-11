@@ -8,7 +8,7 @@ an Ed25519 detached signature so production loaders can require a trusted
 signer before accepting a candidate bundle.
 
 This is operator-owned trust material only. Generate and retain your own
-keypair. Do not commit private keys, customer licenses, or real production
+keypair. Do not commit private keys or real production
 trust stores. Tests generate ephemeral fixtures in memory and temporary
 directories.
 

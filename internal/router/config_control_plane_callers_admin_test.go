@@ -50,6 +50,7 @@ func callerAdminTestDB(t *testing.T) *gorm.DB {
 	}
 	// Seed a canonical document so caller mutations can sync the YAML.
 	canonicalYAML := `server:
+  quota_defaults: {unlimited: true}
   listen: ':8080'
   default_model_group: default
 callers: []
@@ -133,6 +134,7 @@ func TestCallerAdminV1IssueHoneytokenRegistersDatabaseCanaryGroups(t *testing.T)
 		t.Fatal(err)
 	}
 	canonical := `server:
+  quota_defaults: {unlimited: true}
   listen: ':8080'
   default_model_group: default
 models:
@@ -272,6 +274,9 @@ func callerAdminRequest(t *testing.T, mux *http.ServeMux, method, path string, b
 func TestCallerAdminListKeepsDisabledCallerWithEmptyVerifierManageable(t *testing.T) {
 	db := callerAdminTestDB(t)
 	if err := db.Exec(`INSERT INTO router_config_callers (config_set_id, caller_id, owner_user, project, environment, status, token_sha256, token_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, "set-1", "retired-key", "alice", "search", "dev", accountStatusDisabled, "", "").Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Exec("UPDATE router_config_documents SET canonical_yaml=replace(canonical_yaml, 'callers: []', 'callers:') || ? WHERE config_set_id='set-1'", "\n  - {id: retired-key, owner_user: alice, project: search, environment: dev, status: disabled}\n").Error; err != nil {
 		t.Fatal(err)
 	}
 	mux := callerAdminTestMux(t, db, nil)
@@ -456,7 +461,7 @@ func TestCallerAdminRotateRevokeUnknownCaller(t *testing.T) {
 }
 
 func TestCanonicalCallersPatchMutatesCallersSlice(t *testing.T) {
-	raw := []byte("server:\n  listen: ':8080'\ncallers:\n  - id: alice-search-prod\n    owner_user: alice\n    project: search\n    environment: dev\n    status: active\n    token_hash: \"" + configAdminTestTokenHash() + "\"\n    token_id: rtr_metrum_alice_search_prod_k20260721\n    allow:\n      - default\n    rate:\n      rpm: 120\n      tpm: 200000\n      concurrent: 8\n")
+	raw := []byte("server:\n  quota_defaults: {unlimited: true}\n  listen: ':8080'\ncallers:\n  - id: alice-search-prod\n    owner_user: alice\n    project: search\n    environment: dev\n    status: active\n    token_hash: \"" + configAdminTestTokenHash() + "\"\n    token_id: rtr_metrum_alice_search_prod_k20260721\n    allow:\n      - default\n    rate:\n      rpm: 120\n      tpm: 200000\n      concurrent: 8\n")
 	out, err := PatchCanonicalCallersYAML(raw, func(callers []CallerConfig) ([]CallerConfig, error) {
 		if len(callers) != 1 || callers[0].ID != "alice-search-prod" || callers[0].Rate.RPM != 120 {
 			t.Fatalf("decoded callers mismatch: %+v", callers)
@@ -483,7 +488,7 @@ func TestCanonicalCallersPatchMutatesCallersSlice(t *testing.T) {
 }
 
 func TestCanonicalCallersPatchHandlesMissingCallersKey(t *testing.T) {
-	out, err := PatchCanonicalCallersYAML([]byte("server:\n  listen: ':8080'\n"), func(callers []CallerConfig) ([]CallerConfig, error) {
+	out, err := PatchCanonicalCallersYAML([]byte("server:\n  quota_defaults: {unlimited: true}\n  listen: ':8080'\n"), func(callers []CallerConfig) ([]CallerConfig, error) {
 		if len(callers) != 0 {
 			t.Fatalf("missing callers key must decode empty, got %+v", callers)
 		}
@@ -716,6 +721,7 @@ func TestServiceReloadActiveConfigFromDB(t *testing.T) {
 	// Seed a canonical document with one caller.
 	tokenHash := mustCallerTokenHashForTest(t, "rtr_metrum_alice_search_dev_k20260721_secret")
 	canonicalYAML := `server:
+  quota_defaults: {unlimited: true}
   listen: ':8080'
   default_model_group: default
   identifiers:

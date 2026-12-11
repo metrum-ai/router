@@ -11,8 +11,6 @@ behavior each test programs directly. Metrum AI.
 from __future__ import annotations
 
 import contextlib
-import base64
-import hashlib
 import http.client
 import json
 import os
@@ -40,14 +38,10 @@ from conftest import (
     stop_router,
 )
 
-QUOTA_ID = "rtr_api_compat_ops_quota"
-QUOTA_CALLER = QUOTA_ID + "_secret"
-OTHER_ID = "rtr_api_compat_ops_other"
-OTHER_CALLER = OTHER_ID + "_secret"
-QUOTA_DIGEST = hashlib.pbkdf2_hmac("sha3_512", QUOTA_CALLER.encode(), b"api-compat-quota", 10000)
-OTHER_DIGEST = hashlib.pbkdf2_hmac("sha3_512", OTHER_CALLER.encode(), b"api-compat-other", 10000)
-QUOTA_DIGEST = "pbkdf2-sha3-512:i=10000:" + base64.urlsafe_b64encode(b"api-compat-quota").decode().rstrip("=") + ":" + base64.urlsafe_b64encode(QUOTA_DIGEST).decode().rstrip("=")
-OTHER_DIGEST = "pbkdf2-sha3-512:i=10000:" + base64.urlsafe_b64encode(b"api-compat-other").decode().rstrip("=") + ":" + base64.urlsafe_b64encode(OTHER_DIGEST).decode().rstrip("=")
+from harness.constants import generate_caller
+
+QUOTA_ID, QUOTA_CALLER, QUOTA_DIGEST = generate_caller("quota")
+OTHER_ID, OTHER_CALLER, OTHER_DIGEST = generate_caller("other")
 # Synthetic provider-side secret and host that must never reach the caller.
 UPSTREAM_SECRET_CANARY = "sk-ops-upstream-secret-canary-0000"
 UPSTREAM_HOST_CANARY = "internal-provider.ops-canary.invalid"

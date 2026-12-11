@@ -128,7 +128,7 @@ def main():
         try:
             binaries = {k: build_tester(k, v[0]) for k, v in TESTERS.items()}
             router = work / 'router'
-            subprocess.run(['go', 'build', '-tags', 'dev_no_license', '-o', str(router), './cmd/metrum-ai-router'], cwd=ROOT, check=True)
+            subprocess.run(['go', 'build', '-o', str(router), './cmd/metrum-ai-router'], cwd=ROOT, check=True)
             ports = {k: port() for k in ('openai', 'anthropic', 'router')}
             if len(set(ports.values())) != 3:
                 raise RuntimeError('could not reserve unique ports')
