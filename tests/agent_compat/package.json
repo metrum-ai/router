@@ -10,6 +10,8 @@
   },
   "overrides": {
     "undici": "8.12.2",
-    "minimatch": "11.0.1"
+    "minimatch": "11.0.10",
+    "cross-spawn": "7.1.1",
+    "ws": "8.23.0"
   }
 }
