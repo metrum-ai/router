@@ -98,3 +98,30 @@ func TestWriteConfigAtomicErrorNamesTheRemedy(t *testing.T) {
 		}
 	}
 }
+
+func TestRelativeBackupUsesInstanceDataDirectory(t *testing.T) {
+	root := t.TempDir()
+	path := filepath.Join(root, "router.yaml")
+	if err := os.WriteFile(path, []byte("server: {}\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	cfg := minimalConfig()
+	cfg.Server.DataDir = "$ROUTER_TEST_INSTANCE_DATA_DIR"
+	t.Setenv("ROUTER_TEST_INSTANCE_DATA_DIR", "instance")
+	t.Setenv("ROUTER_CONFIG_BACKUP_DIR", "archive")
+	backup, err := WriteConfigAtomic(path, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if filepath.Dir(backup) != filepath.Join(root, "instance", "archive") {
+		t.Fatalf("backup directory: %q", filepath.Dir(backup))
+	}
+	raw, err := LoadConfigRaw(path)
+	if err != nil || raw.Server.DataDir != cfg.Server.DataDir {
+		t.Fatalf("raw data_dir changed: %v", err)
+	}
+	cfg.Server.ConfigSource.Mode = "database"
+	if _, err := WriteConfigAtomic(path, cfg); err == nil {
+		t.Fatal("database-owned bootstrap edited")
+	}
+}

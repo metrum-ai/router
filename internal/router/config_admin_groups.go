@@ -347,6 +347,9 @@ func activateConfigSetGuardedTx(tx *gorm.DB, runtimeScope, newSetID string, guar
 	if target.ValidationStatus != "valid" {
 		return 0, configAdminError(409, "config-set-not-valid", "only validated configuration sets can be activated")
 	}
+	if err := validateStoredQuotaPolicies(tx, newSetID); err != nil {
+		return 0, err
+	}
 	if err := tx.Exec(
 		`UPDATE router_config_sets SET status = 'superseded' WHERE runtime_scope = ? AND status = 'active' AND id != ?`,
 		runtimeScope, newSetID,

@@ -12,7 +12,7 @@ The workflow is symptom -> evidence -> fix:
 | Caller symptom | Evidence to open | Common fix path |
 |---|---|---|
 | `401` or `403` | `/v1/models`, caller token state, admin/report/metrics policy. | Issue or rotate the token, grant the model group, or use the correct admin identity. |
-| `429` before any upstream attempt | Quota, traffic-shaping, TPM/RPM, concurrency, and license-volume rows. | Adjust caller policy, queueing, or workload shape. |
+| `429` before any upstream attempt | Quota, traffic-shaping, TPM/RPM, and concurrency limits. | Adjust caller policy, queueing, or workload shape. |
 | Upstream `429`, quota, or billing errors | Attempt rows, provider capacity shaping, adaptive backoff, fallback rows. | Tune provider shaping, route weights, fallback mix, or upstream account capacity. |
 | 400 compatibility or modality error | Candidate and filter rows, request-shape diagnostics, provider catalog status. | Add compatible targets or correct modality/tool/context metadata. See [Error Reference](../reference/errors). |
 | `502 routing-policy-error` | Policy execution outcome, script/runtime class, external-policy duration and response class. | Restore the reviewed policy, reduce script concurrency, or use external-policy baseline rollback. |
@@ -118,7 +118,7 @@ For a slow or failed request, inspect:
 - fallback transitions;
 - sanitized terminal error class.
 
-If only one provider/model/dialect is failing, isolate that upstream before changing the broader model group. If all targets are failing, inspect shared config, network, license, database, or caller request shape.
+If only one provider/model/dialect is failing, isolate that upstream before changing the broader model group. If all targets are failing, inspect shared config, network, database, or caller request shape.
 
 For `upstream-failed` with `error_class = upstream_bad_request`, start with shape and translation evidence before retry policy. Compare the failed provider/model/dialect with successful rows by upstream status, sanitized upstream code/type/param, request bytes bucket, tool-schema bytes bucket, tool count, tool-choice mode, structured-output flag, reasoning flag, image count, requested and translated output cap, request-shape fingerprint, and tool-schema fingerprint. Common fixes are to remove or lower an incompatible target, add `request_shape_support` limits, correct target encoding metadata, validate a bridge flag, or keep that provider in a staging group until a sanitized fixture passes.
 
@@ -152,7 +152,7 @@ error event, while diagnostics record `499` for cancellation or `502` for
 another committed interruption. A stream without its normal terminal event is
 incomplete. Keep `X-Request-Id`, then inspect the selected attempt for timeout,
 client cancellation, status, and response bytes. Failed committed streams
-release quota/license reservations instead of reconciling partial streamed
+release quota reservations instead of reconciling partial streamed
 tokens. For Chat callers that request `stream_options.include_usage`, verify a
 compatible target received the option and emitted the final usage event; the
 router does not synthesize one when the upstream omits it.

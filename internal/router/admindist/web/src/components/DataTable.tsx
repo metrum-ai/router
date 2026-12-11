@@ -1,7 +1,6 @@
 // Copyright 2026 Metrum AI
 // SPDX-License-Identifier: Apache-2.0
 
-import { requestURL } from "@/lib/consoleRoutes";
 import { useEffect, useMemo, useState } from "react";
 import { ChevronsLeft, ChevronsRight, ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -115,7 +114,7 @@ export function DataTable({
     const formatted = formatValue(value, column.key);
     if ((column.key === "requestId" || column.key === "request_id") && value) {
       return (
-        <a className="font-mono text-metrum-pink underline decoration-metrum-pink/40 underline-offset-4 hover:text-white" href={requestURL(String(value))}>
+        <a className="font-mono text-metrum-pink underline decoration-metrum-pink/40 underline-offset-4 hover:text-white" href={`api/request/${encodeURIComponent(String(value))}`}>
           {formatted}
         </a>
       );
@@ -142,7 +141,7 @@ export function DataTable({
           {quickFilterLabel}
           <Input className="max-w-xs" placeholder={quickFilterLabel} value={quickFilter} onChange={(event) => setQuickFilter(event.target.value)} />
         </label>
-        {onLimitChange && <label className="grid gap-1 font-mono text-[0.68rem] uppercase text-white/58">
+        <label className="grid gap-1 font-mono text-[0.68rem] uppercase text-white/58">
           Rows
           <Select aria-label="Rows" value={limitValue} onChange={(event) => onLimitChange?.(event.target.value)} disabled={loading}>
             {limitOptions.map((option) => (
@@ -152,7 +151,7 @@ export function DataTable({
             ))}
             {limitValue && !limitOptions.includes(limitValue) ? <option value={limitValue}>{limitValue} rows</option> : null}
           </Select>
-        </label>}
+        </label>
         {serverPaged ? (
           <nav className="flex items-end gap-1" aria-label="Table pagination">
             <Button type="button" variant="outline" className="w-9 px-0" aria-label="First page" disabled={loading || !hasCurrentCursor} onClick={() => onPageChange?.("first")}>
@@ -169,9 +168,9 @@ export function DataTable({
             </Button>
           </nav>
         ) : null}
-        {onRefresh && <Button type="button" variant="outline" onClick={onRefresh}>
+        <Button type="button" variant="outline" onClick={onRefresh}>
           Refresh
-        </Button>}
+        </Button>
         {allowLocalCsv ? <Button type="button" variant="outline" onClick={exportCsv}>
           {csvLabel}
         </Button> : null}

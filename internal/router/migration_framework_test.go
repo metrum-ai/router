@@ -24,7 +24,13 @@ func TestUsageExplicitBootstrapPostgres(t *testing.T) {
 	if os.Getenv("SMART_ROUTER_POSTGRES_TEST_ALLOW") != "issue-507-stage2" || !strings.Contains(strings.ToLower(dsn), "smart_router_issue_507_stage2") {
 		t.Fatal("PostgreSQL Stage 2 coverage requires the explicit disposable database guard")
 	}
-	store, err := OpenUsageStore(UsageDBConfig{Driver: "postgres", DSN: dsn, MigrationPolicy: usageDBMigrationPolicyAutoSafe})
+	cfg := UsageDBConfig{Driver: "postgres", DSN: dsn, MigrationPolicy: usageDBMigrationPolicyAutoSafe}
+	if store, err := OpenUsageStore(cfg); err == nil {
+		_ = store.Close()
+		t.Fatal("fresh PostgreSQL unexpectedly served before maintenance and historical validation")
+	}
+	prepareDisposableUsagePostgres(t, cfg)
+	store, err := OpenUsageStore(cfg)
 	if err != nil {
 		t.Fatalf("explicit PostgreSQL bootstrap: %v", err)
 	}

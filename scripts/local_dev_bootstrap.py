@@ -7,7 +7,6 @@
 This script composes existing CLIs. It does not add signing authority
 to metrum-ai-routerctl. Do not commit the output directory.
 
-Runtime licensing was removed in 3.0.0. Generated config omits server.license.
 """
 
 from __future__ import annotations
@@ -15,7 +14,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import re
 import shutil
 import subprocess
 import sys
@@ -33,13 +31,6 @@ SECRET_BASENAMES = frozenset(
     }
 )
 
-_LICENSE_BLOCK = re.compile(
-    r"(?m)^[ \t]*#.*license\.json.*\n"  # optional preceding comment
-    r"^[ \t]*license:\n"
-    r"(?:^[ \t]+.*\n|^[ \t]*\n)*",
-)
-
-
 def die(message: str, code: int = 2) -> None:
     print(message, file=sys.stderr)
     raise SystemExit(code)
@@ -53,17 +44,6 @@ def run(cmd: list[str], cwd: Path | None = None) -> str:
         detail = (result.stderr or result.stdout or "").strip()
         die(f"command failed ({result.returncode}): {' '.join(cmd)}\n{detail}")
     return result.stdout
-
-
-def omit_server_license(config_text: str) -> str:
-    """Drop server.license (and its preceding comment) from generated YAML."""
-    if "\n  license:\n" not in config_text and not config_text.startswith("  license:\n"):
-        # Tolerate templates that already omit the block.
-        return config_text
-    stripped, count = _LICENSE_BLOCK.subn("", config_text, count=1)
-    if count != 1:
-        die("minimal config is missing an expected server.license block to omit")
-    return stripped
 
 
 def rewrite_local_paths(config_text: str, out_dir: Path) -> str:
@@ -132,6 +112,25 @@ def high_local_test_limits(text: str) -> str:
         if indent == 0 and stripped.strip():
             in_callers = False
             continue
+        if stripped.startswith('- id:'):
+            # Newly issued callers inherit defaults and omit their quota and key.
+            # This isolated local fixture requires explicit high-capacity budgets.
+            fields = set()
+            for child in lines[index + 1:]:
+                if not child.strip():
+                    continue
+                depth = len(child) - len(child.lstrip())
+                if depth <= indent:
+                    break
+                if depth == indent + 2:
+                    fields.add(child.strip().partition(':')[0])
+            prefix = ' ' * (indent + 2)
+            if 'quota' not in fields:
+                lines[index] += (f'{prefix}quota:\n'
+                                 f'{prefix}  day:\n{prefix}    requests: 10000000\n{prefix}    tokens: 2000000000\n'
+                                 f'{prefix}  month:\n{prefix}    requests: 100000000\n{prefix}    tokens: 20000000000\n')
+            if 'key' not in fields:
+                lines[index] += f'{prefix}key:\n{prefix}  lifetime_tokens: 40000000000\n'
         if section and indent <= section_indent:
             section = period = ''
         if stripped.strip() in ('rate:', 'quota:', 'key:'):
@@ -170,7 +169,7 @@ def main() -> None:
     env_path = out_dir / "env.json"
     token_path = out_dir / "router.token"
 
-    generated = omit_server_license(config_src.read_text(encoding="utf-8"))
+    generated = config_src.read_text(encoding="utf-8")
     generated = rewrite_local_paths(generated, out_dir)
     if args.upstream_base_url:
         url = urlsplit(args.upstream_base_url)
@@ -180,8 +179,6 @@ def main() -> None:
         if generated.count(original) != 2:
             die("minimal config must contain two OpenAI base URLs")
         generated = generated.replace(original, "base_url: " + json.dumps(args.upstream_base_url))
-    if re.search(r"(?m)^[ \t]*license:", generated):
-        die("generated config still contains a license key")
     config_path.write_text(generated, encoding="utf-8")
     shutil.copyfile(env_src, env_path)
     os.chmod(env_path, 0o600)
