@@ -15,6 +15,7 @@ from pathlib import Path
 import pytest
 
 from conftest import (
+    write_fixture_config,
     CALLER,
     CALLER_ID,
     CALLER_DIGEST,
@@ -76,7 +77,7 @@ callers:
     allow: [chat]
 '''
     config_path = work / "config.yaml"
-    config_path.write_text(config)
+    write_fixture_config(config_path, config, router["validator"])
     build_env = os.environ | {"GOPROXY": "off", "GOSUMDB": "off", "GOTOOLCHAIN": "local"}
     router_binary = Path(router["work"]) / "router"
     # DEVNULL: auto-safe migration logs fill PIPE and stall the child.

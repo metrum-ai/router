@@ -79,6 +79,7 @@ type Config struct {
 	MCP                MCPGatewayConfig          `yaml:"mcp"`
 	StatePath          string                    `yaml:"state_path"`
 	baseDir            string
+	declaredStatePath  string // Integrity identity used by existing signed quota files.
 	// secretEnvRefs names the environment variables expanded into this
 	// config (${NAME} references and env.json keys) so later errors can be
 	// redacted by name. See secret_redaction.go.
@@ -188,7 +189,41 @@ type ToolFirewallSequenceRule struct {
 	Action         string `yaml:"action" json:"action"`
 }
 
+// ResolveInstanceBaseDir computes the same base for offline consumers of raw
+// configuration files without rewriting their relative settings.
+func ResolveInstanceBaseDir(configPath, dataDir string) (string, error) {
+	if configPath == "" {
+		return "", errors.New("config path is required")
+	}
+	dir, err := filepath.Abs(filepath.Dir(configPath))
+	if err != nil {
+		return "", fmt.Errorf("resolve config directory: %w", err)
+	}
+	return instanceBaseDir(dir, dataDir), nil
+}
+
+// InstanceBaseDir returns the absolute filesystem base of this instance.
+// For database configurations the bootstrap file owns the base across reloads.
+func (c *Config) InstanceBaseDir() string {
+	if c == nil {
+		return ""
+	}
+	return instanceBaseDir(c.baseDir, c.Server.DataDir)
+}
+
+func instanceBaseDir(configDir, dataDir string) string {
+	if filepath.IsAbs(dataDir) {
+		return filepath.Clean(dataDir)
+	}
+	if configDir == "" {
+		return ""
+	}
+	return filepath.Join(configDir, dataDir)
+}
+
 type ServerConfig struct {
+	QuotaDefaults   *QuotaConfig          `yaml:"quota_defaults,omitempty" json:"quota_defaults,omitempty"`
+	DataDir         string                `yaml:"data_dir,omitempty" json:"data_dir,omitempty"`
 	Detectors       []DetectorConfig      `yaml:"detectors,omitempty" json:"detectors,omitempty"`
 	AutoContainment AutoContainmentConfig `yaml:"auto_containment,omitempty" json:"auto_containment,omitempty"`
 	Streaming       StreamingConfig       `yaml:"streaming" json:"streaming"`
@@ -339,7 +374,6 @@ type AdminAuthorizationConfig struct {
 }
 
 type AdminReportsConfig struct {
-	Assistant      AssistantConfig             `yaml:"assistant" json:"assistant"`
 	Enabled        bool                        `yaml:"enabled" json:"enabled"`
 	PathPrefix     string                      `yaml:"path_prefix" json:"path_prefix"`
 	DefaultSince   string                      `yaml:"default_since" json:"default_since"`
@@ -1433,8 +1467,8 @@ type CallerConfig struct {
 	SpendCeiling SpendCeilingConfig  `yaml:"spend_ceiling" json:"spend_ceiling"`
 	Rate         RateConfig          `yaml:"rate" json:"rate"`
 	TrafficShape TrafficShapeConfig  `yaml:"traffic_shape" json:"traffic_shape"`
-	Quota        QuotaConfig         `yaml:"quota" json:"quota"`
-	Key          KeyConfig           `yaml:"key" json:"key"`
+	Quota        QuotaConfig         `yaml:"quota,omitempty" json:"quota"`
+	Key          KeyConfig           `yaml:"key,omitempty" json:"key"`
 	Binding      CallerBindingConfig `yaml:"binding,omitempty" json:"binding,omitempty"`
 	// TokenIssuedAt is the UTC RFC3339 issuance time used by posture checks.
 	TokenIssuedAt string            `yaml:"token_issued_at,omitempty" json:"token_issued_at,omitempty"`
@@ -1460,6 +1494,7 @@ type UserConfig struct {
 }
 
 type ProjectConfig struct {
+	QuotaDefaults           *QuotaConfig               `yaml:"quota_defaults,omitempty" json:"quota_defaults,omitempty"`
 	ID                      string                     `yaml:"id" json:"id"`
 	Name                    string                     `yaml:"name" json:"name"`
 	Status                  string                     `yaml:"status" json:"status"`
@@ -1477,10 +1512,11 @@ type ProjectBudgetConfig struct {
 }
 
 type ProjectEnvironmentConfig struct {
-	ID          string `yaml:"id" json:"id"`
-	Name        string `yaml:"name" json:"name"`
-	Status      string `yaml:"status" json:"status"`
-	Description string `yaml:"description" json:"description"`
+	QuotaDefaults *QuotaConfig `yaml:"quota_defaults,omitempty" json:"quota_defaults,omitempty"`
+	ID            string       `yaml:"id" json:"id"`
+	Name          string       `yaml:"name" json:"name"`
+	Status        string       `yaml:"status" json:"status"`
+	Description   string       `yaml:"description" json:"description"`
 }
 
 type ProjectMembershipConfig struct {
@@ -1511,9 +1547,12 @@ type TrafficShapeQueueConfig struct {
 }
 
 type QuotaConfig struct {
-	Day     BudgetConfig `yaml:"day" json:"day"`
-	Month   BudgetConfig `yaml:"month" json:"month"`
-	SoftPct int          `yaml:"soft_pct" json:"soft_pct"`
+	Unlimited      bool         `yaml:"unlimited,omitempty" json:"unlimited,omitempty"`
+	LifetimeTokens int64        `yaml:"lifetime_tokens,omitempty" json:"lifetime_tokens,omitempty"`
+	KeySoftPct     int          `yaml:"key_soft_pct,omitempty" json:"key_soft_pct,omitempty"`
+	Day            BudgetConfig `yaml:"day" json:"day"`
+	Month          BudgetConfig `yaml:"month" json:"month"`
+	SoftPct        int          `yaml:"soft_pct" json:"soft_pct"`
 }
 
 type BudgetConfig struct {
@@ -1557,13 +1596,6 @@ func loadConfigFile(path string, redactor *secretRedactor) (*Config, error) {
 	if err != nil {
 		return nil, err
 	}
-	if filepath.Dir(path) != "." {
-		envJSONKeys, err := loadEnvJSONKeys("env.json")
-		envRefs = append(envRefs, envJSONKeys...)
-		if err != nil {
-			return nil, err
-		}
-	}
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
@@ -1594,7 +1626,11 @@ func loadConfigFile(path string, redactor *secretRedactor) (*Config, error) {
 		return nil, err
 	}
 	cfg.setDefaults()
-	cfg.baseDir = filepath.Dir(path)
+	cfg.baseDir, err = filepath.Abs(filepath.Dir(path))
+	if err != nil {
+		return nil, fmt.Errorf("resolve config directory: %w", err)
+	}
+	cfg.setTLSInstanceBase(cfg.InstanceBaseDir())
 	cfg.secretEnvRefs = envRefs
 	return &cfg, cfg.Validate()
 }
@@ -1974,9 +2010,8 @@ func (c *Config) setDefaults() {
 		c.Server.AdminAuth.Sessions.SecureCookies = &secure
 	}
 	if c.Server.AdminReports.PathPrefix == "" {
-		c.Server.AdminReports.PathPrefix = "/admin"
+		c.Server.AdminReports.PathPrefix = "/admin/reports"
 	}
-	c.Server.AdminReports.Assistant.defaults()
 	if c.Server.AdminReports.DefaultSince == "" {
 		c.Server.AdminReports.DefaultSince = "24h"
 	}
@@ -2322,7 +2357,7 @@ func (c *Config) validate(requireAdminKeyEnv bool) error {
 	if err := validateServerTrafficShape(c.Server.TrafficShape); err != nil {
 		return err
 	}
-	if err := validateAdminPlane(&c.Admin); err != nil {
+	if err := validateAdminPlanePaths(&c.Admin, true); err != nil {
 		return err
 	}
 	if err := validateExperimentProfiles(c.Server.ExperimentProfiles); err != nil {
@@ -2831,7 +2866,15 @@ func (c *Config) validate(requireAdminKeyEnv bool) error {
 			}
 		}
 	}
-	if err := validateHierarchyCallers(c.Server.Hierarchy, c.Callers); err != nil {
+	policies, err := c.resolveCallerQuotas()
+	if err != nil {
+		return err
+	}
+	effective := make([]CallerConfig, 0, len(c.Callers))
+	for _, caller := range c.Callers {
+		effective = append(effective, policies[caller.ID].apply(caller))
+	}
+	if err := validateHierarchyCallers(c.Server.Hierarchy, effective); err != nil {
 		return err
 	}
 	return nil
@@ -3610,11 +3653,8 @@ func validateConfigSourceValidationPolicy(status string) error {
 }
 
 func validateAdminReports(cfg AdminReportsConfig, auth AdminAuthConfig, usage UsageDBConfig) error {
-	if err := cfg.Assistant.validate(); err != nil {
-		return err
-	}
 	if strings.TrimSpace(cfg.PathPrefix) == "" {
-		cfg.PathPrefix = "/admin"
+		cfg.PathPrefix = "/admin/reports"
 	}
 	if strings.TrimSpace(cfg.DefaultSince) == "" {
 		cfg.DefaultSince = "24h"
@@ -3629,8 +3669,8 @@ func validateAdminReports(cfg AdminReportsConfig, auth AdminAuthConfig, usage Us
 		return fmt.Errorf("server admin_reports path_prefix is required")
 	}
 	prefix := cleanAdminReportsPrefix(cfg.PathPrefix)
-	if prefix == "" || (prefix != "/admin" && prefix != "/admin/reports" && !strings.HasPrefix(prefix, "/admin/reports/")) {
-		return fmt.Errorf("server admin_reports path_prefix must be /admin, /admin/reports or a child of /admin/reports")
+	if prefix == "" || (prefix != "/admin/reports" && !strings.HasPrefix(prefix, "/admin/reports/")) {
+		return fmt.Errorf("server admin_reports path_prefix must be /admin/reports or a child path")
 	}
 	defaultSince, err := parseReportDuration(cfg.DefaultSince)
 	if err != nil || defaultSince <= 0 {
@@ -3762,7 +3802,7 @@ func defaultAdminReportBaselines() []AdminReportBaselineConfig {
 func cleanAdminReportsPrefix(prefix string) string {
 	prefix = strings.TrimSpace(prefix)
 	if prefix == "" {
-		return "/admin"
+		return "/admin/reports"
 	}
 	if strings.ContainsAny(prefix, "\\%?#:") || strings.IndexFunc(prefix, func(r rune) bool { return r < 0x20 || r == 0x7f }) >= 0 {
 		return ""
@@ -3775,7 +3815,7 @@ func cleanAdminReportsPrefix(prefix string) string {
 	}
 	prefix = path.Clean(prefix)
 	if prefix == "." {
-		return "/admin"
+		return "/admin/reports"
 	}
 	return prefix
 }

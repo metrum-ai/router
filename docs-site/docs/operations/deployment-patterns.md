@@ -46,7 +46,7 @@ router before promotion.
 - Which clients, dialects, tools, modalities, and request sizes must pass?
 - What quality, latency, and cost contract does each model group have?
 - Which logs, reports, metrics, backups, and retention controls are required?
-- Can the operator restore the previous artifact, config, license inputs, and
+- Can the operator restore the previous artifact, config, and
   database within the planned recovery window?
 
 See [Installation](../installation/), [Architecture And

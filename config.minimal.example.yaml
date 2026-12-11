@@ -5,6 +5,13 @@
 # Production operators should start from config.example.yaml and
 # server.usage_db.migration_policy: deployment-job.
 server:
+  # Example per-caller defaults. Size these limits for this installation.
+  quota_defaults:
+    day: {requests: 1000, tokens: 4000000}
+    month: {requests: 31000, tokens: 80000000}
+    lifetime_tokens: 400000000
+    soft_pct: 80
+    key_soft_pct: 90
   listen: :8080
   default_model_group: local
   identifiers:
@@ -24,7 +31,6 @@ server:
     driver: sqlite
     path: usage.sqlite
     migration_policy: auto-safe
-  # server.license is rejected in 4.0.0. Omit it.
   diagnostics:
     enabled: true
     retention_days: 7

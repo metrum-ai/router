@@ -1,6 +1,8 @@
 {
   "schema": "metrum-ai-router-release-review-responses/v1",
-  "acceptances": {},
+  "acceptances": {
+    "66195e6acb5dd08580694d1d78954996eb83b4c04bba9a0c7bad648e8d491c4a": "c635bfa1afd9 (RT-PERF-013): Both results stay FAIL per #1427. The per-cell latency tolerance is smaller than run-to-run measurement noise. The GPU workload measures the model backend and example policy integration, so the tolerance is not a router release requirement. Latency is informational. Catalog correction: #1443. 5cea4d423a14 (RT-PKG-002): Accepted for rc.2 only (#1427). Its release body is immutable. The GA tag message carries the full v5.1.0 CHANGELOG section, which links the upgrade notes covering quota-less configurations. The GA release body is re-checked after publication."
+  },
   "finding_acceptances": [
     {
       "category": "security",

@@ -1,6 +1,6 @@
 # Deployment Pattern Runbook
 
-Use this runbook when a customer or internal team asks whether Metrum AI Router fits its deployment, governance, network, or organization structure. Keep notes privacy-safe: do not record raw provider keys, router tokens, token hashes, prompts, images, tool outputs, full configs, private hostnames, SSH paths, or customer-specific license payloads.
+Use this runbook when a customer or internal team asks whether Metrum AI Router fits its deployment, governance, network, or organization structure. Keep notes privacy-safe: do not record raw provider keys, router tokens, token hashes, prompts, images, tool outputs, full configs, private hostnames, or SSH paths.
 
 Public companion page: `docs-site/docs/operations/deployment-patterns.md`.
 
@@ -31,8 +31,7 @@ Fill this template with placeholders or approved customer-safe identifiers only.
 | Provider credentials | BYOK, managed keys, private upstream credentials, or mixed? | Custody summary without values |
 | Private upstreams | vLLM/SGLang/private GPU endpoints or hosted OpenAI-compatible services? | Direct and router-level smokes |
 | Telemetry | Usage DB, logs, metrics-admin subjects, browser reports, retention, rollups, and exports? | Report excerpt and retention summary |
-| Runtime policy | Validity, features, limits, renewal, trust rotation, and recovery? | Safe license status fields |
-| Rollback | Restore previous package/config/license/state, or disable target/weight/group? | Rollback command path and smoke |
+| Rollback | Restore previous package/config/state, or disable target/weight/group? | Rollback command path and smoke |
 
 ## Production Readiness Checklist
 
@@ -43,14 +42,12 @@ Fill this template with placeholders or approved customer-safe identifiers only.
 - Usage/reporting shows caller, project, environment, model group, provider/model, status, latency, TTFB, duration, throughput, tokens, cost, attempts, and fallbacks.
 - `/metrics` is available only to metrics-admin subjects; ordinary caller keys receive `403 metrics-forbidden`.
 - Admin reports, if enabled, require browser-admin identity plus authorization and ordinary router tokens receive `403 reports-forbidden`.
-- License status is valid for licensed deployments, and state paths survive restart.
-- Backups cover config, provider env, license file, license state, router state, usage DB, and routing script artifacts according to the deployment policy.
+- Backups cover config, provider env, router state, usage DB, and routing script artifacts according to the deployment policy.
 - Rollback has been tested from the exact package/config shape being promoted.
 
 ## Rollback Checklist
 
 - Restore the previous reviewed config or package.
-- Restore the previous valid license file or state only from trusted backups when those inputs changed.
 - Disable or lower the weight of the suspect target if the problem is isolated to one provider/model.
 - Remove unsafe capability metadata such as tool, image, reasoning, or structured-output support when validation fails.
 - Restart or reload through the deployment's normal procedure.
@@ -88,7 +85,7 @@ Privacy guidance: hierarchical routing does not require prompt, image, response,
 
 Prefer another model group in the same router when:
 
-- the same platform team owns provider keys, reporting, retention, license, and release cadence;
+- the same platform team owns provider keys, reporting, retention, and release cadence;
 - caller authorization and quotas are enough to separate access;
 - workloads differ mainly by cost, latency, tool capability, modality, or quality contract;
 - reporting can be scoped safely by caller, project, environment, and model group.
@@ -97,7 +94,7 @@ Prefer a separate router instance when:
 
 - a team or region needs separate provider keys, private upstream network paths, or BYOK custody;
 - retention, legal hold, content capture, or audit policy differs materially;
-- a different license, admin boundary, report-admin domain, or metrics-admin domain is required;
+- a different admin boundary, report-admin domain, or metrics-admin domain is required;
 - deployment cadence, rollback owner, SLO, or incident process is separate;
 - data residency requires no cross-region routing for some traffic;
 - a private GPU cluster should be exposed as a governed upstream to another router.

@@ -20,7 +20,7 @@ import (
 )
 
 func main() {
-	configPath := flag.String("config", "config.yaml", "path to router YAML config")
+	configPath := flag.String("config", os.Getenv("ROUTER_CONFIG"), "path to router YAML config")
 	listen := flag.String("listen", "", "override server.listen (for replicas sharing one database-backed configuration on one host)")
 	adminListen := flag.String("admin-listen", "", "override admin.listen (for replicas sharing one database-backed configuration on one host); ignored when admin.enabled is false")
 	showVersion := flag.Bool("version", false, "print build version and exit")
@@ -30,6 +30,9 @@ func main() {
 		return
 	}
 
+	if strings.TrimSpace(*configPath) == "" {
+		log.Fatal("--config or ROUTER_CONFIG is required")
+	}
 	cfg, err := router.LoadConfigForServe(*configPath)
 	if err != nil {
 		log.Fatalf("load config: %v", err)

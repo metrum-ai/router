@@ -102,6 +102,7 @@ type AdminV1Deps struct {
 	// stop the plane.
 	CredentialEvents AdminCredentialEventSink
 	// Audit and Observe are the observation hooks the audit and metric sinks consume.
+	Receipt func(context.Context, AdminAuditEvent, *http.Request) error
 	Audit   func(AdminAuditEvent)
 	Observe func(AdminObservation)
 	Clock   func() time.Time
@@ -259,6 +260,20 @@ func (m *adminV1Mount) wrap(op Operation, handler http.HandlerFunc) http.Handler
 			Method: op.Method, Path: op.Path,
 		}
 
+		if m.deps.Receipt != nil {
+			receiptWriter := &adminReceiptWriter{ResponseWriter: w, request: r, record: func() error { return m.deps.Receipt(r.Context(), audit, r) }}
+			w = receiptWriter
+			defer func() {
+				if failure := recover(); failure != nil {
+					panic(failure)
+				}
+				if !receiptWriter.started {
+					receiptWriter.WriteHeader(http.StatusOK)
+				}
+			}()
+
+		}
+
 		finish := func(status int, outcome, reason string) {
 			observation.Status = status
 			observation.Duration = m.deps.now().Sub(started)
@@ -360,8 +375,8 @@ func (m *adminV1Mount) wrap(op Operation, handler http.HandlerFunc) http.Handler
 		if op.Domain != AdminDomainHandler && op.HandlerKey != "callers.list" {
 			for i, domain := range domains {
 				decisionErr := m.deps.Authorize(ctx, principal, domain, op.Object, op.Action)
-				if op.ID == "updateCaller" && errors.Is(decisionErr, ErrAdminForbidden) && domain != AdminGlobalDomain && m.deps.domainFor(principal) == AdminGlobalDomain {
-					// Only an explicit global caller-update grant may edit across caller domains.
+				if (op.ID == "updateCaller" || op.ID == "deleteCaller") && errors.Is(decisionErr, ErrAdminForbidden) && domain != AdminGlobalDomain && m.deps.domainFor(principal) == AdminGlobalDomain {
+					// Only an explicit global grant for this action may write across caller domains.
 					decisionErr = m.deps.Authorize(ctx, principal, AdminGlobalDomain, op.Object, op.Action)
 					if decisionErr == nil {
 						domains[i] = AdminGlobalDomain

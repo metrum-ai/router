@@ -23,7 +23,7 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import direct_provider_canary as canary  # noqa: E402
-from caller_token import verifier  # noqa: E402
+from caller_token import generate_token, verifier  # noqa: E402
 
 
 PINNED_MODEL = "gpt-4o-mini-2024-07-18"
@@ -106,6 +106,8 @@ def nightly_caller_config(token: str) -> dict[str, Any]:
         "id": "nightly-eval",
         "token_hash": token_hash,
         "token_id": token_id,
+        "token_format_version": 2,
+        "token_entropy_bits": 256,
         "allow": ["nightly-pinned"],
         "rate": {"rpm": 60, "tpm": 100000, "concurrent": 2},
         "quota": {"day": {"requests": 100, "tokens": 500000}, "month": {"tokens": 2000000}},
@@ -168,9 +170,9 @@ def _run_one(model: str, kind: str, router_url: str, token: str, cap: Decimal, o
 
 def run_nightly(args: argparse.Namespace) -> dict[str, Any]:
     key = os.environ.get("OPENAI_API_KEY", "").strip()
-    token = os.environ.get("PARALLEL_LIVE_TOKEN", "").strip()
-    if not key or not token:
+    if not key:
         raise NightlyError("evaluation credentials are unavailable")
+    token = generate_token("rtr_metrum_nightly_eval_local_k1")
     probes = canary.load_probes()
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     reserved_today = history_reserved(args.history, today)
@@ -181,7 +183,7 @@ def run_nightly(args: argparse.Namespace) -> dict[str, Any]:
     with tempfile.TemporaryDirectory(prefix="router-eval-nightly-") as temp_text:
         temp = Path(temp_text)
         binary = temp / "router"
-        subprocess.run(["go", "build", "-tags", "dev_no_license", "-o", str(binary), "./cmd/metrum-ai-router"],
+        subprocess.run(["go", "build", "-o", str(binary), "./cmd/metrum-ai-router"],
                        cwd=ROOT, check=True, timeout=600, stdout=subprocess.DEVNULL)
         port = free_port()
         pinned_cfg = router_config(temp, port, PINNED_MODEL, token)

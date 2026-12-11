@@ -9,8 +9,7 @@
   binary packages as `docs/LICENSE.md`.
 
 The product has no EULA. Terms of Use govern only the public website and do not
-limit rights granted for Apache-covered materials. A runtime `license.json` is
-operator policy, not a copyright or commercial-use condition.
+limit rights granted for Apache-covered materials.
 
 ## Release control
 

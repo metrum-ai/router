@@ -7,6 +7,13 @@
 # Router state_path is a TOP-LEVEL Config field (not under server:); nesting it
 # under server: is ignored and defaults to relative router-state.json (CrashLoop).
 server:
+  # Example per-caller defaults. Size these limits for this installation.
+  quota_defaults:
+    day: {requests: 5000, tokens: 20000000}
+    month: {requests: 155000, tokens: 400000000}
+    lifetime_tokens: 2000000000
+    soft_pct: 80
+    key_soft_pct: 90
   listen: :8080
   default_model_group: default
   cache:
@@ -22,8 +29,6 @@ server:
     driver: sqlite
     path: /var/lib/smart-llmrouter/usage.sqlite
     migration_policy: deployment-job
-  # eval-72h (and similar) licenses set max_retention_days: 7; diagnostics
-  # default to 30 and fail readyz with license-retention-limit-exceeded.
   diagnostics:
     enabled: true
     retention_days: 7

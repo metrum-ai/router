@@ -1,7 +1,6 @@
 // Copyright 2026 Metrum AI
 // SPDX-License-Identifier: Apache-2.0
 
-import { consoleURL } from "@/lib/consoleRoutes";
 import { useEffect, useId, useState } from "react";
 import type { FormEvent } from "react";
 import { ChevronDown, Menu } from "lucide-react";
@@ -25,7 +24,7 @@ type Props = {
 
 export function markdownReportHref(activeTab: string, filters: ReportFilters): string {
   const params = new URLSearchParams(Object.entries(filters).filter(([key, value]) => value.trim() && key !== "cursor" && key !== "offset"));
-  return consoleURL(`api/reports/${activeTab === "cfo" ? "cfo/export.md" : "export.md"}?${params}`);
+  return `${activeTab === "cfo" ? "cfo/export.md" : "export.md"}?${params}`;
 }
 
 export function GlobalFilters({ activeTab, draftFilters, filters, onDraftChange, onClearTabFilters, onSubmit, onOpenMobileNav }: Props) {

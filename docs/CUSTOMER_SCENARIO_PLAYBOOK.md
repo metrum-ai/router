@@ -19,7 +19,7 @@ Public counterpart: `docs-site/docs/evaluation/enterprise-faq.md`.
 | What if routing makes a workload worse? | A routed group is promoted only after it preserves the required outcome against a fixed-model baseline. Keep a fixed group until the routed candidate passes. | Baseline-versus-routed evaluation with pass rate, cost, latency, token volume, fallback, and selected target. | Evaluation endpoint, private managed pilot, or self-hosted package. |
 | Can we force a workload to one model? | Yes. Use a static single-target group or a failover group scoped to approved targets. Routing remains inside the caller-requested group. | `/v1/models` allow-list check plus usage report proving selected target. | Configuration review. |
 | Can teams own different strategies? | Yes. Use per-team groups, caller tokens, projects, separate routers, or hierarchical routers depending on ownership boundaries. | Two-token `/v1/models` check and per-team report grouping. | Deployment-pattern design session. |
-| Can central governance coexist with team autonomy? | Central governance can own credentials, license, retention, admin access, and metrics while teams own group contracts and validation. | Central metrics/admin isolation check plus team-local model-group smoke. | Enterprise self-hosted or hierarchical design. |
+| Can central governance coexist with team autonomy? | Central governance can own credentials, retention, admin access, and metrics while teams own group contracts and validation. | Central metrics/admin isolation check plus team-local model-group smoke. | Enterprise self-hosted or hierarchical design. |
 | Can we keep provider keys and private models? | Yes. Provider keys and private upstream URLs stay server-side; clients get router tokens and model groups. | Direct private-upstream smoke plus router-level smoke with no key or private URL exposed to callers. | Self-hosted or private managed deployment. |
 | Will existing clients work? | Validate the exact API shape: OpenAI Chat, OpenAI Responses, Anthropic Messages, tools, images, and output caps. | One smoke per required client or API shape. | Evaluation endpoint. |
 | What about tools, images, structured outputs, and reasoning? | Capability metadata and eligibility filters should send those requests only to validated compatible targets or fail before upstream. | Positive capability smoke plus negative `no-eligible-target` test. | Capability validation matrix. |
@@ -39,7 +39,7 @@ Public counterpart: `docs-site/docs/evaluation/enterprise-faq.md`.
 | Customer situation | Suggested path |
 |---|---|
 | Wants quick client compatibility and report proof | Metrum-managed evaluation endpoint. |
-| Needs customer infrastructure, private networking, or air-gapped operation | Enterprise self-hosted package with signed license. |
+| Needs customer infrastructure, private networking, or air-gapped operation | Enterprise self-hosted package. |
 | Wants dedicated customer environment operated for them | Private managed deployment. |
 | Has multiple autonomous platform or app teams | Per-team or hierarchical router design. |
 | Needs deployment-specific legal or purchasing terms | Handle outside the OSS repository; do not imply an unshipped workflow. |
