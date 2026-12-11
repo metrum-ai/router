@@ -104,7 +104,7 @@ func TestProjectConfigToRelationalWritesServerProviderGroupAndCallerRows(t *test
 		t.Fatal(err)
 	}
 
-	// Server row carries the scalar fields; license columns stay at defaults.
+	// Server row carries the scalar fields.
 	var server serverConfigRow
 	if err := db.Where("config_set_id = ?", "set-1").First(&server).Error; err != nil {
 		t.Fatal(err)
