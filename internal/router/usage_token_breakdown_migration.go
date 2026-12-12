@@ -5,7 +5,7 @@ package router
 
 import "gorm.io/gorm"
 
-var tokenBreakdownFields = map[string]string{
+var tokenBreakdownFields = map[string]string{ // #nosec G101 -- These constants identify database tables or columns.
 	"CostComponentReportedRequests": "cost_component_reported_request_count",
 	"ProviderListCostUSD":           "provider_list_cost_usd", "RoutingListCostUSD": "routing_list_cost_usd",
 	"UncachedInputCostUSD": "uncached_input_cost_usd", "CachedInputCostUSD": "cached_input_cost_usd", "CacheWriteCostUSD": "cache_write_cost_usd", "VisibleOutputCostUSD": "visible_output_cost_usd", "ReasoningOutputCostUSD": "reasoning_output_cost_usd",

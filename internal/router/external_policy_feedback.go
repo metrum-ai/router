@@ -176,7 +176,7 @@ func (s *externalPolicyStrategy) postFeedbackOnce(ctx context.Context, feedbackU
 	if client == nil {
 		client = s.client
 	}
-	resp, err := client.Do(req)
+	resp, err := client.Do(req) // #nosec G704 -- deliverFeedback validates the configured endpoint and the egress client checks redirects.
 	if err != nil {
 		return auditSafeHTTPError(err, "external policy feedback request failed")
 	}

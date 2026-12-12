@@ -105,14 +105,14 @@ func migrateQuotaFile(path string, req router.QuotaMigrationRequest, write, cano
 		return empty, errors.New("migration requires a regular configuration file")
 	}
 	if write {
-		lock, err := os.OpenFile(path+".quota-defaults.lock", os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+		lock, err := os.OpenFile(path+".quota-defaults.lock", os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600) // #nosec G304 -- The migration command reads the operator-selected configuration and locks its sibling path.
 		if err != nil {
 			return empty, fmt.Errorf("acquire offline migration lock: %w", err)
 		}
 		defer os.Remove(lock.Name())
 		defer lock.Close()
 	}
-	original, err := os.ReadFile(path)
+	original, err := os.ReadFile(path) // #nosec G304 -- The migration command reads the operator-selected configuration and locks its sibling path.
 	if err != nil {
 		return empty, err
 	}
@@ -145,7 +145,7 @@ func migrateQuotaFile(path string, req router.QuotaMigrationRequest, write, cano
 			return empty, errors.New("staged configuration failed runtime validation; original preserved")
 		}
 	}
-	current, err := os.ReadFile(path)
+	current, err := os.ReadFile(path) // #nosec G304 -- The migration command reads the operator-selected configuration and locks its sibling path.
 	if err != nil {
 		return empty, err
 	}

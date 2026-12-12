@@ -90,6 +90,7 @@ func bedrockInput(body []byte) (*bedrockruntime.ConverseInput, error) {
 		role := stringValue(m["role"])
 		if role == "system" || role == "developer" {
 			if typ, unsupported := bedrockNonTextContentType(m["content"]); unsupported {
+				//lint:ignore ST1005 Bedrock is the provider name.
 				return nil, fmt.Errorf("Bedrock system content type %q is not supported", typ)
 			}
 			in.System = append(in.System, &bt.SystemContentBlockMemberText{Value: contentToText(m["content"])})
@@ -101,6 +102,7 @@ func bedrockInput(body []byte) (*bedrockruntime.ConverseInput, error) {
 			// Converse has no representable target for media in a tool result here,
 			// so reject it explicitly instead of returning text only.
 			if typ, unsupported := bedrockNonTextContentType(m["content"]); unsupported {
+				//lint:ignore ST1005 Bedrock is the provider name.
 				return nil, fmt.Errorf("Bedrock tool result content type %q is not supported", typ)
 			}
 			// Preserve the caller's exact ordered text for text-only tool results
@@ -117,6 +119,7 @@ func bedrockInput(body []byte) (*bedrockruntime.ConverseInput, error) {
 						return nil, fmt.Errorf("unsupported internal Bedrock content field")
 					}
 					if !isBedrockClaudeModel(model) {
+						//lint:ignore ST1005 Bedrock is the provider name.
 						return nil, fmt.Errorf("Bedrock reasoning content is supported only for Claude models")
 					}
 					for _, rawBlock := range blocks {
@@ -163,6 +166,7 @@ func bedrockInput(body []byte) (*bedrockruntime.ConverseInput, error) {
 			}
 			// Reject images explicitly rather than silently dropping them.
 			if typ, unsupported := bedrockNonTextContentType(m["content"]); unsupported {
+				//lint:ignore ST1005 Bedrock is the provider name.
 				return nil, fmt.Errorf("Bedrock content type %q is not supported", typ)
 			}
 			calls, _ := m["tool_calls"].([]any)
@@ -189,6 +193,7 @@ func bedrockInput(body []byte) (*bedrockruntime.ConverseInput, error) {
 			t, _ := v.(map[string]any)
 			f, _ := t["function"].(map[string]any)
 			if f == nil {
+				//lint:ignore ST1005 Bedrock is the provider name.
 				return nil, fmt.Errorf("Bedrock supports function tools only")
 			}
 			schema := f["parameters"]

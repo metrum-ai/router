@@ -1815,7 +1815,7 @@ func sqliteDSNWithForeignKeys(path string) string {
 }
 
 func ensureSQLitePrivateMode(path string) error {
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600) // #nosec G304 -- The database or import command supplies the local SQLite or JSONL path.
 	if err != nil {
 		return err
 	}
@@ -3969,7 +3969,7 @@ func ImportUsageJSONLTo(cfg UsageDBConfig, logPath string) (int, error) {
 	}
 	defer store.Close()
 
-	f, err := os.Open(logPath)
+	f, err := os.Open(logPath) // #nosec G304 -- The database or import command supplies the local SQLite or JSONL path.
 	if err != nil {
 		return 0, err
 	}

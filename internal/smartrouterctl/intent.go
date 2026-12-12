@@ -102,7 +102,7 @@ type ServingModelIntent struct {
 
 // LoadIntent reads and validates a stack intent YAML file.
 func LoadIntent(path string) (*StackIntent, error) {
-	raw, err := os.ReadFile(path)
+	raw, err := os.ReadFile(path) // #nosec G304 -- The blueprint command reads its explicit local stack intent file.
 	if err != nil {
 		return nil, err
 	}

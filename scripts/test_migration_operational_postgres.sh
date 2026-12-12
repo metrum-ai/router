@@ -7,6 +7,8 @@ set -euo pipefail
 # This rehearsal owns a fresh disposable database and intentionally never
 # prints its DSN. The Go test repeats this guard before using the connection.
 container_id=""
+# The EXIT trap invokes cleanup.
+# shellcheck disable=SC2329
 cleanup() {
   if [[ -n "$container_id" ]]; then
     docker rm -f "$container_id" >/dev/null 2>&1 || true

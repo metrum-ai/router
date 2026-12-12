@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	// These templates generate deployment manifests and scripts for the filesystem.
+	// nosemgrep: go.lang.security.audit.xss.import-text-template.import-text-template
 	"text/template"
 
 	"github.com/metrum-ai/router/internal/router"
@@ -41,21 +43,21 @@ func RenderBlueprint(intent *StackIntent, outDir string) (*RenderResult, error) 
 	if strings.TrimSpace(outDir) == "" {
 		return nil, fmt.Errorf("out dir is required")
 	}
-	if err := os.MkdirAll(outDir, 0o755); err != nil {
+	if err := os.MkdirAll(outDir, 0o755); err != nil { // #nosec G301 -- The renderer creates shared directories for distributable manifests.
 		return nil, err
 	}
 	overlayName := overlayProfileName(intent.Profile)
 	overlayDir := filepath.Join(outDir, "overlays", overlayName)
-	if err := os.MkdirAll(overlayDir, 0o755); err != nil {
+	if err := os.MkdirAll(overlayDir, 0o755); err != nil { // #nosec G301 -- The renderer creates shared directories for distributable manifests.
 		return nil, err
 	}
 	servingDir := filepath.Join(overlayDir, "serving")
-	if err := os.MkdirAll(servingDir, 0o755); err != nil {
+	if err := os.MkdirAll(servingDir, 0o755); err != nil { // #nosec G301 -- The renderer creates shared directories for distributable manifests.
 		return nil, err
 	}
 	llmdDir := filepath.Join(overlayDir, "llm-d")
 	if intent.Profile == "nvidia-llmd-compat" {
-		if err := os.MkdirAll(llmdDir, 0o755); err != nil {
+		if err := os.MkdirAll(llmdDir, 0o755); err != nil { // #nosec G301 -- The renderer creates shared directories for distributable manifests.
 			return nil, err
 		}
 	}
@@ -210,7 +212,7 @@ func buildLocalConfig(intent *StackIntent) (*router.Config, error) {
 		ProjectMemberships: []router.ProjectMembershipConfig{{
 			UserID: "local-operator", Project: "local", Role: "member", Status: "active",
 		}},
-		Callers: []router.CallerConfig{{
+		Callers: []router.CallerConfig{{ // #nosec G101 -- This blueprint contains a documented zero-filled placeholder verifier.
 			ID:          "local-operator-local-dev",
 			OwnerUser:   "local-operator",
 			Project:     "local",
@@ -323,7 +325,7 @@ The router Pod does **not** request `+"`nvidia.com/gpu`"+`. Serving workloads ow
 %s
 6. Keep LMCache and Mooncake off unless a later intent enables them.
 `, intent.Profile, intent.Namespace, intent.Edge, intent.UsageDriver, kv, servingLayer, gpuLine, kv, llmdLine(intent), modelLines.String(), routerNotes)
-	return os.WriteFile(path, []byte(body), 0o644)
+	return os.WriteFile(path, []byte(body), 0o644) // #nosec G306 -- The generated architecture document is intended for distribution.
 }
 
 func writeInventory(path string, intent *StackIntent) error {
@@ -383,7 +385,7 @@ devicePlugin:
 # Do not enable DRA and the device plugin for the same device on the same node.
 # LMCache / Mooncake are intentionally omitted from this values file.
 `, intent.Profile, intent.GPUOperator.Version, driver, toolkit)
-	return os.WriteFile(path, []byte(body), 0o644)
+	return os.WriteFile(path, []byte(body), 0o644) // #nosec G306 -- The generated GPU operator values are distributable deployment settings.
 }
 
 func writeOverlayKustomization(path string, intent *StackIntent) error {
@@ -527,7 +529,7 @@ router:
 provider:
   name: none
 `, intent.Profile, ms.MatchLabelKey, ms.MatchLabelValue, ms.Port)
-	return os.WriteFile(path, []byte(body), 0o644)
+	return os.WriteFile(path, []byte(body), 0o644) // #nosec G306 -- These generated Helm values describe model serving resources.
 }
 
 func writeLLMDInstallScript(path string, intent *StackIntent) error {
@@ -549,7 +551,7 @@ helm upgrade --install %q \
   -n "$NS" --create-namespace
 echo "llm-d frontend: http://llm-d-local-epp:${NS}.svc.cluster.local:8081/v1"
 `, intent.Profile, intent.Namespace, intent.Namespace, intent.LLMD.ReleaseName, intent.LLMD.ChartOCI, intent.LLMD.ChartVersion)
-	return os.WriteFile(path, []byte(body), 0o755)
+	return os.WriteFile(path, []byte(body), 0o755) // #nosec G306 -- The generated installation script needs an execute bit to run.
 }
 
 func writeServingManifests(dir, namespace string, model ServingModelIntent) error {
@@ -700,5 +702,5 @@ func writeYAML(path string, value any) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(path, body, 0o644)
+	return os.WriteFile(path, body, 0o644) // #nosec G306 -- Generated blueprint manifests are distributable; secrets are represented by environment or Kubernetes references.
 }

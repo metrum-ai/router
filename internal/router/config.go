@@ -1601,7 +1601,7 @@ func loadConfigFile(path string, redactor *secretRedactor) (*Config, error) {
 	if err != nil {
 		return nil, err
 	}
-	raw, err := os.ReadFile(path)
+	raw, err := os.ReadFile(path) // #nosec G304 -- The loader reads the operator-selected configuration or environment mapping file.
 	if err != nil {
 		return nil, err
 	}
@@ -1863,7 +1863,7 @@ func loadEnvJSON(path string) error {
 // loadEnvJSONKeys applies env.json and returns its valid keys, which are
 // treated as secret references for error redaction.
 func loadEnvJSONKeys(path string) ([]string, error) {
-	raw, err := os.ReadFile(path)
+	raw, err := os.ReadFile(path) // #nosec G304,G703 -- The loader reads the operator-selected configuration or environment mapping file.
 	if err != nil {
 		if os.IsNotExist(err) {
 			return nil, nil
@@ -3290,6 +3290,7 @@ func validateAdminAPIKeys(keys []AdminAPIKeyConfig, requireEnv bool) error {
 			subject = "adminkey:" + keyID
 		}
 		if !strings.HasPrefix(subject, "adminkey:") {
+			//lint:ignore ST1005 The trailing colon is part of the required subject prefix.
 			return fmt.Errorf("%s subject must start with adminkey:", label)
 		}
 		if strings.ContainsAny(subject, "\r\n") {
@@ -3390,6 +3391,7 @@ func validateAdminBasicAuth(basic AdminBasicAuthConfig) error {
 			subject = "basic:" + username
 		}
 		if !strings.HasPrefix(subject, "basic:") {
+			//lint:ignore ST1005 The trailing colon is part of the required subject prefix.
 			return fmt.Errorf("%s subject must start with basic:", label)
 		}
 		if strings.ContainsAny(subject, "\r\n") {

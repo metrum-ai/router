@@ -41,7 +41,7 @@ import (
 
 const (
 	// CallerTokenHashScheme names the only supported token_hash algorithm.
-	CallerTokenHashScheme = "pbkdf2-sha3-512"
+	CallerTokenHashScheme = "pbkdf2-sha3-512" // #nosec G101 -- The constant names the serialized verifier scheme.
 	// CallerTokenHashDefaultIterations balances first-use verification cost
 	// (~40 ms in pure Go on a current x86-64 core) against offline guessing.
 	// Caller tokens carry 256 bits of randomness, so the work factor is

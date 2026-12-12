@@ -1627,25 +1627,41 @@ func (s *Service) writeMetricsPayload(w http.ResponseWriter, r *http.Request, rc
 	w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
 	w.WriteHeader(http.StatusOK)
 	s.handshakes.writeMetrics(w)
+	// This handler serves Prometheus exposition with a text/plain content type.
+	// nosemgrep: go.lang.security.audit.xss.no-io-writestring-to-responsewriter.no-io-writestring-to-responsewriter
 	_, _ = io.WriteString(w, s.metrics.Prometheus(s.trafficShape, migration))
 	if enabled, detectorDrops := s.detectorDropMetrics(); enabled {
+		// This handler serves Prometheus exposition with a text/plain content type.
+		// nosemgrep: go.lang.security.audit.xss.no-fprintf-to-responsewriter.no-fprintf-to-responsewriter
 		_, _ = fmt.Fprintf(w, "# HELP metrum_ai_router_detector_dropped_total Detector events dropped because the bounded queue was full.\n# TYPE metrum_ai_router_detector_dropped_total counter\nmetrum_ai_router_detector_dropped_total %d\n", detectorDrops)
+		// This handler serves Prometheus exposition with a text/plain content type.
+		// nosemgrep: go.lang.security.audit.xss.no-fprintf-to-responsewriter.no-fprintf-to-responsewriter
 		_, _ = fmt.Fprintf(w, "# HELP metrum_ai_router_detector_invalid_dropped_total Detector events rejected before queueing because they failed contract validation.\n# TYPE metrum_ai_router_detector_invalid_dropped_total counter\nmetrum_ai_router_detector_invalid_dropped_total %d\n", s.detectorInvalidDropped.Load())
 	}
+	// This handler serves Prometheus exposition with a text/plain content type.
+	// nosemgrep: go.lang.security.audit.xss.no-fprintf-to-responsewriter.no-fprintf-to-responsewriter
 	_, _ = fmt.Fprintf(w, "# HELP metrum_ai_router_honeytoken_events_deduplicated_total Honeytoken and canary security events suppressed by the per-token one-minute event bound.\n# TYPE metrum_ai_router_honeytoken_events_deduplicated_total counter\nmetrum_ai_router_honeytoken_events_deduplicated_total %d\n", s.honeytokenEventDrops.Load())
 	if s.tlsManager != nil {
 		// Empty unless a listener terminates TLS itself, so a v4.7 configuration keeps
 		// byte-identical /metrics output.
+		// This handler serves Prometheus exposition with a text/plain content type.
+		// nosemgrep: go.lang.security.audit.xss.no-io-writestring-to-responsewriter.no-io-writestring-to-responsewriter
 		_, _ = io.WriteString(w, s.tlsManager.Prometheus())
 	}
 	if s.securityEventStream != nil {
+		// This handler serves Prometheus exposition with a text/plain content type.
+		// nosemgrep: go.lang.security.audit.xss.no-io-writestring-to-responsewriter.no-io-writestring-to-responsewriter
 		_, _ = io.WriteString(w, s.securityEventStream.prometheus())
 	}
 	if s.usage != nil {
+		// This handler serves Prometheus exposition with a text/plain content type.
+		// nosemgrep: go.lang.security.audit.xss.no-io-writestring-to-responsewriter.no-io-writestring-to-responsewriter
 		_, _ = io.WriteString(w, s.usage.writer.prometheus())
 	}
 	// Admin-plane series are rendered only for an admin-plane scrape.
 	if adminPlaneAuthorized(r) {
+		// This handler serves Prometheus exposition with a text/plain content type.
+		// nosemgrep: go.lang.security.audit.xss.no-io-writestring-to-responsewriter.no-io-writestring-to-responsewriter
 		_, _ = io.WriteString(w, s.adminMetrics().Prometheus(s.adminFreshnessSource))
 	}
 	_ = rc
@@ -5655,8 +5671,12 @@ func (s *Service) writeIRStream(w http.ResponseWriter, dialect string, resp *IRR
 	writeSSE := func(event string, data any) {
 		raw, _ := json.Marshal(data)
 		if event != "" {
+			// This handler writes protocol frames with the text/event-stream content type.
+			// nosemgrep: go.lang.security.audit.xss.no-fprintf-to-responsewriter.no-fprintf-to-responsewriter
 			_, _ = fmt.Fprintf(w, "event: %s\n", event)
 		}
+		// This handler writes protocol frames with the text/event-stream content type.
+		// nosemgrep: go.lang.security.audit.xss.no-fprintf-to-responsewriter.no-fprintf-to-responsewriter
 		_, _ = fmt.Fprintf(w, "data: %s\n\n", raw)
 		if flusher != nil {
 			flusher.Flush()

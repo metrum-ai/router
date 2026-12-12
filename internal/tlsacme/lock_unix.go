@@ -15,7 +15,7 @@ import (
 // held by the open file descriptor, which is why the file stays open until the
 // returned function runs.
 func lockFile(path string) (func(), error) {
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600) // #nosec G304 -- The issuer lock lives in the configured owner-only certificate cache.
 	if err != nil {
 		return nil, err
 	}

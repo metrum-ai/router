@@ -202,6 +202,8 @@ func proxyNativeSSE(ctx context.Context, w http.ResponseWriter, body io.Reader, 
 				if rc != nil && rc.wrapStreamFrame != nil {
 					outputFrame = rc.wrapStreamFrame(outputFrame)
 				}
+				// This handler writes protocol frames with the text/event-stream content type.
+				// nosemgrep: go.lang.security.audit.xss.no-direct-write-to-responsewriter.no-direct-write-to-responsewriter
 				if _, writeErr := w.Write(outputFrame); writeErr != nil {
 					return result, upstreamError{Class: "downstream_write_error", Message: "downstream stream write failed", Canceled: true, Committed: true, Err: writeErr}
 				}

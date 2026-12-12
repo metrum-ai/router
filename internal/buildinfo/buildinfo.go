@@ -59,7 +59,7 @@ func CurrentBinarySHA256() string {
 		if err != nil {
 			return
 		}
-		file, err := os.Open(executable)
+		file, err := os.Open(executable) // #nosec G304 -- The digest uses the running executable path returned by os.Executable.
 		if err != nil {
 			return
 		}

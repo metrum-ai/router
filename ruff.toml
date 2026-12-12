@@ -1,0 +1,6 @@
+# Copyright 2026 Metrum AI
+# SPDX-License-Identifier: Apache-2.0
+[lint.per-file-ignores]
+# S101: these test modules express expected results with Python assertions.
+"test_*.py" = ["S101"]
+"*_test.py" = ["S101"]

@@ -113,6 +113,8 @@ func serveEmbeddedDocStatus(w http.ResponseWriter, r *http.Request, root fs.FS, 
 			} else {
 				w.WriteHeader(status)
 				if r.Method != http.MethodHead {
+					// The document bytes come from the embedded static documentation filesystem.
+					// nosemgrep: go.lang.security.audit.xss.no-direct-write-to-responsewriter.no-direct-write-to-responsewriter
 					_, _ = w.Write(data)
 				}
 			}

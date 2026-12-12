@@ -37,6 +37,7 @@ func TestAdminMachineJWTActualDialPolicy(t *testing.T) {
 		return nil, errors.New("unprotected test dialer")
 	}
 	baseTransport.DialTLSContext = baseTransport.DialContext
+	//lint:ignore SA1019 Exercise the legacy dial hook that hardened transports must clear.
 	baseTransport.DialTLS = func(string, string) (net.Conn, error) { return nil, errors.New("unprotected test TLS dialer") }
 	base := &http.Client{Transport: baseTransport}
 	strict, err := newMachineJWTHTTPClient(cfg, base)
@@ -44,9 +45,11 @@ func TestAdminMachineJWTActualDialPolicy(t *testing.T) {
 		t.Fatal(err)
 	}
 	transport := strict.Transport.(*http.Transport)
+	//lint:ignore SA1019 Exercise the legacy dial hook that hardened transports must clear.
 	if transport == baseTransport || transport.Proxy != nil || transport.DialTLSContext != nil || transport.DialTLS != nil {
 		t.Fatal("transport can bypass issuer-specific address policy")
 	}
+	//lint:ignore SA1019 Exercise the legacy dial hook that hardened transports must clear.
 	if baseTransport.Proxy == nil || baseTransport.DialTLSContext == nil || baseTransport.DialTLS == nil {
 		t.Fatal("issuer construction mutated caller transport")
 	}

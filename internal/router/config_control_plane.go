@@ -724,7 +724,7 @@ func verifyConfigControlPlaneOneActiveSetPerScopeIndexPostgresMetadata(metadata 
 		return fmt.Errorf("required control-plane index router_config_sets.%s must have exactly %d key", configControlPlaneOneActiveSetPerScopeIndex, len(expected))
 	}
 	for index, key := range metadata.Keys {
-		if normalizeConfigControlPlaneIndexDefinition(key) != expected[index] {
+		if normalizeConfigControlPlaneIndexDefinition(key) != expected[index] { // #nosec G602 -- The length equality check above covers every index of metadata.Keys.
 			return fmt.Errorf("required control-plane index router_config_sets.%s has unexpected key %d", configControlPlaneOneActiveSetPerScopeIndex, index+1)
 		}
 	}

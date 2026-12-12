@@ -6,6 +6,7 @@ package main
 import (
 	"bytes"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -23,17 +24,20 @@ var (
 func main() {
 	root, err := findRepoRoot()
 	must(err)
-	docsRoot := filepath.Join(root, "docs-site", "docs")
-	configDocs := filepath.Join(docsRoot, "configuration")
+	repo, err := os.OpenRoot(root)
+	must(err)
+	defer repo.Close()
+	const docsRoot = "docs-site/docs"
+	const configDocs = docsRoot + "/configuration"
 
-	sampleBytes, err := os.ReadFile(filepath.Join(root, "config.example.yaml"))
+	sampleBytes, err := repo.ReadFile("config.example.yaml")
 	must(err)
 	var sample any
 	must(yaml.Unmarshal(sampleBytes, &sample))
 	sample = normalizeYAML(sample)
 
 	var errors []string
-	must(filepath.WalkDir(docsRoot, func(path string, d os.DirEntry, err error) error {
+	must(fs.WalkDir(repo.FS(), docsRoot, func(path string, d os.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return err
 		}
@@ -41,18 +45,18 @@ func main() {
 		if ext != ".md" && ext != ".mdx" {
 			return nil
 		}
-		data, err := os.ReadFile(path)
+		data, err := repo.ReadFile(filepath.FromSlash(path))
 		if err != nil {
 			return err
 		}
 		if loc := forbiddenPricingRE.FindIndex(data); loc != nil {
-			errors = append(errors, fmt.Sprintf("%s:%d: do not embed pricing_source or pricing_updated_at values in docs-site; link to config.example.yaml as the source of truth", rel(root, path), lineNumber(data, loc[0])))
+			errors = append(errors, fmt.Sprintf("%s:%d: do not embed pricing_source or pricing_updated_at values in docs-site; link to config.example.yaml as the source of truth", path, lineNumber(data, loc[0])))
 		}
 		return nil
 	}))
 
 	var configPaths []string
-	must(filepath.WalkDir(configDocs, func(path string, d os.DirEntry, err error) error {
+	must(fs.WalkDir(repo.FS(), configDocs, func(path string, d os.DirEntry, err error) error {
 		if err != nil || d.IsDir() || filepath.Ext(path) != ".md" {
 			return err
 		}
@@ -61,25 +65,25 @@ func main() {
 	}))
 	sort.Strings(configPaths)
 	for _, path := range configPaths {
-		data, err := os.ReadFile(path)
+		data, err := repo.ReadFile(filepath.FromSlash(path))
 		must(err)
 		matches := fenceRE.FindAllSubmatchIndex(data, -1)
 		for _, match := range matches {
 			meta := string(data[match[2]:match[3]])
-			if !strings.Contains(meta, `title="config.example.yaml"`) && !strings.Contains(meta, `title="config.example.yaml"`) {
+			if !strings.Contains(meta, `title="config.example.yaml"`) {
 				continue
 			}
 			body := data[match[4]:match[5]]
 			var snippet any
 			if err := yaml.Unmarshal(body, &snippet); err != nil {
-				errors = append(errors, fmt.Sprintf("%s:%d: invalid YAML: %v", rel(root, path), lineNumber(data, match[0]), err))
+				errors = append(errors, fmt.Sprintf("%s:%d: invalid YAML: %v", path, lineNumber(data, match[0]), err))
 				continue
 			}
 			if snippet == nil {
 				continue
 			}
 			if !isSubset(normalizeYAML(snippet), sample) {
-				errors = append(errors, fmt.Sprintf("%s:%d: canonical config.example.yaml snippet drifted from config.example.yaml", rel(root, path), lineNumber(data, match[0])))
+				errors = append(errors, fmt.Sprintf("%s:%d: canonical config.example.yaml snippet drifted from config.example.yaml", path, lineNumber(data, match[0])))
 			}
 		}
 	}
@@ -168,14 +172,6 @@ func isSubset(expected, actual any) bool {
 
 func lineNumber(data []byte, offset int) int {
 	return bytes.Count(data[:offset], []byte("\n")) + 1
-}
-
-func rel(root, path string) string {
-	r, err := filepath.Rel(root, path)
-	if err != nil {
-		return path
-	}
-	return filepath.ToSlash(r)
 }
 
 func must(err error) {

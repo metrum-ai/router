@@ -73,7 +73,7 @@ func OpenStore(cacheDir string) (*Store, error) {
 		// A mounted volume may arrive group-readable; tighten it when we are
 		// allowed to and refuse when we are not, so certificate keys are never
 		// readable by another account on the host.
-		if err := os.Chmod(dir, 0o700); err != nil {
+		if err := os.Chmod(dir, 0o700); err != nil { // #nosec G302 -- The owner needs directory traversal to open the certificate cache.
 			return nil, fmt.Errorf("tls: cache_dir %s is group- or world-accessible (%04o) and cannot be tightened to 0700: %w", dir, perm, err)
 		}
 		info, err = os.Stat(dir)
@@ -207,7 +207,7 @@ func readPrivateFile(path string) ([]byte, error) {
 	if perm := info.Mode().Perm(); perm&0o077 != 0 {
 		return nil, fmt.Errorf("tls: %s is group- or world-accessible (%04o); require 0600", path, perm)
 	}
-	raw, err := os.ReadFile(path)
+	raw, err := os.ReadFile(path) // #nosec G304 -- Certificate and account data use derived names beneath the owner-only ACME cache.
 	if err != nil {
 		return nil, err
 	}
@@ -245,7 +245,7 @@ func writeFileAtomic(path string, data []byte) error {
 	if err := os.Rename(tmpName, path); err != nil {
 		return fmt.Errorf("tls: rename %s to %s: %w", tmpName, path, err)
 	}
-	if d, err := os.Open(dir); err == nil {
+	if d, err := os.Open(dir); err == nil { // #nosec G304 -- Certificate and account data use derived names beneath the owner-only ACME cache.
 		_ = d.Sync()
 		_ = d.Close()
 	}

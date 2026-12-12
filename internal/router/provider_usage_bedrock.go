@@ -38,6 +38,7 @@ func newBedrockCloudWatchClient(ctx context.Context, entry ProviderUsageReconcil
 	region := strings.TrimSpace(entry.AWSRegion)
 	cfg, err := loadProviderUsageAWSConfig(ctx, region)
 	if err != nil {
+		//lint:ignore ST1005 Bedrock is the provider name.
 		return nil, errors.New("Bedrock CloudWatch credentials are unavailable")
 	}
 	if role := strings.TrimSpace(entry.AWSRoleARN); role != "" {
@@ -97,10 +98,12 @@ func providerUsageIsAuthError(err error) bool {
 
 func (c *providerUsageClient) bedrockCost(ctx context.Context, entry ProviderUsageReconciliationEntry, from, to time.Time) (float64, error) {
 	if c.cloudWatchFactory == nil {
+		//lint:ignore ST1005 Bedrock is the provider name.
 		return 0, errors.New("Bedrock CloudWatch client is unavailable")
 	}
 	provider, ok := c.providers[strings.TrimSpace(entry.Provider)]
 	if !ok || len(provider.Models) == 0 {
+		//lint:ignore ST1005 Bedrock is the provider name.
 		return 0, errors.New("Bedrock model pricing is unavailable")
 	}
 	modelNames := make([]string, 0, len(provider.Models))
@@ -118,10 +121,12 @@ func (c *providerUsageClient) bedrockCost(ctx context.Context, entry ProviderUsa
 			modelID = strings.TrimSpace(name)
 		}
 		if modelID == "" || !finiteNonNegative(model.InputPricePerMillionUSD) || !finiteNonNegative(model.OutputPricePerMillionUSD) {
+			//lint:ignore ST1005 Bedrock is the provider name.
 			return 0, errors.New("Bedrock model pricing is invalid")
 		}
 		if previous, exists := seenModels[modelID]; exists {
 			if previous.InputPricePerMillionUSD != model.InputPricePerMillionUSD || previous.OutputPricePerMillionUSD != model.OutputPricePerMillionUSD {
+				//lint:ignore ST1005 Bedrock is the provider name.
 				return 0, errors.New("Bedrock model pricing is ambiguous")
 			}
 			continue
@@ -144,10 +149,12 @@ func (c *providerUsageClient) bedrockCost(ctx context.Context, entry ProviderUsa
 		}
 	}
 	if len(queries) == 0 || len(queries) > bedrockCloudWatchMaxQueries {
+		//lint:ignore ST1005 Bedrock is the provider name.
 		return 0, errors.New("Bedrock model count exceeds the bounded CloudWatch query limit")
 	}
 	client, err := c.cloudWatchFactory(ctx, entry)
 	if err != nil {
+		//lint:ignore ST1005 Bedrock is the provider name.
 		return 0, errors.New("Bedrock CloudWatch client is unavailable")
 	}
 	pageLimit := c.maxPages
@@ -160,31 +167,37 @@ func (c *providerUsageClient) bedrockCost(ctx context.Context, entry ProviderUsa
 	for page := 0; page < pageLimit; page++ {
 		output, err := client.GetMetricData(ctx, &cloudwatch.GetMetricDataInput{
 			StartTime: &start, EndTime: &end, MetricDataQueries: queries, NextToken: nextToken,
-			MaxDatapoints: aws.Int32(int32(len(queries))), ScanBy: types.ScanByTimestampAscending,
+			MaxDatapoints: aws.Int32(int32(len(queries))), ScanBy: types.ScanByTimestampAscending, // #nosec G115 -- The query count is checked against the 100-query cap above.
 		})
 		if err != nil || output == nil {
 			if providerUsageIsAuthError(err) {
 				return 0, newProviderUsageAuthError(403)
 			}
+			//lint:ignore ST1005 Bedrock is the provider name.
 			return 0, errors.New("Bedrock CloudWatch query failed")
 		}
 		for _, result := range output.MetricDataResults {
 			if result.StatusCode != types.StatusCodeComplete && result.StatusCode != types.StatusCodePartialData {
+				//lint:ignore ST1005 Bedrock is the provider name.
 				return 0, errors.New("Bedrock CloudWatch returned incomplete metrics")
 			}
 			if result.StatusCode == types.StatusCodePartialData && output.NextToken == nil {
+				//lint:ignore ST1005 Bedrock is the provider name.
 				return 0, errors.New("Bedrock CloudWatch returned incomplete metrics")
 			}
 			price, exists := prices[aws.ToString(result.Id)]
 			if !exists {
+				//lint:ignore ST1005 Bedrock is the provider name.
 				return 0, errors.New("Bedrock CloudWatch returned an unknown metric")
 			}
 			for _, tokens := range result.Values {
 				if !finiteNonNegative(tokens) {
+					//lint:ignore ST1005 Bedrock is the provider name.
 					return 0, errors.New("Bedrock CloudWatch returned an invalid token count")
 				}
 				cost := tokens * price.price / 1_000_000
 				if !finiteNonNegative(cost) || !finiteNonNegative(total+cost) {
+					//lint:ignore ST1005 Bedrock is the provider name.
 					return 0, errors.New("Bedrock CloudWatch returned an invalid cost")
 				}
 				total += cost
@@ -195,6 +208,7 @@ func (c *providerUsageClient) bedrockCost(ctx context.Context, entry ProviderUsa
 			return total, nil
 		}
 	}
+	//lint:ignore ST1005 Bedrock is the provider name.
 	return 0, errors.New("Bedrock CloudWatch page limit exceeded")
 }
 

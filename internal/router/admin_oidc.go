@@ -583,6 +583,7 @@ func (s *adminSessionStore) cookie(value string, expires time.Time) *http.Cookie
 	// Secure is set dynamically (false positive): secureCookies() defaults to true and
 	// only permits cleartext cookies for explicitly configured non-TLS local admin
 	// deployments (metrum-ai/router#412).
+	// #nosec G124 -- HttpOnly is enabled and Secure and SameSite follow the validated admin session policy.
 	return &http.Cookie{ // nosemgrep: go.lang.security.audit.net.cookie-missing-secure.cookie-missing-secure
 		Name:     s.cookieName(),
 		Value:    value,
@@ -599,6 +600,7 @@ func (s *adminSessionStore) expiredCookie() *http.Cookie {
 	// Secure is set dynamically (false positive): secureCookies() defaults to true and
 	// only permits cleartext cookies for explicitly configured non-TLS local admin
 	// deployments (metrum-ai/router#412). This cookie clears the session, no value.
+	// #nosec G124 -- HttpOnly is enabled and Secure and SameSite follow the validated admin session policy.
 	return &http.Cookie{ // nosemgrep: go.lang.security.audit.net.cookie-missing-secure.cookie-missing-secure
 		Name:     s.cookieName(),
 		Value:    "",

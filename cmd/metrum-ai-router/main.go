@@ -69,7 +69,7 @@ func main() {
 	}
 
 	timeouts := serverTimeoutsFor(cfg)
-	srv := &http.Server{
+	srv := &http.Server{ // #nosec G112 -- applyServerTimeouts sets ReadHeaderTimeout before serving.
 		Addr:      cfg.Server.Listen,
 		Handler:   svc.Handler(),
 		ConnState: svc.TLSConnState("serving"),

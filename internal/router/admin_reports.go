@@ -1250,7 +1250,7 @@ func (s *Service) handleAdminSecurityCSRFToken(w http.ResponseWriter, r *http.Re
 		return
 	}
 	token := hex.EncodeToString(raw[:])
-	http.SetCookie(w, &http.Cookie{Name: adminReportsCSRFCookie, Value: token, Path: prefix, Secure: r.TLS != nil, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	http.SetCookie(w, &http.Cookie{Name: adminReportsCSRFCookie, Value: token, Path: prefix, Secure: r.TLS != nil, HttpOnly: true, SameSite: http.SameSiteStrictMode}) // #nosec G124 -- This strict HttpOnly double-submit token uses Secure on TLS connections and also requires a matching origin and header.
 	writeJSON(w, http.StatusOK, map[string]string{"csrf_token": token})
 }
 
