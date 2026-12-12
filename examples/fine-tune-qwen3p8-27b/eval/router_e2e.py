@@ -130,7 +130,8 @@ def main():
                 pass
             Loader.yaml_implicit_resolvers = {k: [(tag, regex) for tag, regex in v if tag != 'tag:yaml.org,2002:timestamp']
                 for k, v in Loader.yaml_implicit_resolvers.items()}
-            x = yaml.load(config_text, Loader=Loader)
+            # Loader inherits SafeLoader and only removes implicit timestamp conversion.
+            x = yaml.load(config_text, Loader=Loader)  # noqa: S506  # nosec B506
             x['server']['listen'] = '127.0.0.1:18530'
             x['server']['default_model_group'] = 'qwen3p8-27b-ft'
             x['server']['decision_telemetry'] = {'enabled':True}

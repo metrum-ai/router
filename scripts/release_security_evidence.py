@@ -39,7 +39,8 @@ def safe_extract(archive: Path, destination: Path) -> None:
                 member_path = Path(member.filename)
                 if member_path.is_absolute() or ".." in member_path.parts or "\\" in member.filename:
                     raise ValueError(f"unsafe path in release archive: {member.filename}")
-            package.extractall(destination)
+            # Every ZIP member was checked above for absolute paths, parent components and backslashes.
+            package.extractall(destination)  # noqa: S202  # nosec B202
         return
     with tarfile.open(archive, "r:gz") as package:
         package.extractall(destination, filter="data")

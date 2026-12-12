@@ -27,7 +27,8 @@ class WeeklyTests(unittest.TestCase):
             self.assertFalse(output.exists())
 
     def test_workflow_gates_all_later_steps(self):
-        root=HERE.parents[2];wf=yaml.load((root/'.github/workflows/weekly-case-study.yml').read_text(),Loader=yaml.BaseLoader)
+        # BaseLoader reads workflow scalars as strings and constructs no Python objects.
+        root=HERE.parents[2];wf=yaml.load((root/'.github/workflows/weekly-case-study.yml').read_text(),Loader=yaml.BaseLoader)  # noqa: S506  # nosec B506
         steps=wf['jobs']['rerun']['steps'];self.assertEqual(steps[0]['id'],'credentials')
         for step in steps[1:]:self.assertIn("steps.credentials.outputs.enabled == 'true'",step.get('if',''))
         with tempfile.TemporaryDirectory() as temp:

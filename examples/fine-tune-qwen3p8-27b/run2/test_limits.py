@@ -38,7 +38,8 @@ def main():
         pass
     Loader.yaml_implicit_resolvers = {k: [(t, r) for t, r in v if t != 'tag:yaml.org,2002:timestamp']
                                      for k, v in Loader.yaml_implicit_resolvers.items()}
-    config = yaml.load(args.config.read_text(), Loader=Loader)
+    # Loader inherits SafeLoader and only removes implicit timestamp conversion.
+    config = yaml.load(args.config.read_text(), Loader=Loader)  # noqa: S506  # nosec B506
     if not config['server']['listen'].startswith(('127.0.0.1:', '[::1]:')):
         parser.error('isolated literal localhost listener required; never raise production limits')
     args.config.write_text(yaml.safe_dump(configure(config)))
