@@ -472,12 +472,17 @@ type AdminSessionConfig struct {
 	SameSite      string        `yaml:"same_site" json:"sameSite"`
 }
 
+type UpstreamTLSConfig struct {
+	PostQuantum string `yaml:"post_quantum,omitempty" json:"postQuantum,omitempty"`
+}
+
 type UpstreamConfig struct {
-	MaxRouterHops           int  `yaml:"max_router_hops"`
-	TimeoutMS               int  `yaml:"timeout_ms"`
-	DefaultAttemptTimeoutMS int  `yaml:"default_attempt_timeout_ms"`
-	MaxResponseBytes        int  `yaml:"max_response_bytes"`
-	AllowPrivateImageURLs   bool `yaml:"allow_private_image_urls"`
+	TLS                     UpstreamTLSConfig `yaml:"tls,omitempty" json:"tls,omitempty"`
+	MaxRouterHops           int               `yaml:"max_router_hops"`
+	TimeoutMS               int               `yaml:"timeout_ms"`
+	DefaultAttemptTimeoutMS int               `yaml:"default_attempt_timeout_ms"`
+	MaxResponseBytes        int               `yaml:"max_response_bytes"`
+	AllowPrivateImageURLs   bool              `yaml:"allow_private_image_urls"`
 }
 
 type DiagnosticsConfig struct {
@@ -1653,6 +1658,9 @@ func validateV5AdminConfig(raw []byte) (bool, error) {
 	if err := yaml.Unmarshal(raw, &root); err != nil {
 		return false, err
 	}
+	if err := validatePostQuantumKeys(root); err != nil {
+		return false, err
+	}
 	admin, ok := root["admin"].(map[string]any)
 	if !ok {
 		return false, nil
@@ -2208,6 +2216,16 @@ func (c *Config) ValidateForImport() error {
 }
 
 func (c *Config) validate(requireAdminKeyEnv bool) error {
+	if err := validatePostQuantum(c.Server.Upstream.TLS.PostQuantum, "server.upstream.tls"); err != nil {
+		return err
+	}
+	if c.Server.Upstream.TLS.PostQuantum == "required" {
+		for name, provider := range c.Provider {
+			if strings.HasPrefix(strings.ToLower(strings.TrimSpace(provider.BaseURL)), "http://") {
+				return fmt.Errorf("providers.%s.base_url requires HTTPS with server.upstream.tls.post_quantum required", name)
+			}
+		}
+	}
 	if err := validateDetectorConfigs(c.Server.Detectors); err != nil {
 		return err
 	}

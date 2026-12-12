@@ -210,3 +210,10 @@ rewritten. Operators keep the upstream identity in both modes:
 `model`, request logs, admin reports and Prometheus labels. Cache keys stay
 target-specific. The setting is read at startup, so restart the router after
 changing it. The local `make local-router` instance sets `requested_group`.
+
+### TLS key exchange policy
+
+Each of `server.tls.post_quantum`, `admin.tls.post_quantum` and
+`server.upstream.tls.post_quantum` accepts `preferred` (default) or
+`required`. See [Post-quantum TLS](tls.md#post-quantum-tls) for compatibility,
+metrics and restart behavior.

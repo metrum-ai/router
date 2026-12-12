@@ -96,6 +96,7 @@ func (s *Service) registerAdminReportsContainmentRoute() {
 }
 
 type adminSecurityReportResponse struct {
+	TLSGroups    map[string]string       `json:"tlsGroups,omitempty"`
 	Period       adminReportPeriod       `json:"period"`
 	Report       string                  `json:"report"`
 	Summary      adminSecuritySummary    `json:"summary"`
@@ -2098,6 +2099,7 @@ func (s *Service) handleAdminSecurityEvents(w http.ResponseWriter, r *http.Reque
 	}
 	filters.Sort = sortKey
 	resp := buildAdminSecurityReportResponse(filters, page.Events)
+	resp.TLSGroups = s.handshakes.groups()
 	resp.Pagination = s.adminSecurityCursorPagination(filters, "security-events", page.Events, page.TotalCount, page.HasMore)
 	writeJSON(w, http.StatusOK, resp)
 }

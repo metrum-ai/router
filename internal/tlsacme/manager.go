@@ -302,12 +302,23 @@ func (m *Manager) TLSConfig() *tls.Config {
 	if m == nil || m.cfg.Mode == ModeOff {
 		return nil
 	}
-	return &tls.Config{
+	cfg := &tls.Config{
 		MinVersion:         m.minVersion(),
 		NextProtos:         []string{"h2", "http/1.1"},
 		GetCertificate:     m.GetCertificate,
 		GetConfigForClient: m.configForClient,
 	}
+	if m.cfg.RequirePostQuantum {
+		RequirePostQuantum(cfg)
+	}
+	return cfg
+}
+
+// RequirePostQuantum restricts a router-managed TLS connection to hybrid key exchange.
+func RequirePostQuantum(cfg *tls.Config) {
+	cfg.MinVersion = tls.VersionTLS13
+	cfg.MaxVersion = tls.VersionTLS13
+	cfg.CurvePreferences = []tls.CurveID{tls.X25519MLKEM768}
 }
 
 // minVersion is the configured TLS floor.

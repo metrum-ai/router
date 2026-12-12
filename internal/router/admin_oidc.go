@@ -44,6 +44,7 @@ type adminAuthSubject struct {
 }
 
 type adminOIDCRuntime struct {
+	client     *http.Client
 	cfg        AdminOIDCConfig
 	oauth2     *oauth2.Config
 	verifier   *oidc.IDTokenVerifier
@@ -96,6 +97,7 @@ func newAdminOIDCRuntime(ctx context.Context, cfg AdminOIDCConfig, httpClient *h
 		Scopes:       scopes,
 	}
 	return &adminOIDCRuntime{
+		client:   httpClient,
 		cfg:      cfg,
 		oauth2:   oauthConfig,
 		verifier: provider.Verifier(&oidc.Config{ClientID: clientID}),
@@ -172,8 +174,8 @@ func (s *Service) handleAdminOIDCCallback(w http.ResponseWriter, r *http.Request
 		return
 	}
 	ctx := r.Context()
-	if s.httpClient != nil {
-		ctx = oidc.ClientContext(ctx, s.httpClient)
+	if s.adminOIDC.client != nil {
+		ctx = oidc.ClientContext(ctx, s.adminOIDC.client)
 	}
 	token, err := s.adminOIDC.oauth2.Exchange(ctx, code, oauth2.SetAuthURLParam("code_verifier", login.codeVerifier))
 	if err != nil {

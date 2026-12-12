@@ -27,7 +27,7 @@ func startAdminPlane(cfg *router.Config, svc *router.Service, listenOverride str
 	if handler == nil {
 		log.Fatalf("admin plane is enabled but no admin handler was built")
 	}
-	plane, err := router.NewAdminPlane(&cfg.Admin, handler)
+	plane, err := router.NewAdminPlane(&cfg.Admin, handler, svc.AdminTLSObservation())
 	if err != nil {
 		return nil, err
 	}

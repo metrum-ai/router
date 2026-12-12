@@ -112,6 +112,7 @@ func TestTLSStartupServesOnlyTLS(t *testing.T) {
 	certPath, keyPath := writeStartupCertificate(t, dir, domain)
 	configPath := writeStartupConfig(t, dir, fmt.Sprintf(`  tls:
     mode: router
+    post_quantum: required
     certificate_source: files
     cert_file: %s
     key_file: %s
@@ -137,7 +138,11 @@ func TestTLSStartupServesOnlyTLS(t *testing.T) {
 		t.Fatalf("certificate was not loaded before bind: %v", err)
 	}
 
-	srv := &http.Server{Handler: svc.Handler(), TLSConfig: manager.TLSConfig()}
+	serving, err := router.ServingTLSConfig(manager.TLSConfig(), cfg.Server.TLS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := &http.Server{Handler: svc.Handler(), TLSConfig: serving, ConnState: svc.TLSConnState("serving")}
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatalf("listen: %v", err)
@@ -157,8 +162,14 @@ func TestTLSStartupServesOnlyTLS(t *testing.T) {
 		t.Fatalf("TLS request failed: %v", err)
 	}
 	_ = resp.Body.Close()
-	if resp.TLS == nil {
+	if resp.TLS == nil || resp.TLS.Version != tls.VersionTLS13 || resp.TLS.CurveID != tls.X25519MLKEM768 {
 		t.Fatal("the listener did not serve TLS")
+	}
+
+	classical := &tls.Config{ServerName: domain, RootCAs: roots, CurvePreferences: []tls.CurveID{tls.X25519, tls.CurveP256}}
+	if c, err := tls.Dial("tcp", listener.Addr().String(), classical); err == nil {
+		c.Close()
+		t.Fatal("serving listener admitted classical peer")
 	}
 
 	// The same socket must not answer plaintext HTTP.

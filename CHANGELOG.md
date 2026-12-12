@@ -6,6 +6,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+- The serving listener, admin listener and provider clients can require hybrid TLS key exchange. Handshake metrics and the security console expose negotiated groups.
+
 ## v5.2.0
 
 Read the [upgrade guide](https://github.com/metrum-ai/router/blob/v5.2.0/docs/UPGRADE-v5.2.0.md) before replacing v5.1.0.

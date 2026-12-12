@@ -103,7 +103,7 @@ func TestPebbleDNS01IssuanceAndRenewal(t *testing.T) {
 	}
 	httpClient := &http.Client{
 		Timeout:   30 * time.Second,
-		Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots}},
+		Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots, CurvePreferences: []tls.CurveID{tls.X25519}}},
 	}
 	waitForDirectory(t, httpClient, directoryURL, 30*time.Second, pebble)
 
@@ -113,6 +113,7 @@ func TestPebbleDNS01IssuanceAndRenewal(t *testing.T) {
 	clock := func() time.Time { return now }
 
 	cfg := validACMEConfig()
+	cfg.RequirePostQuantum = true
 	cfg.CacheDir = filepath.Join(dir, "tls")
 	cfg.Domains = []string{"router.example.com"}
 	cfg.DirectoryURL = directoryURL
@@ -140,6 +141,10 @@ func TestPebbleDNS01IssuanceAndRenewal(t *testing.T) {
 	// Release the frozen clock so validity is judged against the certificate
 	// Pebble just minted.
 	now = time.Now()
+	serving := manager.TLSConfig()
+	if serving.MinVersion != tls.VersionTLS13 || len(serving.CurvePreferences) != 1 || serving.CurvePreferences[0] != tls.X25519MLKEM768 {
+		t.Fatal("serving listener lost required policy after DNS-01 issuance")
+	}
 	first := manager.Status()
 	if len(first) != 1 || !first[0].Valid {
 		t.Fatalf("status after issuance = %+v", first)

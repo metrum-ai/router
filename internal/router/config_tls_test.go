@@ -720,7 +720,7 @@ func TestInstanceACMECacheDatabaseBootstrap(t *testing.T) {
 	}
 	defer closeDB()
 	applyConfigControlPlaneMigrationsForTest(t, migrations)
-	doc := strings.Replace(serveAuthCanonicalYAML(), "server:\n", "server:\n  data_dir: remote-host-dir\n", 1)
+	doc := strings.Replace(serveAuthCanonicalYAML(), "server:\n", "server:\n  data_dir: remote-host-dir\n  upstream:\n    tls: {post_quantum: required}\n", 1)
 	id, err := ImportCanonicalYAML(migrations.db, "staging", "tls-instance", []byte(doc), "test")
 	if err != nil {
 		t.Fatal(err)
@@ -739,6 +739,9 @@ func TestInstanceACMECacheDatabaseBootstrap(t *testing.T) {
 	}
 	check := func(c *Config) {
 		t.Helper()
+		if c.Server.Upstream.TLS.PostQuantum != "required" {
+			t.Fatal("stored upstream TLS policy lost")
+		}
 		if c.Server.ConfigSource.Path != path || c.StatePath != filepath.Join(dataDir, "router-state.json") ||
 			c.Server.Logging.Path != filepath.Join(dataDir, "requests.jsonl") || c.Server.UsageDB.Path != filepath.Join(dataDir, "usage.sqlite") {
 			t.Fatal("bootstrap and active storage paths must resolve on this replica")

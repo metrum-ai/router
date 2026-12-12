@@ -276,9 +276,6 @@ func bedrockDo(ctx context.Context, region string, body []byte, clients ...*http
 		if region != "" {
 			o.Region = region
 		}
-		if len(clients) > 0 {
-			o.HTTPClient = clients[0]
-		}
 		return nil
 	})
 	if err != nil {
@@ -292,7 +289,11 @@ func bedrockDo(ctx context.Context, region string, body []byte, clients ...*http
 		log.Printf("Bedrock model %q is not in the validated catalog; configure capabilities and region-specific pricing explicitly", model)
 	}
 	id := responseID()
-	client := bedrockruntime.NewFromConfig(cfg)
+	client := bedrockruntime.NewFromConfig(cfg, func(o *bedrockruntime.Options) {
+		if len(clients) > 0 {
+			o.HTTPClient = clients[0]
+		}
+	})
 	var raw map[string]any
 	_ = json.Unmarshal(body, &raw)
 	preserveReasoning := raw["bedrock_reasoning"] == true || raw["thinking"] != nil
