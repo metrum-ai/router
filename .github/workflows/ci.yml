@@ -71,7 +71,9 @@ jobs:
           python3 -m unittest discover -s scripts -p test_check_go_toolchain.py
       - name: Router shard
         if: env.CI_RUN_GO == '1'
-        run: env -u AWS_BEARER_TOKEN_BEDROCK python3 scripts/ci_router_shards.py --shard-count 6 --shard-index ${{ matrix.shard }}
+        env:
+          ROUTER_SHARD_INDEX: ${{ matrix.shard }}
+        run: env -u AWS_BEARER_TOKEN_BEDROCK python3 scripts/ci_router_shards.py --shard-count 6 --shard-index "$ROUTER_SHARD_INDEX"
       - name: Exercise the SQLite admin API with routerctl
         if: matrix.shard == 0 && env.CI_RUN_GO == '1'
         run: |
