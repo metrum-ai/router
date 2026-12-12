@@ -258,7 +258,7 @@ func integrityCheck(path string) (bool, error) {
 
 // OpenEmptySQLite creates an empty sqlite file for tests.
 func OpenEmptySQLite(path string) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
 	gdb, err := gorm.Open(sqlite.Open(path), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
