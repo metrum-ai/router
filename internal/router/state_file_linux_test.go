@@ -42,3 +42,28 @@ func TestVersionedStateFileKeepsPrimaryAfterPartialWrite(t *testing.T) {
 		t.Fatalf("primary after partial write = %q, %v", raw, err)
 	}
 }
+
+func TestVersionedStateFileReplacesBroadBackupPermissions(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "quota", "state")
+	if err := writeVersionedStateFile(path, []byte("first")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path+".bak", nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(path+".bak", 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeVersionedStateFile(path, []byte("second")); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{filepath.Dir(path), path, path + ".bak"} {
+		info, err := os.Stat(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if info.Mode().Perm()&0o077 != 0 {
+			t.Errorf("%s allows group or other access: %o", filepath.Base(name), info.Mode().Perm())
+		}
+	}
+}
