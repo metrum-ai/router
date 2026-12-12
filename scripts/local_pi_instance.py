@@ -303,6 +303,15 @@ def public_token_id(token: str) -> str:
     return "_".join(parts[:6])
 
 
+# The retired bootstrap caller had a fixed public lookup ID and a fresh salt
+# for every verifier. Reserve that ID so every generated variant is rejected.
+RETIRED_BOOTSTRAP_CALLER_ID = 'rtr_metrum_placeholder_example-project_dev_k00000000'
+
+def reject_retired_caller_id(token_id: str | None) -> None:
+    if isinstance(token_id, str) and token_id.strip() == RETIRED_BOOTSTRAP_CALLER_ID:
+        die("retired bootstrap caller in local instance; remove its grant and rotate the caller key")
+
+
 CALLER_TOKEN_HASH_ITERATIONS = 20000
 
 
@@ -330,6 +339,7 @@ def caller_token_fields(caller_token: str) -> dict[str, str]:
     The router requires the public token_id prefix to look up a salted verifier.
     """
     token_id = public_token_id(caller_token)
+    reject_retired_caller_id(token_id)
     if token_id == caller_token.strip() or not caller_token.strip().startswith(token_id + "_"):
         die("caller token must use the <token_id>_<secret> shape; rotate it with routerctl callers rotate")
     return {"token_hash": caller_token_hash(caller_token), "token_id": token_id}
@@ -616,16 +626,37 @@ def build_config(
     return config
 
 
+def has_retired_caller(config: object) -> bool:
+    callers = config.get("callers") if isinstance(config, dict) else None
+    return isinstance(callers, list) and any(
+        isinstance(caller, dict) and isinstance(caller.get("token_id"), str)
+        and caller["token_id"].strip() == RETIRED_BOOTSTRAP_CALLER_ID
+        and bool(caller.get("token_hash"))
+        for caller in callers
+    )
+
+
 def write_yaml(path: Path, data: dict) -> None:
     try:
         import yaml  # type: ignore
     except ImportError:
         die("PyYAML is required (uv run --with pyyaml --with bcrypt python scripts/local_pi_instance.py)")
-    if path.exists():
+    for backup_path in path.parent.glob(path.name + ".bak.*"):
+        if backup_path.is_symlink() or not backup_path.is_file():
+            continue
+        try:
+            retired = has_retired_caller(yaml.safe_load(backup_path.read_bytes()))
+        except yaml.YAMLError:
+            # Preserve a backup whose contents cannot be identified.
+            continue
+        if retired:
+            backup_path.unlink(missing_ok=True)
+    previous = path.read_bytes() if path.exists() else None
+    if previous is not None and not has_retired_caller(yaml.safe_load(previous)):
         # Exclusive creation prevents same-second or concurrent backup collisions.
         fd, backup = tempfile.mkstemp(prefix=path.name + ".bak.", dir=path.parent)
         with os.fdopen(fd, "wb") as dest:
-            dest.write(path.read_bytes())
+            dest.write(previous)
     path.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
 
 
@@ -650,9 +681,7 @@ def reuse_or_create_identifier_key(out_dir: Path, rotate: bool) -> str:
     return secrets.token_hex(64)
 
 
-def create_token_via_ctl(ctl: list[str], repo_root: Path, config_path: Path, token_path: Path) -> str:
-    if token_path.exists():
-        token_path.unlink()
+def create_token_via_ctl(ctl: list[str], repo_root: Path, token_path: Path) -> str:
     run(
         ctl
         + [
@@ -666,9 +695,6 @@ def create_token_via_ctl(ctl: list[str], repo_root: Path, config_path: Path, tok
             "dev",
             "--allow",
             GROUP,
-            "--config",
-            str(config_path),
-            "--write",
             "--token-out",
             str(token_path),
         ],
@@ -908,11 +934,20 @@ def main() -> None:
     out_dir.mkdir(parents=True, mode=0o700, exist_ok=True)
 
     config_path = out_dir / "config.yaml"
-    if config_path.exists() and not args.force:
+    config_exists = config_path.exists()
+    retired_config = False
+    if config_exists:
+        import yaml
+        try:
+            current = yaml.safe_load(config_path.read_bytes()) or {}
+        except yaml.YAMLError:
+            die("cannot parse config.yaml; check its YAML before regenerating")
+        retired_config = has_retired_caller(current)
+    if config_exists and not args.force:
+        if retired_config:
+            die("retired bootstrap caller in config.yaml; regenerate with --force before starting the instance")
         if args.rotate_key or args.rotate_identifier_key:
             die("rotation regenerates config; pass --force after reviewing existing edits")
-        import yaml
-        current = yaml.safe_load(config_path.read_text())
         listen = current["server"]["listen"]
         warn_non_loopback(listen)
         if args.configure_pi:
@@ -960,7 +995,7 @@ def main() -> None:
     token_path = out_dir / "METRUM_API_KEY"
     router_token_path = out_dir / "router.token"
 
-    existing = "" if args.rotate_key else resolve_existing_token(out_dir, source_env)
+    existing = "" if args.rotate_key or retired_config else resolve_existing_token(out_dir, source_env)
     if existing:
         token = existing
         write_yaml(
@@ -972,20 +1007,9 @@ def main() -> None:
         )
         token_reused = True
     else:
-        # Seed a config the ctl can merge into, then replace with the full shape.
-        write_yaml(
-            config_path,
-            build_config(
-                out_dir=out_dir,
-                listen=args.listen,
-                id_key_hex=id_key,
-                token="rtr_metrum_placeholder_example-project_dev_k00000000_PLACEHOLDER",
-                d3_policy=d3_policy,
-                enable_admin_reports=True,
-            ),
-        )
-        tmp_token = out_dir / ".metrum-api-key.new"
-        token = create_token_via_ctl(ctl, repo_root, config_path, tmp_token)
+        # Mint the caller before publishing its verifier in the instance configuration.
+        with tempfile.TemporaryDirectory(dir=out_dir) as private_dir:
+            token = create_token_via_ctl(ctl, repo_root, Path(private_dir) / "caller.token")
         write_yaml(
             config_path,
             build_config(
@@ -993,7 +1017,6 @@ def main() -> None:
                 enable_admin_reports=True,
             ),
         )
-        tmp_token.unlink(missing_ok=True)
         token_reused = False
 
     write_private(token_path, token)
