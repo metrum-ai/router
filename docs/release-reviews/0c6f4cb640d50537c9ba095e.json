@@ -1,0 +1,1017 @@
+{
+  "artifact_digest": "89128bc23c40d9d850788f24fcbc0859a252ea5ef94dbec25d4b96226a41b34b",
+  "base": "v5.1.0",
+  "base_commit": "26c38ddd817fc7852a29efcca6770aaf36bfd553",
+  "codex_cli_version": "codex-cli 0.175.0",
+  "file_coverage": [
+    {
+      "diff_sha256": "2d12a6f3394be0cbba915246fafbaf708ab5fc9d88a8bdffab6bc3b5d41d1cf2",
+      "file": ".github/PULL_REQUEST_TEMPLATE.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "d42a934ce0ac561e070962325bc05f04275f1345dd957400cb35c5d452d73fd3",
+      "file": ".github/workflows/release-dry-run.yml",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "96a2e9cf1bd7c7e721c7ab36cab928eb9b18c3770ebf11dacbd45461cb4208f5",
+      "file": ".github/workflows/release.yml",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "0d519c9f8f404d489bfb5c40ede3b7e9540ab2f4605e9bb011fd0eeaa43a67fd",
+      "file": ".gitignore",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "1968fe6b0e52bbeab10a5182045935f08b5ff913df0da821df56f0a50c825a1f",
+      "file": "CHANGELOG.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "a5e4da6acc804c6e379b732387f2cd773504c68898e59b8ccd42647a1d2359dd",
+      "file": "CONTRIBUTING.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "f3636a415728d9b9a9e3c2dfdff9887f17a860974b3cbb55098ab06ca5c76871",
+      "file": "Makefile",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "a4126e13b1e88f476ebd0824f1ef8dd989bcd56e39e5028762919524dea888e3",
+      "file": "README.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "c0c543e501aa662fa677831a03eb2c69cc9bf7996d3c64cf180e4b62c8afb4bd",
+      "file": "benchmarks/overhead/LOAD_RUNNER.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "ef875d04793a7332b6484c4d90ce19c87e10e90efa1af0399a5ae445cfec207c",
+      "file": "benchmarks/overhead/README.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "75d36b26bfddf2537febbe0308d35c501646b4b0a8dc7a8932c52a1cafd678e5",
+      "file": "benchmarks/overhead/decision_smoke.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "2c45f53648ecfcdf488653cd74e7750b4a362c2b7c9dbd17abe672cee6cd0e50",
+      "file": "benchmarks/overhead/integration_smoke.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "23437ad7d139f66a4de6bfb0434b484b753cdb6b030075fe1c73db1fa0591267",
+      "file": "benchmarks/overhead/profile_integration_smoke.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "bd303c36e04bf0be59e5e0354a424406a261fa4fa3f675b325b68f811df8c0d6",
+      "file": "benchmarks/overhead/profiled-router/smoke.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "2bd2ce8a2911b96f673ffac5ab83629d82a340e83cd4b227757b3f62dd511bea",
+      "file": "config.example.yaml",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "b489f8765e2f16ca8b495450614e2357942a32db131b36aff5889466124ec4f4",
+      "file": "config.minimal.example.yaml",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "a24c98a9ec4da4551b35fe29360f316943291d4ae57a9f42606fc8e6ae88dded",
+      "file": "deploy/github-runners-router/Dockerfile",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "ab41a2fdccb5510a9df9ef4ef61becec7ed2582199dac7fe249ca9a6cde32f98",
+      "file": "docs-site/docs/configuration/caller-traffic-shaping.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "18ee40cfef4800b0c49221499026097722ae8c98d7eb497cd369ef0b45d938a2",
+      "file": "docs-site/docs/configuration/router-config.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "b8017e74dbd5198c58e357f721f05e1fe8bc1f01434faa7fe19a60b55143ebfb",
+      "file": "docs-site/docs/evaluation/deployment-readiness.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "1f6b9a3c69d9be89cc6b1bfee5d1f2ac0a437ee9c28aa83f41ae73a6d7de0b74",
+      "file": "docs-site/docs/evaluation/deployment-security-assessment.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "716d3bd0c545a6258d99b739b963f541c1f17f50924e99296c1d78248cd1c88d",
+      "file": "docs-site/docs/evaluation/evaluate-smart-router.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "413e0c9e020f6b5896e3159dde0c5b6051be1c0c8929a30d6803bd3256bd5670",
+      "file": "docs-site/docs/evaluation/learned-routing-case-study.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "e0584d2e3aa8d22161bde5eb6f95f310c5e3baa2288c0d1904e64117b55c6cfb",
+      "file": "docs-site/docs/evaluation/overview.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "8fe6887043cdb94a0705e1d7b05b0311372f055fded4a6e8b61a14ccfdd7a11f",
+      "file": "docs-site/docs/getting-started/local-quickstart.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "6248e74a5f4b050fbe1d838eae0295438276f23b23bcae2efb3baa636a1b02e9",
+      "file": "docs-site/docs/installation/deployment-artifacts.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "7fa756258f005cf401456562554f09174e065550f2d61808d06233e36903e9c8",
+      "file": "docs-site/docs/installation/package-validation.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "e5cada51c84ba50f35ed9e97f4de06d655211233d6bc1a38e393d267a5b88cfe",
+      "file": "docs-site/docs/legal/software-licenses.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "b975c076818452b97c376d0bacc7899e064251c6dd0ca241ebd275258c84258b",
+      "file": "docs-site/docs/operations/admin-browser-reports.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "45d90ce37fa03be72c388ea1721447c454a8bc10af3fcd31113169b94f542c1e",
+      "file": "docs-site/docs/operations/customer-administration.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "493e7f428d1c7e55f94adc813facce2607ad675e20c7eb877f6c2954bb5b063e",
+      "file": "docs-site/docs/operations/deployment-patterns.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "af29261a244bdd5e4ee6329dfea2b93b3a042196ebcdfd16c60d81290b7b7de0",
+      "file": "docs-site/docs/operations/key-generation.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "8fe7324039e9e4ff419eaa71c71124ed3de970066ab7aafd66856a814e190c44",
+      "file": "docs-site/docs/operations/observability.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "91a73525c8c233441bad4a925696299e6d1da6b1fd927098a91386b0de66fc85",
+      "file": "docs-site/docs/overview.mdx",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "ce2e42e8da49da2debdc0727c5b564f5a878295dbb43844407de43f68c06dd2c",
+      "file": "docs-site/docs/reference/deprecated-selectors.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "b227a441b80b5a90735087d31e7d86e552a3f237b4df2c4d63c1597427d5ca26",
+      "file": "docs-site/docs/release-notes/upgrade-guide.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "f305b329112df877a9108fa26ef89f12be057c833a91fdc6e0e58ad26dfefdff",
+      "file": "docs-site/docs/routing/customer-controlled-routing.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "9f5a010990a9c88fb8de3c787b158769c3bf8253310df730881d07cb3ca9cbd5",
+      "file": "docs-site/docs/routing/overview.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "74b48ff83279806e30ff940cc521ea78a3a9b4f5433d39a7b6cab76915599651",
+      "file": "docs-site/docs/routing/strategy-decision-tree.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "6f11095221b3cb115c0473607ab60d3a17de11a573336a34a91f6ab0aada3ddf",
+      "file": "docs-site/docs/security-governance/overview.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "476adba667695c0513b3918545837986087449aa4cf99edf586cd85a06bff59c",
+      "file": "docs-site/docs/troubleshooting/index.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "203d0400d63e5ea55aa3b979e6f4bb599e7fa57f37106838a257f6eeb41583c5",
+      "file": "docs-site/docs/troubleshooting/requests.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "8922b5616078c242b3e3faf000766a2692066977d815b8c5e2d7b170f2590092",
+      "file": "docs-site/package-lock.json",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "ce3d98e08ddec899cc2dd4b0033179aaef8f291f3c13658737a876f038c5b6bf",
+      "file": "docs-site/package.json",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "8424461a5f6c530f93ba1c437eda5fb10e114ee8417ac9935ffd7d0772ca0cc6",
+      "file": "docs/ADR_CATALOG_OWNERSHIP.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "32891f206e44c0af0fe14baed7797484c8c8ea16d9cda2daa26cd104c6f19368",
+      "file": "docs/CI_COMPAT.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "b72440ed9446ad0e97f7b284e87f884e1ed6185e2c41e3312fd097ec4b972710",
+      "file": "docs/CUSTOMER_SCENARIO_PLAYBOOK.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "715d2aa208a86410bb79c621050fa169aa074787f904e2d5b4238fea6beead5a",
+      "file": "docs/DATA_MIGRATIONS.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "ef33567d3fe243c0f4fb2e7c2d0cd9a813a31a1960372a2bcefbc2169400b2b1",
+      "file": "docs/DEPLOYMENT.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "be359caaee14224db75d63e70855709e736c36c375dbbb868bd82d8882af55f2",
+      "file": "docs/DEPLOYMENT_PATTERNS.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "e2fab7e9cfc40fd6b95315afec38f50de1f9b37571f8dd267e340caa73e1d147",
+      "file": "docs/DOCS_MAINTENANCE.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "67ea3c02faaa9fe08f0b98a2cc6772647e828529f702026b366a10a97c6a2d4f",
+      "file": "docs/EVALUATION_EVIDENCE_PLAYBOOK.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "972c8497cc5922675e41491d0672076282cc6635a5f6d57ea82f64b1db1ebbde",
+      "file": "docs/INTELLIGENT_ROUTING.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "ca1691032bcb43d7ba857899f5e1e2e3aca45938fff0ffc0ea6c2ca32b1968cc",
+      "file": "docs/K3S_AMD_INSTINCT_LOCAL_SERVING_E2E.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "e11af25556037dfd6ab1ad20360894e3e75eae58c38367f5e71339d6fbc700bf",
+      "file": "docs/KUBERNETES_INSTALL.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "4beb15831ab92451af250f4f9130023dc6c19f23f39a8aa58688cda9a540c29b",
+      "file": "docs/LEARNED_ROUTING_POLICY.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "4866bef538c7d82d57f625f6ef7b6d2b328b74f3c608db2e8853ee093adb13d7",
+      "file": "docs/LEARNED_ROUTING_POLICY_EVIDENCE.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "0e84b1ade5566d238c9ab239b819f9e465610b9b3b5125eb39e574f0a44ffb74",
+      "file": "docs/LEGAL_PUBLICATION.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "334c799f239af73248e90bb840134d2f0be4e3a06bb75f2b425f21bb8e38cb43",
+      "file": "docs/LICENSE.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "ea001b3af982cf6f097f2255022f3fbbce7489d5749f114ffd15988bee49feb1",
+      "file": "docs/LRP_SIGNED_BUNDLES.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "7b6f026358d11ddd7a8114a1806d67a3852a06ff5ee2d041fc8b0ea9d6f5c019",
+      "file": "docs/OSS_LAUNCH_READINESS.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "5c71c2638d428821040c0111429334fe47dbf77994dec03dc7007d75ab10bcc9",
+      "file": "docs/PACKAGE_README.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "68ca812729d0a834f8d167fc2568da2539ddf6affef11de51efcb06652604905",
+      "file": "docs/PACKAGE_VALIDATION.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "46d3fdabb35cf7f8dbb79c648039479f1583fb69e23ccbb9ed04c3a6249c3df0",
+      "file": "docs/PRODUCT_CAPABILITY_MATRIX.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "3190d5ba4308d88e4bb1148e723a1ddfb92b7263d23c25c7dae489fb489979ae",
+      "file": "docs/SECURITY_REVIEW_NOTES.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "2cadc3da8fc214553fda7438fd29ca759edfbbfd391bb56c5efcb9cd2dec855b",
+      "file": "docs/SHADEFORM_NVIDIA_LLMD_COMPAT_E2E.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "0d8ddf75a64fdabe30acdceeaa67a87972fa579793db8d1371ef17411652a9e9",
+      "file": "docs/SHADEFORM_NVIDIA_LOCAL_SERVING_E2E.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "be462d6ad80be522b6deadfbe242164cf9156c0b0065e56db44b4f0d28871b23",
+      "file": "docs/SMOKE_TEST_MATRIX.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "debafc02ae6866784d75f6f5f3804c1fff7fee0dacacca4593b67fc2b13663f0",
+      "file": "docs/TROUBLESHOOTING_RUNBOOK.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "c26772a793c2877bff41f54962653a27119e7e2f80fb6dbca3d544372b303001",
+      "file": "docs/UPGRADE-v5.2.0.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "f4a8167b1d2898a4eae61c39c07e5d7dadb0831830e6ca5e2e7baf6df59411e6",
+      "file": "docs/USAGE_REPORTING_PLAYBOOK.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "4132b53fb6ae054dd1f8a2642306d4fa408a23268f83aef8b58fddca88856629",
+      "file": "docs/VLM_IMAGE_ANALYSIS_VALIDATION.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "ffe79196ee08bdce1a09710e637861a52033d29a48dd12b028498503c07c7fb9",
+      "file": "docs/amd-instinct-local-serving-reference-architecture.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "92a7611ace69afaa56cd7a35d43d443c4a3d7e7b320686dcb5621ddbca22ac08",
+      "file": "docs/compliance/evidence/release-and-change-management.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "ffa711c3580f10cc3f27fa46f8baf7d43a917fb16638664e7d2bbecce3ee1ebe",
+      "file": "docs/compliance/evidence/technology-governance.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "6b1ead02dcbbb1d786b66f1aee5bd238c60361e90249ab5f341a9ca3bf071e69",
+      "file": "docs/entitlement.local-dev.example.json",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "80c914fc310cb154da0f907ead5c851ea0286d6515a6c88378f2cb28cd372daa",
+      "file": "docs/release-certification/CATALOG.csv",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "7bc4f15787e2bc1a322ee3fc652f68502a47cf272f110b10287b9021f7ef426e",
+      "file": "docs/release-certification/PLAN.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "5ae35598bee2fe7afc0ad54b05ec1b753fb85c7d10ee70a7945bfdb6688f2e42",
+      "file": "docs/release-certification/results/v5.2.0-rc.1-admin.csv",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "4b6c6ceffae42d665afce69920867623e33a13be12aaa658761d41c0c0c04588",
+      "file": "docs/release-certification/results/v5.2.0-rc.1-api.csv",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "8f4cf9480dd08b8539d4e9b4146ee719985b271ccfa49734776c60934cbe9a87",
+      "file": "docs/release-certification/results/v5.2.0-rc.1-cfg.csv",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "90a7356659074123a57c9e063e2abb98fb36ad21b5fdf9c7cfcb835e5315bcc9",
+      "file": "docs/release-certification/results/v5.2.0-rc.1-cli.csv",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "0d8dd2eac410dc23bbdb796bc42eef05615b8691928b161313e79eec01428bba",
+      "file": "docs/release-certification/results/v5.2.0-rc.1-db.csv",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "f9086058af7061d93bf7a8957588fd7b0825ca2021af3e6892961414ea74f37e",
+      "file": "docs/release-certification/results/v5.2.0-rc.1-docs.csv",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "78bdd74aa1a4b527b00f0845e94b2d797e6b76ef4c5c4b8bb88a3012c1d820f7",
+      "file": "docs/release-certification/results/v5.2.0-rc.1-perf.csv",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "ed260f7d39a9d67c4a1f4344d853f962ee9c2590f96d62263b0680caf620f6fd",
+      "file": "docs/release-certification/results/v5.2.0-rc.1-pkg.csv",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "f9f7f4ab87c66ffd920adaeac6c8ad0899b5c0909c5837dd90b4d32220e4eaf7",
+      "file": "docs/release-certification/results/v5.2.0-rc.1-sec.csv",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "db5659acb2e0b039a0a9e1cc979f28d03f6868d1e126dfd26deb8c29c306d651",
+      "file": "docs/release-certification/results/v5.2.0-rc.1-upg.csv",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "e56ca038e0dfbd3531e6b1885a034e009405b4bfa7c1ad88c304c0e8917b858f",
+      "file": "docs/release-certification/results/v5.2.0-rc.2-admin.csv",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "19b8b344002620082cd65322acf7be031dd5f73d176575fc0d4f06afc4cd554f",
+      "file": "docs/release-certification/results/v5.2.0-rc.2-api.csv",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "9acc4b5ad02c81b8242e7f36a11e5846db1576749361efa569262e9414c6c774",
+      "file": "docs/release-certification/results/v5.2.0-rc.2-cfg.csv",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "f6afdfcc88aa50435783df5f741bf1b962388c79f0e474e196eb30dc54d46957",
+      "file": "docs/release-certification/results/v5.2.0-rc.2-cli.csv",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "8dc2436909977b5112cea40281bf69001bb56a1a19e0402921425fcaaf286962",
+      "file": "docs/release-certification/results/v5.2.0-rc.2-db.csv",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "8047517b4ec594f25160a676e319bb562aee62bfb1756168b7b93cf8e60ce13e",
+      "file": "docs/release-certification/results/v5.2.0-rc.2-docs.csv",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "21a7646e9babaa9b310f6da25e3a82f7749f4ab10ff1b94467e934f2fcd721f7",
+      "file": "docs/release-certification/results/v5.2.0-rc.2-perf.csv",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "45b72233d18f54c0c398789319d912dfb718434396e3cc47e96416c822fd0a68",
+      "file": "docs/release-certification/results/v5.2.0-rc.2-pkg.csv",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "c55b322867b9aed75d734f34150219c2b145b5061815680fcbce5aadd9d0618c",
+      "file": "docs/release-certification/results/v5.2.0-rc.2-sec.csv",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "b3c93824061065dc227bd61a893b86ef22107d184a1406574f92578cae213664",
+      "file": "docs/release-certification/results/v5.2.0-rc.2-upg.csv",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "4d0ed6a7eefc2fd67308924077236ccfd08ae2d26711194f6d5d5cc77b036b2b",
+      "file": "docs/release-reviews/3ba859bd7993ecd15dd25f5a.json",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "de059b80cdce224d11868db7a20d0de1c398a6a29f5b300af774dc3ffae1e132",
+      "file": "docs/solution-brief.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "0fe493226b83132bd09162aad7a570da2d9d047dd6ac622f0cb29b5d9a1f4455",
+      "file": "docs/specs/kubernetes-deployment-31aug2026.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "1f4322fe4fe0688d908279826035a8c5622b8775cd17990c9c98424457d9c055",
+      "file": "docs/specs/kubernetes-deployment.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "dde639839884124cc37882e32e999b50b06df108949262e9edfc96710a79f28c",
+      "file": "examples/commerce-customer-runtime/config.example.yaml",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "3b76bff652f4fbbf676a193f9837d40a703284e36a2d9bac072a4d7d95f73e35",
+      "file": "examples/detectors/prompt-injection/README.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "f9926d02d10363fab7dafd3aa021db64d6f75c3ca3c19be396ce3743bd7d5bcb",
+      "file": "examples/detectors/prompt-injection/requirements.in",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "d5236ce216e4f16924e1343dbcb8ca68c5a560c7c964e809f4a0bb3ac80d63e8",
+      "file": "examples/detectors/prompt-injection/requirements.txt",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "40e2b760376182b470d21705d387e4de5492e13f215aaa5622178fa5923141e3",
+      "file": "examples/fine-tune-qwen3p8-27b/eval/package-lock.json",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "b15fd061376c21bcb7c6d14a4e91f87e8490cdf4a75e4409077129e35746e9eb",
+      "file": "examples/fine-tune-qwen3p8-27b/eval/package.json",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "8027a60ef2c28e5862471945fa31e7d81adcd4e2038df6d225bd4a8280d2aabd",
+      "file": "examples/kv-cache-cost/README.md",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "50c4659821e608f620a6f42d0fe5dd3a6afc02559f1e55aadb720cbd11d0f09c",
+      "file": "go.mod",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "7d4c765ea481eefc713b24d9969a50aa0cfcbc497687faa7596795d1daeb2868",
+      "file": "go.sum",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "431845ed9aab9cd803ac1a4ec5286e5dc92ef0641865d001d0df74fa72e992f8",
+      "file": "internal/router/admindist/index.html",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "file": "internal/router/admindist/static/assets/admin-BWbGG9Rn.js",
+      "redaction_count": 0,
+      "status": "generated-and-verified",
+      "verification": "supplemental-checks / generated-release-files"
+    },
+    {
+      "file": "internal/router/admindist/static/assets/admin-CeoRiZTM.css",
+      "redaction_count": 0,
+      "status": "generated-and-verified",
+      "verification": "supplemental-checks / generated-release-files"
+    },
+    {
+      "file": "internal/router/admindist/static/assets/admin-DLCkbnVu.js",
+      "redaction_count": 0,
+      "status": "generated-and-verified",
+      "verification": "supplemental-checks / generated-release-files"
+    },
+    {
+      "file": "internal/router/admindist/static/assets/admin-S7rpXrAb.css",
+      "redaction_count": 0,
+      "status": "generated-and-verified",
+      "verification": "supplemental-checks / generated-release-files"
+    },
+    {
+      "diff_sha256": "22b1e64d11f9995c65dab52b2728dd15c19f6fe1fea1ab455c9c94f01e9ed875",
+      "file": "internal/router/admindist/web/e2e/admin-reports.spec.ts",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "02428f3e29d87df74ab4d8b0917589d9a2b13eaf806de6d910884da0ae5821bd",
+      "file": "internal/router/admindist/web/src/App.tsx",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "d8b8bb5016b26abd4fc025cf555fb5802073f2a54ee20aef6170b91461ac5b4d",
+      "file": "internal/router/admindist/web/src/lib/reports.ts",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "4f2a9b1c38bfc0537bb254db5fe86d825d03c219951f92565f79729237bf0bff",
+      "file": "internal/router/config_control_plane.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "f46921914c1b388e5b03fd7e63ea4ce9238927cf6c638c186e40e107d41916fd",
+      "file": "internal/router/config_control_plane_document_test.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "3b03cfec6c372848a8b59c222fab3009efd220120113f49e54deaac7da9f0182",
+      "file": "internal/router/config_control_plane_project.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "98dc7e0723270b81daf29dbd7984283a03ec30b2eb8b7983d370c6c085e64d6f",
+      "file": "internal/router/config_control_plane_project_test.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "457eb380e6ab0c7ca8385fb64089eb90a6d580234b4d64f33d76da0de7c98ac9",
+      "file": "internal/router/config_control_plane_test.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "878b64fd161bc6fcb0ff4b8e612b072db9f36765945c5f00d365c2687b484a37",
+      "file": "internal/router/license_removal_test.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "507d185a5581e6550ab57d4d88ca839aacfcc0e33a27838cc4810b8aa2b840da",
+      "file": "internal/router/migration_framework.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "4d8d50c4ebe70193c1c321c9188f611620a8b0d3526b4d9076e380563d84fe36",
+      "file": "internal/router/migration_visibility_test.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "15681b496b1b30a56b7ea1ad9baff5836efeed61653df673544de622b8aa1524",
+      "file": "internal/router/retired_metadata_migration.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "83bf05ab9f18b3c67cb1fc307282d11159ca13254c4fd3dd381d5b4d327e653c",
+      "file": "internal/router/usage_migration_test_helpers_test.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "b7ecbee251e49e2925464d22ac8ced6f86026af977290dcfe96a79bae04f99ba",
+      "file": "internal/smartrouterctl/blueprint_test.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "20c1b1169e70f159d4c0222826a28735fc91ea23cb2b838b411ead3c8af6cf62",
+      "file": "internal/smartrouterctl/operator.go",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "c316d994b2a59c6b52b9383d513bc03917f2c46d1c1c97f83950984d15209323",
+      "file": "scripts/backup_dist_restic.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "3e0a294a1586158f26cf342cff50a130952bfd9335747da89137b60bd760f778",
+      "file": "scripts/check_docs_public_face.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "b37bc098bd48dbc5589ec4dd7f1067c808d9d6414cb23ac4a432433ca2e3f59e",
+      "file": "scripts/check_go_toolchain.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "d72602fcfdeba9d60cc8ebfe26ec074f57bec0d6af5d2b1673d4cb07ec8f5015",
+      "file": "scripts/check_retired_runtime_policy.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "b455573c5169ea8693b31b900498d4aac08ad1cee48a7284ad8696bdf3446205",
+      "file": "scripts/ci_router_timings.json",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "8095f9c4f037e1f995e71b8c0f6ba02abd7c70bf8007c831057fd6944d226dcc",
+      "file": "scripts/compat_mock.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "293fbb04a7736b372b1153434cde48d5dc038099a6ef7cac76d2ce60d205f63e",
+      "file": "scripts/compat_starter.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "e2f54bf37189e77c44357c215b56717e1329503c32c0542d6f2f3d2eb98a4357",
+      "file": "scripts/eval_nightly_live.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "addc632b539d768af1071c5855f841193d61f8378736f8be9aef3145f4bf5e2e",
+      "file": "scripts/live_upstream_routing_attribution_smoke.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "339172ef7bebb90e25837dc5c63daa4d4bdafd6b3a546c0df829606b67228fa9",
+      "file": "scripts/local_dev_bootstrap.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "3019e9b25a85bda2d014576b78cf3a6dfec9c6877e615f43a311b3426e56e18a",
+      "file": "scripts/local_dev_bootstrap_test.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "05b77bba132ca8e4ca4291c94e2094990169bc15085a89db541ee40ff6b5d9f6",
+      "file": "scripts/local_image_analysis_smoke.sh",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "4824ab2747ecfc2701c00f83349fabfc96f54c33cc2efddef35db7d976e32aca",
+      "file": "scripts/release_notes_from_git.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "4bc50cd588a35f340d1fbef07d3fd11b934d0a69bae00f23ea6631c87d9ffd27",
+      "file": "scripts/release_provenance_test.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "23d1eef8167b55e5c3f606af35dcb862d397c585247c875431a35e8de9a0ba09",
+      "file": "scripts/release_upgrade_rollback.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "cd65aa7470e76f3405857d9f41d6f65d6a6829311ae392cf40bd43f4c26068df",
+      "file": "scripts/release_upgrade_rollback_test.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "45f84f07c7e33af22005827c9789c9e76d994a11ebad51f7ebfd556694dd6450",
+      "file": "scripts/test_check_go_toolchain.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "0bb40be1a2e7983107d4318d03d8bc55095976f1cde06485757f1367eb6de73f",
+      "file": "scripts/validate_docs_versioning.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "49563b977da41afb0790fb7cea2c9c567ed98d2b5a9326f96b451c26ab84ca1b",
+      "file": "scripts/validate_package_contents.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "343abc1f2d03f7c4ac340745bcc0a02f36ea4bd8d2a6b262b9c3b27350d11000",
+      "file": "scripts/validate_package_contents_test.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "c607676f5a5929e8cbf9a98aa2b27945e338b001f792f80e03f36377e8c63d40",
+      "file": "services/learned-routing-policy/pyproject.toml",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "d113e67a987c65089e8183e12eeedafa089b63f05882927e72b30f203250c52c",
+      "file": "services/learned-routing-policy/uv.lock",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "cafe889bf558714fbeaf74072e7b944a3400c806101b245a4d9fbb13222378e0",
+      "file": "tests/agent_compat/chat_responses_bridge_smoke.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "2cd3cd076552d3a4faede176ab60a30c80643ef3f3a9fb1bf23f832f3733a758",
+      "file": "tests/agent_compat/claude_anthropic_smoke.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "183411db871cbbfdcc2d8c9256e53ded1081abcbd13310a07771009fdf00821f",
+      "file": "tests/agent_compat/claude_mcp_smoke.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "9b76b17615cb10b6b75539816ba9a74b2aaf16491a8acf1c876e798969d70bd1",
+      "file": "tests/agent_compat/codex_responses_smoke.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "357d0e812c068202b2dd00e9ea60586fde9ba8c45927a85743f98dc4825d72ee",
+      "file": "tests/agent_compat/package-lock.json",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "b40889105c2a514337aba1dbbe0a6c21348cc8863c6e42382d2338daf998e02b",
+      "file": "tests/agent_compat/package.json",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "e68814eca3e4c0941c3324e42dc6420e0e3c6e68cbc62f4afa98516c3d9c8fd4",
+      "file": "tests/agent_compat/run_chat_smoke.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "6bcdfe3284e9726526a27a81b897aafac7e6421c307aa5b96c420ca0572c39a1",
+      "file": "tests/api_compat/pyproject.toml",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "153173848979e895aeebd47b2833f32f4d9bcd297b1cb8cea2c54fe1d2572001",
+      "file": "tests/api_compat/tests/conftest.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "75e0604f91616a5d1e9301c53f82d33e963420795c3422ce7ba3b8934cef6186",
+      "file": "tests/api_compat/tests/test_stream_limits.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "9b2bc8829b12c194e40649aa6db92059640f5b5944c817346f856d761f1fdb49",
+      "file": "tests/api_compat/uv.lock",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "fc15f238058e8a5b8d98c39dbb0fa51d01cb50accdc382ff42ea3abc7da18f49",
+      "file": "tests/api_compat_ts/run_suite.py",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "d895b9123cf4f0e9dcbe270ebb88dd94c868e03b2b058a40bee2d217d3348e28",
+      "file": "tests/harbor/pyproject.toml",
+      "redaction_count": 0,
+      "status": "reviewed"
+    },
+    {
+      "diff_sha256": "5f45e3ffb60bd7941cd06810bee6c1f0518859a05c964da25b746826b5d54bc2",
+      "file": "tests/harbor/uv.lock",
+      "redaction_count": 0,
+      "status": "reviewed"
+    }
+  ],
+  "findings": [],
+  "head": "175e6dc44ff5fdab86a4ec478fa860e335cd8726",
+  "model": "gpt-6.1-sol",
+  "provider": "codex",
+  "schema": "metrum-ai-router-release-review-artifact/v3",
+  "summary": "Reviewed 13 changed text files across 1 bounded batches; reused prior results for 150 unchanged text files; recorded 0 binary file hashes and 4 generated-file checks within a 167-file release range.",
+  "verdict": "PASS"
+}
