@@ -5,6 +5,7 @@ package router
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"os"
@@ -15,6 +16,35 @@ import (
 
 	"gorm.io/gorm"
 )
+
+func TestMigrationFailedAdvisoryUnlockDiscardsSession(t *testing.T) {
+	db, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "pool.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	db.SetMaxOpenConns(1)
+	conn, err := db.Conn(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	if _, err := conn.ExecContext(context.Background(), "CREATE TEMP TABLE session_marker (id INTEGER)"); err != nil {
+		t.Fatal(err)
+	}
+	// SQLite has no pg_advisory_unlock. The failed query exercises the same
+	// database/sql pool disposal path without a live PostgreSQL dependency.
+	if err := releaseMigrationAdvisorySession(conn, "usage"); err == nil || err.Error() != "migration advisory lock release failed" {
+		t.Fatalf("unexpected unlock result: %v", err)
+	}
+	if err := conn.PingContext(context.Background()); !errors.Is(err, sql.ErrConnDone) {
+		t.Fatalf("failed unlock left pinned connection usable: %v", err)
+	}
+	var count int
+	if err := db.QueryRow("SELECT count(*) FROM sqlite_temp_master WHERE name = 'session_marker'").Scan(&count); err != nil || count != 0 {
+		t.Fatalf("replacement connection retained temporary state: count=%d err=%v", count, err)
+	}
+}
 
 func TestUsageExplicitBootstrapPostgres(t *testing.T) {
 	dsn := strings.TrimSpace(os.Getenv("SMART_ROUTER_POSTGRES_TEST_DSN"))
