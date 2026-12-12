@@ -5267,6 +5267,8 @@ func usageRollupAuditSummary(run usageRollupRunRecord, action string) string {
 }
 
 func decisionBucketRollupRecords(rows []usageRow, rollupType, status, windowStart, windowEnd string) []usageRollupDecisionBucketRecord {
+	// addDecisionRollupBucket inserts keys for each observed dimension.
+	// nosemgrep: trailofbits.go.iterate-over-empty-map.iterate-over-empty-map
 	byDimension := map[string]*usageRollupDecisionBucketRecord{}
 	for _, row := range rows {
 		if row.RequestKind == "count_tokens" {
@@ -6637,6 +6639,8 @@ func (s *usageStore) adminShapeAggsSQL(opts UsageReportOptions, spec adminScalar
 	if err := s.usageRowsQuery(opts).Select(adminScalarAggSQLSelectExpr(adminSavingsBaselineDTO{})).Scan(&totalRec).Error; err != nil {
 		return nil, nil, false, err
 	}
+	// adminMergeShapeSQLRecord inserts buckets from the SQL results.
+	// nosemgrep: trailofbits.go.iterate-over-empty-map.iterate-over-empty-map
 	table := map[string]*adminShapeAgg{}
 	var hasMore bool
 	includeCaller := spec.ShapeReport == "overview" || spec.ShapeReport == "caller"

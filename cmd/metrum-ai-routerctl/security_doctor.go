@@ -302,6 +302,8 @@ func configuredEngineImages(configPath string) ([]string, error) {
 		return nil, fmt.Errorf("operator configuration exceeds the size limit")
 	}
 	decoder := yaml.NewDecoder(bytes.NewReader(raw))
+	// collectEngineImages inserts image names while decoding documents.
+	// nosemgrep: trailofbits.go.iterate-over-empty-map.iterate-over-empty-map
 	images := map[string]struct{}{}
 	for {
 		var document any
