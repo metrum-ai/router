@@ -650,9 +650,7 @@ def reuse_or_create_identifier_key(out_dir: Path, rotate: bool) -> str:
     return secrets.token_hex(64)
 
 
-def create_token_via_ctl(ctl: list[str], repo_root: Path, config_path: Path, token_path: Path) -> str:
-    if token_path.exists():
-        token_path.unlink()
+def create_token_via_ctl(ctl: list[str], repo_root: Path, token_path: Path) -> str:
     run(
         ctl
         + [
@@ -666,9 +664,6 @@ def create_token_via_ctl(ctl: list[str], repo_root: Path, config_path: Path, tok
             "dev",
             "--allow",
             GROUP,
-            "--config",
-            str(config_path),
-            "--write",
             "--token-out",
             str(token_path),
         ],
@@ -972,20 +967,9 @@ def main() -> None:
         )
         token_reused = True
     else:
-        # Seed a config the ctl can merge into, then replace with the full shape.
-        write_yaml(
-            config_path,
-            build_config(
-                out_dir=out_dir,
-                listen=args.listen,
-                id_key_hex=id_key,
-                token="rtr_metrum_placeholder_example-project_dev_k00000000_PLACEHOLDER",
-                d3_policy=d3_policy,
-                enable_admin_reports=True,
-            ),
-        )
-        tmp_token = out_dir / ".metrum-api-key.new"
-        token = create_token_via_ctl(ctl, repo_root, config_path, tmp_token)
+        # Mint the caller before publishing its verifier in the instance configuration.
+        with tempfile.TemporaryDirectory(dir=out_dir) as private_dir:
+            token = create_token_via_ctl(ctl, repo_root, Path(private_dir) / "caller.token")
         write_yaml(
             config_path,
             build_config(
@@ -993,7 +977,6 @@ def main() -> None:
                 enable_admin_reports=True,
             ),
         )
-        tmp_token.unlink(missing_ok=True)
         token_reused = False
 
     write_private(token_path, token)

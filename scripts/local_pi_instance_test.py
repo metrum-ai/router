@@ -221,6 +221,26 @@ def test_creates_weighted_instance_and_reuses_metrum_key() -> None:
             raise AssertionError("setup did not retain the supplied verifier")
 
 
+def test_failed_caller_generation_leaves_no_bootstrap_config() -> None:
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        out = root / "local-pi"
+        ctl = root / "routerctl"
+        write_executable(ctl, "#!/bin/sh\necho caller-generation-failed >&2\nexit 1\n")
+        env_json = root / "env.json"
+        env_json.write_text(json.dumps(dict.fromkeys(("FIREWORKS_API_KEY", "OPENAI_API_KEY"), "fixture")))
+        result = subprocess.run(
+            uv_python(str(SCRIPT), "--repo-root", str(ROOT), "--env-json", str(env_json),
+                      "--out-dir", str(out), "--smartrouterctl", str(ctl)),
+            capture_output=True,
+        )
+        assert result.returncode != 0
+        assert b"caller-generation-failed" in result.stderr
+        assert not (out / "config.yaml").exists()
+        assert not list(out.glob("config.yaml.bak.*"))
+        assert not (out / "METRUM_API_KEY").exists()
+
+
 def test_public_token_id_never_includes_secret_with_underscores() -> None:
     import importlib.util
 
@@ -390,6 +410,7 @@ def test_preserves_config_and_unique_backups() -> None:
 
 if __name__ == "__main__":
     test_preserves_config_and_unique_backups()
+    test_failed_caller_generation_leaves_no_bootstrap_config()
     test_creates_weighted_instance_and_reuses_metrum_key()
     test_public_token_id_never_includes_secret_with_underscores()
     test_d3_group_caller_uses_token_hash()
