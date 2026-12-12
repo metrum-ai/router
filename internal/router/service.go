@@ -1156,31 +1156,6 @@ func healthPayload(ok bool, errorText string) map[string]any {
 	return payload
 }
 
-type discardAdminAuthWriter struct {
-	header http.Header
-	status int
-	body   []byte
-}
-
-func (w *discardAdminAuthWriter) Header() http.Header {
-	if w.header == nil {
-		w.header = make(http.Header)
-	}
-	return w.header
-}
-
-func (w *discardAdminAuthWriter) Write(b []byte) (int, error) {
-	w.body = append(w.body, b...)
-	if w.status == 0 {
-		w.status = http.StatusOK
-	}
-	return len(b), nil
-}
-
-func (w *discardAdminAuthWriter) WriteHeader(statusCode int) {
-	w.status = statusCode
-}
-
 func (s *Service) handleUnsupportedOpenAIEndpoint(w http.ResponseWriter, r *http.Request) {
 	anthropicHeader := r.Header.Get("Anthropic-Version") != "" || (r.Header.Get("X-API-Key") != "" && r.Header.Get("Authorization") == "")
 	anthropic := anthropicHeader || strings.HasPrefix(r.URL.Path, "/anthropic/") || strings.HasPrefix(r.URL.Path, "/v1/messages/batches") || r.URL.Path == "/v1/complete"

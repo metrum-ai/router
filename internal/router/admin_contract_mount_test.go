@@ -109,7 +109,6 @@ func (e testAdminProblemError) AdminProblemCode() (int, string) { return e.statu
 
 var (
 	errTestAdminForbidden = testAdminProblemError{status: http.StatusForbidden, code: "admin-forbidden"}
-	errTestPrivEscalation = testAdminProblemError{status: http.StatusForbidden, code: "privilege-escalation"}
 	errTestPolicyStale    = testAdminProblemError{status: http.StatusServiceUnavailable, code: "policy-stale"}
 )
 
@@ -286,8 +285,6 @@ func addReportPlaceholderHandlers(registry *AdminV1Registry, handlers map[string
 	}
 	return out
 }
-
-var adminTestBackgroundContext = context.Background()
 
 func (h *adminV1Harness) do(t *testing.T, method, target string, body any, headers map[string]string) *httptest.ResponseRecorder {
 	t.Helper()

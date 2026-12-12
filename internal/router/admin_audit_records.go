@@ -67,12 +67,6 @@ func AdminAuditMetaFrom(ctx context.Context) (AdminAuditMeta, bool) {
 	return meta, ok
 }
 
-// requestAuditSource is the request-level part of the audit context.
-type requestAuditSource struct {
-	RequestID string
-	Ticket    string
-}
-
 const (
 	maxAdminTicketBytes = 200
 	maxAdminAuditField  = 300
