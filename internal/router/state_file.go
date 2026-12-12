@@ -29,7 +29,7 @@ func writeVersionedStateFile(path string, raw []byte) error {
 	}
 	tmpName := tmp.Name()
 	defer os.Remove(tmpName)
-	if err := tmp.Chmod(0o600); err == nil {
+	if err = tmp.Chmod(0o600); err == nil {
 		_, err = tmp.Write(raw)
 	}
 	if closeErr := tmp.Close(); err == nil {
