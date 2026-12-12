@@ -81,19 +81,6 @@ models:
         model: mock-model
 `
 
-const startupRedisBridge = `        bridges:
-          chat_to_responses:
-            enabled: true
-            stateful_sessions:
-              enabled: true
-              backend: redis
-              redis:
-                address: 127.0.0.1:1
-                connect_timeout_ms: 200
-                username_env: ROUTER_MAIN_TEST_REDIS_USER
-                password_env: PASSWORD_ENV_VALUE
-`
-
 // TestStartupErrorsNeverPrintSecretValues runs the router binary against
 // configs whose secret env vars hold a sentinel and fail at load time and at
 // initialization, and checks the sentinel never reaches stdout or stderr.
@@ -134,14 +121,9 @@ func TestStartupErrorsNeverPrintSecretValues(t *testing.T) {
 			want:   "load config:",
 		},
 		{
-			name:   "load error from credential in password_env",
-			config: startupBaseConfig + strings.Replace(startupRedisBridge, "PASSWORD_ENV_VALUE", "${ROUTER_MAIN_TEST_SECRET}", 1),
-			want:   "password_env",
-		},
-		{
-			name:   "init error from unreachable redis with secret credentials",
-			config: startupBaseConfig + strings.Replace(startupRedisBridge, "PASSWORD_ENV_VALUE", "ROUTER_MAIN_TEST_SECRET", 1),
-			want:   "initialize router:",
+			name:   "validation error with expanded secret",
+			config: strings.Replace(startupBaseConfig, "strategy: static", "strategy: ${ROUTER_MAIN_TEST_SECRET}", 1),
+			want:   "strategy",
 		},
 	}
 	for _, tc := range cases {
@@ -157,7 +139,6 @@ func TestStartupErrorsNeverPrintSecretValues(t *testing.T) {
 			cmd.Env = append(os.Environ(),
 				"ROUTER_MAIN_TEST_SECRET="+startupSecretSentinel,
 				"ROUTER_MAIN_TEST_API_KEY="+startupSecretSentinel+"-api",
-				"ROUTER_MAIN_TEST_REDIS_USER="+startupSecretSentinel+"-user",
 			)
 			var stdout, stderr bytes.Buffer
 			cmd.Stdout, cmd.Stderr = &stdout, &stderr

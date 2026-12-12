@@ -513,157 +513,6 @@ func TestProviderModelRefsResolveAndOverride(t *testing.T) {
 	}
 }
 
-func TestChatToResponsesBridgeStatefulSessionConfigValidation(t *testing.T) {
-	tests := []struct {
-		name    string
-		session BridgeStatefulSessionsConfig
-		want    string
-	}{
-		{
-			name: "memory remains valid",
-			session: BridgeStatefulSessionsConfig{
-				Enabled:       true,
-				Backend:       "memory",
-				SessionHeader: "X-Router-Session",
-				TTLSeconds:    600,
-				MaxEntries:    100,
-			},
-		},
-		{
-			name: "redis valid",
-			session: BridgeStatefulSessionsConfig{
-				Enabled:       true,
-				Backend:       "redis",
-				SessionHeader: "X-Router-Session",
-				TTLSeconds:    600,
-				Redis: BridgeStatefulSessionsRedisConfig{
-					Address:          "redis.example.test:6379",
-					Namespace:        "prod-router",
-					PasswordEnv:      "ROUTER_BRIDGE_REDIS_PASSWORD",
-					ConnectTimeoutMS: 250,
-					ReadTimeoutMS:    250,
-					WriteTimeoutMS:   250,
-					TLS: BridgeStatefulSessionsRedisTLSConfig{
-						Enabled:    true,
-						ServerName: "redis.example.test",
-					},
-				},
-			},
-		},
-		{
-			name: "unsupported backend",
-			session: BridgeStatefulSessionsConfig{
-				Enabled: true,
-				Backend: "postgres",
-			},
-			want: "backend must be memory or redis",
-		},
-		{
-			name: "bad header",
-			session: BridgeStatefulSessionsConfig{
-				Enabled:       true,
-				SessionHeader: "Bad Header",
-			},
-			want: "session_header",
-		},
-		{
-			name: "redis missing address",
-			session: BridgeStatefulSessionsConfig{
-				Enabled: true,
-				Backend: "redis",
-				Redis:   BridgeStatefulSessionsRedisConfig{Namespace: "prod-router"},
-			},
-			want: "address is required",
-		},
-		{
-			name: "redis rejects inline password",
-			session: BridgeStatefulSessionsConfig{
-				Enabled: true,
-				Backend: "redis",
-				Redis: BridgeStatefulSessionsRedisConfig{
-					Address:  "redis.example.test:6379",
-					Password: "raw-secret",
-				},
-			},
-			want: "password_env",
-		},
-		{
-			name: "redis rejects url address credentials",
-			session: BridgeStatefulSessionsConfig{
-				Enabled: true,
-				Backend: "redis",
-				Redis: BridgeStatefulSessionsRedisConfig{
-					Address: "redis://:raw-secret@redis.example.test:6379",
-				},
-			},
-			want: "without URL scheme or credentials",
-		},
-		{
-			name: "redis rejects userinfo address",
-			session: BridgeStatefulSessionsConfig{
-				Enabled: true,
-				Backend: "redis",
-				Redis: BridgeStatefulSessionsRedisConfig{
-					Address: "user:raw-secret@redis.example.test:6379",
-				},
-			},
-			want: "without URL scheme or credentials",
-		},
-		{
-			name: "redis rejects invalid namespace",
-			session: BridgeStatefulSessionsConfig{
-				Enabled: true,
-				Backend: "redis",
-				Redis: BridgeStatefulSessionsRedisConfig{
-					Address:   "redis.example.test:6379",
-					Namespace: "prod/router",
-				},
-			},
-			want: "namespace",
-		},
-		{
-			name: "redis tls server name requires tls",
-			session: BridgeStatefulSessionsConfig{
-				Enabled: true,
-				Backend: "redis",
-				Redis: BridgeStatefulSessionsRedisConfig{
-					Address: "redis.example.test:6379",
-					TLS:     BridgeStatefulSessionsRedisTLSConfig{ServerName: "redis.example.test"},
-				},
-			},
-			want: "tls.server_name",
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			cfg := minimalConfig(t)
-			cfg.Provider["responses"] = ProviderConfig{BaseURL: "https://responses.example.test/v1", Dialect: "openai-responses"}
-			cfg.Models["stateful"] = ModelGroup{Strategy: "static", Targets: []Target{{
-				Provider: "responses",
-				Model:    "responses-model",
-				Bridges: BridgeSupport{ChatToResponses: DialectBridgeSupport{
-					Enabled:          true,
-					StatefulSessions: tt.session,
-				}},
-			}}}
-			cfg.Callers[0].Allow = append(cfg.Callers[0].Allow, "stateful")
-			err := cfg.Validate()
-			if tt.want == "" {
-				if err != nil {
-					t.Fatalf("Validate() err=%v", err)
-				}
-				return
-			}
-			if err == nil || !strings.Contains(err.Error(), tt.want) {
-				t.Fatalf("Validate() err=%v, want %q", err, tt.want)
-			}
-			if strings.Contains(err.Error(), "raw-secret") {
-				t.Fatalf("Validate() exposed inline password: %v", err)
-			}
-		})
-	}
-}
-
 func TestModelGroupContractValidation(t *testing.T) {
 	score := 0.9
 	passRate := 0.95
@@ -3146,6 +2995,18 @@ func assertNoSentinel(t *testing.T, label, text string) {
 	}
 }
 
+func TestLegacyBridgeSessionValuesIgnored(t *testing.T) {
+	for _, value := range []string{"null", "false", "{}", "[unused]", "{enabled: true, backend: redis}", "{ttl_seconds: invalid}"} {
+		var bridge DialectBridgeSupport
+		if err := yaml.Unmarshal([]byte("enabled: true\nstateful_sessions: "+value), &bridge); err != nil {
+			t.Fatal(err)
+		}
+		if !bridge.Enabled || bridge.StatefulSessions != (BridgeStatefulSessionsConfig{present: true}) {
+			t.Fatalf("failed to ignore legacy value %s", value)
+		}
+	}
+}
+
 func TestLoadConfigErrorsRedactSecretEnvValues(t *testing.T) {
 	t.Setenv("ROUTER_REDACTION_TEST_SECRET", redactionSentinel)
 
@@ -3162,37 +3023,6 @@ func TestLoadConfigErrorsRedactSecretEnvValues(t *testing.T) {
 		assertNoSentinel(t, "LoadConfig yaml error", err.Error())
 		if !strings.Contains(err.Error(), "$ROUTER_REDACTION_TEST_SECRET") {
 			t.Fatalf("redacted error does not name the env var: %v", err)
-		}
-	})
-
-	t.Run("validation quotes expanded password_env", func(t *testing.T) {
-		cfg := minimalConfig(t)
-		cfg.Models["default"].Targets[0].Bridges = BridgeSupport{ChatToResponses: DialectBridgeSupport{
-			Enabled: true,
-			StatefulSessions: BridgeStatefulSessionsConfig{
-				Enabled: true,
-				Backend: "redis",
-				Redis: BridgeStatefulSessionsRedisConfig{
-					Address:     "127.0.0.1:1",
-					PasswordEnv: "${ROUTER_REDACTION_TEST_SECRET}",
-				},
-			},
-		}}
-		raw, err := yaml.Marshal(cfg)
-		if err != nil {
-			t.Fatal(err)
-		}
-		path := filepath.Join(t.TempDir(), "config.yaml")
-		if err := os.WriteFile(path, raw, 0o600); err != nil {
-			t.Fatal(err)
-		}
-		_, err = LoadConfig(path)
-		if err == nil {
-			t.Fatal("LoadConfig accepted a credential in password_env")
-		}
-		assertNoSentinel(t, "LoadConfig validation error", err.Error())
-		if !strings.Contains(err.Error(), "password_env") || !strings.Contains(err.Error(), "$ROUTER_REDACTION_TEST_SECRET") {
-			t.Fatalf("redacted error does not name the field and env var: %v", err)
 		}
 	})
 
@@ -3236,30 +3066,6 @@ func TestLoadConfigErrorsRedactSecretEnvValues(t *testing.T) {
 			t.Fatalf("redacted error does not name dsn_env: %v", err)
 		}
 	})
-}
-
-func TestNewRedactsSecretsFromInitErrors(t *testing.T) {
-	cfg := minimalConfig(t)
-	cfg.Models["default"].Targets[0].Bridges = BridgeSupport{ChatToResponses: DialectBridgeSupport{
-		Enabled: true,
-		StatefulSessions: BridgeStatefulSessionsConfig{
-			Enabled: true,
-			Backend: "redis",
-			Redis: BridgeStatefulSessionsRedisConfig{
-				Address: "127.0.0.1:1",
-				// Operator pasted the credential where the env var name belongs.
-				PasswordEnv: redactionSentinel,
-			},
-		},
-	}}
-	_, err := New(cfg)
-	if err == nil {
-		t.Fatal("New accepted a credential in password_env")
-	}
-	assertNoSentinel(t, "New error", err.Error())
-	if !strings.Contains(err.Error(), "password_env") {
-		t.Fatalf("redacted error does not name the field: %v", err)
-	}
 }
 
 func TestSecretRedactorScrubsConfigSecrets(t *testing.T) {

@@ -40,7 +40,6 @@ Metrum AI Router includes, builds with, or refers to the dependencies below. The
 | Go | github.com/bmatcuk/doublestar/v4 | v4.6.1 | MIT | [project](https://github.com/bmatcuk/doublestar) | shipped binary; packages imported by repository Go builds |
 | Go | github.com/casbin/casbin/v2 | v2.134.0 | Apache-2.0 | [project](https://github.com/casbin/casbin) | shipped binary; packages imported by repository Go builds |
 | Go | github.com/casbin/govaluate | v1.3.0 | MIT | [project](https://github.com/casbin/govaluate) | shipped binary; packages imported by repository Go builds |
-| Go | github.com/cespare/xxhash/v2 | v2.3.0 | MIT | [project](https://github.com/cespare/xxhash) | shipped binary; packages imported by repository Go builds |
 | Go | github.com/coreos/go-oidc/v3 | v3.19.0 | Apache-2.0 | [project](https://github.com/coreos/go-oidc) | shipped binary; packages imported by repository Go builds |
 | Go | github.com/davecgh/go-spew | v1.1.1 | ISC | [project](https://github.com/davecgh/go-spew) | shipped binary; packages imported by repository Go builds |
 | Go | github.com/dlclark/regexp2/v2 | v2.2.1 | MIT | [project](https://github.com/dlclark/regexp2) | shipped binary; packages imported by repository Go builds |
@@ -70,10 +69,8 @@ Metrum AI Router includes, builds with, or refers to the dependencies below. The
 | Go | github.com/modern-go/concurrent | v0.0.0-20180306012644-bacd9c7ef1dd | Apache-2.0 | [project](https://github.com/modern-go/concurrent) | shipped binary; packages imported by repository Go builds |
 | Go | github.com/modern-go/reflect2 | v1.0.3-0.20250322232337-35a7c28c31ee | Apache-2.0 | [project](https://github.com/modern-go/reflect2) | shipped binary; packages imported by repository Go builds |
 | Go | github.com/munnerz/goautoneg | v0.0.0-20191010083416-a7dc8b61c822 | BSD-3-Clause | [project](https://github.com/munnerz/goautoneg) | shipped binary; packages imported by repository Go builds |
-| Go | github.com/redis/go-redis/v9 | v9.21.0 | BSD-2-Clause | [project](https://github.com/redis/go-redis) | shipped binary; packages imported by repository Go builds |
 | Go | github.com/remyoudompheng/bigfft | v0.0.0-20230129092748-24d4a6f8daec | BSD-3-Clause | [project](https://github.com/remyoudompheng/bigfft) | shipped binary; packages imported by repository Go builds |
 | Go | github.com/x448/float16 | v0.8.4 | MIT | [project](https://github.com/x448/float16) | shipped binary; packages imported by repository Go builds |
-| Go | go.uber.org/atomic | v1.11.0 | MIT | [project](https://pkg.go.dev/go.uber.org/atomic) | shipped binary; packages imported by repository Go builds |
 | Go | go.yaml.in/yaml/v2 | v2.4.3 | Apache-2.0 | [project](https://pkg.go.dev/go.yaml.in/yaml/v2) | shipped binary; packages imported by repository Go builds |
 | Go | go.yaml.in/yaml/v3 | v3.0.4 | Apache-2.0 | [project](https://pkg.go.dev/go.yaml.in/yaml/v3) | shipped binary; packages imported by repository Go builds |
 | Go | golang.org/x/crypto | v0.56.0 | BSD-3-Clause | [project](https://pkg.go.dev/golang.org/x/crypto) | shipped binary; packages imported by repository Go builds |
@@ -1634,8 +1631,8 @@ The installed `modernc.org/mathutil@v1.7.1` module contains BSD-3-Clause
 terms, resolving the earlier classifier miss. It is linked transitively into
 router builds through the modernc SQLite stack; the required binary-form
 copyright, conditions, and disclaimer are preserved in root `NOTICE`.
-`go-licenses` inability to inspect assembly in `golang.org/x/sys`,
-`modernc.org/libc`, and `github.com/cespare/xxhash/v2` is a scanner limitation,
+`go-licenses` inability to inspect assembly in `golang.org/x/sys`
+and `modernc.org/libc` is a scanner limitation,
 not evidence of additional dependencies or permission. Those modules retain
 their separately inventoried licenses; assembly-derived or generated-code
 provenance remains a release legal-review risk where the available module

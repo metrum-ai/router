@@ -24,7 +24,7 @@ func TestEncodeChatToResponsesBridgeMapsTextAndControls(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	raw, err := encodeChatToResponsesBridge("upstream-resp", req, Target{Bridges: BridgeSupport{ChatToResponses: DialectBridgeSupport{Enabled: true}}}, "")
+	raw, err := encodeChatToResponsesBridge("upstream-resp", req, Target{Bridges: BridgeSupport{ChatToResponses: DialectBridgeSupport{Enabled: true}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,7 +63,7 @@ func TestEncodeChatToResponsesBridgeMapsReasoning(t *testing.T) {
 		Reasoning: ReasoningSupport{Supported: true, Mode: reasoningModeOptIn, Control: reasoningControlEffortEnum},
 		Bridges:   BridgeSupport{ChatToResponses: DialectBridgeSupport{Enabled: true, Reasoning: true}},
 	}
-	raw, err := encodeChatToResponsesBridge("responses-reasoning", req, target, "")
+	raw, err := encodeChatToResponsesBridge("responses-reasoning", req, target)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,7 +77,7 @@ func TestEncodeChatToResponsesBridgeMapsReasoning(t *testing.T) {
 	}
 
 	target.Bridges.ChatToResponses.Reasoning = false
-	if _, err := encodeChatToResponsesBridge("responses-reasoning", req, target, ""); err == nil || !strings.Contains(err.Error(), "chat-to-responses-reasoning-unsupported") {
+	if _, err := encodeChatToResponsesBridge("responses-reasoning", req, target); err == nil || !strings.Contains(err.Error(), "chat-to-responses-reasoning-unsupported") {
 		t.Fatalf("disabled reasoning bridge err=%v", err)
 	}
 }
@@ -102,7 +102,7 @@ func TestEncodeChatToResponsesBridgeMapsFunctionToolsAndToolResults(t *testing.T
 		ToolSupport: ToolSupport{OpenAIResponses: []string{"function"}},
 		Bridges:     BridgeSupport{ChatToResponses: DialectBridgeSupport{Enabled: true, Tools: true, ToolChoice: true, ParallelToolCalls: true}},
 	}
-	raw, err := encodeChatToResponsesBridge("responses-tools", req, target, "")
+	raw, err := encodeChatToResponsesBridge("responses-tools", req, target)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -135,7 +135,7 @@ func TestEncodeChatToResponsesBridgeRejectsExplicitNullToolChoice(t *testing.T) 
 	_, err = encodeChatToResponsesBridge("responses-tools", req, Target{
 		ToolSupport: ToolSupport{OpenAIResponses: []string{"function", "tool_choice"}},
 		Bridges:     BridgeSupport{ChatToResponses: DialectBridgeSupport{Enabled: true, Tools: true, ToolChoice: true}},
-	}, "")
+	})
 	if err == nil || !strings.Contains(err.Error(), "chat-to-responses-tool-choice-null-unsupported") {
 		t.Fatalf("err=%v", err)
 	}
@@ -161,7 +161,7 @@ func TestEncodeChatToResponsesBridgePreservesJSONSchemaFormatType(t *testing.T) 
 		ToolSupport: ToolSupport{OpenAIResponses: []string{"structured_outputs"}},
 		Bridges:     BridgeSupport{ChatToResponses: DialectBridgeSupport{Enabled: true, StructuredOutputs: true}},
 	}
-	raw, err := encodeChatToResponsesBridge("responses-json", req, target, "resp_prior")
+	raw, err := encodeChatToResponsesBridge("responses-json", req, target)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -186,7 +186,7 @@ func TestChatToResponsesBridgeRejectsUnsupportedStreamingShapes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = encodeChatToResponsesBridge("responses", req, Target{Bridges: BridgeSupport{ChatToResponses: DialectBridgeSupport{Enabled: true}}}, "")
+	_, err = encodeChatToResponsesBridge("responses", req, Target{Bridges: BridgeSupport{ChatToResponses: DialectBridgeSupport{Enabled: true}}})
 	if err == nil || !strings.Contains(err.Error(), "chat-to-responses-unsupported-field") {
 		t.Fatalf("err=%v", err)
 	}

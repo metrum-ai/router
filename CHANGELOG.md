@@ -13,6 +13,8 @@ Database-backed startup, configuration validation, import and migration status r
 - The serving listener, admin listener and provider clients can require hybrid TLS key exchange. Handshake metrics and the security console expose negotiated groups.
 - Fix default retention jobs failing when counting legal holds for MCP tool audit events.
 
+- Retired the Chat-to-Responses session stores and Redis client. Older configurations still load and emit one startup warning for `stateful_sessions`. Native Responses continuation continues to use the usage database.
+
 ## v5.2.0
 
 Read the [upgrade guide](https://github.com/metrum-ai/router/blob/v5.2.0/docs/UPGRADE-v5.2.0.md) before replacing v5.1.0.

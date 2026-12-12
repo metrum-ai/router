@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"log/slog"
 	"math"
 	"math/big"
 	"mime"
@@ -114,7 +115,6 @@ type Service struct {
 	adminAuthorizeFn       func(context.Context, Principal, string, string, string) error
 	adminIdempotency       atomic.Value
 	trafficShape           *trafficShapeManager
-	bridgeSessions         *bridgeSessionBackends
 	observations           *dynamicObservationStore
 	toolReliability        *toolReliabilityStore
 	toolFirewall           *toolFirewallRuntime
@@ -255,7 +255,6 @@ type requestContext struct {
 	method                 string
 	pathTemplate           string
 	rec                    logRecord
-	bridgeSessionHeaders   map[string]string
 	via                    []string
 	securityRecorded       bool
 	securityReason         string
@@ -395,12 +394,8 @@ func newServiceWithUsageStore(cfg *Config, openUsageStore func(UsageDBConfig) (*
 		_ = logger.Close()
 		return nil, err
 	}
-	bridgeSessions, err := newBridgeSessionBackends(context.Background(), cfg)
-	if err != nil {
-		_ = quota.Close()
-		_ = logger.Close()
-		_ = usage.Close()
-		return nil, err
+	if cfg.HasLegacyBridgeSessions() {
+		slog.Warn("stateful_sessions is deprecated and ignored")
 	}
 	provenance, err := newReasoningProvenanceBinding(cfg.Server.ReasoningProvenance, os.Getenv)
 	if err != nil {
@@ -434,7 +429,6 @@ func newServiceWithUsageStore(cfg *Config, openUsageStore func(UsageDBConfig) (*
 		_ = quota.Close()
 		_ = logger.Close()
 		_ = usage.Close()
-		bridgeSessions.Close()
 		return nil, err
 	}
 	if tokenExchange != nil {
@@ -460,7 +454,6 @@ func newServiceWithUsageStore(cfg *Config, openUsageStore func(UsageDBConfig) (*
 		usage:              usage,
 		metrics:            newMetricsStore(),
 		trafficShape:       newTrafficShapeManager(),
-		bridgeSessions:     bridgeSessions,
 		observations:       newDynamicObservationStore(),
 		toolReliability:    newToolReliabilityStore(reliabilitySeed.Targets...),
 		toolFirewall:       newToolFirewallRuntime(cfg.Server.ToolFirewall),
@@ -483,7 +476,6 @@ func newServiceWithUsageStore(cfg *Config, openUsageStore func(UsageDBConfig) (*
 			_ = quota.Close()
 			_ = logger.Close()
 			_ = usage.Close()
-			bridgeSessions.Close()
 			return nil, hierarchyErr
 		}
 		s.hierarchyPolicy.Store(hierarchyPolicy)
@@ -499,21 +491,18 @@ func newServiceWithUsageStore(cfg *Config, openUsageStore func(UsageDBConfig) (*
 		_ = quota.Close()
 		_ = logger.Close()
 		_ = usage.Close()
-		bridgeSessions.Close()
 		return nil, fmt.Errorf("admin policy freshness: %w", err)
 	}
 	if err := s.initConfigControlPlane(); err != nil {
 		_ = quota.Close()
 		_ = logger.Close()
 		_ = usage.Close()
-		bridgeSessions.Close()
 		return nil, err
 	}
 	if _, err := rand.Read(s.reportCursor[:]); err != nil {
 		_ = quota.Close()
 		_ = logger.Close()
 		_ = usage.Close()
-		bridgeSessions.Close()
 		return nil, fmt.Errorf("generate admin report cursor key: %w", err)
 	}
 	if _, err := rand.Read(s.mcpAuditKey[:]); err != nil {
@@ -526,7 +515,6 @@ func newServiceWithUsageStore(cfg *Config, openUsageStore func(UsageDBConfig) (*
 		_ = quota.Close()
 		_ = logger.Close()
 		_ = usage.Close()
-		bridgeSessions.Close()
 		return nil, err
 	}
 	// The factory needs the bootstrap authorizer, so it is installed here; the
@@ -549,7 +537,6 @@ func newServiceWithUsageStore(cfg *Config, openUsageStore func(UsageDBConfig) (*
 			_ = quota.Close()
 			_ = logger.Close()
 			_ = usage.Close()
-			bridgeSessions.Close()
 			return nil, err
 		}
 	}
@@ -731,7 +718,6 @@ func (s *Service) Close() {
 	if err := s.usage.Close(); err != nil {
 		log.Printf("usage writer shutdown did not complete cleanly (see usage_write_dropped_total)")
 	}
-	s.bridgeSessions.Close()
 	for _, policy := range s.externalPolicies {
 		policy.Close()
 	}
@@ -2502,18 +2488,11 @@ func (s *Service) handleLLM(w http.ResponseWriter, r *http.Request, dialect stri
 	if dec.DecisionTrace != "" {
 		rc.trace("routing_decision", dec.DecisionTrace, dec.Target, 0, 0, "", false, 0)
 	}
-	sessionTargets := append([]Target{dec.Target}, dec.Fallbacks...)
-	rc.bridgeSessionHeaders = collectBridgeSessionHeaders(r.Header, sessionTargets)
-	if rc.bridgeSessionHeaders != nil {
-		req.NoCache = true
-		rc.trace("bridge_session_requested", "chat-to-responses stateful session header present", dec.Target, 0, 0, "", false, 0)
-	}
-
 	// Responses-to-Anthropic developer histories are newly eligible, but raw
 	// history item types and tool results are not fully represented in cache
 	// keys. Bypass cache if Anthropic can serve, including as a fallback.
 	if developerHistory {
-		for _, target := range sessionTargets {
+		for _, target := range append([]Target{dec.Target}, dec.Fallbacks...) {
 			if targetDialect(s.cfg.Provider[target.Provider], target) == "anthropic" {
 				req.NoCache = true
 				break
@@ -4180,7 +4159,6 @@ func (s *Service) callOne(ctx context.Context, w http.ResponseWriter, rc *reques
 			rc.rec.StreamMode = "native_same_dialect"
 		}
 	}
-	chatResponsesSession := bridgeSessionLookup{}
 	var upReqBody []byte
 	var err error
 	if rc.rec.Endpoint == "responses.compact" {
@@ -4196,10 +4174,9 @@ func (s *Service) callOne(ctx context.Context, w http.ResponseWriter, rc *reques
 	} else if passthrough {
 		upReqBody, err = encodeToolPassthrough(outDialect, target.Model, req, target)
 	} else if chatResponsesBridge {
-		chatResponsesSession = s.chatToResponsesBridgeSession(ctx, rc, groupName, target, attemptIndex)
 		bridgeReq := *req
 		bridgeReq.Stream = bridgeStream
-		upReqBody, err = encodeChatToResponsesBridge(target.Model, &bridgeReq, target, chatResponsesSession.PreviousResponseID)
+		upReqBody, err = encodeChatToResponsesBridge(target.Model, &bridgeReq, target)
 	} else if callerDialect == "anthropic" && anthropicToolsBridgeEnabled(target, outDialect) {
 		upReqBody, err = encodeAnthropicToolsBridge(target.Model, req, target, outDialect, provider)
 	} else {
@@ -4650,9 +4627,6 @@ func (s *Service) callOne(ctx context.Context, w http.ResponseWriter, rc *reques
 			attempt.ClientCanceled = upErr.Canceled
 			return nil, attempt, upErr
 		}
-		if chatResponsesBridge {
-			s.setChatToResponsesBridgeSession(ctx, rc, chatResponsesSession, target, streamResult.Response.ID, attemptIndex)
-		}
 		return streamResult.Response, attempt, nil
 	}
 	raw, oversized, err := s.readUpstreamSuccessBody(httpResp.Body)
@@ -4717,7 +4691,6 @@ func (s *Service) callOne(ctx context.Context, w http.ResponseWriter, rc *reques
 			attempt.Retryable = true
 			return nil, attempt, upstreamError{Class: "decode_error", Message: err.Error(), Retryable: true, Err: err}
 		}
-		s.setChatToResponsesBridgeSession(ctx, rc, chatResponsesSession, target, resp.ID, attemptIndex)
 		attempt.ReasoningTokens = resp.Usage.ReasoningTokens
 		return resp, attempt, nil
 	}

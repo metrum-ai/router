@@ -284,28 +284,6 @@ providers:
                         images: false
                         reasoning: false
                         streaming: false
-                        stateful_sessions:
-                            enabled: false
-                            backend: ""
-                            session_header: ""
-                            ttl_seconds: 0
-                            max_entries: 0
-                            redis:
-                                address: ""
-                                namespace: ""
-                                db: 0
-                                username_env: ""
-                                password_env: ""
-                                username: ""
-                                password: ""
-                                tls:
-                                    enabled: false
-                                    server_name: ""
-                                    insecure_skip_verify: false
-                                connect_timeout_ms: 0
-                                read_timeout_ms: 0
-                                write_timeout_ms: 0
-                                pool_size: 0
                     responses_to_chat:
                         enabled: false
                         text: null
@@ -316,28 +294,6 @@ providers:
                         images: false
                         reasoning: false
                         streaming: false
-                        stateful_sessions:
-                            enabled: false
-                            backend: ""
-                            session_header: ""
-                            ttl_seconds: 0
-                            max_entries: 0
-                            redis:
-                                address: ""
-                                namespace: ""
-                                db: 0
-                                username_env: ""
-                                password_env: ""
-                                username: ""
-                                password: ""
-                                tls:
-                                    enabled: false
-                                    server_name: ""
-                                    insecure_skip_verify: false
-                                connect_timeout_ms: 0
-                                read_timeout_ms: 0
-                                write_timeout_ms: 0
-                                pool_size: 0
                 weight: 0
                 rpm: 0
                 tier: ""
@@ -474,28 +430,6 @@ providers:
                         images: false
                         reasoning: false
                         streaming: false
-                        stateful_sessions:
-                            enabled: false
-                            backend: ""
-                            session_header: ""
-                            ttl_seconds: 0
-                            max_entries: 0
-                            redis:
-                                address: ""
-                                namespace: ""
-                                db: 0
-                                username_env: ""
-                                password_env: ""
-                                username: ""
-                                password: ""
-                                tls:
-                                    enabled: false
-                                    server_name: ""
-                                    insecure_skip_verify: false
-                                connect_timeout_ms: 0
-                                read_timeout_ms: 0
-                                write_timeout_ms: 0
-                                pool_size: 0
                     responses_to_chat:
                         enabled: false
                         text: null
@@ -506,28 +440,6 @@ providers:
                         images: false
                         reasoning: false
                         streaming: false
-                        stateful_sessions:
-                            enabled: false
-                            backend: ""
-                            session_header: ""
-                            ttl_seconds: 0
-                            max_entries: 0
-                            redis:
-                                address: ""
-                                namespace: ""
-                                db: 0
-                                username_env: ""
-                                password_env: ""
-                                username: ""
-                                password: ""
-                                tls:
-                                    enabled: false
-                                    server_name: ""
-                                    insecure_skip_verify: false
-                                connect_timeout_ms: 0
-                                read_timeout_ms: 0
-                                write_timeout_ms: 0
-                                pool_size: 0
                 weight: 0
                 rpm: 0
                 tier: ""
@@ -664,28 +576,6 @@ providers:
                         images: false
                         reasoning: false
                         streaming: false
-                        stateful_sessions:
-                            enabled: false
-                            backend: ""
-                            session_header: ""
-                            ttl_seconds: 0
-                            max_entries: 0
-                            redis:
-                                address: ""
-                                namespace: ""
-                                db: 0
-                                username_env: ""
-                                password_env: ""
-                                username: ""
-                                password: ""
-                                tls:
-                                    enabled: false
-                                    server_name: ""
-                                    insecure_skip_verify: false
-                                connect_timeout_ms: 0
-                                read_timeout_ms: 0
-                                write_timeout_ms: 0
-                                pool_size: 0
                     responses_to_chat:
                         enabled: false
                         text: null
@@ -696,28 +586,6 @@ providers:
                         images: false
                         reasoning: false
                         streaming: false
-                        stateful_sessions:
-                            enabled: false
-                            backend: ""
-                            session_header: ""
-                            ttl_seconds: 0
-                            max_entries: 0
-                            redis:
-                                address: ""
-                                namespace: ""
-                                db: 0
-                                username_env: ""
-                                password_env: ""
-                                username: ""
-                                password: ""
-                                tls:
-                                    enabled: false
-                                    server_name: ""
-                                    insecure_skip_verify: false
-                                connect_timeout_ms: 0
-                                read_timeout_ms: 0
-                                write_timeout_ms: 0
-                                pool_size: 0
                 weight: 0
                 rpm: 0
                 tier: ""
@@ -946,28 +814,6 @@ models:
                     images: false
                     reasoning: false
                     streaming: false
-                    stateful_sessions:
-                        enabled: false
-                        backend: ""
-                        session_header: ""
-                        ttl_seconds: 0
-                        max_entries: 0
-                        redis:
-                            address: ""
-                            namespace: ""
-                            db: 0
-                            username_env: ""
-                            password_env: ""
-                            username: ""
-                            password: ""
-                            tls:
-                                enabled: false
-                                server_name: ""
-                                insecure_skip_verify: false
-                            connect_timeout_ms: 0
-                            read_timeout_ms: 0
-                            write_timeout_ms: 0
-                            pool_size: 0
                 responses_to_chat:
                     enabled: false
                     text: null
@@ -978,28 +824,6 @@ models:
                     images: false
                     reasoning: false
                     streaming: false
-                    stateful_sessions:
-                        enabled: false
-                        backend: ""
-                        session_header: ""
-                        ttl_seconds: 0
-                        max_entries: 0
-                        redis:
-                            address: ""
-                            namespace: ""
-                            db: 0
-                            username_env: ""
-                            password_env: ""
-                            username: ""
-                            password: ""
-                            tls:
-                                enabled: false
-                                server_name: ""
-                                insecure_skip_verify: false
-                            connect_timeout_ms: 0
-                            read_timeout_ms: 0
-                            write_timeout_ms: 0
-                            pool_size: 0
     local-small-coder:
         strategy: static
         script: ""
@@ -1223,28 +1047,6 @@ models:
                     images: false
                     reasoning: false
                     streaming: false
-                    stateful_sessions:
-                        enabled: false
-                        backend: ""
-                        session_header: ""
-                        ttl_seconds: 0
-                        max_entries: 0
-                        redis:
-                            address: ""
-                            namespace: ""
-                            db: 0
-                            username_env: ""
-                            password_env: ""
-                            username: ""
-                            password: ""
-                            tls:
-                                enabled: false
-                                server_name: ""
-                                insecure_skip_verify: false
-                            connect_timeout_ms: 0
-                            read_timeout_ms: 0
-                            write_timeout_ms: 0
-                            pool_size: 0
                 responses_to_chat:
                     enabled: false
                     text: null
@@ -1255,28 +1057,6 @@ models:
                     images: false
                     reasoning: false
                     streaming: false
-                    stateful_sessions:
-                        enabled: false
-                        backend: ""
-                        session_header: ""
-                        ttl_seconds: 0
-                        max_entries: 0
-                        redis:
-                            address: ""
-                            namespace: ""
-                            db: 0
-                            username_env: ""
-                            password_env: ""
-                            username: ""
-                            password: ""
-                            tls:
-                                enabled: false
-                                server_name: ""
-                                insecure_skip_verify: false
-                            connect_timeout_ms: 0
-                            read_timeout_ms: 0
-                            write_timeout_ms: 0
-                            pool_size: 0
     local-tiny:
         strategy: static
         script: ""
@@ -1500,28 +1280,6 @@ models:
                     images: false
                     reasoning: false
                     streaming: false
-                    stateful_sessions:
-                        enabled: false
-                        backend: ""
-                        session_header: ""
-                        ttl_seconds: 0
-                        max_entries: 0
-                        redis:
-                            address: ""
-                            namespace: ""
-                            db: 0
-                            username_env: ""
-                            password_env: ""
-                            username: ""
-                            password: ""
-                            tls:
-                                enabled: false
-                                server_name: ""
-                                insecure_skip_verify: false
-                            connect_timeout_ms: 0
-                            read_timeout_ms: 0
-                            write_timeout_ms: 0
-                            pool_size: 0
                 responses_to_chat:
                     enabled: false
                     text: null
@@ -1532,28 +1290,6 @@ models:
                     images: false
                     reasoning: false
                     streaming: false
-                    stateful_sessions:
-                        enabled: false
-                        backend: ""
-                        session_header: ""
-                        ttl_seconds: 0
-                        max_entries: 0
-                        redis:
-                            address: ""
-                            namespace: ""
-                            db: 0
-                            username_env: ""
-                            password_env: ""
-                            username: ""
-                            password: ""
-                            tls:
-                                enabled: false
-                                server_name: ""
-                                insecure_skip_verify: false
-                            connect_timeout_ms: 0
-                            read_timeout_ms: 0
-                            write_timeout_ms: 0
-                            pool_size: 0
 callers:
     - id: local-operator-local-dev
       owner_user: local-operator

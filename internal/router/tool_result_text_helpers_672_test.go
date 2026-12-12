@@ -26,7 +26,7 @@ func TestToolResultMixedMedia672(t *testing.T) {
 			if tc.caller == "anthropic" {
 				raw, err = encodeAnthropicToolsBridge("m", req, target, tc.out, ProviderConfig{})
 			} else {
-				raw, err = encodeChatToResponsesBridge("m", req, target, "")
+				raw, err = encodeChatToResponsesBridge("m", req, target)
 			}
 			if err != nil {
 				t.Fatal(err)

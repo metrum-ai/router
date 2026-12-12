@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"log/slog"
 	"math"
 	"math/big"
 	"net"
@@ -39,6 +40,7 @@ import (
 	"github.com/metrum-ai/router/internal/buildinfo"
 
 	"github.com/jackc/pgx/v5/pgconn"
+	"gopkg.in/yaml.v3"
 	"gorm.io/gorm"
 )
 
@@ -10835,343 +10837,82 @@ func TestChatInboundResponsesBridgeRequiresOptIn(t *testing.T) {
 	assertDecisionFilterReason(t, svc, "chat-to-responses-bridge-disabled")
 }
 
-func TestChatInboundResponsesBridgeStatefulSessionInjectsPreviousResponseID(t *testing.T) {
-	var upstreamBodies []map[string]any
+func TestChatInboundResponsesBridgeIgnoresLegacyStatefulSession(t *testing.T) {
+	var bodies [][]byte
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var upstreamBody map[string]any
-		if err := json.NewDecoder(r.Body).Decode(&upstreamBody); err != nil {
-			t.Fatal(err)
-		}
-		upstreamBodies = append(upstreamBodies, upstreamBody)
-		writeJSON(w, http.StatusOK, map[string]any{
-			"id":          fmt.Sprintf("resp_bridge_stateful_%d", len(upstreamBodies)),
-			"object":      "response",
-			"status":      "completed",
-			"model":       stringValue(upstreamBody["model"]),
-			"output_text": "stateful ok",
-			"usage":       map[string]any{"input_tokens": 5, "output_tokens": 2, "total_tokens": 7},
-		})
-	}))
-	defer upstream.Close()
-
-	dir := t.TempDir()
-	cfg := testConfig(t, upstream.URL, "provider-key", dir)
-	cfg.Server.UsageDB = freshSQLiteUsageDBConfigForTest(filepath.Join(dir, "usage.sqlite"))
-	cfg.Provider["responses"] = ProviderConfig{BaseURL: upstream.URL + "/v1", Dialect: "openai-responses", APIKey: "provider-key"}
-	cfg.Models["bridge-stateful"] = ModelGroup{Strategy: "static", Targets: []Target{{
-		Provider: "responses",
-		Model:    "responses-text-model",
-		Bridges: BridgeSupport{ChatToResponses: DialectBridgeSupport{
-			Enabled: true,
-			StatefulSessions: BridgeStatefulSessionsConfig{
-				Enabled:       true,
-				SessionHeader: "X-Router-Session",
-				TTLSeconds:    60,
-				MaxEntries:    10,
-			},
-		}},
-	}}}
-	cfg.Callers[0].Allow = append(cfg.Callers[0].Allow, "bridge-stateful")
-	svc, err := newServiceWithVerifiedFixture(cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer svc.Close()
-
-	for _, content := range []string{"first", "second"} {
-		req := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(fmt.Sprintf(`{"model":"bridge-stateful","messages":[{"role":"user","content":%q}],"max_tokens":16}`, content)))
-		req.Header.Set("Authorization", "Bearer "+testToken)
-		req.Header.Set("X-Router-Session", "session-alpha")
-		rr := httptest.NewRecorder()
-		svc.Handler().ServeHTTP(rr, req)
-		if rr.Code != http.StatusOK {
-			t.Fatalf("status=%d body=%s", rr.Code, rr.Body.String())
-		}
-	}
-	if len(upstreamBodies) != 2 {
-		t.Fatalf("upstream calls=%d", len(upstreamBodies))
-	}
-	if _, ok := upstreamBodies[0]["previous_response_id"]; ok {
-		t.Fatalf("first request had previous_response_id: %#v", upstreamBodies[0])
-	}
-	if got := upstreamBodies[1]["previous_response_id"]; got != nil || upstreamBodies[1]["store"] != false {
-		t.Fatalf("second previous_response_id=%#v body=%#v", got, upstreamBodies[1])
-	}
-}
-
-func TestChatInboundResponsesBridgeSharedBackendContinuesAcrossServices(t *testing.T) {
-	var upstreamBodies []map[string]any
-	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var upstreamBody map[string]any
-		if err := json.NewDecoder(r.Body).Decode(&upstreamBody); err != nil {
-			t.Fatal(err)
-		}
-		upstreamBodies = append(upstreamBodies, upstreamBody)
-		writeJSON(w, http.StatusOK, map[string]any{
-			"id":          fmt.Sprintf("resp_shared_%d", len(upstreamBodies)),
-			"object":      "response",
-			"status":      "completed",
-			"model":       stringValue(upstreamBody["model"]),
-			"output_text": "shared ok",
-			"usage":       map[string]any{"input_tokens": 5, "output_tokens": 2, "total_tokens": 7},
-		})
-	}))
-	defer upstream.Close()
-
-	store := newTestSharedBridgeSessionStore()
-	svc1 := newSharedBackendBridgeService(t, upstream.URL, store, t.TempDir())
-	defer svc1.Close()
-	svc2 := newSharedBackendBridgeService(t, upstream.URL, store, t.TempDir())
-	defer svc2.Close()
-
-	for i, svc := range []*Service{svc1, svc2} {
-		req := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(fmt.Sprintf(`{"model":"bridge-stateful","messages":[{"role":"user","content":"turn %d"}],"max_tokens":16}`, i+1)))
-		req.Header.Set("Authorization", "Bearer "+testToken)
-		req.Header.Set("X-Router-Session", "session-alpha")
-		rr := httptest.NewRecorder()
-		svc.Handler().ServeHTTP(rr, req)
-		if rr.Code != http.StatusOK {
-			t.Fatalf("turn %d status=%d body=%s", i+1, rr.Code, rr.Body.String())
-		}
-	}
-	if len(upstreamBodies) != 2 {
-		t.Fatalf("upstream calls=%d", len(upstreamBodies))
-	}
-	if _, ok := upstreamBodies[0]["previous_response_id"]; ok {
-		t.Fatalf("first request had previous_response_id: %#v", upstreamBodies[0])
-	}
-	if got := upstreamBodies[1]["previous_response_id"]; got != nil || upstreamBodies[1]["store"] != false {
-		t.Fatalf("second previous_response_id=%#v body=%#v", got, upstreamBodies[1])
-	}
-	for _, key := range store.keys() {
-		if strings.Contains(key, "session-alpha") || strings.Contains(key, testToken) {
-			t.Fatalf("shared backend key leaked raw session or token: %q", key)
-		}
-	}
-}
-
-func TestChatInboundResponsesBridgeSharedBackendStaleRetryPurgesMapping(t *testing.T) {
-	var upstreamBodies []map[string]any
-	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var upstreamBody map[string]any
-		if err := json.NewDecoder(r.Body).Decode(&upstreamBody); err != nil {
-			t.Fatal(err)
-		}
-		upstreamBodies = append(upstreamBodies, upstreamBody)
-		if upstreamBody["previous_response_id"] == "resp_stale_shared" {
-			writeJSON(w, http.StatusBadRequest, map[string]any{"error": map[string]any{"message": "previous_response_id was not found"}})
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			t.Error(err)
 			return
 		}
+		bodies = append(bodies, body)
 		writeJSON(w, http.StatusOK, map[string]any{
-			"id":          fmt.Sprintf("resp_shared_recovered_%d", len(upstreamBodies)),
-			"object":      "response",
-			"status":      "completed",
-			"model":       stringValue(upstreamBody["model"]),
-			"output_text": "recovered",
-			"usage":       map[string]any{"input_tokens": 5, "output_tokens": 2, "total_tokens": 7},
+			"id": "resp_bridge", "object": "response", "status": "completed",
+			"model": "responses-text-model", "output_text": "ok",
 		})
 	}))
 	defer upstream.Close()
 
-	store := newTestSharedBridgeSessionStore()
-	dir := t.TempDir()
-	svc := newSharedBackendBridgeService(t, upstream.URL, store, dir)
-	defer svc.Close()
-	rc := &requestContext{rec: logRecord{TokenID: svc.cfg.Callers[0].TokenID}, caller: svc.quota.callers["alice"]}
-	target := svc.cfg.Models["bridge-stateful"].Targets[0]
-	key := bridgeSessionKey(rc, "bridge-stateful", target, "session-alpha")
-	if err := store.Set(context.Background(), key, "resp_stale_shared", time.Minute, 0); err != nil {
-		t.Fatal(err)
-	}
-
-	req := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(`{"model":"bridge-stateful","messages":[{"role":"user","content":"recover"}],"max_tokens":16}`))
-	req.Header.Set("Authorization", "Bearer "+testToken)
-	req.Header.Set("X-Router-Session", "session-alpha")
-	rr := httptest.NewRecorder()
-	svc.Handler().ServeHTTP(rr, req)
-	if rr.Code != http.StatusOK {
-		t.Fatalf("status=%d body=%s", rr.Code, rr.Body.String())
-	}
-	if len(upstreamBodies) != 1 || upstreamBodies[0]["previous_response_id"] != nil || upstreamBodies[0]["store"] != false {
-		t.Fatalf("expected one stateless request: %#v", upstreamBodies)
-	}
-	if entry, ok, err := store.Get(context.Background(), key); err != nil || !ok || entry.PreviousResponseID == "resp_stale_shared" {
-		t.Fatalf("shared session was not refreshed after stale purge: entry=%#v ok=%v err=%v", entry, ok, err)
-	}
-	var traces []requestTraceEventRecord
-	flushUsageForTest(t, svc)
-	if err := svc.usage.db.Where("request_id = ?", rr.Header().Get("X-Request-Id")).Order("seq ASC").Find(&traces).Error; err != nil {
-		t.Fatal(err)
-	}
-	if traceEventsContain(traces, "bridge_session_stateless_retry") {
-		t.Fatal("stateless bridge must not retry stale state")
-	}
-}
-
-func TestChatInboundResponsesBridgeSharedBackendGetOutageContinuesStateless(t *testing.T) {
-	var upstreamBody map[string]any
-	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if err := json.NewDecoder(r.Body).Decode(&upstreamBody); err != nil {
+	for _, legacy := range []bool{false, true} {
+		dir := t.TempDir()
+		cfg := testConfig(t, upstream.URL, "provider-key", dir)
+		cfg.Server.Cache.Enabled = false
+		cfg.Server.UsageDB = freshSQLiteUsageDBConfigForTest(filepath.Join(dir, "usage.sqlite"))
+		cfg.Provider["responses"] = ProviderConfig{BaseURL: upstream.URL + "/v1", Dialect: "openai-responses", APIKey: "provider-key"}
+		bridgeYAML := "chat_to_responses:\n  enabled: true\n"
+		if legacy {
+			bridgeYAML += "  stateful_sessions: {enabled: true, backend: redis, redis: {address: '127.0.0.1:1'}}\n"
+		}
+		var bridge BridgeSupport
+		if err := yaml.Unmarshal([]byte(bridgeYAML), &bridge); err != nil {
 			t.Fatal(err)
 		}
-		writeJSON(w, http.StatusOK, map[string]any{
-			"id":          "resp_after_outage",
-			"object":      "response",
-			"status":      "completed",
-			"model":       stringValue(upstreamBody["model"]),
-			"output_text": "stateless ok",
-			"usage":       map[string]any{"input_tokens": 5, "output_tokens": 2, "total_tokens": 7},
-		})
-	}))
-	defer upstream.Close()
-
-	store := newTestSharedBridgeSessionStore()
-	store.getErr = errors.New("redis unavailable")
-	svc := newSharedBackendBridgeService(t, upstream.URL, store, t.TempDir())
-	defer svc.Close()
-
-	req := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(`{"model":"bridge-stateful","messages":[{"role":"user","content":"outage"}],"max_tokens":16}`))
-	req.Header.Set("Authorization", "Bearer "+testToken)
-	req.Header.Set("X-Router-Session", "session-alpha")
-	rr := httptest.NewRecorder()
-	svc.Handler().ServeHTTP(rr, req)
-	if rr.Code != http.StatusOK {
-		t.Fatalf("status=%d body=%s", rr.Code, rr.Body.String())
+		group := ModelGroup{Strategy: "static", Targets: []Target{{Provider: "responses", Model: "responses-text-model", Bridges: bridge}}}
+		cfg.Models["bridge-stateful"] = group
+		cfg.Models["second-bridge"] = group
+		cfg.Callers[0].Allow = append(cfg.Callers[0].Allow, "bridge-stateful")
+		var logs bytes.Buffer
+		original := slog.Default()
+		slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, nil)))
+		svc, err := newServiceWithVerifiedFixture(cfg)
+		slog.SetDefault(original)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer svc.Close()
+		wantWarnings := 0
+		if legacy {
+			wantWarnings = 1
+		}
+		if got := strings.Count(logs.String(), "stateful_sessions is deprecated and ignored"); got != wantWarnings {
+			t.Fatalf("legacy=%v: got %d deprecation warnings, want %d", legacy, got, wantWarnings)
+		}
+		for range 2 {
+			req := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(`{"model":"bridge-stateful","messages":[{"role":"user","content":"turn"}],"max_tokens":16}`))
+			req.Header.Set("Authorization", "Bearer "+testToken)
+			req.Header.Set("X-Router-Session", "session-alpha")
+			rr := httptest.NewRecorder()
+			svc.Handler().ServeHTTP(rr, req)
+			if rr.Code != http.StatusOK {
+				t.Fatalf("status=%d body=%s", rr.Code, rr.Body.String())
+			}
+		}
 	}
-	if _, ok := upstreamBody["previous_response_id"]; ok {
-		t.Fatalf("outage request should continue stateless: %#v", upstreamBody)
+	if len(bodies) != 4 {
+		t.Fatalf("got %d upstream requests, want 4", len(bodies))
 	}
-	var traces []requestTraceEventRecord
-	flushUsageForTest(t, svc)
-	if err := svc.usage.db.Where("request_id = ?", rr.Header().Get("X-Request-Id")).Order("seq ASC").Find(&traces).Error; err != nil {
+	var payload map[string]any
+	if err := json.Unmarshal(bodies[0], &payload); err != nil {
 		t.Fatal(err)
 	}
-	if !traceEventsContain(traces, "bridge_session_backend_error") || !traceEventsContain(traces, "bridge_session_set") {
-		t.Fatalf("missing outage trace events: %#v", traces)
+	if _, ok := payload["previous_response_id"]; ok || payload["store"] != false {
+		t.Fatal("expected stateless upstream request")
 	}
-}
-
-func newSharedBackendBridgeService(t *testing.T, upstreamURL string, store bridgeSessionBackend, dir string) *Service {
-	t.Helper()
-	cfg := testConfig(t, upstreamURL, "provider-key", dir)
-	cfg.Server.UsageDB = freshSQLiteUsageDBConfigForTest(filepath.Join(dir, "usage.sqlite"))
-	cfg.Server.DecisionTelemetry.Enabled = true
-	cfg.Provider["responses"] = ProviderConfig{BaseURL: upstreamURL + "/v1", Dialect: "openai-responses", APIKey: "provider-key"}
-	cfg.Models["bridge-stateful"] = ModelGroup{Strategy: "static", Targets: []Target{{
-		Provider: "responses",
-		Model:    "responses-text-model",
-		Bridges: BridgeSupport{ChatToResponses: DialectBridgeSupport{
-			Enabled: true,
-			StatefulSessions: BridgeStatefulSessionsConfig{
-				Enabled:       true,
-				SessionHeader: "X-Router-Session",
-				TTLSeconds:    60,
-				MaxEntries:    10,
-			},
-		}},
-	}}}
-	cfg.Callers[0].Allow = append(cfg.Callers[0].Allow, "bridge-stateful")
-	svc, err := New(cfg)
-	if err != nil {
-		t.Fatal(err)
+	for _, body := range bodies[1:] {
+		if !bytes.Equal(body, bodies[0]) {
+			t.Fatal("legacy settings changed the upstream request")
+		}
 	}
-	redisCfg := BridgeStatefulSessionsRedisConfig{
-		Address:   "redis.example.test:6379",
-		Namespace: "test-router",
-	}
-	group := svc.cfg.Models["bridge-stateful"]
-	target := group.Targets[0]
-	target.Bridges.ChatToResponses.StatefulSessions.Backend = "redis"
-	target.Bridges.ChatToResponses.StatefulSessions.Redis = redisCfg
-	group.Targets[0] = target
-	svc.cfg.Models["bridge-stateful"] = group
-	svc.bridgeSessions.redis[bridgeRedisBackendKey(redisCfg)] = store
-	return svc
-}
-
-type testSharedBridgeSessionStore struct {
-	mu      sync.Mutex
-	entries map[string]testSharedBridgeSessionEntry
-	now     func() time.Time
-	getErr  error
-	setErr  error
-	delErr  error
-	seen    []string
-}
-
-type testSharedBridgeSessionEntry struct {
-	previousResponseID string
-	expiresAt          time.Time
-}
-
-func newTestSharedBridgeSessionStore() *testSharedBridgeSessionStore {
-	return &testSharedBridgeSessionStore{
-		entries: map[string]testSharedBridgeSessionEntry{},
-		now:     time.Now,
-	}
-}
-
-func (s *testSharedBridgeSessionStore) Get(ctx context.Context, key string) (bridgeSessionEntry, bool, error) {
-	if s == nil || strings.TrimSpace(key) == "" {
-		return bridgeSessionEntry{}, false, nil
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.seen = append(s.seen, key)
-	if s.getErr != nil {
-		return bridgeSessionEntry{}, false, s.getErr
-	}
-	entry, ok := s.entries[key]
-	if !ok {
-		return bridgeSessionEntry{}, false, nil
-	}
-	if !entry.expiresAt.IsZero() && !entry.expiresAt.After(s.now()) {
-		delete(s.entries, key)
-		return bridgeSessionEntry{}, false, nil
-	}
-	return bridgeSessionEntry{PreviousResponseID: entry.previousResponseID}, true, nil
-}
-
-func (s *testSharedBridgeSessionStore) Set(ctx context.Context, key, previousResponseID string, ttl time.Duration, maxEntries int) error {
-	if s == nil || strings.TrimSpace(key) == "" || strings.TrimSpace(previousResponseID) == "" {
-		return nil
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.seen = append(s.seen, key)
-	if s.setErr != nil {
-		return s.setErr
-	}
-	entry := testSharedBridgeSessionEntry{previousResponseID: previousResponseID}
-	if ttl > 0 {
-		entry.expiresAt = s.now().Add(ttl)
-	}
-	s.entries[key] = entry
-	return nil
-}
-
-func (s *testSharedBridgeSessionStore) Delete(ctx context.Context, key string) error {
-	if s == nil || strings.TrimSpace(key) == "" {
-		return nil
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.seen = append(s.seen, key)
-	if s.delErr != nil {
-		return s.delErr
-	}
-	delete(s.entries, key)
-	return nil
-}
-
-func (s *testSharedBridgeSessionStore) Close() error {
-	return nil
-}
-
-func (s *testSharedBridgeSessionStore) keys() []string {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return append([]string(nil), s.seen...)
 }
 
 func TestChatInboundResponsesBridgeReasoningTelemetry(t *testing.T) {
@@ -11228,104 +10969,6 @@ func TestChatInboundResponsesBridgeReasoningTelemetry(t *testing.T) {
 	if translated.BridgeDirection != chatToResponsesBridgeDirection || translated.TranslatedReasoningControl != "reasoning" {
 		t.Fatalf("translation proof=%#v", translated)
 	}
-}
-
-func TestChatInboundResponsesBridgeStatefulSessionStaleRetryPurgesMapping(t *testing.T) {
-	var upstreamBodies []map[string]any
-	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var upstreamBody map[string]any
-		if err := json.NewDecoder(r.Body).Decode(&upstreamBody); err != nil {
-			t.Fatal(err)
-		}
-		upstreamBodies = append(upstreamBodies, upstreamBody)
-		if upstreamBody["previous_response_id"] == "resp_stale" {
-			writeJSON(w, http.StatusBadRequest, map[string]any{
-				"error": map[string]any{
-					"type":    "invalid_request_error",
-					"message": "previous_response_id was not found",
-				},
-			})
-			return
-		}
-		writeJSON(w, http.StatusOK, map[string]any{
-			"id":          fmt.Sprintf("resp_recovered_%d", len(upstreamBodies)),
-			"object":      "response",
-			"status":      "completed",
-			"model":       stringValue(upstreamBody["model"]),
-			"output_text": "recovered",
-			"usage":       map[string]any{"input_tokens": 5, "output_tokens": 2, "total_tokens": 7},
-		})
-	}))
-	defer upstream.Close()
-
-	dir := t.TempDir()
-	cfg := testConfig(t, upstream.URL, "provider-key", dir)
-	cfg.Server.UsageDB = freshSQLiteUsageDBConfigForTest(filepath.Join(dir, "usage.sqlite"))
-	cfg.Server.DecisionTelemetry.Enabled = true
-	cfg.Provider["responses"] = ProviderConfig{BaseURL: upstream.URL + "/v1", Dialect: "openai-responses", APIKey: "provider-key"}
-	target := Target{
-		Provider: "responses",
-		Model:    "responses-text-model",
-		Bridges: BridgeSupport{ChatToResponses: DialectBridgeSupport{
-			Enabled: true,
-			StatefulSessions: BridgeStatefulSessionsConfig{
-				Enabled:       true,
-				SessionHeader: "X-Router-Session",
-				TTLSeconds:    60,
-				MaxEntries:    10,
-			},
-		}},
-	}
-	cfg.Models["bridge-stateful"] = ModelGroup{Strategy: "static", Targets: []Target{target}}
-	cfg.Callers[0].Allow = append(cfg.Callers[0].Allow, "bridge-stateful")
-	svc, err := newServiceWithVerifiedFixture(cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer svc.Close()
-
-	rc := &requestContext{rec: logRecord{TokenID: cfg.Callers[0].TokenID}, caller: svc.quota.callers["alice"]}
-	key := bridgeSessionKey(rc, "bridge-stateful", target, "session-alpha")
-	if err := svc.bridgeSessions.memory.Set(context.Background(), key, "resp_stale", time.Minute, 10); err != nil {
-		t.Fatal(err)
-	}
-
-	req := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(`{"model":"bridge-stateful","messages":[{"role":"user","content":"retry without stale state"}],"max_tokens":16}`))
-	req.Header.Set("Authorization", "Bearer "+testToken)
-	req.Header.Set("X-Router-Session", "session-alpha")
-	rr := httptest.NewRecorder()
-	svc.Handler().ServeHTTP(rr, req)
-	if rr.Code != http.StatusOK {
-		t.Fatalf("status=%d body=%s", rr.Code, rr.Body.String())
-	}
-	if len(upstreamBodies) != 1 || upstreamBodies[0]["previous_response_id"] != nil || upstreamBodies[0]["store"] != false {
-		t.Fatalf("expected one stateless request: %#v", upstreamBodies)
-	}
-	if entry, ok, err := svc.bridgeSessions.memory.Get(context.Background(), key); err != nil || !ok || entry.PreviousResponseID == "resp_stale" {
-		t.Fatalf("session was not refreshed after stale purge: entry=%#v ok=%v", entry, ok)
-	}
-	var traces []requestTraceEventRecord
-	flushUsageForTest(t, svc)
-	if err := svc.usage.db.Where("request_id = ?", rr.Header().Get("X-Request-Id")).Order("seq ASC").Find(&traces).Error; err != nil {
-		t.Fatal(err)
-	}
-	if traceEventsContain(traces, "bridge_session_stateless_retry") {
-		t.Fatal("stateless bridge must not retry stale state")
-	}
-	var translations []requestTranslationShapeRecord
-	flushUsageForTest(t, svc)
-	if err := svc.usage.db.Where("request_id = ?", rr.Header().Get("X-Request-Id")).Order("ts ASC, attempt_index ASC").Find(&translations).Error; err != nil {
-		t.Fatal(err)
-	}
-	if len(translations) != 1 || translations[0].BridgeDirection != chatToResponsesBridgeDirection {
-		t.Fatalf("translation rows=%d %#v", len(translations), translations)
-	}
-	var events []requestTranslationFieldEventRecord
-	flushUsageForTest(t, svc)
-	if err := svc.usage.db.Where("request_id = ?", rr.Header().Get("X-Request-Id")).Find(&events).Error; err != nil {
-		t.Fatal(err)
-	}
-	assertPersistedShapeRowsDoNotContain(t, requestShapeRecord{}, translations[0], events, "retry without stale state", "session-alpha", "provider-key", testToken)
 }
 
 func TestChatInboundResponsesBridgeToolsEndToEnd(t *testing.T) {
