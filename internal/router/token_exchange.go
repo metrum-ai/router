@@ -546,8 +546,9 @@ func validMissionTaskID(value string) bool {
 	if len(value) == 0 || len(value) > maxTaskIDBytes || !isMissionTaskAlnum(value[0]) {
 		return false
 	}
-	for _, ch := range value[1:] {
-		if isMissionTaskAlnum(byte(ch)) || ch == '-' || ch == '_' || ch == '.' || ch == ':' {
+	for i := 1; i < len(value); i++ {
+		ch := value[i]
+		if isMissionTaskAlnum(ch) || ch == '-' || ch == '_' || ch == '.' || ch == ':' {
 			continue
 		}
 		return false
