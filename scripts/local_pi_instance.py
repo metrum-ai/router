@@ -303,6 +303,15 @@ def public_token_id(token: str) -> str:
     return "_".join(parts[:6])
 
 
+# The retired bootstrap caller had a fixed public lookup ID and a fresh salt
+# for every verifier. Reserve that ID so every generated variant is rejected.
+RETIRED_BOOTSTRAP_CALLER_ID = 'rtr_metrum_placeholder_example-project_dev_k00000000'
+
+def reject_retired_caller_id(token_id: str | None) -> None:
+    if isinstance(token_id, str) and token_id.strip() == RETIRED_BOOTSTRAP_CALLER_ID:
+        die("retired bootstrap caller in local instance; remove its grant and rotate the caller key")
+
+
 CALLER_TOKEN_HASH_ITERATIONS = 20000
 
 
@@ -330,6 +339,7 @@ def caller_token_fields(caller_token: str) -> dict[str, str]:
     The router requires the public token_id prefix to look up a salted verifier.
     """
     token_id = public_token_id(caller_token)
+    reject_retired_caller_id(token_id)
     if token_id == caller_token.strip() or not caller_token.strip().startswith(token_id + "_"):
         die("caller token must use the <token_id>_<secret> shape; rotate it with routerctl callers rotate")
     return {"token_hash": caller_token_hash(caller_token), "token_id": token_id}
@@ -903,11 +913,15 @@ def main() -> None:
     out_dir.mkdir(parents=True, mode=0o700, exist_ok=True)
 
     config_path = out_dir / "config.yaml"
-    if config_path.exists() and not args.force:
+    config_exists = config_path.exists()
+    if config_exists:
+        import yaml
+        current = yaml.safe_load(config_path.read_text()) or {}
+        for caller in current.get("callers") or []:
+            reject_retired_caller_id(caller.get("token_id", ""))
+    if config_exists and not args.force:
         if args.rotate_key or args.rotate_identifier_key:
             die("rotation regenerates config; pass --force after reviewing existing edits")
-        import yaml
-        current = yaml.safe_load(config_path.read_text())
         listen = current["server"]["listen"]
         warn_non_loopback(listen)
         if args.configure_pi:

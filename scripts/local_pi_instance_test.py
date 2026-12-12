@@ -241,6 +241,54 @@ def test_failed_caller_generation_leaves_no_bootstrap_config() -> None:
         assert not (out / "METRUM_API_KEY").exists()
 
 
+def test_interrupted_generation_preserves_existing_config() -> None:
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        out = root / "local-pi"
+        out.mkdir()
+        config = out / "config.yaml"
+        original = "server: {listen: '127.0.0.1:18081'}\ncallers: []\n"
+        config.write_text(original)
+        ctl = root / "routerctl"
+        write_executable(ctl, """#!/usr/bin/env python3
+            import os, pathlib, signal, sys
+            token_path = pathlib.Path(sys.argv[sys.argv.index('--token-out') + 1])
+            token_path.write_text('partial fixture output')
+            os.kill(os.getppid(), signal.SIGINT)
+        """)
+        env_json = root / "env.json"
+        env_json.write_text(json.dumps(dict.fromkeys(("FIREWORKS_API_KEY", "OPENAI_API_KEY"), "fixture")))
+        result = subprocess.run(
+            uv_python(str(SCRIPT), "--repo-root", str(ROOT), "--env-json", str(env_json),
+                      "--out-dir", str(out), "--smartrouterctl", str(ctl), "--force", "--rotate-key"),
+            capture_output=True,
+        )
+        assert result.returncode != 0
+        assert b"KeyboardInterrupt" in result.stderr
+        assert config.read_text() == original
+        assert list(out.iterdir()) == [config]
+
+
+def test_retired_caller_config_is_refused() -> None:
+    import local_pi_instance as instance
+
+    with tempfile.TemporaryDirectory() as temp:
+        out = Path(temp)
+        config = out / "config.yaml"
+        for _ in range(2):
+            # Historical verifiers had independent salts but the same public lookup ID.
+            grant = {"token_id": instance.RETIRED_BOOTSTRAP_CALLER_ID,
+                     "token_hash": instance.caller_token_hash("synthetic test input")}
+            original = json.dumps({"server": {"listen": "127.0.0.1:18081"}, "callers": [grant]})
+            config.write_text(original)
+            for flags in ([], ["--force"], ["--configure-pi"], ["--run"]):
+                result = subprocess.run(uv_python(str(SCRIPT), "--out-dir", str(out), *flags),
+                                        capture_output=True)
+                assert result.returncode != 0
+                assert b"retired bootstrap caller" in result.stderr
+                assert config.read_text() == original
+
+
 def test_public_token_id_never_includes_secret_with_underscores() -> None:
     import importlib.util
 
@@ -411,6 +459,8 @@ def test_preserves_config_and_unique_backups() -> None:
 if __name__ == "__main__":
     test_preserves_config_and_unique_backups()
     test_failed_caller_generation_leaves_no_bootstrap_config()
+    test_interrupted_generation_preserves_existing_config()
+    test_retired_caller_config_is_refused()
     test_creates_weighted_instance_and_reuses_metrum_key()
     test_public_token_id_never_includes_secret_with_underscores()
     test_d3_group_caller_uses_token_hash()
