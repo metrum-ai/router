@@ -69,7 +69,7 @@ def one(base, group, key, case):
 
 
 def run(base, group, keys, cases):
-    shuffled = list(cases); random.Random(426).shuffle(shuffled)
+    shuffled = list(cases); random.Random(426).shuffle(shuffled)  # noqa: S311  # nosec B311 -- Seeded sampling makes benchmark cases reproducible.
     start = time.monotonic(); records = []
     with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
         futures = []

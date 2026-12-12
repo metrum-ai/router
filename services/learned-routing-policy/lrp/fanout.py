@@ -278,7 +278,7 @@ async def run_fanout(
         client = httpx.AsyncClient(trust_env=False)
     assert client is not None
     stats = {"written": 0, "skipped": 0}
-    rng = random.Random(seed)
+    rng = random.Random(seed)  # noqa: S311  # nosec B311 -- This generator supplies retry jitter only.
     try:
         with journal(out) as handle:
             done = existing_rows(out, "response", response_key)

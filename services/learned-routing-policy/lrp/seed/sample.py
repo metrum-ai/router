@@ -102,7 +102,7 @@ def stratified_sample(
 
     selected: list[dict[str, Any]] = []
     selected_sessions: dict[str, str] = {}
-    rng = random.Random(seed)
+    rng = random.Random(seed)  # noqa: S311  # nosec B311 -- Seeded sampling makes benchmark cases reproducible.
     stratum_keys = list(by_stratum.keys())
     rng.shuffle(stratum_keys)
     # Round-robin strata until n or exhaustion.

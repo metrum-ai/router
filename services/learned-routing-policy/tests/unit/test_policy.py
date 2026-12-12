@@ -39,32 +39,32 @@ def test_cheapest_floor_ties_and_missing_prices():
     targets = [target("b", 2), target("a", 1)]
     preds = {t.key: Prediction(0.9, 100) for t in targets}
     cfg = GroupConfig()
-    assert decide(targets, preds, cfg, random.Random(1)).primary == 1
+    assert decide(targets, preds, cfg, random.Random(1)).primary == 1  # noqa: S311  # nosec B311 -- The policy test uses reproducible exploration draws.
     preds[targets[1].key] = Prediction(0.7, 100)
-    assert decide(targets, preds, cfg, random.Random(1)).primary == 0
+    assert decide(targets, preds, cfg, random.Random(1)).primary == 0  # noqa: S311  # nosec B311 -- The policy test uses reproducible exploration draws.
     cfg.quality_floor = 1
-    assert decide(targets, preds, cfg, random.Random(1)).label.startswith("lrp:floor")
+    assert decide(targets, preds, cfg, random.Random(1)).label.startswith("lrp:floor")  # noqa: S311  # nosec B311 -- The policy test uses reproducible exploration draws.
     targets[0].input_price = None
     cfg.quality_floor = 0.8
-    assert decide(targets, preds, cfg, random.Random(1)).label.startswith("lrp:noprice")
+    assert decide(targets, preds, cfg, random.Random(1)).label.startswith("lrp:noprice")  # noqa: S311  # nosec B311 -- The policy test uses reproducible exploration draws.
     targets = [target("b"), target("a")]
     preds = {t.key: Prediction(0.9, 100) for t in targets}
-    assert decide(targets, preds, cfg, random.Random(1)).primary == 1
+    assert decide(targets, preds, cfg, random.Random(1)).primary == 1  # noqa: S311  # nosec B311 -- The policy test uses reproducible exploration draws.
 
 
 def test_pin_exploration_single_and_unknown_indexes():
     targets = [target("unknown"), target("known"), target("other")]
     preds = {t.key: Prediction(0.9, 100) for t in targets[1:]}
     cfg = GroupConfig(explore_rate=1)
-    assert decide(targets, preds, cfg, random.Random(1), pin=targets[2].key).primary == 2
-    draws = [decide(targets, preds, cfg, random.Random(i)).primary for i in range(10000)]
+    assert decide(targets, preds, cfg, random.Random(1), pin=targets[2].key).primary == 2  # noqa: S311  # nosec B311 -- The policy test uses reproducible exploration draws.
+    draws = [decide(targets, preds, cfg, random.Random(i)).primary for i in range(10000)]  # noqa: S311  # nosec B311 -- The policy test uses reproducible exploration draws.
     assert abs(draws.count(1) - 5000) < 200
     assert set(draws) == {1, 2}
     assert not decide(
-        targets, preds, cfg, random.Random(1), exploration_allowed=False
+        targets, preds, cfg, random.Random(1), exploration_allowed=False  # noqa: S311  # nosec B311 -- The policy test uses reproducible exploration draws.
     ).label.startswith("lrp:explore")
-    assert decide([targets[1]], preds, cfg, random.Random(1)).fallbacks == ()
-    assert decide(targets, {}, cfg, random.Random(1)).label.startswith("lrp:noknown")
+    assert decide([targets[1]], preds, cfg, random.Random(1)).fallbacks == ()  # noqa: S311  # nosec B311 -- The policy test uses reproducible exploration draws.
+    assert decide(targets, {}, cfg, random.Random(1)).label.startswith("lrp:noknown")  # noqa: S311  # nosec B311 -- The policy test uses reproducible exploration draws.
 
 
 @given(
@@ -80,7 +80,7 @@ def test_pin_exploration_single_and_unknown_indexes():
 def test_fallback_permutation(values):
     targets = [target(str(i), price) for i, (price, _) in enumerate(values)]
     preds = {t.key: Prediction(values[i][1], 100) for i, t in enumerate(targets)}
-    result = decide(targets, preds, GroupConfig(), random.Random(42))
+    result = decide(targets, preds, GroupConfig(), random.Random(42))  # noqa: S311  # nosec B311 -- The policy test uses reproducible exploration draws.
     assert sorted([result.primary, *result.fallbacks]) == list(range(len(targets)))
     assert re.fullmatch(r"[A-Za-z0-9_.:-]{1,64}", result.label)
 
@@ -110,10 +110,10 @@ def test_project_quality_floors_and_sweep():
         targets[1].key: Prediction(0.95, 100),
     }
     # Group/default floor: cheap meets 0.8.
-    assert decide(targets, preds, cfg, random.Random(1), project="").primary == 0
+    assert decide(targets, preds, cfg, random.Random(1), project="").primary == 0  # noqa: S311  # nosec B311 -- The policy test uses reproducible exploration draws.
     # Strict project: cheap 0.85 < 0.9 → strong wins as only above-floor priced target.
     assert (
-        decide(targets, preds, cfg, random.Random(1), project="demo-strict").primary == 1
+        decide(targets, preds, cfg, random.Random(1), project="demo-strict").primary == 1  # noqa: S311  # nosec B311 -- The policy test uses reproducible exploration draws.
     )
     sweep = floor_sweep_values(cfg)
     assert ("*", 0.8) in sweep
@@ -131,7 +131,7 @@ def test_latency_constraint_cold_start_and_exclusion():
     cfg = GroupConfig(latency_p95_ms_max=1000.0, unknown_latency="allow")
     # Slow target excluded; expensive-but-fast wins above floor.
     decision = decide(
-        targets, preds, cfg, random.Random(1), latency_evidence=evidence
+        targets, preds, cfg, random.Random(1), latency_evidence=evidence  # noqa: S311  # nosec B311 -- The policy test uses reproducible exploration draws.
     )
     assert decision.primary == 0
     assert decision.label.startswith("lrp:caf")
@@ -141,14 +141,14 @@ def test_latency_constraint_cold_start_and_exclusion():
         targets,
         preds,
         cfg,
-        random.Random(1),
+        random.Random(1),  # noqa: S311  # nosec B311 -- The policy test uses reproducible exploration draws.
         latency_evidence={targets[1].key: 5000.0},
     )
     assert cold.primary == 0  # fast unknown → allowed; slow excluded
 
     cfg_exclude = GroupConfig(latency_p95_ms_max=1000.0, unknown_latency="exclude")
     unknown_only = decide(
-        targets, preds, cfg_exclude, random.Random(1), latency_evidence={}
+        targets, preds, cfg_exclude, random.Random(1), latency_evidence={}  # noqa: S311  # nosec B311 -- The policy test uses reproducible exploration draws.
     )
     assert unknown_only.label.startswith("lrp:slowunk")
 
@@ -156,7 +156,7 @@ def test_latency_constraint_cold_start_and_exclusion():
         targets,
         preds,
         GroupConfig(latency_p95_ms_max=50.0),
-        random.Random(1),
+        random.Random(1),  # noqa: S311  # nosec B311 -- The policy test uses reproducible exploration draws.
         latency_evidence=evidence,
     )
     assert all_slow.label.startswith("lrp:slow")

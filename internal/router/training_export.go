@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"mime"
 	"net/http"
@@ -324,14 +325,12 @@ func (s *Service) buildTrainingArchive(f trainingFilters, auditID uint) ([]byte,
 			}
 			continue
 		}
-		canonical, _ := json.Marshal(map[string]any{"messages": messages, "tools": tools})
-		// Export-only filtering never restores PII. Filter parsed string leaves so
-		// replacements cannot corrupt JSON syntax or function-argument escaping.
-		var transcript any
-		json.Unmarshal(canonical, &transcript)
-		transcript = trainingPrivacy(transcript)
+		// Both slices contain parsed JSON owned by this row. Filter the leaves in
+		// place so replacements cannot corrupt JSON syntax or tool arguments.
+		clean := map[string]any{"messages": messages, "tools": tools}
+		trainingPrivacy(clean)
 		// Redaction can also collapse names; recheck before hashing/emission.
-		cleanTools, extraRemoved, toolErr := trainingTools(transcript.(map[string]any)["tools"])
+		cleanTools, extraRemoved, toolErr := trainingTools(clean["tools"])
 		if toolErr != nil {
 			if errors.Is(toolErr, errConflictingTrainingTools) {
 				toolCounts["conflicting_rows_rejected"]++
@@ -340,13 +339,16 @@ func (s *Service) buildTrainingArchive(f trainingFilters, auditID uint) ([]byte,
 			}
 			continue
 		}
-		transcript.(map[string]any)["tools"] = cleanTools
+		clean["tools"] = cleanTools
 		removed += extraRemoved
 		toolCounts["identical_declarations_removed"] += removed
 		if removed > 0 {
 			toolCounts["rows_with_identical_duplicates"]++
 		}
-		canonical, _ = json.Marshal(transcript)
+		canonical, err := json.Marshal(clean)
+		if err != nil {
+			return nil, fmt.Errorf("encode training transcript: %w", err)
+		}
 		hash := trainingHash(canonical)
 		if seen[hash] {
 			continue
@@ -356,7 +358,6 @@ func (s *Service) buildTrainingArchive(f trainingFilters, auditID uint) ([]byte,
 			return nil, errors.New("task crosses frozen split boundary")
 		}
 		taskSplit[label.TaskHash] = split
-		clean := transcript.(map[string]any)
 		if split != "test.jsonl" && !trainingChatValid(clean["messages"].([]any)) {
 			continue
 		}
@@ -381,7 +382,7 @@ func (s *Service) buildTrainingArchive(f trainingFilters, auditID uint) ([]byte,
 		}
 		row := map[string]any{"messages": clean["messages"], "tools": clean["tools"], "provenance": map[string]any{"trace_hash": trainingHash([]byte(u.RequestID)), "task_hash": label.TaskHash, "trace_sha256": trainingHash([]byte(u.RequestID)), "task_sha256": label.TaskHash, "content_hash": hash, "captured_at": req.TS, "response_captured": responseCaptured, "teacher_transcript_incomplete": response["stop_reason"] == "tool_calls" || !responseCaptured, "teacher_provider": u.TargetProvider, "teacher_model": u.TargetModel}, "outcome": map[string]any{"version": label.Version, "task_hash": label.TaskHash, "task_success": label.TaskSuccess, "schema_valid": label.SchemaValid, "tool_schema_valid": label.SchemaValid, "quality": label.Quality}, "replay": map[string]any{"version": "router-replay-v1", "backend": label.Backend, "checker": "expected-tool-calls-v1", "seed": label.Seed, "initial_messages": initial, "tools": clean["tools"], "expected_calls": fixture, "expected_final": label.ExpectedFinal}}
 		encoded, _ := json.Marshal(row)
-		files[split].Write(encoded) // #nosec G104 -- The archive accumulates rows in a bytes.Buffer, whose writes always return nil errors.
+		files[split].Write(encoded)  // #nosec G104 -- The archive accumulates rows in a bytes.Buffer, whose writes always return nil errors.
 		files[split].WriteByte('\n') // #nosec G104 -- The archive accumulates rows in a bytes.Buffer, whose writes always return nil errors.
 		if files["train.jsonl"].Len()+files["val.jsonl"].Len()+files["test.jsonl"].Len() > 64<<20 {
 			return nil, errors.New("export exceeds 64 MiB; narrow range")

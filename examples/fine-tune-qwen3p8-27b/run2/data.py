@@ -66,7 +66,7 @@ def fresh_unique(rows, text, excluded, count, seed):
         if k not in excluded:
             unique.setdefault(k, row)
     pool = [unique[k] for k in sorted(unique)]
-    random.Random(seed).shuffle(pool)
+    random.Random(seed).shuffle(pool)  # noqa: S311  # nosec B311 -- Seeded sampling makes benchmark cases reproducible.
     if len(pool) < count:
         raise ValueError('insufficient fresh unique source cases')
     return pool[:count]
@@ -96,7 +96,7 @@ def json_rehearsal(row):
 
 def format_rehearsal(count=1000, seed=355000):
     """Metrum-authored arithmetic labels, not copied benchmark questions."""
-    rng = random.Random(seed)
+    rng = random.Random(seed)  # noqa: S311  # nosec B311 -- Seeded sampling makes benchmark cases reproducible.
     result, seen = [], set()
     for index in range(count):
         while True:
@@ -218,7 +218,7 @@ def main():
     protected |= {key(row) for rows in data.values() for row in rows}
     with gzip.open(a.oasst, 'rt') as f:
         general = general_pairs([json.loads(line) for line in f], protected)
-    random.Random(SEED+2).shuffle(general)
+    random.Random(SEED+2).shuffle(general)  # noqa: S311  # nosec B311 -- Seeded sampling makes benchmark cases reproducible.
     if len(general) < 3200:
         p.error('insufficient reviewed general instruction root pairs')
     native_train, native_val = data['train'], data['val']
@@ -233,7 +233,7 @@ def main():
     if any(key(row) in old_keys | old_regression for rows in data.values() for row in rows):
         p.error('run-1 evaluated/source item reused')
     for name in ('train', 'val'):
-        random.Random(SEED + len(name)).shuffle(data[name])
+        random.Random(SEED + len(name)).shuffle(data[name])  # noqa: S311  # nosec B311 -- Seeded sampling makes benchmark cases reproducible.
     a.out.mkdir(parents=True, exist_ok=True, mode=0o700)
     hashes = {name: write_jsonl(a.out/(name+'.jsonl'), rows) for name, rows in data.items()}
     view_hashes = {name: write_jsonl(a.out/(name+'-axolotl.jsonl'), [axolotl_view(r) for r in data[name]])
