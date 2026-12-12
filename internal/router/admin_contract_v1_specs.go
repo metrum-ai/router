@@ -51,12 +51,6 @@ type adminBinaryBody struct{ MediaType string }
 // adminTextBody documents a text response (CSV, Markdown, Prometheus).
 type adminTextBody struct{ MediaType string }
 
-const (
-	adminReportsQueryNote = "Reports endpoints keep their own validated parameter set (time window, filters, sort, limit, cursor) because their pagination and filter semantics are already implemented in the reports handler."
-
-	adminConfigCollectionSortNote = "Stable tie-break on the resource identifier guarantees each row appears exactly once in a full cursor walk."
-)
-
 var adminV1OperationSpecs = []Operation{
 	{
 		ID: "getAdminOperation", Method: "GET", Path: "/admin/v1/operations/{operation_id}",

@@ -16,7 +16,7 @@ func writeVersionedStateFile(path string, raw []byte) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	if previous, err := os.ReadFile(path); err == nil {
+	if previous, err := os.ReadFile(path); err == nil { // #nosec G304 -- The quota store reads its configured local state file or its fixed backup path.
 		if err := replacePrivateStateFile(path+".bak", previous); err != nil {
 			return err
 		}
@@ -48,14 +48,14 @@ func replacePrivateStateFile(path string, raw []byte) error {
 // readVersionedStateFile recovers only a missing primary from its last known
 // backup. A corrupt or tampered primary stays visible and fails closed.
 func readVersionedStateFile(path string) ([]byte, error) {
-	raw, err := os.ReadFile(path)
+	raw, err := os.ReadFile(path) // #nosec G304 -- The quota store reads its configured local state file or its fixed backup path.
 	if err == nil {
 		return raw, nil
 	}
 	if !os.IsNotExist(err) {
 		return nil, err
 	}
-	backup, backupErr := os.ReadFile(path + ".bak")
+	backup, backupErr := os.ReadFile(path + ".bak") // #nosec G304 -- The quota store reads its configured local state file or its fixed backup path.
 	if backupErr == nil {
 		return backup, nil
 	}

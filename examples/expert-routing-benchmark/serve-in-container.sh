@@ -11,6 +11,8 @@ mode=${1:-}; root=${2:-}
 root=$(realpath "$root"); [[ $root =~ ^/[A-Za-z0-9_./-]+$ ]] || exit 2
 for dir in medical-base medical-adapter finance math coding general; do [[ -d "$root/$dir" ]] || { echo "missing $dir" >&2; exit 2; }; done
 pids=()
+# The EXIT trap invokes cleanup.
+# shellcheck disable=SC2329
 cleanup() {
   trap - EXIT INT TERM HUP
   for pid in "${pids[@]}"; do kill "$pid" 2>/dev/null || true; done

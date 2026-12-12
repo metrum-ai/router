@@ -94,7 +94,7 @@ esac
 
     def test_v48_legacy_caller_config_migrates_with_real_commands(self):
         root = Path(__file__).parents[1]
-        token_id = "rtr_metrum_migration_prod_v48_k1"
+        token_id = "rtr_metrum_migration_prod_v48_k1"  # noqa: S105  # nosec B105  # Public caller lookup ID; authentication uses the separate token verifier.
         token = token_id + "_existing-held-token-secret"
         digest = hashlib.sha256(token.encode()).hexdigest()
         second_id = "rtr_metrum_migration_prod_v48_k2"

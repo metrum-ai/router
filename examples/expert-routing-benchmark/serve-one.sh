@@ -28,5 +28,6 @@ docker run -d --network host --shm-size 2g --gpus "$gpu" --name "$name" --label 
   --max-model-len 8192 "${extra[@]}" >/dev/null
 # Keep an on-host copy even if the SSH connection or collector is interrupted.
 # The container is retained; tee contains logs only, never inspect/env values.
+# shellcheck disable=SC2016 # The child shell receives the container and log path as positional arguments.
 nohup bash -c 'docker logs --follow --timestamps "$1" 2>&1 | tee "$2" >/dev/null' _ "$name" "$root/$name.host.log" >/dev/null 2>&1 </dev/null &
 printf '%s server started; check readiness before the next server\n' "$mode"

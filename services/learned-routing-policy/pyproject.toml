@@ -38,8 +38,13 @@ packages = ["lrp"]
 testpaths = ["tests"]
 
 [tool.ruff]
+extend = "../../ruff.toml"
 target-version = "py312"
 line-length = 100
+
+[tool.ruff.lint]
+# Validate the service's inline security exceptions in its regular lint job.
+extend-select = ["S105", "S106", "S311"]
 
 [tool.mypy]
 python_version = "3.12"

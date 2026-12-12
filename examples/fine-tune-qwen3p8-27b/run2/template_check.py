@@ -85,7 +85,7 @@ def main():
     if hashlib.sha256((a.base/'chat_template.jinja').read_bytes()).hexdigest() != expected:
         p.error('base template bytes differ from pinned source')
     from transformers import AutoTokenizer
-    tokenizer = AutoTokenizer.from_pretrained(str(a.base),local_files_only=True,trust_remote_code=False)
+    tokenizer = AutoTokenizer.from_pretrained(str(a.base),local_files_only=True,trust_remote_code=False)  # nosec B615  # This loads the staged model directory with local_files_only enabled.
     if hashlib.sha256(tokenizer.chat_template.encode()).hexdigest() != expected:
         p.error('loaded tokenizer template differs from pinned base template')
     checks = {name:check_case(tokenizer,messages,tools) for name,messages,tools in fixtures()}

@@ -172,7 +172,7 @@ def test_compose_decision_parity_project_latency_cache_pins():
         latency_evidence={targets[0].key: 5000.0},
         exploration_allowed=False,
     )
-    decision = compose_decision(targets, preds, cfg, random.Random(1), evidence)
+    decision = compose_decision(targets, preds, cfg, random.Random(1), evidence)  # noqa: S311  # nosec B311 -- The policy test uses reproducible exploration draws.
     assert decision.primary == 1
     assert evaluation_applicability(
         cfg,
@@ -276,7 +276,7 @@ def test_thompson_explore_rate_near_p_not_double_gate():
             targets,
             preds,
             cfg,
-            random.Random(i),
+            random.Random(i),  # noqa: S311  # nosec B311 -- The policy test uses reproducible exploration draws.
             estimates=estimates,
             strategy="thompson",
             exploration_allowed=True,
@@ -300,7 +300,7 @@ def test_thompson_missing_estimates_no_epsilon():
         targets,
         preds,
         cfg,
-        random.Random(1),
+        random.Random(1),  # noqa: S311  # nosec B311 -- The policy test uses reproducible exploration draws.
         estimates={},
         strategy="thompson",
         exploration_allowed=True,

@@ -54,8 +54,8 @@ def env(name: str, default: str = "") -> str:
 
 def git_sha() -> str:
     try:
-        completed = subprocess.run(
-            ["git", "rev-parse", "HEAD"],
+        completed = subprocess.run(  # nosec B603, B607  # The repository tool invokes git from the toolchain PATH with fixed arguments.
+            ["git", "rev-parse", "HEAD"],  # noqa: S607  # The repository tool invokes git from the toolchain PATH with fixed arguments.
             cwd=ROOT,
             check=False,
             capture_output=True,

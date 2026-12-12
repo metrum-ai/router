@@ -223,12 +223,12 @@ func countSQLiteFamily(base string) int {
 }
 
 func copyFile(src, dst string) error {
-	in, err := os.Open(src)
+	in, err := os.Open(src) // #nosec G304 -- The offline backup or restore command supplies the source database and its fixed WAL/SHM suffixes.
 	if err != nil {
 		return err
 	}
 	defer in.Close()
-	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) // #nosec G304 -- The offline operator selects the destination; exclusive creation prevents overwriting an existing file.
 	if err != nil {
 		return err
 	}
