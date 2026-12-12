@@ -4,3 +4,9 @@
 # S101: these test modules express expected results with Python assertions.
 "test_*.py" = ["S101"]
 "*_test.py" = ["S101"]
+# S101: These test harnesses assert wire responses, SDK output and admin state transitions.
+"tests/api_compat/harness/oracles.py" = ["S101"]
+"tests/api_compat/harness/mutations.py" = ["S101"]
+"tests/agent_compat/sdk_client.py" = ["S101"]
+"e2e/admin-control/suite.py" = ["S101"]
+"e2e/admin-api/run_e2e.py" = ["S101"]
