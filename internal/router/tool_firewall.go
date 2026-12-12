@@ -609,11 +609,6 @@ func (s *toolFirewallRuntime) hostedToolNamedByPolicy(cfg ToolFirewallConfig, na
 	return false
 }
 
-func builtInToolFirewallMatch(call IRToolCall, cfg ToolFirewallConfig) string {
-	args := call.Arguments
-	return builtInToolFirewallMatchWithContent(call, args, cfg)
-}
-
 // builtInToolFirewallMatchWithContent applies content-field exclusions only
 // to the URL and shell checks. All other built-ins inspect complete arguments.
 func builtInToolFirewallMatchWithContent(call IRToolCall, contentFiltered string, cfg ToolFirewallConfig) string {

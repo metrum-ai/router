@@ -68,15 +68,6 @@ type ResponsesAffinityConfig struct {
 
 func (c ResponsesAffinityConfig) enabled() bool { return len(c.EnabledGroups) > 0 }
 
-func (c ResponsesAffinityConfig) groupEnabled(name string) bool {
-	for _, group := range c.EnabledGroups {
-		if strings.TrimSpace(group) == name {
-			return true
-		}
-	}
-	return false
-}
-
 var (
 	errResponsesAffinityGroups    = errors.New("server responses_affinity enabled_groups must name existing model groups without duplicates")
 	errResponsesAffinityNative    = errors.New("server responses_affinity enabled group requires at least one native Responses target")

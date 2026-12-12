@@ -990,9 +990,3 @@ func TestTokenExchangeWritesSecurityEvents(t *testing.T) {
 		t.Fatal("security event output contains a subject token")
 	}
 }
-
-func canceledTokenExchangeContext() context.Context {
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	return ctx
-}
