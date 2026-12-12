@@ -435,36 +435,19 @@ func projectControlPlaneProviderModelBridges(tx *gorm.DB, configSetID, name, mod
 			continue
 		}
 		row := map[string]any{
-			"config_set_id":                           configSetID,
-			"provider_name":                           name,
-			"model_ref":                               modelRef,
-			"direction":                               entry.direction,
-			"enabled":                                 entry.bridge.Enabled,
-			"text_enabled":                            controlPlaneSQLNullBool(entry.bridge.Text),
-			"tools":                                   entry.bridge.Tools,
-			"tool_choice":                             entry.bridge.ToolChoice,
-			"parallel_tool_calls":                     entry.bridge.ParallelToolCalls,
-			"structured_outputs":                      entry.bridge.StructuredOutputs,
-			"images":                                  entry.bridge.Images,
-			"reasoning":                               entry.bridge.Reasoning,
-			"streaming":                               entry.bridge.Streaming,
-			"stateful_sessions_enabled":               entry.bridge.StatefulSessions.Enabled,
-			"stateful_sessions_backend":               entry.bridge.StatefulSessions.Backend,
-			"stateful_sessions_session_header":        entry.bridge.StatefulSessions.SessionHeader,
-			"stateful_sessions_ttl_seconds":           entry.bridge.StatefulSessions.TTLSeconds,
-			"stateful_sessions_max_entries":           entry.bridge.StatefulSessions.MaxEntries,
-			"stateful_sessions_redis_address":         entry.bridge.StatefulSessions.Redis.Address,
-			"stateful_sessions_redis_namespace":       entry.bridge.StatefulSessions.Redis.Namespace,
-			"stateful_sessions_redis_db":              entry.bridge.StatefulSessions.Redis.DB,
-			"stateful_sessions_redis_username_env":    entry.bridge.StatefulSessions.Redis.UsernameEnv,
-			"stateful_sessions_redis_password_env":    entry.bridge.StatefulSessions.Redis.PasswordEnv,
-			"stateful_sessions_redis_tls_enabled":     entry.bridge.StatefulSessions.Redis.TLS.Enabled,
-			"stateful_sessions_redis_tls_server_name": entry.bridge.StatefulSessions.Redis.TLS.ServerName,
-			"stateful_sessions_redis_tls_insecure_skip_verify": entry.bridge.StatefulSessions.Redis.TLS.InsecureSkipVerify,
-			"stateful_sessions_redis_connect_timeout_ms":       entry.bridge.StatefulSessions.Redis.ConnectTimeoutMS,
-			"stateful_sessions_redis_read_timeout_ms":          entry.bridge.StatefulSessions.Redis.ReadTimeoutMS,
-			"stateful_sessions_redis_write_timeout_ms":         entry.bridge.StatefulSessions.Redis.WriteTimeoutMS,
-			"stateful_sessions_redis_pool_size":                entry.bridge.StatefulSessions.Redis.PoolSize,
+			"config_set_id":       configSetID,
+			"provider_name":       name,
+			"model_ref":           modelRef,
+			"direction":           entry.direction,
+			"enabled":             entry.bridge.Enabled,
+			"text_enabled":        controlPlaneSQLNullBool(entry.bridge.Text),
+			"tools":               entry.bridge.Tools,
+			"tool_choice":         entry.bridge.ToolChoice,
+			"parallel_tool_calls": entry.bridge.ParallelToolCalls,
+			"structured_outputs":  entry.bridge.StructuredOutputs,
+			"images":              entry.bridge.Images,
+			"reasoning":           entry.bridge.Reasoning,
+			"streaming":           entry.bridge.Streaming,
 		}
 		if err := tx.Table("router_config_provider_model_bridges").Create(row).Error; err != nil {
 			return fmt.Errorf("insert provider %q model %q bridge %q: %w", name, modelRef, entry.direction, err)
@@ -474,25 +457,11 @@ func projectControlPlaneProviderModelBridges(tx *gorm.DB, configSetID, name, mod
 }
 
 // controlPlaneBridgeConfigured reports whether a bridge direction carries any
-// explicit configuration worth persisting. Redis credentials themselves are
-// never stored; only environment-variable references are.
+// active configuration worth persisting. Legacy session columns are read-only.
 func controlPlaneBridgeConfigured(bridge DialectBridgeSupport) bool {
-	if bridge.Enabled || bridge.Text != nil || bridge.Tools || bridge.ToolChoice ||
+	return bridge.Enabled || bridge.Text != nil || bridge.Tools || bridge.ToolChoice ||
 		bridge.ParallelToolCalls || bridge.StructuredOutputs || bridge.Images ||
-		bridge.Reasoning || bridge.Streaming {
-		return true
-	}
-	sessions := bridge.StatefulSessions
-	if sessions.Enabled || sessions.Backend != "" || sessions.SessionHeader != "" ||
-		sessions.TTLSeconds != 0 || sessions.MaxEntries != 0 {
-		return true
-	}
-	redis := sessions.Redis
-	return redis.Address != "" || redis.Namespace != "" || redis.DB != 0 ||
-		redis.UsernameEnv != "" || redis.PasswordEnv != "" || redis.TLS.Enabled ||
-		redis.TLS.ServerName != "" || redis.TLS.InsecureSkipVerify ||
-		redis.ConnectTimeoutMS != 0 || redis.ReadTimeoutMS != 0 ||
-		redis.WriteTimeoutMS != 0 || redis.PoolSize != 0
+		bridge.Reasoning || bridge.Streaming
 }
 
 // projectControlPlaneModelGroups writes model-group rows plus their ordered

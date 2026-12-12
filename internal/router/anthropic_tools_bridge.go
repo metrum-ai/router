@@ -140,7 +140,7 @@ func encodeAnthropicToolsBridge(model string, req *IRRequest, target Target, out
 		bridgeTarget.Bridges.ChatToResponses.StructuredOutputs = target.StructuredOutput
 		bridgeTarget.Bridges.ChatToResponses.Images = targetSupportsInputModalities(target, []string{"image"})
 		bridgeTarget.Bridges.ChatToResponses.Reasoning = requestRequiresReasoning(req)
-		return encodeChatToResponsesBridge(model, &chat, bridgeTarget, "")
+		return encodeChatToResponsesBridge(model, &chat, bridgeTarget)
 	}
 	body := map[string]any{"model": model, "messages": messages, "stream": req.Stream, "tools": chat.Tools}
 	if preserveBedrockReasoning {

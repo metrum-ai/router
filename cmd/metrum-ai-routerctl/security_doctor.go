@@ -136,7 +136,7 @@ func submitSecurityDoctorReport(routerURL, adminKeyFile, socketPath string, repo
 	positions := make(map[string]int)
 	rank := map[string]int{"pass": 0, "not checked": 1, "warn": 2, "fail": 3}
 	for _, finding := range report.Findings {
-		if finding.Check == "explicitly-unlimited-callers" || finding.Check == router.RedisTLSPostureCheck {
+		if finding.Check == "explicitly-unlimited-callers" {
 			continue // The server derives these checks from its current config.
 		}
 		check := router.SecurityPostureReportCheck{Check: finding.Check, Status: finding.Status, Severity: finding.Severity}
@@ -403,8 +403,8 @@ func legacyACMECacheFindings(cfg *router.Config, oldPath string) []securityDocto
 
 func securityDoctorConfigFindings(cfg *router.Config) []securityDoctorFinding {
 	var out []securityDoctorFinding
-	if cfg.RedisTLSVerificationDisabled() {
-		out = append(out, doctorFinding(router.RedisTLSPostureCheck, "warn", "A Redis bridge session backend accepts unverified certificates.", "Disable insecure_skip_verify, configure server_name and install the issuing CA in the router trust store."))
+	if cfg.HasLegacyBridgeSessions() {
+		out = append(out, doctorPass("deprecated-bridge-sessions", "stateful_sessions is deprecated and ignored. Remove the block from the configuration."))
 	}
 	if strings.TrimSpace(cfg.Server.Listen) != "" && !router.AdminListenIsLoopback(cfg.Server.Listen) && !cfg.Server.TLS.Enabled() {
 		out = append(out, doctorFinding("serving-tls", "warn", "serving listener is not loopback-bound and Router TLS is disabled", "Enable server.tls with a trusted certificate or terminate TLS at a trusted proxy."))

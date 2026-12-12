@@ -34,7 +34,7 @@ func TestReasoningNoneOpenAIBridgePreserved638(t *testing.T) {
 				target.ResponsesToChat = ResponsesToChatBridge{Enabled: true, Text: true, FunctionTools: true, Streaming: true, ValidationStatus: "passed"}
 				var encoded []byte
 				if tc.caller == "openai-chat" {
-					encoded, err = encodeChatToResponsesBridge("up", req, target, "")
+					encoded, err = encodeChatToResponsesBridge("up", req, target)
 				} else {
 					encoded, err = encodeResponsesToChatBridge("up", req, target)
 				}

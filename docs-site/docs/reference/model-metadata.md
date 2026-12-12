@@ -152,30 +152,11 @@ bridges:
     images: false
     reasoning: false
     streaming: false
-    stateful_sessions:
-      enabled: false
-      backend: memory
-      session_header: X-Router-Session
-      ttl_seconds: 3600
-      max_entries: 10000
-      # For multi-replica deployments, set backend: redis and configure Redis
-      # with environment-variable credential references.
-      # redis:
-      #   address: redis.example.internal:6379
-      #   namespace: smart-router-prod
-      #   db: 0
-      #   password_env: ROUTER_BRIDGE_REDIS_PASSWORD
-      #   tls:
-      #     enabled: true
-      #     server_name: redis.example.internal
-      #   connect_timeout_ms: 500
-      #   read_timeout_ms: 500
-      #   write_timeout_ms: 500
 ```
 
 `chat_to_responses.enabled: true` allows OpenAI Chat Completions callers to consider an `openai-responses` target after normal request-shape filtering. The default bridge is stateless: it translates the full Chat request into one Responses request.
 
-Chat-to-Responses requests always set `store:false` and never send `previous_response_id`: Chat callers already supply full history. Legacy `stateful_sessions` settings remain accepted for configuration compatibility, but cannot enable upstream continuation. Disable them in new deployments to avoid unnecessary session backend operations. Native Responses requests with `previous_response_id` exclude `force_store_false` targets; no eligible target returns `400 continuation_unsupported`.
+Chat-to-Responses requests always set `store:false` and never send `previous_response_id`: Chat callers already supply full history. The router ignores legacy `stateful_sessions` blocks and logs one deprecation warning at startup. Native Responses requests with `previous_response_id` exclude `force_store_false` targets; no eligible target returns `400 continuation_unsupported`.
 
 Enable only the shapes that passed direct upstream and router-level bridge smokes:
 
@@ -189,18 +170,8 @@ Enable only the shapes that passed direct upstream and router-level bridge smoke
 | `images` | Chat image content blocks can translate to Responses image input and passed direct plus router image smokes. |
 | `reasoning` | Chat reasoning controls can translate to Responses reasoning controls for this target. |
 | `streaming` | Reserved for a future streaming bridge. Current bridge streaming is skipped before upstream even if this field is set. |
-| `stateful_sessions.enabled` | Legacy session bookkeeping only; does not enable upstream continuation. Keep disabled. |
-| `stateful_sessions.backend` | `memory` for local, single-process, or sticky-routed deployments; `redis` for explicitly configured shared state. |
-| `stateful_sessions.session_header` | Caller-supplied HTTP header used as the opaque session key. Raw values are not persisted. |
-| `stateful_sessions.ttl_seconds` | Session expiry. Memory expires entries during lookup/prune; Redis writes the TTL into the backend. |
-| `stateful_sessions.max_entries` | Maximum memory entries before oldest entries are pruned. Redis deployments should use TTL plus Redis eviction policy and capacity limits. |
-| `stateful_sessions.redis.address` | Redis host and port. Do not include credentials. |
-| `stateful_sessions.redis.namespace` | Safe deployment namespace used in Redis keys. Raw caller session headers are still hashed before key creation. |
-| `stateful_sessions.redis.username_env` / `password_env` | Environment-variable references for Redis credentials. Inline Redis usernames or passwords are rejected. |
-| `stateful_sessions.redis.tls` | TLS enablement and server name for Redis. Use TLS for cross-host or managed Redis deployments. Setting `insecure_skip_verify: true` accepts any certificate and lets an impersonator receive credentials and session data. Keep verification enabled, set `server_name` to the certificate DNS name, and install the issuing CA bundle in the router host or container trust store. |
-| `stateful_sessions.redis.*_timeout_ms` | Connect/read/write timeout caps so backend stalls do not block the proxy indefinitely. |
 
-Successful Chat-to-Responses bridge attempts write `request_translation_shapes.bridge_direction = chat_to_responses`; Responses-to-Chat attempts write `responses_to_chat`. Reasoning bridge attempts use safe scalar `translated_reasoning_control` values such as `reasoning` or `reasoning_effort`. Stateful-session backend activity emits bounded trace event names such as `bridge_session_lookup_hit`, `bridge_session_lookup_miss`, `bridge_session_set`, `bridge_session_delete`, `bridge_session_backend_error`; these events do not include raw prompts, raw session headers, provider keys, Redis credentials, token hashes, or raw upstream error bodies.
+Successful Chat-to-Responses bridge attempts write `request_translation_shapes.bridge_direction = chat_to_responses`; Responses-to-Chat attempts write `responses_to_chat`. Reasoning bridge attempts use safe scalar `translated_reasoning_control` values such as `reasoning` or `reasoning_effort`.
 
 The `responses_to_chat` block is the inverse opt-in bridge for Responses callers using validated Chat-only targets. Configure it separately from `chat_to_responses`; each direction has its own supported request shapes, validation evidence, and failure modes.
 

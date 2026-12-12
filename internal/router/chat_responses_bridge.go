@@ -70,7 +70,7 @@ func chatToResponsesBridgeFilterReason(target Target, req *IRRequest, callerDial
 	return ""
 }
 
-func encodeChatToResponsesBridge(model string, req *IRRequest, target Target, previousResponseID string) ([]byte, error) {
+func encodeChatToResponsesBridge(model string, req *IRRequest, target Target) ([]byte, error) {
 	if reason := chatToResponsesBridgeFilterReason(target, req, "openai-chat", "openai-responses"); reason != "" {
 		return nil, errors.New(reason)
 	}

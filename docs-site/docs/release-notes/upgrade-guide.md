@@ -13,6 +13,10 @@ Database-backed startup, configuration validation, import and migration status r
 
 After upgrading, rerun any retention job that failed on a missing request ID column for MCP tool audit events. The fix requires no schema migration.
 
+## Remove legacy bridge session configuration
+
+Remove `stateful_sessions` from provider models and routing targets. Older configurations load with one startup warning and an informational security doctor finding. After every replica has upgraded, retire any Redis credentials and infrastructure dedicated to this bridge. Chat callers continue to supply full history. Native Responses continuation uses the usage database. The control plane reads existing `stateful_sessions_*` columns for compatibility and omits them from new writes. The columns remain available until a future schema migration.
+
 ## Set caller quotas before upgrading
 
 Check the active configuration for every caller, including suspended and expired callers. Set a finite global, project, environment, or caller quota, or explicitly declare an unlimited policy. Use the installation's required limits. For example, `server.quota_defaults.month.tokens: 2000000` caps each inheriting caller at two million tokens per month. Stage and validate a copy of the configuration before activation. Retain the previous configuration for rollback.

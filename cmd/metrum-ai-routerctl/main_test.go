@@ -644,19 +644,10 @@ callers:
     allow: [default]
 models:
   default:
-    strategy: static
+    strategy: ${ROUTERCTL_TEST_SECRET}
     targets:
       - provider: mock
         model: mock-model
-        bridges:
-          chat_to_responses:
-            enabled: true
-            stateful_sessions:
-              enabled: true
-              backend: redis
-              redis:
-                address: 127.0.0.1:1
-                password_env: ${ROUTERCTL_TEST_SECRET}
 `
 
 // TestRouterctlNeverPrintsSecretValues feeds a config whose secret env vars,
@@ -704,7 +695,7 @@ func TestRouterctlNeverPrintsSecretValues(t *testing.T) {
 
 	stdout, stderr, err = run("config", "validate", "--config", configPath)
 	check("config validate", stdout, stderr)
-	if err == nil || !strings.Contains(stderr, "password_env") || !strings.Contains(stderr, "$ROUTERCTL_TEST_SECRET") {
+	if err == nil || !strings.Contains(stderr, "strategy") || !strings.Contains(stderr, "$ROUTERCTL_TEST_SECRET") {
 		t.Fatalf("config validate: %v stdout=%s stderr=%s", err, stdout, stderr)
 	}
 
