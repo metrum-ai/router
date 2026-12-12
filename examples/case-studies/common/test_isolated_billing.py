@@ -110,6 +110,8 @@ class IsolatedBillingTests(unittest.TestCase):
                 while time.monotonic() < deadline:
                     if process.poll() is not None: self.fail('router exited before readiness')
                     try:
+                        # This fixture requests its own HTTP server on the literal loopback address.
+                        # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
                         with urlopen(base+'/readyz', timeout=1) as response:
                             if response.status == 200: break
                     except (URLError, TimeoutError): pass
@@ -119,6 +121,8 @@ class IsolatedBillingTests(unittest.TestCase):
                 for group in ('frontier','routed','cheap-test'):
                     data = json.dumps({'model':group,'messages':[{'role':'user','content':'synthetic'}],'max_tokens':2}).encode()
                     req = Request(base+'/v1/chat/completions', data=data, headers={'Authorization':'Bearer '+token,'Content-Type':'application/json'})
+                    # This fixture requests its own HTTP server on the literal loopback address.
+                    # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
                     with urlopen(req, timeout=30) as response: self.assertEqual(response.status, 200)
                 self.assertEqual(seen, ['Bearer '+key for key in keys])
         finally:

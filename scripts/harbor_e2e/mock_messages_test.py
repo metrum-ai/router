@@ -20,6 +20,8 @@ def events_for(server, body: dict) -> list[dict]:
         headers={"Content-Type": "application/json"},
         method="POST",
     )
+    # This fixture requests its own HTTP server on the literal loopback address.
+    # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
     with urllib.request.urlopen(request, timeout=2) as response:
         payload = response.read().decode()
     return [json.loads(line[6:]) for line in payload.splitlines() if line.startswith("data: ")]
