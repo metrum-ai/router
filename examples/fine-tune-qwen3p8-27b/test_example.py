@@ -53,7 +53,7 @@ class DataTests(unittest.TestCase):
 
     def test_schema(self):
         data.validate(row('valid'))
-        with self.assertRaises(Exception):
+        with self.assertRaisesRegex(ValueError, "schema validation failed"):
             data.validate({'messages': [{'role': 'invalid'}]})
 
     def test_convert(self):

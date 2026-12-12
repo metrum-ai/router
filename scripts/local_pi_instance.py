@@ -921,7 +921,7 @@ def main() -> None:
         print("Preserved existing local config (use --force to regenerate).", file=sys.stderr)
         if args.run:
             start = out_dir / "start.sh"
-            os.execv(start, [str(start)])
+            os.execv(start, [str(start)])  # noqa: S606  # nosec B606 -- Explicit --run executes the selected instance launcher by absolute path.
         return
     if args.configure_pi:
         die("no existing config; run local-router-setup before configure-pi")
@@ -1050,7 +1050,7 @@ def main() -> None:
 
     if args.run:
         start = out_dir / "start.sh"
-        os.execv(start, [str(start)])
+        os.execv(start, [str(start)])  # noqa: S606  # nosec B606 -- Explicit --run executes the selected instance launcher by absolute path.
 
 
 if __name__ == "__main__":

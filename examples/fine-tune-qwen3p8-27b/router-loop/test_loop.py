@@ -3,6 +3,7 @@
 
 import json
 import unittest
+from jsonschema import ValidationError
 from unittest.mock import patch
 import collect
 import backend
@@ -70,7 +71,7 @@ class LoopTests(unittest.TestCase):
 
     def test_backend_does_not_execute_commands_and_validates_schema(self):
         tools = [{'function': {'name': 'refund', 'parameters': {'type': 'object', 'properties': {'amount': {'type': 'integer'}}, 'required': ['amount']}}}]
-        with self.assertRaises(Exception):
+        with self.assertRaises(ValidationError):
             collect.execute({'function': {'name': 'refund', 'arguments': '{"amount":"shell code"}'}}, tools, 0)
         with self.assertRaises(ValueError):
             collect.execute({'function': {'name': 'lookup', 'arguments': '{}'}},
