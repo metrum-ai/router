@@ -92,8 +92,7 @@ func TestPebbleDNS01IssuanceAndRenewal(t *testing.T) {
 	}
 	pebble := startProcessEnv(t, pebbleBin,
 		[]string{"-config", configPath, "-dnsserver", fmt.Sprintf("127.0.0.1:%d", dnsPort)},
-		// No authorization reuse: every order must solve a fresh DNS-01
-		// challenge, which is what makes the provider failure path observable.
+		// Ask Pebble to require a fresh DNS-01 challenge for each order.
 		append(os.Environ(), "PEBBLE_VA_NOSLEEP=1", "PEBBLE_WFE_NONCEREJECT=0", "PEBBLE_AUTHZREUSE=0"),
 	)
 
@@ -214,11 +213,18 @@ func TestPebbleDNS01IssuanceAndRenewal(t *testing.T) {
 	// and the previous certificate keeps being served.
 	provider.setFailCreate(true)
 	before := manager.record
-	// Past the renewal deadline but still inside the certificate lifetime, so a
-	// successful order could install but a failing provider must not.
-	now = manager.record.NotBefore.Add(time.Duration(float64(manager.record.NotAfter.Sub(manager.record.NotBefore)) * 0.85))
-	manager.tick(ctx)
-	if got := manager.metrics.value(metricRenewalFailures, mergeLabels(manager.metrics.baseLabels(), [2]string{"reason", "dns"})); got < 1 {
+	labels := mergeLabels(manager.metrics.baseLabels(), [2]string{"reason", "dns"})
+	// letsencrypt/pebble#584: even at zero reuse, Pebble can reuse a valid
+	// authorization and issue a certificate without calling the DNS provider.
+	for attempt := 0; attempt < 5; attempt++ {
+		before = manager.record
+		now = before.NotBefore.Add(time.Duration(float64(before.NotAfter.Sub(before.NotBefore)) * 0.85))
+		manager.tick(ctx)
+		if manager.metrics.value(metricRenewalFailures, labels) > 0 || manager.record == before {
+			break
+		}
+	}
+	if got := manager.metrics.value(metricRenewalFailures, labels); got < 1 {
 		t.Fatalf("renewal failures for reason dns = %v, want at least 1 (last error %q)", got, manager.Status()[0].LastError)
 	}
 	if manager.record != before {
