@@ -66,7 +66,7 @@ def main():
     if not torch.version.hip or not torch.cuda.is_available():
         raise ValueError('actual ROCm GPU required')
     set_seed(355)
-    tokenizer = AutoTokenizer.from_pretrained(w/'base', local_files_only=True)
+    tokenizer = AutoTokenizer.from_pretrained(w/'base', local_files_only=True)  # nosec B615  # This loads the staged model directory with local_files_only enabled.
     if tokenizer.pad_token_id is None:
         tokenizer.pad_token = tokenizer.eos_token
     data = {}
@@ -92,7 +92,7 @@ def main():
         if len(short) < 2:
             raise ValueError('need two exported training rows <=512 tokens for smoke')
         data['train'] = Dataset.from_list(short[:2])
-    model = AutoModelForImageTextToText.from_pretrained(w/'base', local_files_only=True,
+    model = AutoModelForImageTextToText.from_pretrained(w/'base', local_files_only=True,  # nosec B615  # This loads the staged model directory with local_files_only enabled.
         torch_dtype=torch.bfloat16, attn_implementation='sdpa')
     model.config.use_cache = False
     model = get_peft_model(model, LoraConfig(r=8, lora_alpha=16, lora_dropout=0,

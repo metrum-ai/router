@@ -37,7 +37,7 @@ def main():
     contract = importlib.util.module_from_spec(spec);spec.loader.exec_module(contract)
     from datasets import load_from_disk
     from transformers import AutoTokenizer
-    tokenizer = AutoTokenizer.from_pretrained(str(a.workspace/'base'),local_files_only=True,trust_remote_code=False)
+    tokenizer = AutoTokenizer.from_pretrained(str(a.workspace/'base'),local_files_only=True,trust_remote_code=False)  # nosec B615  # This loads the staged model directory with local_files_only enabled.
     if hashlib.sha256(tokenizer.chat_template.encode()).hexdigest()!=registration['chat_template']['sha256']:
         p.error('loaded template differs from pinned base')
     expected, native = Counter(),0
