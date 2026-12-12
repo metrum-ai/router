@@ -203,7 +203,7 @@ def client_listen(listen: str) -> str:
     host, sep, port = listen.rpartition(":")
     if not sep:
         return listen
-    if host in ("0.0.0.0", "::", "[::]"):
+    if host in ("0.0.0.0", "::", "[::]"):  # noqa: S104  # nosec B104 -- Wildcard listener hosts are converted to loopback for client requests.
         return f"127.0.0.1:{port}"
     return listen
 

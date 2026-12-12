@@ -74,7 +74,7 @@ def prepare(pool, out):
             buckets[kind].append(task)
         except Exception: rejected[kind]+=1
     print(json.dumps({'eligible_before_selection':{k:len(v) for k,v in buckets.items()},'rejected_before_selection':rejected}),flush=True)
-    rng=random.Random(355)
+    rng=random.Random(355)  # noqa: S311  # nosec B311 -- Seeded sampling makes benchmark cases reproducible.
     for rows in buckets.values(): rows.sort(key=lambda r:r['source_user_sha256']);rng.shuffle(rows)
     selected={};offsets={k:0 for k in buckets};letters={a:[r for r in buckets['computed_letter'] if r['expected_final']==a] for a in 'ABCDEFGHIJ'};letter_offsets={a:0 for a in letters}
     for split,counts in MATRIX.items():

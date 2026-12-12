@@ -12,6 +12,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -194,16 +195,13 @@ func download(ctx context.Context, client *http.Client, url string, limit int64)
 	written, copyErr := io.Copy(file, io.LimitReader(response.Body, limit+1))
 	closeErr := file.Close()
 	if copyErr != nil {
-		os.Remove(name)
-		return "", copyErr
+		return "", errors.Join(copyErr, os.Remove(name))
 	}
 	if closeErr != nil {
-		os.Remove(name)
-		return "", closeErr
+		return "", errors.Join(closeErr, os.Remove(name))
 	}
 	if written > limit {
-		os.Remove(name)
-		return "", fmt.Errorf("release asset exceeds size limit")
+		return "", errors.Join(errors.New("release asset exceeds size limit"), os.Remove(name))
 	}
 	return name, nil
 }
