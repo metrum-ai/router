@@ -126,6 +126,8 @@ artifact reports task attempts, passes, Wilson 95% intervals, paired outcomes,
 missing/under-sampled cells, violations and cost totals. It is evidence only,
 not a certification claim.
 
+Each live Harbor cell reports the HTTP status counts of provider attempts completed during the trial and the number of responses reporting positive token usage. A relay transport failure before a response uses status 599. These counts help diagnose zero rewards alongside the verifier result and router usage rows.
+
 Harbor's per-cell `charged_usd` values come from the Router usage rows created
 during that cell's single live trial. The first main-branch nightly run is the
 first source of measured live costs; before that, no Harbor cell cost is

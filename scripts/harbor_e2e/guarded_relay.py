@@ -18,6 +18,25 @@ class Budget:
    if self.calls>=self.max_calls or self.reserved+amount>self.max_reserve:return False
    self.calls+=1;self.reserved+=amount;return True
 
+def provider_outcomes(path, offset):
+    """Summarize completed attempts since the cell began, without exporting provider data."""
+    statuses = {}
+    with_usage = 0
+    if path.exists():
+        with path.open('rb') as records:
+            records.seek(offset)
+            for line in records:
+                row = json.loads(line)
+                status = row.get('status')
+                label = str(status) if type(status) is int and 100 <= status <= 599 else 'unknown'
+                statuses[label] = statuses.get(label, 0) + 1
+                usage = row.get('usage') or {}
+                token_fields = ('input_tokens', 'output_tokens', 'prompt_tokens', 'completion_tokens')
+                if any(type(usage.get(key)) is int and usage[key] > 0 for key in token_fields):
+                    with_usage += 1
+    return {'status_counts': statuses, 'responses_with_token_usage': with_usage}
+
+
 class Relay(http.server.BaseHTTPRequestHandler):
  protocol_version='HTTP/1.0'
  def log_message(self,*args):pass
