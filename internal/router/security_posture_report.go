@@ -164,12 +164,11 @@ func (s *Service) handleAdminSecurityPostureReport(w http.ResponseWriter, r *htt
 			}
 		}
 		if report != nil {
-			// Ignore a submitted quota conclusion; this check comes from live
-			// keys authorized for this reader, even after a config refresh.
+			// Derive quota and Redis TLS findings from the current configuration.
 			kept := report.Findings[:0]
 			report.Outcome = "pass"
 			for _, finding := range report.Findings {
-				if finding.Check != "explicitly-unlimited-callers" {
+				if finding.Check != "explicitly-unlimited-callers" && finding.Check != RedisTLSPostureCheck {
 					kept = append(kept, finding)
 					if finding.Status == "fail" || (finding.Status == "warn" && report.Outcome == "pass") {
 						report.Outcome = finding.Status
@@ -178,11 +177,17 @@ func (s *Service) handleAdminSecurityPostureReport(w http.ResponseWriter, r *htt
 			}
 			report.Findings = kept
 		}
-		if len(visible) > 0 {
+		redisWarning := cfg.RedisTLSVerificationDisabled()
+		if len(visible) > 0 || redisWarning {
 			if report == nil {
 				report = &SecurityPostureReport{Schema: securityPostureReportSchema, GeneratedAt: time.Now().UTC().Format(time.RFC3339)}
 			}
-			report.Findings = append(report.Findings, SecurityPostureReportCheck{Check: "explicitly-unlimited-callers", Status: "warn", Severity: "medium"})
+			if len(visible) > 0 {
+				report.Findings = append(report.Findings, SecurityPostureReportCheck{Check: "explicitly-unlimited-callers", Status: "warn", Severity: "medium"})
+			}
+			if redisWarning {
+				report.Findings = append(report.Findings, SecurityPostureReportCheck{Check: RedisTLSPostureCheck, Status: "warn", Severity: "medium"})
+			}
 			if report.Outcome != "fail" {
 				report.Outcome = "warn"
 			}

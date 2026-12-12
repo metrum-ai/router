@@ -80,7 +80,7 @@ func newRedisBridgeSessionStore(ctx context.Context, cfg BridgeStatefulSessionsR
 	if cfg.TLS.Enabled {
 		options.TLSConfig = &tls.Config{
 			ServerName:         strings.TrimSpace(cfg.TLS.ServerName),
-			InsecureSkipVerify: cfg.TLS.InsecureSkipVerify,
+			InsecureSkipVerify: cfg.TLS.InsecureSkipVerify, // #nosec G402 -- operator opt-in; warned at startup and in posture report
 			MinVersion:         tls.VersionTLS12,
 		}
 	}

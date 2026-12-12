@@ -8,12 +8,15 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"sort"
 	"strings"
 	"sync"
 	"time"
 )
+
+const RedisTLSPostureCheck = "redis-tls-verification-disabled"
 
 const defaultBridgeStatefulSessionHeader = "X-Router-Session"
 const defaultBridgeStatefulSessionBackend = "memory"
@@ -60,6 +63,24 @@ func newBridgeSessionStore() *bridgeSessionStore {
 	}
 }
 
+// RedisTLSVerificationDisabled reports whether an active bridge session backend
+// accepts unverified Redis certificates, including inherited catalog settings.
+func (cfg *Config) RedisTLSVerificationDisabled() bool {
+	for groupName, group := range cfg.Models {
+		for _, target := range group.Targets {
+			resolved, err := cfg.resolveTarget(groupName, target)
+			if err != nil {
+				continue
+			}
+			session := bridgeStatefulSessionConfig(resolved)
+			if session.Enabled && bridgeStatefulSessionBackendName(session) == "redis" && session.Redis.TLS.Enabled && session.Redis.TLS.InsecureSkipVerify {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func newBridgeSessionBackends(ctx context.Context, cfg *Config) (*bridgeSessionBackends, error) {
 	backends := &bridgeSessionBackends{
 		memory: newBridgeSessionStore(),
@@ -67,6 +88,9 @@ func newBridgeSessionBackends(ctx context.Context, cfg *Config) (*bridgeSessionB
 	}
 	if cfg == nil {
 		return backends, nil
+	}
+	if cfg.RedisTLSVerificationDisabled() {
+		slog.Warn("Redis TLS certificate verification is disabled", "config_key", "bridges.chat_to_responses.stateful_sessions.redis.tls.insecure_skip_verify")
 	}
 	for groupName, group := range cfg.Models {
 		for _, target := range group.Targets {

@@ -137,3 +137,40 @@ func TestUnlimitedQuotaPostureIsLiveScopedAndMetadataOnly(t *testing.T) {
 		t.Fatalf("stale quota posture after changing limits: %d", got)
 	}
 }
+
+func TestRedisTLSPostureUsesCurrentConfig(t *testing.T) {
+	store, err := OpenUsageStore(freshSQLiteUsageDBConfigForTest(filepath.Join(t.TempDir(), "usage.sqlite")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	session := BridgeStatefulSessionsConfig{Enabled: true, Backend: "redis"}
+	session.Redis.TLS = BridgeStatefulSessionsRedisTLSConfig{Enabled: true, InsecureSkipVerify: true}
+	target := Target{Provider: "p", Model: "m", Bridges: BridgeSupport{ChatToResponses: DialectBridgeSupport{StatefulSessions: session}}}
+	cfg := &Config{Provider: map[string]ProviderConfig{"p": {}}, Models: map[string]ModelGroup{"group": {Targets: []Target{target}}}}
+	s := &Service{cfg: cfg, usage: store}
+	read := func() *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		s.handleAdminSecurityPostureReport(w, httptest.NewRequest(http.MethodGet, "/", nil), adminAuthSubject{}, true)
+		return w
+	}
+	w := read()
+	if w.Code != http.StatusOK {
+		t.Fatalf("live report returned %d", w.Code)
+	}
+	var report SecurityPostureReport
+	if err := json.Unmarshal(w.Body.Bytes(), &report); err != nil {
+		t.Fatal(err)
+	}
+	if report.Outcome != "warn" || len(report.Findings) != 1 || report.Findings[0] != (SecurityPostureReportCheck{Check: RedisTLSPostureCheck, Severity: "medium", Status: "warn"}) {
+		t.Fatalf("unexpected live report: %+v", report)
+	}
+	if err := store.saveSecurityPostureReport(report); err != nil {
+		t.Fatal(err)
+	}
+	cfg.Models = nil
+	w = read()
+	if w.Code != http.StatusOK || strings.Contains(w.Body.String(), RedisTLSPostureCheck) {
+		t.Fatalf("stale Redis warning in stored report: %s", w.Body.String())
+	}
+}

@@ -5,9 +5,11 @@ package router
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"os"
@@ -483,4 +485,35 @@ func readRESPCommand(r *bufio.Reader) ([]string, error) {
 		args = append(args, string(buf[:size]))
 	}
 	return args, nil
+}
+
+func TestRedisTLSStartupWarning(t *testing.T) {
+	for _, skip := range []bool{false, true} {
+		var logs bytes.Buffer
+		previous := slog.Default()
+		slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, nil)))
+		func() {
+			defer slog.SetDefault(previous)
+			session := BridgeStatefulSessionsConfig{Enabled: true, Backend: "redis"}
+			// Fail before dialing. The warning should already have been emitted.
+			session.Redis.PasswordEnv = "ROUTER_MISSING_REDIS_PASSWORD_FOR_WARNING_TEST"
+			session.Redis.TLS = BridgeStatefulSessionsRedisTLSConfig{Enabled: true, InsecureSkipVerify: skip}
+			model := ProviderModel{Model: "model", Bridges: BridgeSupport{ChatToResponses: DialectBridgeSupport{StatefulSessions: session}}}
+			target := Target{Provider: "provider", ModelRef: "ref"}
+			cfg := &Config{Provider: map[string]ProviderConfig{"provider": {Models: map[string]ProviderModel{"ref": model}}}, Models: map[string]ModelGroup{"group": {Targets: []Target{target, target}}}}
+			if _, err := newBridgeSessionBackends(context.Background(), cfg); err == nil {
+				t.Fatal("expected missing password error")
+			}
+		}()
+		want := 0
+		if skip {
+			want = 1
+		}
+		if got := strings.Count(logs.String(), `"level":"WARN"`); got != want {
+			t.Fatalf("skip=%t: got %d warnings, want %d", skip, got, want)
+		}
+		if skip && !strings.Contains(logs.String(), "redis.tls.insecure_skip_verify") {
+			t.Fatal("warning omitted config key")
+		}
+	}
 }
