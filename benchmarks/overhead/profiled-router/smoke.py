@@ -64,6 +64,8 @@ callers:
                     if process.poll() is not None:
                         raise RuntimeError('profiled router exited before ready')
                     try:
+                        # This fixture requests its own HTTP server on the literal loopback address.
+                        # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
                         if urlopen(f'http://127.0.0.1:{port}/readyz', timeout=1).status == 200:
                             break
                     except OSError:

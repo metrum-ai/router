@@ -103,7 +103,7 @@ def split(rows, train_size=20000, val_size=500, test_size=300, seed=326):
         except (ValueError, KeyError, TypeError):
             rejected += 1
     rows = [unique[k] for k in sorted(unique)]
-    rng = random.Random(seed)
+    rng = random.Random(seed)  # noqa: S311  # nosec B311 -- Seeded sampling makes benchmark cases reproducible.
     # Stratify before any model outcome is observed: two thirds tool targets.
     # A random split of a broken parser's output previously had zero tool tests.
     buckets = {True: [], False: []}

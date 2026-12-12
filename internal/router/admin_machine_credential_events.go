@@ -18,7 +18,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"strings"
 	"time"
 )
 
@@ -168,12 +167,6 @@ func machineReasonForError(err error) adminMachineReasonCode {
 		return machineReasonInvalid
 	}
 	return machineReasonInvalid
-}
-
-// redactMachineEventField is the single owned redaction entry point; #869's
-// redactor is authoritative once merged.
-func redactMachineEventField(raw string) string {
-	return adminRedactThenTrim(strings.TrimSpace(raw), 1024)
 }
 
 // adminMachineEventRecordingAuthenticator acknowledges every successful

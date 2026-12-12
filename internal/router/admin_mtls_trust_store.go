@@ -132,7 +132,7 @@ func buildAdminMTLSTrustPublication(cfg AdminMTLSTrustConfig) (*adminMTLSTrustPu
 			if totalFiles > maxAdminCACertificates {
 				return invalid()
 			}
-			file, err := os.Open(path)
+			file, err := os.Open(path) // #nosec G304 -- The configured trust publication identifies its local certificate files.
 			if err != nil {
 				return nil, errors.New("admin client CA file unavailable")
 			}

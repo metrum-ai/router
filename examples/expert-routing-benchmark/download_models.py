@@ -29,7 +29,7 @@ TINY = {'tiny': ('hf-internal-testing/tiny-random-gpt2', '71034c5d8bde858ff82429
 def download_one(hf, repo, revision, destination, cache):
     """Use the host's pinned hf CLI; do not inherit credentials or use Docker."""
     env = {key: os.environ[key] for key in ('PATH', 'HOME', 'SSL_CERT_FILE') if key in os.environ}
-    env.update(HF_HOME=str(cache), HF_HUB_DISABLE_IMPLICIT_TOKEN='1', HF_HUB_DISABLE_TELEMETRY='1')
+    env.update(HF_HOME=str(cache), HF_HUB_DISABLE_IMPLICIT_TOKEN='1', HF_HUB_DISABLE_TELEMETRY='1')  # noqa: S106  # nosec B106  # Boolean switch disabling implicit credential use.
     includes = [item for pattern in ALLOW for item in ('--include', pattern)]
     subprocess.run([str(hf), 'download', repo, '--revision', revision, '--local-dir', str(destination),
                     *includes], env=env, check=True)

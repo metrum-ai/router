@@ -1316,7 +1316,6 @@ func TestValidateCallerTokenHashFormat(t *testing.T) {
 	salt, key := parts[2], parts[3]
 	shortSalt := callerTokenB64.EncodeToString([]byte("short"))
 	shortKey := callerTokenB64.EncodeToString(make([]byte, 32))
-	const legacy = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 	for _, tt := range []struct {
 		name    string
 		callers []CallerConfig

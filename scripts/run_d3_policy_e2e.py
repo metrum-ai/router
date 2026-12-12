@@ -225,7 +225,8 @@ def privacy_ok(db: Path, forbidden: list[str], logs: list[Path]) -> bool:
     for table in DECISION_TABLES + ("request_usage", "request_attempts"):
         if not rows(db, f'PRAGMA table_info("{table}")'):
             return False
-        for row in rows(db, f'SELECT * FROM "{table}"'):
+        # Table names come from the fixed decision-table inventory in this smoke.
+        for row in rows(db, f'SELECT * FROM "{table}"'):  # noqa: S608  # nosec B608
             for value in row.values():
                 if isinstance(value, str) and any(s in value for s in forbidden):
                     return False
@@ -246,7 +247,7 @@ def execute(args: argparse.Namespace, checks: list[dict[str, Any]]) -> dict[str,
                                     cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=600)
             if result.returncode:
                 raise HarnessError("router_build_failed")
-        token_id = "rtr_metrum_d3_e2e_test"
+        token_id = "rtr_metrum_d3_e2e_test"  # noqa: S105  # nosec B105  # Public caller lookup ID; authentication uses the separate token verifier.
         token = token_id + "_" + secrets.token_urlsafe(32)
         d3_key, provider_key = (secrets.token_urlsafe(32) for _ in range(2))
         salt = secrets.token_bytes(32)

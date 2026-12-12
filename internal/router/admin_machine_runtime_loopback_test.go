@@ -4,18 +4,15 @@
 package router
 
 import (
-	"encoding/base64"
 	"encoding/json"
-	"math/big"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 	"time"
+
+	jose "github.com/go-jose/go-jose/v4"
 )
 
-func b64(v *big.Int) string {
-	return base64.RawURLEncoding.EncodeToString(v.FillBytes(make([]byte, 32)))
-}
 func nowUnix() int64 { return time.Now().Unix() }
 
 // A permitted loopback-HTTP admin.external_url must not break an issuer that
@@ -29,7 +26,7 @@ func TestRuntimeMachineFactoryLoopbackHTTPExternalURLWithoutDPoP(t *testing.T) {
 		case "/.well-known/openid-configuration":
 			_ = json.NewEncoder(w).Encode(map[string]any{"issuer": issuer, "jwks_uri": issuer + "/keys"})
 		case "/keys":
-			_ = json.NewEncoder(w).Encode(map[string]any{"keys": []any{map[string]any{"kty": "EC", "crv": "P-256", "kid": "known", "alg": "ES256", "use": "sig", "x": b64(signing.PublicKey.X), "y": b64(signing.PublicKey.Y)}}})
+			_ = json.NewEncoder(w).Encode(jose.JSONWebKeySet{Keys: []jose.JSONWebKey{{Key: &signing.PublicKey, KeyID: "known", Algorithm: "ES256", Use: "sig"}}})
 		default:
 			http.NotFound(w, r)
 		}

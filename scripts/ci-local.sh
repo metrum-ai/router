@@ -28,6 +28,8 @@ scratch=$(mktemp -d)
 logs=$(mktemp -d "$out/$sha.$mode.logs.XXXXXX")
 report="$out/$sha.txt"
 if [[ $mode == fast ]]; then report="$out/$sha.fast.txt"; fi
+# The EXIT trap invokes cleanup.
+# shellcheck disable=SC2329
 cleanup() {
   cd "$root"
   git worktree remove --force "$scratch/tree" >/dev/null 2>&1 || true
@@ -62,16 +64,24 @@ job() {
   else record FAIL "$name"; failed=1; fi
 }
 # A command group passed to job must explicitly propagate intermediate failures.
+# The job wrapper invokes this function by name.
+# shellcheck disable=SC2329
 format() { local files; files=$(gofmt -l .) && [[ -z $files ]] || { echo "$files"; return 1; }; }
+# The job wrapper invokes this function by name.
+# shellcheck disable=SC2329
 admin_typecheck() {
   npm ci --prefix "$web" --no-audit --no-fund &&
     npx --prefix "$web" tsc --noEmit -p "$web"
 }
+# The job wrapper invokes this function by name.
+# shellcheck disable=SC2329
 replay() {
   npx --prefix "$web" playwright install --only-shell chromium &&
     node --test tests/assistant/browser/*.test.mjs &&
     python3 -m unittest discover -s tests/assistant
 }
+# The job wrapper invokes this function by name.
+# shellcheck disable=SC2329
 offline() {
   # Match the complete ft-example workflow job deadline, including npm installs.
   timeout --kill-after=10s 20m bash -eu -o pipefail -s <<'OFFLINE'
@@ -81,6 +91,8 @@ ROUTER_TEST_BINARY="$RUNNER_TEMP/ft-example-router" uv run --with bcrypt --with 
 uv run --with pyyaml --with jsonschema==4.26.0 python examples/fine-tune-qwen3p8-27b/eval/router_e2e.py --router-bin "$RUNNER_TEMP/ft-example-router"
 OFFLINE
 }
+# The job wrapper invokes this function by name.
+# shellcheck disable=SC2329
 docs_site() {
   cd docs-site && npm ci --no-audit --no-fund &&
     DOCS_ROUTER_VERSION=ci DOCS_ROUTER_BUILD_DATE=1970-01-01T00:00:00Z npm run build

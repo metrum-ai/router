@@ -20,7 +20,7 @@ fi
 
 PROJECT="${PROJECT:-harbor-algotune-pca}"
 REPORT_DIR="${REPORT_DIR:-$EXAMPLE_DIR/reports/$CASE_ID}"
-REPORT_BIN="${ROUTER_USAGE_REPORT_BIN:-$ROOT/router-usage-report}"
+report_path="${ROUTER_USAGE_REPORT_BIN:-$ROOT/router-usage-report}"
 DRIVER="${ROUTER_USAGE_DB_DRIVER:-sqlite}"
 DB_PATH="${ROUTER_USAGE_DB_PATH:-usage.sqlite}"
 DSN="${ROUTER_USAGE_DB_DSN:-}"
@@ -30,15 +30,15 @@ SINCE="${SINCE:-24h}"
 case_environment="$(printf '%s' "$CASE_ID" | tr '[:upper:]' '[:lower:]')"
 ENVIRONMENT="${CALLER_ENVIRONMENT:-$case_environment}"
 
-if [[ ! -x "$REPORT_BIN" ]]; then
+if [[ ! -x "$report_path" ]]; then
   if command -v go >/dev/null 2>&1; then
     REPORT_BIN=(go run "$ROOT/cmd/metrum-ai-router-usage-report")
   else
-    echo "router-usage-report not found at $REPORT_BIN and go is not available" >&2
+    echo "router-usage-report not found at $report_path and go is not available" >&2
     exit 2
   fi
 else
-  REPORT_BIN=("$REPORT_BIN")
+  REPORT_BIN=("$report_path")
 fi
 
 mkdir -p "$REPORT_DIR"

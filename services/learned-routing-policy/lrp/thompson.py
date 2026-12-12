@@ -188,7 +188,7 @@ def compare_exploration_strategies(
             targets,
             predictions,
             explore_cfg,
-            random.Random(seed + i),
+            random.Random(seed + i),  # noqa: S311  # nosec B311 -- Paired policy comparisons use the same simulation seed.
             estimates=estimates,
             exploration_allowed=True,
             strategy="epsilon_greedy",
@@ -197,7 +197,7 @@ def compare_exploration_strategies(
             targets,
             predictions,
             explore_cfg,
-            random.Random(seed + i),
+            random.Random(seed + i),  # noqa: S311  # nosec B311 -- Paired policy comparisons use the same simulation seed.
             estimates=estimates,
             exploration_allowed=True,
             strategy="thompson",

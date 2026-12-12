@@ -26,7 +26,7 @@ func callerTokenMetadataMigrationDefinition() MigrationDefinition {
 }
 
 func applyCallerTokenMetadataMigration(tx *gorm.DB) error {
-	for name, ddl := range map[string]string{
+	for name, ddl := range map[string]string{ // #nosec G101 -- These constants identify database tables or columns.
 		"token_format_version": "INTEGER NOT NULL DEFAULT 0",
 		"token_entropy_bits":   "INTEGER NOT NULL DEFAULT 0",
 		"revoked_token_hash":   "TEXT NOT NULL DEFAULT ''",

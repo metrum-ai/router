@@ -16,8 +16,9 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"gorm.io/gorm"
 	"time"
+
+	"gorm.io/gorm"
 )
 
 // ---------------------------------------------------------------------------
@@ -29,8 +30,6 @@ import (
 type fakeAuthenticator struct {
 	principal Principal
 	err       error
-	// failForSubject makes that subject fail with errInvalid for throttle tests.
-	throttleOnErr bool
 }
 
 func (f *fakeAuthenticator) Authenticate(_ context.Context, r *http.Request) (Principal, error) {
@@ -108,7 +107,6 @@ func (e testAdminProblemError) AdminProblemCode() (int, string) { return e.statu
 
 var (
 	errTestAdminForbidden = testAdminProblemError{status: http.StatusForbidden, code: "admin-forbidden"}
-	errTestPrivEscalation = testAdminProblemError{status: http.StatusForbidden, code: "privilege-escalation"}
 	errTestPolicyStale    = testAdminProblemError{status: http.StatusServiceUnavailable, code: "policy-stale"}
 )
 
@@ -285,10 +283,6 @@ func addReportPlaceholderHandlers(registry *AdminV1Registry, handlers map[string
 	}
 	return out
 }
-
-var adminTestBackgroundContext = context.Background()
-
-func rContext() context.Context { return adminTestBackgroundContext }
 
 func (h *adminV1Harness) do(t *testing.T, method, target string, body any, headers map[string]string) *httptest.ResponseRecorder {
 	t.Helper()
@@ -907,8 +901,8 @@ func TestAdminV1RateLimitAtHTTP(t *testing.T) {
 // not invent a status.
 func TestAdminV1HandlerPassesThroughHandlerStatus(t *testing.T) {
 	harness := newAdminV1Harness(t)
-	recorder := harness.do(t, http.MethodGet, "/admin/v1/config/status", nil, nil)
-	recorder = harness.do(t, http.MethodGet, "/admin/v1/config/groups/g1", nil, nil)
+	harness.do(t, http.MethodGet, "/admin/v1/config/status", nil, nil)
+	recorder := harness.do(t, http.MethodGet, "/admin/v1/config/groups/g1", nil, nil)
 	// File mode with a nil live config returns the handler's own conflict.
 	if recorder.Code != http.StatusConflict {
 		t.Fatalf("status = %d, want the handler's 409 (%s)", recorder.Code, recorder.Body.String())
@@ -1559,26 +1553,6 @@ func countingServingAuthorizer(t *testing.T) *authorizer {
 	return &authorizer{enforcer: enforcer}
 }
 
-// fakeServingAuthorizer builds the casbin authorizer the real reports handler decides
-// through: an allowing policy when allow is true, an empty (denying) one otherwise.
-func fakeServingAuthorizer(t *testing.T, allow bool) *authorizer {
-	t.Helper()
-	enforcer, err := newAuthzEnforcer()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if allow {
-		for _, object := range []string{authzObjectAdminReports, authzObjectSecurityReports} {
-			for _, action := range []string{authzActionRead, authzActionExport, authzActionDrilldown} {
-				if _, err := enforcer.AddPolicy("adminkey:test", AdminGlobalDomain, object, action); err != nil {
-					t.Fatal(err)
-				}
-			}
-		}
-	}
-	return &authorizer{enforcer: enforcer}
-}
-
 // TestAdminV1SensitiveResponseNeverStored proves the mount never persists a
 // credential-bearing response: the idempotency row holds metadata only, and a retry
 // answers "in doubt" (the one-time secret is unavailable) instead of replaying the token.
@@ -1820,9 +1794,6 @@ func TestAdminV1HandlerSideAuthorizeMapsErrors(t *testing.T) {
 		t.Fatalf("code = %q", problem.Code)
 	}
 }
-
-// opExtraObject marks a handler-side permission that carries its own decision error.
-const opExtraObject = "admin:config"
 
 func ptrPrincipal(r *http.Request) *Principal {
 	if principal, ok := PrincipalFrom(r.Context()); ok {

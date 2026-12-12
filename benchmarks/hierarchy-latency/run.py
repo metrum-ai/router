@@ -363,7 +363,7 @@ models:
 users:
   - id: latency-owner
     name: Latency Owner
-    type: service_account
+    type: service_account  # Router user type enum.  # nosemgrep: generic.secrets.security.detected-google-gcm-service-account.detected-google-gcm-service-account
     status: active
 
 projects:
@@ -636,13 +636,13 @@ def run_lane(addr: str, token: str, model: str, requests: int, concurrency: int,
 # Per-hop usage rows
 
 
-def sqlite_rows(path: Path, sql: str) -> list[dict]:
+def sqlite_rows(path: Path, sql: str, params: list[str]) -> list[dict]:
     import sqlite3
 
     connection = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=10)
     connection.row_factory = sqlite3.Row
     try:
-        return [dict(row) for row in connection.execute(sql).fetchall()]
+        return [dict(row) for row in connection.execute(sql, params).fetchall()]
     finally:
         connection.close()
 
@@ -650,16 +650,18 @@ def sqlite_rows(path: Path, sql: str) -> list[dict]:
 def hop_usage(path: Path, caller_id: str, group: str | None = None, since: str | None = None) -> dict:
     if not path.exists():
         return {"available": False}
-    where = f"caller_id = '{caller_id}'"
-    if group:
-        where += f" AND resolved_group = '{group}'"
-    if since:
-        where += f" AND ts >= '{since}'"
-    rows = sqlite_rows(
-        path,
+    sql = (
         "SELECT status, stream, latency_ms, ttfb_ms, upstream_duration_ms, total_tokens, target_provider "
-        f"FROM request_usage WHERE {where}",
+        "FROM request_usage WHERE caller_id = ?"
     )
+    params = [caller_id]
+    if group:
+        sql += " AND resolved_group = ?"
+        params.append(group)
+    if since:
+        sql += " AND ts >= ?"
+        params.append(since)
+    rows = sqlite_rows(path, sql, params)
     ok = [row for row in rows if int(row["status"]) == 200]
     return {
         "available": True,
@@ -816,8 +818,8 @@ def main() -> int:
     stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
     work = ROOT / ".out" / "hierarchy-latency" / f"{stamp}-{args.name}"
     work.mkdir(parents=True, exist_ok=False)
-    commit = os.environ.get("HIER_ROUTER_COMMIT", "") or subprocess.run(
-        ["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True
+    commit = os.environ.get("HIER_ROUTER_COMMIT", "") or subprocess.run(  # nosec B603, B607  # The repository tool invokes git from the toolchain PATH with fixed arguments.
+        ["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True  # noqa: S607  # The repository tool invokes git from the toolchain PATH with fixed arguments.
     ).stdout.strip() or "unknown"
     child_env = dict(os.environ)
     for secret in ("OPENAI_API_KEY", "ANTHROPIC_API_KEY", "FIREWORKS_API_KEY"):

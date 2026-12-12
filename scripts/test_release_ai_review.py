@@ -16,6 +16,13 @@ from unittest.mock import call, patch
 import release_ai_review as review
 
 
+def fixture_git(root: Path, *args: str) -> None:
+    subprocess.run(  # noqa: S603  # nosec B603, B607  # The test toolchain runs Git with fixture arguments in a temporary repository.
+        ["git", "-C", str(root), *args],  # noqa: S607
+        check=True,
+    )
+
+
 def sse_response(events: list[tuple[str, dict[str, object]]]):
     class Response:
         def __init__(self):
@@ -103,17 +110,17 @@ class ReleaseAIReviewTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             subprocess.run(["git", "init", "-q", str(root)], check=True)
-            subprocess.run(["git", "-C", str(root), "config", "user.name", "Release Review Test"], check=True)
-            subprocess.run(["git", "-C", str(root), "config", "user.email", "release-review-test@example.invalid"], check=True)
+            fixture_git(root, "config", "user.name", "Release Review Test")
+            fixture_git(root, "config", "user.email", "release-review-test@example.invalid")
             for name in ("first.go", "second.go"):
                 (root / name).write_text("initial\n", encoding="utf-8")
-            subprocess.run(["git", "-C", str(root), "add", "first.go", "second.go"], check=True)
-            subprocess.run(["git", "-C", str(root), "commit", "-qm", "baseline"], check=True)
+            fixture_git(root, "add", "first.go", "second.go")
+            fixture_git(root, "commit", "-qm", "baseline")
             base = subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip()
             (root / "first.go").write_text("a" * 600_000 + "\n", encoding="utf-8")
             (root / "second.go").write_text("b" * 600_000 + "\n", encoding="utf-8")
-            subprocess.run(["git", "-C", str(root), "add", "first.go", "second.go"], check=True)
-            subprocess.run(["git", "-C", str(root), "commit", "-qm", "large release diff"], check=True)
+            fixture_git(root, "add", "first.go", "second.go")
+            fixture_git(root, "commit", "-qm", "large release diff")
             head = subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip()
             original_cwd = Path.cwd()
             try:
@@ -353,18 +360,18 @@ class ReleaseAIReviewTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             subprocess.run(["git", "init", "-q", str(root)], check=True)
-            subprocess.run(["git", "-C", str(root), "config", "user.name", "Review Test"], check=True)
-            subprocess.run(["git", "-C", str(root), "config", "user.email", "review@example.invalid"], check=True)
+            fixture_git(root, "config", "user.name", "Review Test")
+            fixture_git(root, "config", "user.email", "review@example.invalid")
             for name in ("one.go", "two.go"):
                 (root / name).write_text("base\n", encoding="utf-8")
-            subprocess.run(["git", "-C", str(root), "add", "one.go", "two.go"], check=True)
-            subprocess.run(["git", "-C", str(root), "commit", "-qm", "base"], check=True)
+            fixture_git(root, "add", "one.go", "two.go")
+            fixture_git(root, "commit", "-qm", "base")
             base = subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip()
-            subprocess.run(["git", "-C", str(root), "tag", "v4.8.0"], check=True)
+            fixture_git(root, "tag", "v4.8.0")
             (root / "one.go").write_text("first reviewed change\n", encoding="utf-8")
             (root / "two.go").write_text("second reviewed change\n", encoding="utf-8")
-            subprocess.run(["git", "-C", str(root), "add", "one.go", "two.go"], check=True)
-            subprocess.run(["git", "-C", str(root), "commit", "-qm", "initial reviewed head"], check=True)
+            fixture_git(root, "add", "one.go", "two.go")
+            fixture_git(root, "commit", "-qm", "initial reviewed head")
             prior_head = subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip()
             original_cwd = Path.cwd()
             try:
@@ -391,8 +398,8 @@ class ReleaseAIReviewTest(unittest.TestCase):
                 prior_path = root / "prior.json"
                 prior_path.write_text(json.dumps(prior), encoding="utf-8")
                 (root / "one.go").write_text("fixed changed file\n", encoding="utf-8")
-                subprocess.run(["git", "-C", str(root), "add", "one.go"], check=True)
-                subprocess.run(["git", "-C", str(root), "commit", "-qm", "fix one file"], check=True)
+                fixture_git(root, "add", "one.go")
+                fixture_git(root, "commit", "-qm", "fix one file")
                 target_head = subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip()
                 loaded = review.load_prior_artifact(prior_path, "v4.8.0", base, target_head)
                 current_coverage = review.git_file_coverage("v4.8.0", target_head)
@@ -1076,15 +1083,15 @@ class ReleaseAIReviewTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             subprocess.run(["git", "init", "-q", str(root)], check=True)
-            subprocess.run(["git", "-C", str(root), "config", "user.name", "Release Review Test"], check=True)
-            subprocess.run(["git", "-C", str(root), "config", "user.email", "release-review-test@example.invalid"], check=True)
+            fixture_git(root, "config", "user.name", "Release Review Test")
+            fixture_git(root, "config", "user.email", "release-review-test@example.invalid")
             (root / "base.txt").write_text("base\n", encoding="utf-8")
-            subprocess.run(["git", "-C", str(root), "add", "base.txt"], check=True)
-            subprocess.run(["git", "-C", str(root), "commit", "-qm", "base"], check=True)
+            fixture_git(root, "add", "base.txt")
+            fixture_git(root, "commit", "-qm", "base")
             base = subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip()
             (root / "src.go").write_text("change\n", encoding="utf-8")
-            subprocess.run(["git", "-C", str(root), "add", "src.go"], check=True)
-            subprocess.run(["git", "-C", str(root), "commit", "-qm", "reviewed source"], check=True)
+            fixture_git(root, "add", "src.go")
+            fixture_git(root, "commit", "-qm", "reviewed source")
             reviewed_head = subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip()
             original_cwd = Path.cwd()
             try:
@@ -1106,8 +1113,8 @@ class ReleaseAIReviewTest(unittest.TestCase):
                 directory.mkdir(parents=True)
                 artifact_path = directory / f"{key}.json"
                 artifact_path.write_text(json.dumps(artifact), encoding="utf-8")
-                subprocess.run(["git", "-C", str(root), "add", "docs/release-reviews"], check=True)
-                subprocess.run(["git", "-C", str(root), "commit", "-qm", "commit review artifact"], check=True)
+                fixture_git(root, "add", "docs/release-reviews")
+                fixture_git(root, "commit", "-qm", "commit review artifact")
                 release_head = subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip()
                 loaded, loaded_head = review.load_committed_artifact(Path("docs/release-reviews"), base, base_commit, release_head)
                 self.assertEqual(loaded, artifact)
@@ -1115,15 +1122,15 @@ class ReleaseAIReviewTest(unittest.TestCase):
 
                 unrelated_path = directory / "unrelated.json"
                 unrelated_path.write_text("{}\n", encoding="utf-8")
-                subprocess.run(["git", "-C", str(root), "add", "docs/release-reviews/unrelated.json"], check=True)
-                subprocess.run(["git", "-C", str(root), "commit", "-qm", "add unrelated artifact file"], check=True)
+                fixture_git(root, "add", "docs/release-reviews/unrelated.json")
+                fixture_git(root, "commit", "-qm", "add unrelated artifact file")
                 unrelated_head = subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip()
                 with self.assertRaisesRegex(ValueError, "exactly one valid committed review artifact"):
                     review.load_committed_artifact(Path("docs/release-reviews"), base, base_commit, unrelated_head)
 
                 unrelated_path.unlink()
-                subprocess.run(["git", "-C", str(root), "add", "-A", "docs/release-reviews"], check=True)
-                subprocess.run(["git", "-C", str(root), "commit", "-qm", "remove unrelated artifact file"], check=True)
+                fixture_git(root, "add", "-A", "docs/release-reviews")
+                fixture_git(root, "commit", "-qm", "remove unrelated artifact file")
                 artifact_data = json.loads(artifact_path.read_text(encoding="utf-8"))
                 incomplete = dict(artifact_data)
                 incomplete["file_coverage"] = []
@@ -1133,49 +1140,49 @@ class ReleaseAIReviewTest(unittest.TestCase):
                     unsigned, ensure_ascii=True, separators=(",", ":"), sort_keys=True,
                 ).encode("utf-8")).hexdigest()
                 artifact_path.write_text(json.dumps(incomplete), encoding="utf-8")
-                subprocess.run(["git", "-C", str(root), "add", "docs/release-reviews"], check=True)
-                subprocess.run(["git", "-C", str(root), "commit", "-qm", "incomplete review artifact"], check=True)
+                fixture_git(root, "add", "docs/release-reviews")
+                fixture_git(root, "commit", "-qm", "incomplete review artifact")
                 incomplete_head = subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip()
                 with self.assertRaisesRegex(ValueError, "coverage does not match"):
                     review.load_committed_artifact(Path("docs/release-reviews"), base, base_commit, incomplete_head)
 
                 artifact_path.write_text(json.dumps(artifact_data), encoding="utf-8")
-                subprocess.run(["git", "-C", str(root), "add", "docs/release-reviews"], check=True)
-                subprocess.run(["git", "-C", str(root), "commit", "-qm", "restore complete artifact"], check=True)
+                fixture_git(root, "add", "docs/release-reviews")
+                fixture_git(root, "commit", "-qm", "restore complete artifact")
                 duplicate_path = directory / "duplicate.json"
                 duplicate_path.write_text(json.dumps(artifact_data), encoding="utf-8")
-                subprocess.run(["git", "-C", str(root), "add", "docs/release-reviews"], check=True)
-                subprocess.run(["git", "-C", str(root), "commit", "-qm", "duplicate artifact"], check=True)
+                fixture_git(root, "add", "docs/release-reviews")
+                fixture_git(root, "commit", "-qm", "duplicate artifact")
                 duplicate_head = subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip()
                 with self.assertRaisesRegex(ValueError, "multiple matching"):
                     review.load_committed_artifact(Path("docs/release-reviews"), base, base_commit, duplicate_head)
 
                 duplicate_path.unlink()
-                subprocess.run(["git", "-C", str(root), "add", "-A", "docs/release-reviews"], check=True)
-                subprocess.run(["git", "-C", str(root), "commit", "-qm", "remove duplicate artifact"], check=True)
+                fixture_git(root, "add", "-A", "docs/release-reviews")
+                fixture_git(root, "commit", "-qm", "remove duplicate artifact")
                 wrong_name_path = directory / "wrong-key.json"
                 artifact_path.rename(wrong_name_path)
-                subprocess.run(["git", "-C", str(root), "add", "-A", "docs/release-reviews"], check=True)
-                subprocess.run(["git", "-C", str(root), "commit", "-qm", "wrong artifact filename"], check=True)
+                fixture_git(root, "add", "-A", "docs/release-reviews")
+                fixture_git(root, "commit", "-qm", "wrong artifact filename")
                 wrong_name_head = subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip()
                 with self.assertRaisesRegex(ValueError, "filename does not match"):
                     review.load_committed_artifact(Path("docs/release-reviews"), base, base_commit, wrong_name_head)
 
                 symlink_path = directory / "symlink.json"
                 symlink_path.symlink_to(wrong_name_path.name)
-                subprocess.run(["git", "-C", str(root), "add", "docs/release-reviews/symlink.json"], check=True)
-                subprocess.run(["git", "-C", str(root), "commit", "-qm", "symlink artifact"], check=True)
+                fixture_git(root, "add", "docs/release-reviews/symlink.json")
+                fixture_git(root, "commit", "-qm", "symlink artifact")
                 symlink_head = subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip()
                 with self.assertRaisesRegex(ValueError, "non-regular"):
                     review.load_committed_artifact(Path("docs/release-reviews"), base, base_commit, symlink_head)
 
                 symlink_path.unlink()
                 wrong_name_path.rename(artifact_path)
-                subprocess.run(["git", "-C", str(root), "add", "-A", "docs/release-reviews"], check=True)
-                subprocess.run(["git", "-C", str(root), "commit", "-qm", "restore artifact path"], check=True)
+                fixture_git(root, "add", "-A", "docs/release-reviews")
+                fixture_git(root, "commit", "-qm", "restore artifact path")
                 (root / "src.go").write_text("unreviewed change\n", encoding="utf-8")
-                subprocess.run(["git", "-C", str(root), "add", "src.go"], check=True)
-                subprocess.run(["git", "-C", str(root), "commit", "-qm", "code after artifact"], check=True)
+                fixture_git(root, "add", "src.go")
+                fixture_git(root, "commit", "-qm", "code after artifact")
                 later_release_head = subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip()
                 with self.assertRaisesRegex(ValueError, "exactly one valid committed review artifact"):
                     review.load_committed_artifact(Path("docs/release-reviews"), base, base_commit, later_release_head)

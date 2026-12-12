@@ -50,6 +50,8 @@ class RequestShapePolicyTest(unittest.TestCase):
             headers={"Content-Type": "application/json"},
             method="POST",
         )
+        # This fixture requests its own HTTP server on the literal loopback address.
+        # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
         with urlopen(request, timeout=2) as response:
             self.assertEqual(response.status, 200)
             self.assertEqual(response.read(), b'{"targetIndex": 0, "fallbackIndexes": [], "classLabel": "request-shape:image"}')
@@ -62,6 +64,8 @@ class RequestShapePolicyTest(unittest.TestCase):
         self.addCleanup(server.shutdown)
         request = Request(f"http://127.0.0.1:{server.server_port}/route", data=b"[]", method="POST")
         with self.assertRaises(HTTPError) as raised:
+            # This fixture requests its own HTTP server on the literal loopback address.
+            # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
             urlopen(request, timeout=2)
         self.assertEqual(raised.exception.code, 400)
 

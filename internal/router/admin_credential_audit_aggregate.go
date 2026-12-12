@@ -20,7 +20,7 @@ const (
 	adminCredentialAuditCounterMigrationID = 2026111629
 	adminCredentialAuditWindow             = 5 * time.Minute
 	adminCredentialAuditMaxPending         = 4096
-	adminCredentialAuditCounterTable       = "router_admin_credential_audit_counters"
+	adminCredentialAuditCounterTable       = "router_admin_credential_audit_counters" // #nosec G101 -- These constants identify database tables or columns.
 )
 
 var errAdminCredentialAuditCounterCapacity = errors.New("credential audit counter capacity reached")

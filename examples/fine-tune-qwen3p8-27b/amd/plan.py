@@ -22,7 +22,7 @@ def command(mode, image):
             '--device=/dev/kfd', '--device=/dev/dri', '--group-add=video',
             '--shm-size=32g', '-v', '/workspace/amd359:/data']
     args += ['-p', '127.0.0.1:18590:8000', '--entrypoint', 'python', image,
-             '-m', 'vllm.entrypoints.openai.api_server', '--host', '0.0.0.0',
+             '-m', 'vllm.entrypoints.openai.api_server', '--host', '0.0.0.0',  # noqa: S104  # nosec B104 -- Docker publishes this container port only on host loopback.
              '--port', '8000', '--model', '/data/base', '--served-model-name',
              'qwen-base', '--dtype', 'bfloat16', '--max-model-len', '8192',
              '--max-num-seqs', '128',

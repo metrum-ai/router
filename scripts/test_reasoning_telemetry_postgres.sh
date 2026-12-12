@@ -8,6 +8,8 @@ set -euo pipefail
 # credentials. The Go test refuses to run against a database without the same
 # explicit disposable-test guard.
 container_id=""
+# The EXIT trap invokes cleanup.
+# shellcheck disable=SC2329
 cleanup() {
   if [[ -n "$container_id" ]]; then
     docker rm -f "$container_id" >/dev/null 2>&1 || true

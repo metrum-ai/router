@@ -22,7 +22,7 @@ func LoadConfigRaw(path string) (*router.Config, error) {
 	if err != nil {
 		return nil, err
 	}
-	raw, err := os.ReadFile(path)
+	raw, err := os.ReadFile(path) // #nosec G304 -- The configuration command reads the local file selected for inspection or replacement.
 	if err != nil {
 		return nil, err
 	}
@@ -42,7 +42,7 @@ func loadConfigRaw(path string) (*router.Config, error) {
 	if strings.TrimSpace(path) == "" {
 		return nil, fmt.Errorf("config is required")
 	}
-	raw, err := os.ReadFile(path)
+	raw, err := os.ReadFile(path) // #nosec G304 -- The configuration command reads the local file selected for inspection or replacement.
 	if err != nil {
 		return nil, err
 	}
@@ -84,7 +84,7 @@ func WriteConfigAtomic(path string, cfg *router.Config) (backupPath string, err 
 		return "", err
 	}
 	if _, err := os.Stat(path); err == nil {
-		existing, readErr := os.ReadFile(path)
+		existing, readErr := os.ReadFile(path) // #nosec G304 -- The configuration command reads the local file selected for inspection or replacement.
 		if readErr != nil {
 			return "", readErr
 		}

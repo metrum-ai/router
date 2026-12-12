@@ -203,7 +203,7 @@ def client_listen(listen: str) -> str:
     host, sep, port = listen.rpartition(":")
     if not sep:
         return listen
-    if host in ("0.0.0.0", "::", "[::]"):
+    if host in ("0.0.0.0", "::", "[::]"):  # noqa: S104  # nosec B104 -- Wildcard listener hosts are converted to loopback for client requests.
         return f"127.0.0.1:{port}"
     return listen
 
@@ -538,7 +538,7 @@ def build_config(
             {
                 "id": OWNER_USER,
                 "name": "Local Developer",
-                "type": "service_account",
+                "type": "service_account",  # Router user type enum.  # nosemgrep: generic.secrets.security.detected-google-gcm-service-account.detected-google-gcm-service-account
                 "status": "active",
             }
         ],
@@ -694,6 +694,8 @@ def write_start_script(out_dir: Path, repo_root: Path) -> None:
         ),
         encoding="utf-8",
     )
+    # The executable launcher grants read, write and execute only to the instance owner.
+    # nosemgrep: python.lang.security.audit.insecure-file-permissions.insecure-file-permissions
     os.chmod(start, 0o700)
 
 
@@ -921,7 +923,7 @@ def main() -> None:
         print("Preserved existing local config (use --force to regenerate).", file=sys.stderr)
         if args.run:
             start = out_dir / "start.sh"
-            os.execv(start, [str(start)])
+            os.execv(start, [str(start)])  # noqa: S606  # nosec B606 -- Explicit --run executes the selected instance launcher by absolute path.
         return
     if args.configure_pi:
         die("no existing config; run local-router-setup before configure-pi")
@@ -1050,7 +1052,7 @@ def main() -> None:
 
     if args.run:
         start = out_dir / "start.sh"
-        os.execv(start, [str(start)])
+        os.execv(start, [str(start)])  # noqa: S606  # nosec B606 -- Explicit --run executes the selected instance launcher by absolute path.
 
 
 if __name__ == "__main__":

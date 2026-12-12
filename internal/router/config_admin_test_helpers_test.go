@@ -5,17 +5,11 @@ package router
 
 import (
 	"bytes"
-	"crypto/sha256"
 	"strings"
 	"testing"
 
 	"gopkg.in/yaml.v3"
 )
-
-func sha256HexForTest(token string) []byte {
-	sum := sha256.Sum256([]byte(token))
-	return sum[:]
-}
 
 func yamlUnmarshalForTest(raw string, out any) error {
 	return yaml.Unmarshal([]byte(raw), out)

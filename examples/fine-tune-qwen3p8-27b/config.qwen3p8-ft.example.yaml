@@ -115,7 +115,7 @@ models:
     strategy: static
     targets:
       - {provider: openai, model_ref: judge}
-users: [{id: local-dev, name: Local Developer, type: service_account, status: active}]
+users: [{id: local-dev, name: Local Developer, type: service_account, status: active}]  # Router user type enum.  # nosemgrep: generic.secrets.security.detected-google-gcm-service-account.detected-google-gcm-service-account
 projects: [{id: example-project, name: Example Project, status: active}]
 project_memberships: [{user_id: local-dev, project: example-project, role: developer, status: active}]
 # For isolated localhost eval, AFTER EACH caller creation apply

@@ -23,12 +23,12 @@ func TestAdminAPIClientErrorMapping(t *testing.T) {
 	server := newStubAdminServer(t)
 	defer server.Close()
 
-	client, err := smartrouterctl.NewAdminAPIClient(server.URL, "")
+	_, err := smartrouterctl.NewAdminAPIClient(server.URL, "")
 	if err == nil {
 		t.Fatal("missing credential must fail")
 	}
 	t.Setenv("ROUTER_ADMIN_KEY", "rtr_admin_test_only_key_material")
-	client, err = smartrouterctl.NewAdminAPIClient(server.URL, "")
+	client, err := smartrouterctl.NewAdminAPIClient(server.URL, "")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1250,7 +1250,7 @@ func (s *Service) handleAdminSecurityCSRFToken(w http.ResponseWriter, r *http.Re
 		return
 	}
 	token := hex.EncodeToString(raw[:])
-	http.SetCookie(w, &http.Cookie{Name: adminReportsCSRFCookie, Value: token, Path: prefix, Secure: r.TLS != nil, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	http.SetCookie(w, &http.Cookie{Name: adminReportsCSRFCookie, Value: token, Path: prefix, Secure: r.TLS != nil, HttpOnly: true, SameSite: http.SameSiteStrictMode}) // #nosec G124 -- This strict HttpOnly double-submit token uses Secure on TLS connections and also requires a matching origin and header.
 	writeJSON(w, http.StatusOK, map[string]string{"csrf_token": token})
 }
 
@@ -1497,14 +1497,6 @@ func (s *Service) handleAdminReportVersion(w http.ResponseWriter, r *http.Reques
 		GOOS:      info.GOOS,
 		GOARCH:    info.GOARCH,
 	})
-}
-
-func adminReportUsesSavingsBaseline(relPath string) bool {
-	if relPath == "/api/savings" {
-		return true
-	}
-	spec, ok := adminScalarEndpointSpecs(relPath)
-	return ok && spec.WithBaseline
 }
 
 var adminScalarReports = []adminScalarEndpointSpec{
@@ -4060,57 +4052,6 @@ func adminMaxInt64(a, b int64) int64 {
 	return b
 }
 
-func buildAdminSavingsResponse(filters adminReportFilters, rows []usageRow, baseline adminSavingsBaselineDTO, baselines []adminSavingsBaselineDTO) adminSavingsResponse {
-	total := &adminSavingsAgg{}
-	byHour := map[string]*adminSavingsAgg{}
-	byGroupAgg := map[string]*adminSavingsAgg{}
-	missingTokens := 0
-	missingActualCost := 0
-	for _, row := range rows {
-		if row.InputTokens == 0 && row.OutputTokens == 0 && row.TotalTokens == 0 {
-			missingTokens++
-		}
-		if row.Cache != "hit" && row.TotalCostUSD == 0 && (row.InputTokens > 0 || row.OutputTokens > 0 || row.TotalTokens > 0) {
-			missingActualCost++
-		}
-		total.add(row, baseline)
-		adminSavingsAggFor(byHour, row.TS.UTC().Truncate(time.Hour).Format(time.RFC3339)).add(row, baseline)
-		adminSavingsAggFor(byGroupAgg, defaultString(row.ResolvedGroup, row.RequestedModel)).add(row, baseline)
-	}
-	generatedAt := formatUsageTime(time.Now().UTC())
-	byTime := adminSavingsRowsFromAgg(byHour)
-	byGroup := adminSavingsRowsFromAgg(byGroupAgg)
-	sort.Slice(byGroup, func(i, j int) bool {
-		if byGroup[i].SavingsUSD == byGroup[j].SavingsUSD {
-			return byGroup[i].Key < byGroup[j].Key
-		}
-		return byGroup[i].SavingsUSD > byGroup[j].SavingsUSD
-	})
-	byGroupHasMore := len(byGroup) > filters.Limit
-	if byGroupHasMore {
-		byGroup = byGroup[:filters.Limit]
-	}
-	warnings := []string{}
-	if missingTokens > 0 {
-		warnings = append(warnings, strconv.Itoa(missingTokens)+" row(s) had no stored input/output token usage")
-	}
-	if missingActualCost > 0 {
-		warnings = append(warnings, strconv.Itoa(missingActualCost)+" row(s) had token usage but zero stored actual cost")
-	}
-	return adminSavingsResponse{
-		Period:       adminReportPeriod{From: formatUsageTime(filters.From), To: formatUsageTime(filters.To)},
-		Baseline:     baseline,
-		Baselines:    baselines,
-		Summary:      total.row("total"),
-		ByTime:       byTime,
-		ByGroup:      byGroup,
-		Charts:       adminSavingsCharts(filters, generatedAt, byTime),
-		Warnings:     warnings,
-		Pagination:   adminTopNPagination(filters, len(byGroup), byGroupHasMore, "Savings aggregate rows are top-N by savings for the selected filters."),
-		GeneratedUTC: generatedAt,
-	}
-}
-
 func (s *Service) buildAdminSavingsResponseSQL(filters adminReportFilters, baseline adminSavingsBaselineDTO) (adminSavingsResponse, error) {
 	total, byTime, byGroup, hasMore, missingTokens, missingActualCost, err := s.usage.adminSavingsAggsSQL(filters.UsageReportOptions, baseline, filters.Limit)
 	if err != nil {
@@ -4327,48 +4268,6 @@ func adminDiagnosticParentOptions(opts UsageReportOptions, diagnostic string) Us
 	return opts
 }
 
-func (s *Service) buildAdminDiagnosticReportResponse(filters adminReportFilters, rows []usageRow, spec adminScalarEndpointSpec) (adminScalarReportResponse, error) {
-	generatedAt := formatUsageTime(time.Now().UTC())
-	total := &agg{}
-	for _, row := range rows {
-		total.add(row)
-	}
-	resp := adminScalarReportResponse{
-		Period:       adminReportPeriod{From: formatUsageTime(filters.From), To: formatUsageTime(filters.To)},
-		Report:       spec.Report,
-		Summary:      adminSummaryFromAgg(total),
-		GeneratedUTC: generatedAt,
-	}
-	rowByRequestID := adminUsageRowsByRequestID(rows)
-	requestIDs := sortedRequestIDs(rowByRequestID)
-	if len(requestIDs) == 0 {
-		resp.Pagination = adminTopNPagination(filters, 0, false, "Diagnostic aggregate rows are top-N for the selected filters.")
-		return resp, nil
-	}
-	var table map[string]*adminDiagnosticAgg
-	var err error
-	switch spec.Diagnostic {
-	case "upstream_failures":
-		table, err = s.adminUpstreamFailureAggs(requestIDs, rowByRequestID, filters.UsageReportOptions)
-	case "request_shape_mismatches":
-		table, err = s.adminRequestShapeMismatchAggs(requestIDs, rowByRequestID, filters.UsageReportOptions)
-	case "fallback_health":
-		table, err = s.adminFallbackHealthAggs(requestIDs, rowByRequestID, filters.UsageReportOptions)
-	case "client_impact":
-		table, err = s.adminClientImpactAggs(requestIDs, rowByRequestID, filters.UsageReportOptions)
-	default:
-		table = map[string]*adminDiagnosticAgg{}
-	}
-	if err != nil {
-		return adminScalarReportResponse{}, err
-	}
-	reportRows := adminDiagnosticRowsFromAgg(table, defaultString(filters.Sort, spec.Sort), filters.Limit)
-	resp.Rows = reportRows
-	resp.Charts = adminDiagnosticCharts(filters, generatedAt, spec, reportRows)
-	resp.Pagination = adminTopNPagination(filters, len(reportRows), len(table) > filters.Limit, "Diagnostic aggregate rows are top-N for the selected filters.")
-	return resp, nil
-}
-
 type adminDiagnosticAgg struct {
 	Key                     string
 	SecondaryKey            string
@@ -4417,28 +4316,6 @@ func adminDiagnosticAggFor(table map[string]*adminDiagnosticAgg, key, secondary 
 	return table[mapKey]
 }
 
-func (a *adminDiagnosticAgg) addRequest(row usageRow) {
-	if row.RequestID != "" {
-		a.RequestIDs[row.RequestID] = true
-	}
-	if row.CallerUser != "" {
-		a.Users[row.CallerUser] = true
-	}
-	if row.Client != "" {
-		a.Clients[row.Client] = true
-	}
-	a.LatencyMS += row.LatencyMS
-	a.MaxLatencyMS = adminMaxInt64(a.MaxLatencyMS, row.LatencyMS)
-	if row.UpstreamMS != nil {
-		a.UpstreamMS += *row.UpstreamMS
-		a.UpstreamMSCount++
-		a.MaxUpstreamMS = adminMaxInt64(a.MaxUpstreamMS, *row.UpstreamMS)
-	}
-	if row.FallbackUsed {
-		a.Fallbacks++
-	}
-}
-
 func (a *adminDiagnosticAgg) row() adminScalarReportRow {
 	requests := int64(len(a.RequestIDs))
 	return adminScalarReportRow{
@@ -4476,25 +4353,6 @@ func (a *adminDiagnosticAgg) row() adminScalarReportRow {
 	}
 }
 
-func adminUsageRowsByRequestID(rows []usageRow) map[string]usageRow {
-	out := make(map[string]usageRow, len(rows))
-	for _, row := range rows {
-		if row.RequestID != "" {
-			out[row.RequestID] = row
-		}
-	}
-	return out
-}
-
-func sortedRequestIDs(rows map[string]usageRow) []string {
-	out := make([]string, 0, len(rows))
-	for requestID := range rows {
-		out = append(out, requestID)
-	}
-	sort.Strings(out)
-	return out
-}
-
 func adminDiagnosticRowsFromAgg(table map[string]*adminDiagnosticAgg, sortBy string, limit int) []adminScalarReportRow {
 	out := make([]adminScalarReportRow, 0, len(table))
 	for _, agg := range table {
@@ -4528,328 +4386,6 @@ func adminDiagnosticRowsFromAgg(table map[string]*adminDiagnosticAgg, sortBy str
 		return out[:limit]
 	}
 	return out
-}
-
-func (s *Service) adminUpstreamFailureAggs(requestIDs []string, rows map[string]usageRow, opts UsageReportOptions) (map[string]*adminDiagnosticAgg, error) {
-	var attempts []requestAttemptRecord
-	q := s.usage.db.Where("request_id IN ? AND (status_code >= 400 OR error_class <> '' OR timed_out = ? OR client_canceled = ?)", requestIDs, true, true)
-	q = applyAdminAttemptDiagnosticFilters(q, opts)
-	if err := q.Order("ts ASC, request_id ASC, attempt_index ASC").Find(&attempts).Error; err != nil {
-		return nil, err
-	}
-	table := map[string]*adminDiagnosticAgg{}
-	for _, attempt := range attempts {
-		row, ok := rows[attempt.RequestID]
-		if !ok {
-			continue
-		}
-		errorClass := defaultString(attempt.ErrorClass, upstreamFailureStatusClass(attempt.StatusCode, attempt.TimedOut, attempt.ClientCanceled))
-		statusKey := "status:" + strconv.Itoa(attempt.StatusCode)
-		if attempt.StatusCode == 0 {
-			statusKey = "status:none"
-		}
-		key := joinKey(errorClass, statusKey)
-		secondary := joinKey(defaultString(attempt.Provider, "unknown"), defaultString(attempt.Model, "unknown"), defaultString(attempt.Dialect, "unknown"))
-		agg := adminDiagnosticAggFor(table, key, secondary)
-		agg.ErrorClass = errorClass
-		agg.Status = attempt.StatusCode
-		agg.Provider = attempt.Provider
-		agg.Model = attempt.Model
-		agg.Dialect = attempt.Dialect
-		agg.addRequest(row)
-		agg.Errors++
-		agg.Attempts++
-		if attempt.Retryable {
-			agg.RetryableAttempts++
-		}
-		if attempt.TimedOut {
-			agg.TimeoutAttempts++
-		}
-	}
-	if len(table) == 0 {
-		return table, nil
-	}
-	var details []requestUpstreamErrorDetailRecord
-	dq := s.usage.db.Where("request_id IN ?", requestIDs)
-	dq = applyAdminUpstreamDetailDiagnosticFilters(dq, opts)
-	if err := dq.Find(&details).Error; err != nil {
-		return nil, err
-	}
-	for _, detail := range details {
-		row, ok := rows[detail.RequestID]
-		if !ok {
-			continue
-		}
-		key := joinKey(defaultString(detail.ErrorClass, "unknown"), "field:"+defaultString(detail.FieldName, "unknown"))
-		agg := adminDiagnosticAggFor(table, key, defaultString(detail.Source, "upstream"))
-		agg.ErrorClass = detail.ErrorClass
-		agg.Status = detail.StatusCode
-		agg.addRequest(row)
-		agg.UpstreamErrorDetails++
-	}
-	return table, nil
-}
-
-func upstreamFailureStatusClass(status int, timedOut, clientCanceled bool) string {
-	switch {
-	case timedOut:
-		return "upstream_timeout"
-	case clientCanceled:
-		return "client_canceled"
-	case status >= 500:
-		return "upstream_5xx"
-	case status >= 400:
-		return "upstream_4xx"
-	default:
-		return "upstream_error"
-	}
-}
-
-func (s *Service) adminRequestShapeMismatchAggs(requestIDs []string, rows map[string]usageRow, opts UsageReportOptions) (map[string]*adminDiagnosticAgg, error) {
-	var shapes []requestShapeRecord
-	sq := s.usage.db.Where("request_id IN ?", requestIDs)
-	if opts.RequestShapeFP != "" {
-		sq = sq.Where("request_shape_fingerprint = ?", opts.RequestShapeFP)
-	}
-	if opts.ToolSchemaFP != "" {
-		sq = sq.Where("tool_schema_fingerprint = ?", opts.ToolSchemaFP)
-	}
-	if err := sq.Find(&shapes).Error; err != nil {
-		return nil, err
-	}
-	shapeByRequestID := map[string]requestShapeRecord{}
-	for _, shape := range shapes {
-		shapeByRequestID[shape.RequestID] = shape
-	}
-	var translations []requestTranslationShapeRecord
-	tq := s.usage.db.Where("request_id IN ?", requestIDs)
-	tq = applyAdminTranslationDiagnosticFilters(tq, opts)
-	if err := tq.Order("request_id ASC, attempt_index ASC").Find(&translations).Error; err != nil {
-		return nil, err
-	}
-	table := map[string]*adminDiagnosticAgg{}
-	for _, translated := range translations {
-		row, ok := rows[translated.RequestID]
-		if !ok {
-			continue
-		}
-		shape := shapeByRequestID[translated.RequestID]
-		for _, key := range adminTranslationMismatchKeys(shape, translated) {
-			secondary := joinKey(defaultString(translated.Provider, "unknown"), defaultString(translated.Model, "unknown"), defaultString(translated.Dialect, "unknown"))
-			agg := adminDiagnosticAggFor(table, key, secondary)
-			agg.Provider = translated.Provider
-			agg.Model = translated.Model
-			agg.Dialect = translated.Dialect
-			agg.RequestShapeFingerprint = defaultString(translated.RequestShapeFingerprint, shape.RequestShapeFingerprint)
-			agg.ToolSchemaFingerprint = defaultString(translated.ToolSchemaFingerprint, shape.ToolSchemaFingerprint)
-			agg.addRequest(row)
-			agg.Attempts++
-			if translated.UnsupportedFieldsPresent {
-				agg.Errors++
-			}
-			agg.FieldsStripped += int64(translated.FieldsStrippedCount)
-			agg.FieldsRewritten += int64(translated.FieldsRewrittenCount)
-			if translated.UnsupportedFieldsPresent {
-				agg.UnsupportedFields++
-			}
-			agg.TranslationWarnings += int64(translated.TranslationWarningCount)
-		}
-	}
-	var events []requestTranslationFieldEventRecord
-	eq := s.usage.db.Where("request_id IN ?", requestIDs)
-	if err := eq.Order("request_id ASC, attempt_index ASC, seq ASC").Find(&events).Error; err != nil {
-		return nil, err
-	}
-	for _, event := range events {
-		row, ok := rows[event.RequestID]
-		if !ok {
-			continue
-		}
-		shape := shapeByRequestID[event.RequestID]
-		key := joinKey("field", defaultString(event.FieldName, "other"), defaultString(event.Action, "unknown"))
-		agg := adminDiagnosticAggFor(table, key, defaultString(event.Reason, "unspecified"))
-		agg.RequestShapeFingerprint = shape.RequestShapeFingerprint
-		agg.ToolSchemaFingerprint = shape.ToolSchemaFingerprint
-		agg.addRequest(row)
-		switch event.Action {
-		case "stripped":
-			agg.FieldsStripped++
-		case "rewritten":
-			agg.FieldsRewritten++
-		case "unsupported":
-			agg.UnsupportedFields++
-			agg.Errors++
-		}
-	}
-	return table, nil
-}
-
-func adminTranslationMismatchKeys(shape requestShapeRecord, translated requestTranslationShapeRecord) []string {
-	keys := []string{}
-	if translated.UnsupportedFieldsPresent {
-		keys = append(keys, "unsupported-fields")
-	}
-	if translated.FieldsStrippedCount > 0 {
-		keys = append(keys, "fields-stripped")
-	}
-	if translated.FieldsRewrittenCount > 0 {
-		keys = append(keys, "fields-rewritten")
-	}
-	if translated.TranslationWarningCount > 0 {
-		keys = append(keys, "translation-warning")
-	}
-	if shape.RequestID != "" {
-		if shape.ToolCount != translated.TranslatedToolCount {
-			keys = append(keys, "tool-count-changed")
-		}
-		if shape.ToolChoiceMode != "" && translated.TranslatedToolChoiceMode != "" && shape.ToolChoiceMode != translated.TranslatedToolChoiceMode {
-			keys = append(keys, "tool-choice-changed")
-		}
-		if shape.RequestedOutputCapField != "" && translated.TranslatedOutputCapField != "" && shape.RequestedOutputCapField != translated.TranslatedOutputCapField {
-			keys = append(keys, "output-cap-field-changed")
-		}
-		if shape.RequestedOutputCapBucket != "" && translated.TranslatedOutputCapBucket != "" && shape.RequestedOutputCapBucket != translated.TranslatedOutputCapBucket {
-			keys = append(keys, "output-cap-bucket-changed")
-		}
-		if shape.ReasoningPresent && translated.TranslatedReasoningControl != "" {
-			keys = append(keys, "reasoning-control-translated")
-		}
-		if shape.TotalRequestBytesBucket != "" && translated.TranslatedRequestBytesBucket != "" && shape.TotalRequestBytesBucket != translated.TranslatedRequestBytesBucket {
-			keys = append(keys, "request-bytes-bucket-changed")
-		}
-	}
-	if len(keys) == 0 {
-		keys = append(keys, "translated-without-warning")
-	}
-	return dedupeSortedStrings(keys)
-}
-
-func (s *Service) adminFallbackHealthAggs(requestIDs []string, rows map[string]usageRow, opts UsageReportOptions) (map[string]*adminDiagnosticAgg, error) {
-	var transitions []fallbackTransitionRecord
-	q := s.usage.db.Where("request_id IN ?", requestIDs)
-	q = applyAdminFallbackDiagnosticFilters(q, opts)
-	if err := q.Order("request_id ASC, seq ASC").Find(&transitions).Error; err != nil {
-		return nil, err
-	}
-	table := map[string]*adminDiagnosticAgg{}
-	if len(transitions) == 0 {
-		for _, row := range rows {
-			if !adminFallbackParentRowMatches(row, opts) {
-				continue
-			}
-			adminAddFallbackParentRow(table, row)
-		}
-		return table, nil
-	}
-	covered := map[string]bool{}
-	for _, transition := range transitions {
-		row, ok := rows[transition.RequestID]
-		if !ok {
-			continue
-		}
-		covered[transition.RequestID] = true
-		key := joinKey(defaultString(transition.FallbackReason, "fallback"), defaultString(transition.ErrorClass, "unknown"))
-		secondary := joinKey(defaultString(transition.FailedProvider, "unknown"), defaultString(transition.FailedModel, "unknown"), "to", defaultString(transition.FallbackProvider, "unknown"), defaultString(transition.FallbackModel, "unknown"))
-		agg := adminDiagnosticAggFor(table, key, secondary)
-		agg.ErrorClass = transition.ErrorClass
-		agg.Provider = transition.FailedProvider
-		agg.Model = transition.FailedModel
-		agg.Dialect = transition.FailedDialect
-		agg.addRequest(row)
-		agg.Errors++
-		agg.Attempts++
-		if !row.FallbackUsed {
-			agg.Fallbacks++
-		}
-		if transition.Retryable {
-			agg.RetryableAttempts++
-		}
-		if transition.FallbackSucceeded {
-			agg.FallbackSucceeded++
-		} else {
-			agg.FallbackFailed++
-		}
-	}
-	for _, row := range rows {
-		if covered[row.RequestID] || !adminFallbackParentRowMatches(row, opts) {
-			continue
-		}
-		adminAddFallbackParentRow(table, row)
-	}
-	return table, nil
-}
-
-func adminFallbackParentRowMatches(row usageRow, opts UsageReportOptions) bool {
-	if !row.FallbackUsed && row.Attempts <= 1 {
-		return false
-	}
-	if opts.Status != 0 && row.Status != opts.Status {
-		return false
-	}
-	if opts.TargetProvider != "" && row.TargetProvider != opts.TargetProvider {
-		return false
-	}
-	if opts.TargetModel != "" && row.TargetModel != opts.TargetModel {
-		return false
-	}
-	if opts.TargetDialect != "" && row.TargetDialect != opts.TargetDialect {
-		return false
-	}
-	return true
-}
-
-func adminAddFallbackParentRow(table map[string]*adminDiagnosticAgg, row usageRow) {
-	key := adminScalarDimension(row, "fallback_health")
-	secondary := adminScalarDimension(row, "provider_model")
-	agg := adminDiagnosticAggFor(table, key, secondary)
-	agg.Provider = row.TargetProvider
-	agg.Model = row.TargetModel
-	agg.Dialect = row.TargetDialect
-	agg.addRequest(row)
-	if row.FallbackUsed {
-		if row.Status < 400 {
-			agg.FallbackSucceeded++
-		} else {
-			agg.FallbackFailed++
-		}
-	}
-}
-
-func (s *Service) adminClientImpactAggs(requestIDs []string, rows map[string]usageRow, opts UsageReportOptions) (map[string]*adminDiagnosticAgg, error) {
-	var errors []requestErrorRecord
-	q := s.usage.db.Where("request_id IN ?", requestIDs)
-	q = applyAdminRequestErrorDiagnosticFilters(q, opts)
-	if err := q.Find(&errors).Error; err != nil {
-		return nil, err
-	}
-	errorByRequestID := map[string]requestErrorRecord{}
-	for _, record := range errors {
-		errorByRequestID[record.RequestID] = record
-	}
-	table := map[string]*adminDiagnosticAgg{}
-	for _, row := range rows {
-		record := errorByRequestID[row.RequestID]
-		if opts.ErrorClass != "" && record.ErrorClass != opts.ErrorClass {
-			continue
-		}
-		key := joinKey(defaultString(row.Client, "unknown"), defaultString(row.CallerUser, "unknown"))
-		secondary := joinKey(defaultString(row.CallerProject, "unknown"), defaultString(row.CallerEnvironment, "unknown"), defaultString(row.ResolvedGroup, row.RequestedModel))
-		agg := adminDiagnosticAggFor(table, key, secondary)
-		agg.Status = row.Status
-		agg.ErrorClass = record.ErrorClass
-		agg.Provider = row.TargetProvider
-		agg.Model = row.TargetModel
-		agg.Dialect = row.TargetDialect
-		agg.addRequest(row)
-		agg.Attempts += int64(row.Attempts)
-		if row.Status >= 400 {
-			agg.Errors++
-		}
-		if record.RequestID != "" {
-			agg.TerminalErrors++
-		}
-	}
-	return table, nil
 }
 
 func applyAdminAttemptDiagnosticFilters(q *gorm.DB, opts UsageReportOptions) *gorm.DB {
@@ -4909,25 +4445,6 @@ func applyAdminFallbackDiagnosticFilters(q *gorm.DB, opts UsageReportOptions) *g
 	}
 	if opts.TargetDialect != "" {
 		q = q.Where("(failed_dialect = ? OR fallback_dialect = ?)", opts.TargetDialect, opts.TargetDialect)
-	}
-	if opts.ErrorClass != "" {
-		q = q.Where("error_class = ?", opts.ErrorClass)
-	}
-	return q
-}
-
-func applyAdminRequestErrorDiagnosticFilters(q *gorm.DB, opts UsageReportOptions) *gorm.DB {
-	if opts.TargetProvider != "" {
-		q = q.Where("provider = ?", opts.TargetProvider)
-	}
-	if opts.TargetModel != "" {
-		q = q.Where("model = ?", opts.TargetModel)
-	}
-	if opts.TargetDialect != "" {
-		q = q.Where("dialect = ?", opts.TargetDialect)
-	}
-	if opts.Status != 0 {
-		q = q.Where("status = ?", opts.Status)
 	}
 	if opts.ErrorClass != "" {
 		q = q.Where("error_class = ?", opts.ErrorClass)
@@ -5667,13 +5184,6 @@ type adminSavingsAgg struct {
 	BaselineCostUSD       float64
 }
 
-func adminSavingsAggFor(data map[string]*adminSavingsAgg, key string) *adminSavingsAgg {
-	if data[key] == nil {
-		data[key] = &adminSavingsAgg{}
-	}
-	return data[key]
-}
-
 func (a *adminSavingsAgg) add(row usageRow, baseline adminSavingsBaselineDTO) {
 	if row.RequestKind == "count_tokens" {
 		return
@@ -5725,19 +5235,6 @@ func ratioPctFloat(part, total float64) float64 {
 		return 0
 	}
 	return part / total * 100
-}
-
-func adminSavingsRowsFromAgg(data map[string]*adminSavingsAgg) []adminSavingsRow {
-	keys := make([]string, 0, len(data))
-	for key := range data {
-		keys = append(keys, key)
-	}
-	sort.Strings(keys)
-	out := make([]adminSavingsRow, 0, len(keys))
-	for _, key := range keys {
-		out = append(out, data[key].row(key))
-	}
-	return out
 }
 
 func adminSavingsCharts(filters adminReportFilters, generatedAt string, rows []adminSavingsRow) []adminReportChart {

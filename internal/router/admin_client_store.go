@@ -16,7 +16,7 @@ import (
 
 const (
 	adminClientTable           = "router_admin_clients"
-	adminClientCredentialTable = "router_admin_client_credentials"
+	adminClientCredentialTable = "router_admin_client_credentials" // #nosec G101 -- These constants identify database tables or columns.
 	adminClientMaxClients      = 1000
 	adminClientMaxCredentials  = 50
 )
@@ -246,10 +246,6 @@ func (s *adminClientStore) update(ctx context.Context, id, name string, audit ..
 	})
 }
 
-func (s *adminClientStore) delete(ctx context.Context, id string, audit ...string) error {
-	return s.setStatus(ctx, id, "deleted", audit...)
-}
-
 func (s *adminClientStore) revokeCredential(ctx context.Context, clientID, credentialID string, audit ...string) error {
 	actor, requestID := adminClientAuditValues(audit)
 	if s == nil || s.db == nil {
@@ -449,8 +445,8 @@ func (s *adminClientStore) authenticate(ctx context.Context, p Principal) (bool,
 		// claims this policy subject, an unregistered credential cannot bypass its
 		// disabled, deleted, revoked, or expired state by changing its credential ID.
 		var managed int64
-		managedQuery := "SELECT COUNT(*) FROM " + adminClientCredentialTable + " x WHERE x.subject=?"
-		managedArgs := []any{p.Subject}
+		var managedQuery string
+		var managedArgs []any
 		if p.Kind == "mtls" {
 			identities := adminPrincipalMTLSIdentities(p)
 			managedQuery = "SELECT COUNT(*) FROM " + adminClientCredentialTable + " x WHERE (x.subject=?"

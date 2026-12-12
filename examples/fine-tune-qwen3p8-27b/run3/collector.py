@@ -65,7 +65,7 @@ def configure(out, env, hash_state):
         caller = copy.deepcopy(template)
         caller.update(id=owner+'-test', owner_user=owner, project='acme-support', environment='test')
         secure.apply(caller, ctl, token, hash_state)
-        cfg['users'].append({'id': owner, 'type': 'service_account', 'status': 'active'})
+        cfg['users'].append({'id': owner, 'type': 'service_account', 'status': 'active'})  # Router user type enum.  # nosemgrep: generic.secrets.security.detected-google-gcm-service-account.detected-google-gcm-service-account
         cfg['project_memberships'].append({'user_id': owner, 'project': 'acme-support', 'role': 'developer', 'status': 'active'})
         cfg['callers'].append(caller)
     control = copy.deepcopy(template)

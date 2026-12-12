@@ -64,7 +64,7 @@ func main() {
 	generated := render(tables)
 
 	pagePath := filepath.Join(root, *page)
-	current, err := os.ReadFile(pagePath)
+	current, err := os.ReadFile(pagePath) // #nosec G304 -- This documentation tool reads and updates the generated reference page in the local checkout.
 	must(err)
 	next, err := replaceGenerated(current, generated)
 	must(err)
@@ -75,7 +75,7 @@ func main() {
 		fmt.Fprintf(os.Stderr, "%s is stale; run `rtk make docs-diag-schema`\n", *page)
 		os.Exit(1)
 	}
-	must(os.WriteFile(pagePath, next, 0o644))
+	must(os.WriteFile(pagePath, next, 0o644)) // #nosec G306 -- The generated Markdown page is publicly distributed documentation.
 }
 
 func findRepoRoot() (string, error) {

@@ -36,6 +36,8 @@ func verifyRetiredServerMetadata(db *gorm.DB) error {
 }
 func applyRetiredRequestMetadata(db *gorm.DB) error {
 	for _, index := range []string{"idx_request_usage_license_status", "idx_request_usage_license_reason"} {
+		// The migration definition supplies the table and column or index names from fixed schema lists.
+		// nosemgrep: go.lang.security.audit.database.string-formatted-query.string-formatted-query
 		if err := db.Exec("DROP INDEX IF EXISTS " + index).Error; err != nil {
 			return err
 		}
@@ -60,6 +62,8 @@ func checkRetiredColumns(db *gorm.DB, table string, retired []string, drop bool)
 			if !drop {
 				return fmt.Errorf("obsolete column %s.%s remains", table, name)
 			}
+			// The migration definition supplies the table and column or index names from fixed schema lists.
+			// nosemgrep: go.lang.security.audit.database.string-formatted-query.string-formatted-query
 			if err := db.Exec("ALTER TABLE " + table + " DROP COLUMN " + name).Error; err != nil {
 				return err
 			}

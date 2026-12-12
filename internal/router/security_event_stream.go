@@ -229,9 +229,6 @@ func (s *securityEventStream) deliver(line []byte) error {
 		if err == nil && resp.StatusCode >= 200 && resp.StatusCode < 300 {
 			return nil
 		}
-		if err == nil {
-			err = fmt.Errorf("webhook returned status %d", resp.StatusCode)
-		}
 		if attempt == 0 {
 			time.Sleep(50 * time.Millisecond)
 		}

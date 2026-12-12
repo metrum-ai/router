@@ -83,7 +83,7 @@ func (r SecretRef) resolve(field string) (string, error) {
 		return value, nil
 	}
 	if path := strings.TrimSpace(r.File); path != "" {
-		raw, err := os.ReadFile(path)
+		raw, err := os.ReadFile(path) // #nosec G304 -- The administrator supplies the credential file in the ACME secret reference.
 		if err != nil {
 			return "", fmt.Errorf("%s: read secret file %s: %w", field, path, err)
 		}
@@ -133,9 +133,4 @@ func (s *secretSet) redact(text string) string {
 		text = strings.ReplaceAll(text, secret.value, "<redacted:"+secret.label+">")
 	}
 	return text
-}
-
-// empty reports whether nothing was resolved.
-func (s *secretSet) empty() bool {
-	return s == nil || len(s.values) == 0
 }

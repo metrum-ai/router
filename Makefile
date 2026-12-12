@@ -104,6 +104,7 @@ LOCAL_ROUTER_MODEL_IDENTITY ?= requested_group
 help:
 	@echo "Metrum AI Router make targets."
 	@echo "  test                   run full credential-free suite"
+	@echo "  scan-semgrep-weekly    report weekly Semgrep findings by rule and source location"
 	@echo "  test-fast              pull-request checks without uv suites"
 	@echo "  test-full              same contract as test, for the merge queue"
 	@echo "  local-router           create/start weighted local coding router (0.0.0.0:18081)"
@@ -114,6 +115,10 @@ help:
 	@echo "  compat-live            guarded live API compatibility subset (opt-in)"
 	@echo "  docs-build             build embedded public docs"
 	@echo "  sse-capture            generate synthetic SSE fixtures and replay goldens"
+
+.PHONY: scan-semgrep-weekly
+scan-semgrep-weekly:
+	$(PYTHON) scripts/scan_weekly_semgrep.py
 
 # Weighted local coding-agent instance: upstream keys from repo env.json,
 # reusable METRUM_API_KEY, listen 0.0.0.0:18081, only group big-coder

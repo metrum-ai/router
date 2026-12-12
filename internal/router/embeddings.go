@@ -470,6 +470,8 @@ func (s *Service) handleEmbeddings(w http.ResponseWriter, r *http.Request) {
 		addRouterWarningHeaders(w.Header(), ad.WarningText)
 		rc.rec.Warnings = append(rc.rec.Warnings, ad.WarningText)
 	}
+	// Policy filtering returns a value struct with reportable counts even on a blocked request.
+	// nosemgrep: trailofbits.go.invalid-usage-of-modified-variable.invalid-usage-of-modified-variable
 	piiResult, err := applyEmbeddingsPII(req, group.PIIFilter)
 	if err != nil {
 		var blocked piiFilterBlockedError
@@ -559,6 +561,8 @@ func (s *Service) handleEmbeddings(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("X-Metrum-Usage-Source", usageSource)
 	w.WriteHeader(http.StatusOK)
+	// This endpoint sets application/json before writing the protocol response.
+	// nosemgrep: go.lang.security.audit.xss.no-direct-write-to-responsewriter.no-direct-write-to-responsewriter
 	_, _ = w.Write(data)
 	s.finish(rc, http.StatusOK, nil)
 }

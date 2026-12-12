@@ -378,8 +378,8 @@ def test_activation_uses_immutable_kubeconfig_and_policy_snapshots(root: Path) -
 def test_make_apply_requires_explicit_confirmation(root: Path) -> None:
     report = discovery()
     report_path, kubeconfig, linkerd_policy, ingress_policy = write_artifacts(root, report)
-    completed = subprocess.run(
-        ["make", "eks-apply-tenant-network-policies"],
+    completed = subprocess.run(  # nosec B603, B607  # The repository tool invokes make from the toolchain PATH with fixed arguments.
+        ["make", "eks-apply-tenant-network-policies"],  # noqa: S607  # The repository tool invokes make from the toolchain PATH with fixed arguments.
         cwd=ROOT,
         env={
             **os.environ,
@@ -429,8 +429,8 @@ def test_make_validation_binds_the_explicit_context(root: Path) -> None:
     )
     aws.chmod(0o700)
     kubectl.chmod(0o700)
-    completed = subprocess.run(
-        ["make", "eks-validate-tenant-network-policies"],
+    completed = subprocess.run(  # nosec B603, B607  # The repository tool invokes make from the toolchain PATH with fixed arguments.
+        ["make", "eks-validate-tenant-network-policies"],  # noqa: S607  # The repository tool invokes make from the toolchain PATH with fixed arguments.
         cwd=ROOT,
         env={
             **os.environ,

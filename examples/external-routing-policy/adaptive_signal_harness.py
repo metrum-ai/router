@@ -63,7 +63,7 @@ def get(path):
     return json.loads(urllib.request.urlopen(URL + path, timeout=5).read())
 
 
-def route(messages, token="rtr_team_prod_k1", system=""):
+def route(messages, caller_lookup_id="rtr_team_prod_k1", system=""):
     return post(
         "/route",
         {
@@ -82,7 +82,7 @@ def route(messages, token="rtr_team_prod_k1", system=""):
                 "user": "team",
                 "project": "product",
                 "environment": "prod",
-                "tokenId": token,
+                "tokenId": caller_lookup_id,
                 "allow": ["adaptive"],
             },
             "targets": TARGETS,
@@ -176,7 +176,7 @@ d1 = route(
             "content": "Prove step by step why this trade-off holds for a distributed cache.",
         }
     ],
-    token="tA",
+    caller_lookup_id="tA",
 )
 d2 = route(
     [
@@ -185,7 +185,7 @@ d2 = route(
             "content": "SELECT id FROM users WHERE active = 1; fix the join please",
         }
     ],
-    token="tB",
+    caller_lookup_id="tB",
 )
 check(
     "claim3a content classified from full request",
@@ -196,7 +196,7 @@ check(
 for _ in range(8):
     post("/observe", log_record(0, 0, ttfb=2400, tps=12, quality=0.55))
     post("/observe", log_record(1, 1, ttfb=300, tps=90, quality=0.95))
-d = route([{"role": "user", "content": "hello there, quick chat"}], token="tC")
+d = route([{"role": "user", "content": "hello there, quick chat"}], caller_lookup_id="tC")
 check(
     "claim1 picks observed-good target over config-cheap target",
     NAME[d["targetIndex"]] == "minimax/m3",
@@ -209,10 +209,10 @@ check(
 )
 
 sess = [{"role": "user", "content": "You are helping me refactor auth.go. Start by reading it."}]
-first = route(sess, token="tD")
+first = route(sess, caller_lookup_id="tD")
 turn2 = route(
     sess + [{"role": "assistant", "content": "ok"}, {"role": "user", "content": "now add tests"}],
-    token="tD",
+    caller_lookup_id="tD",
 )
 turn3 = route(
     sess
@@ -222,7 +222,7 @@ turn3 = route(
         {"role": "assistant", "content": "done"},
         {"role": "user", "content": "SELECT * FROM nowhere -- would reclassify to sql"},
     ],
-    token="tD",
+    caller_lookup_id="tD",
 )
 check(
     "claim2 session pinned across turns (even when class changes)",
@@ -230,7 +230,7 @@ check(
     and turn2["classLabel"].startswith("adaptive:pin"),
     f'{NAME[first["targetIndex"]]} x3, labels {first["classLabel"]}, {turn2["classLabel"]}, {turn3["classLabel"]}',
 )
-other = route([{"role": "user", "content": "unrelated new conversation"}], token="tD")
+other = route([{"role": "user", "content": "unrelated new conversation"}], caller_lookup_id="tD")
 check(
     "claim2 new conversation from same token is a new pin",
     other["classLabel"] == "adaptive:chat",
@@ -255,7 +255,7 @@ check(
 )
 d = route(
     [{"role": "user", "content": "```python\ndef x(): pass\n``` explain"}],
-    token="tE",
+    caller_lookup_id="tE",
 )
 r2 = post(
     "/observe",
@@ -284,7 +284,7 @@ check(
 
 for _ in range(12):
     post("/observe", log_record(1, 1, status=503, ttfb=0, tps=0))
-d = route([{"role": "user", "content": "another quick chat"}], token="tF")
+d = route([{"role": "user", "content": "another quick chat"}], caller_lookup_id="tF")
 check(
     "claim4b reliability is a floor, not the objective",
     NAME[d["targetIndex"]] == "baseten/openai/gpt-oss-120b",

@@ -609,11 +609,6 @@ func (s *toolFirewallRuntime) hostedToolNamedByPolicy(cfg ToolFirewallConfig, na
 	return false
 }
 
-func builtInToolFirewallMatch(call IRToolCall, cfg ToolFirewallConfig) string {
-	args := call.Arguments
-	return builtInToolFirewallMatchWithContent(call, args, cfg)
-}
-
 // builtInToolFirewallMatchWithContent applies content-field exclusions only
 // to the URL and shell checks. All other built-ins inspect complete arguments.
 func builtInToolFirewallMatchWithContent(call IRToolCall, contentFiltered string, cfg ToolFirewallConfig) string {
@@ -961,7 +956,7 @@ func (s *toolFirewallRuntime) checkSequence(cfg ToolFirewallConfig, key, callerI
 	for _, call := range calls {
 		for i, rule := range rules {
 			if strings.EqualFold(call.Name, rule.raw.ThenTool) {
-				if first, ok := firstTurns[i]; ok && turn-first <= uint64(rule.raw.WithinTurns) {
+				if first, ok := firstTurns[i]; ok && turn-first <= uint64(rule.raw.WithinTurns) { // #nosec G115 -- Rule compilation restricts WithinTurns to 1 through 100.
 					if rule.raw.Action == "hold" {
 						// Keep the hold trigger live until a retry consumes its own
 						// approval. Refresh it so pending retries cannot age out of

@@ -62,7 +62,7 @@ def check_config(config, router_source):
         checkout = scratch / 'src'
         checkout.mkdir()
         with archive.open('wb') as out:
-            subprocess.run(['git', 'archive', 'HEAD'], cwd=router_source, stdout=out, check=True)
+            subprocess.run(['git', 'archive', 'HEAD'], cwd=router_source, stdout=out, check=True)  # noqa: S607  # nosec B603, B607  # The repository tool invokes git from the toolchain PATH with fixed arguments.
         subprocess.run(['tar', '-xf', str(archive), '-C', str(checkout)], check=True, capture_output=True)
         guard_dir = Path(tempfile.mkdtemp(prefix='compat-live-guard-', dir=checkout / 'scripts'))
         shutil.copyfile(ROOT / 'scripts/compat-live-guard/main.go', guard_dir / 'main.go')
@@ -116,15 +116,15 @@ def main():
         fail('output directory must be outside the repository')
     output.mkdir(mode=0o700, parents=True, exist_ok=False)
     config_hash = sha256(config)
-    git_head = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=router_source, text=True).strip()
-    dirty = bool(subprocess.check_output(['git', 'status', '--porcelain', '--untracked-files=all'], cwd=router_source, text=True).strip())
+    git_head = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=router_source, text=True).strip()  # noqa: S607  # nosec B603, B607  # The repository tool invokes git from the toolchain PATH with fixed arguments.
+    dirty = bool(subprocess.check_output(['git', 'status', '--porcelain', '--untracked-files=all'], cwd=router_source, text=True).strip())  # noqa: S607  # nosec B603, B607  # The repository tool invokes git from the toolchain PATH with fixed arguments.
     if dirty:
         fail('router source worktree must be clean')
     db = check_config(config, router_source)
     testers = {kind: build_tester(kind, TESTERS[kind][0])[0] for kind in TESTERS}
     hashes = {kind: sha256(path) for kind, path in testers.items()}
-    harness_head = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
-    harness_dirty = bool(subprocess.check_output(['git', 'status', '--porcelain', '--untracked-files=all'], cwd=ROOT, text=True).strip())
+    harness_head = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()  # noqa: S607  # nosec B603, B607  # The repository tool invokes git from the toolchain PATH with fixed arguments.
+    harness_dirty = bool(subprocess.check_output(['git', 'status', '--porcelain', '--untracked-files=all'], cwd=ROOT, text=True).strip())  # noqa: S607  # nosec B603, B607  # The repository tool invokes git from the toolchain PATH with fixed arguments.
     harness_files = ['scripts/compat_live.py', 'scripts/compat_mock.py', 'scripts/compat-live-guard/main.go']
     metadata = {'router_commit': git_head, 'git_dirty': dirty, 'harness_commit': harness_head, 'harness_dirty': harness_dirty, 'harness_sha256': {name: sha256(ROOT / name) for name in harness_files}, 'config_sha256': config_hash, 'tester_commits': {k: v[0] for k, v in TESTERS.items()}, 'tester_sha256': hashes, 'suites': {k: suites(k) for k in TESTERS}, 'scope': 'core subset; not the complete tester catalog'}
     (output / 'metadata.json').write_text(json.dumps(metadata, indent=2) + '\n')
@@ -133,8 +133,8 @@ def main():
         subprocess.run(['go', 'build', '-buildvcs=false', '-o', str(binary), './cmd/metrum-ai-router'], cwd=router_source, check=True)
         if sha256(config) != config_hash:
             fail('config changed during preparation; refusing to run')
-        final_head = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=router_source, text=True).strip()
-        final_dirty = subprocess.check_output(['git', 'status', '--porcelain', '--untracked-files=all'], cwd=router_source, text=True).strip()
+        final_head = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=router_source, text=True).strip()  # noqa: S607  # nosec B603, B607  # The repository tool invokes git from the toolchain PATH with fixed arguments.
+        final_dirty = subprocess.check_output(['git', 'status', '--porcelain', '--untracked-files=all'], cwd=router_source, text=True).strip()  # noqa: S607  # nosec B603, B607  # The repository tool invokes git from the toolchain PATH with fixed arguments.
         if final_head != git_head or final_dirty:
             fail('router source changed during preparation; refusing to run')
         port = local_port()

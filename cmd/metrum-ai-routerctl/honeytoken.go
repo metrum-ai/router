@@ -89,7 +89,7 @@ func honeytokenCommand(args []string) {
 		adminKeyFile := fs.String("admin-key-file", "", "mode-0600 admin key file (or ROUTER_ADMIN_KEY)")
 		ifMatch := fs.String("if-match", "", "If-Match runtime revision precondition")
 		idempotencyKey := fs.String("idempotency-key", "", "idempotency key (generated if omitted)")
-		fs.Parse(args[1:])
+		fs.Parse(args[1:]) // #nosec G104 -- This FlagSet exits on parse errors.
 		if strings.TrimSpace(*label) == "" || strings.TrimSpace(*tokenOut) == "" {
 			die("honeytoken issue requires --label and --token-out")
 		}
@@ -189,7 +189,7 @@ func honeytokenCommand(args []string) {
 		adminKeyFile := fs.String("admin-key-file", "", "mode-0600 admin key file (or ROUTER_ADMIN_KEY)")
 		ifMatch := fs.String("if-match", "", "If-Match runtime revision precondition")
 		idempotencyKey := fs.String("idempotency-key", "", "idempotency key (generated if omitted)")
-		fs.Parse(args[1:])
+		fs.Parse(args[1:]) // #nosec G104 -- This FlagSet exits on parse errors.
 		api := &adminAPIFlags{routerURL: routerURL, adminKeyFile: adminKeyFile, ifMatch: ifMatch, idempotencyKey: idempotencyKey}
 		if strings.TrimSpace(*routerURL) != "" || strings.TrimSpace(os.Getenv("ROUTER_URL")) != "" {
 			client := mustAdminAPIClient(api)

@@ -248,7 +248,8 @@ def safe_telemetry(database: Path, forbidden: list[str], logs: list[Path]) -> bo
         if not schema or any(any(kind in str(column["type"]).upper() for kind in ("JSON", "BLOB", "[]"))
                              for column in schema):
             return False
-        for row in rows(database, f'SELECT * FROM "{table}"'):
+        # Table names come from the fixed decision-table inventory in this smoke.
+        for row in rows(database, f'SELECT * FROM "{table}"'):  # noqa: S608  # nosec B608
             for value in row.values():
                 if isinstance(value, bytes) or (isinstance(value, str) and any(secret in value for secret in forbidden)):
                     return False
@@ -290,7 +291,7 @@ def execute(args: argparse.Namespace, checks: list[dict[str, Any]]) -> dict[str,
         router_sock, policy_sock, admin_sock, down_sock = [reserved_port(stack) for _ in range(4)]
         router_port, policy_port, admin_port, down_port = [sock.getsockname()[1] for sock in
                                                          (router_sock, policy_sock, admin_sock, down_sock)]
-        token_id = "rtr_metrum_lrp_e2e_test"
+        token_id = "rtr_metrum_lrp_e2e_test"  # noqa: S105  # nosec B105  # Public caller lookup ID; authentication uses the separate token verifier.
         token = token_id + "_" + secrets.token_urlsafe(32)
         auth, provider_key = [secrets.token_urlsafe(32) for _ in range(2)]
         upstream.policy_url = f"http://127.0.0.1:{policy_port}"

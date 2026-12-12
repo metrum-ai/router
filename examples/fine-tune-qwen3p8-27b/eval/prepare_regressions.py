@@ -42,7 +42,7 @@ def main():
         (directory/'__init__.py').write_text('')
     for name in ['instructions.py', 'instructions_util.py', 'instructions_registry.py']:
         files[name] = fetch(f'https://raw.githubusercontent.com/EleutherAI/lm-evaluation-harness/{VERIFIERS}/lm_eval/tasks/ifeval/{name}', a.out/'lm_eval/tasks/ifeval'/name)
-    rng = random.Random(326)
+    rng = random.Random(326)  # noqa: S311  # nosec B311 -- Seeded sampling makes benchmark cases reproducible.
     cases = []
     rows = [json.loads(line) for line in (a.out/'ifeval.jsonl').read_text().splitlines()]
     rng.shuffle(rows)

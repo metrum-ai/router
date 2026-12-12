@@ -259,7 +259,7 @@ func virtualImportCommand(args []string) {
 	reportPath := fs.String("report", "", "preregistered eval report JSON")
 	matrixPath := fs.String("matrix", "evaluators/eval-infra/preregistered-matrix.yaml", "preregistered eval matrix YAML")
 	reason := fs.String("reason", "import reproducible eval capability vectors", "audit reason")
-	fs.Parse(args)
+	fs.Parse(args) // #nosec G104 -- This FlagSet exits on parse errors.
 	if *group == "" || *reportPath == "" {
 		die("groups import-eval requires --group and --report")
 	}
@@ -344,5 +344,5 @@ func readVirtualImportFile(path string, maxBytes int64) ([]byte, error) {
 	if !info.Mode().IsRegular() || info.Size() <= 0 || info.Size() > maxBytes {
 		return nil, fmt.Errorf("file must be regular, non-empty and at most %d bytes", maxBytes)
 	}
-	return os.ReadFile(path)
+	return os.ReadFile(path) // #nosec G304 -- The import command reads the file selected by the local operator.
 }

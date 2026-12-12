@@ -13,6 +13,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	"golang.org/x/crypto/bcrypt"
 )
 
 type productionDerivedLargePayloadFixture struct {
@@ -151,7 +153,6 @@ func TestProductionDerivedAdminReportsForwardedHTTPSTrust(t *testing.T) {
 		ProxyRemoteAddr          string `json:"proxy_remote_addr"`
 		AdminUsername            string `json:"admin_username"`
 		AdminPassword            string `json:"admin_password"`
-		AdminPasswordBcrypt      string `json:"admin_password_bcrypt"`
 		ExpectedUntrustedStatus  int    `json:"expected_untrusted_status"`
 		ExpectedChallengeHeader  string `json:"expected_untrusted_challenge_header"`
 		ExpectedTrustedStatusNot int    `json:"expected_trusted_status_not"`
@@ -163,9 +164,13 @@ func TestProductionDerivedAdminReportsForwardedHTTPSTrust(t *testing.T) {
 		t.Fatalf("invalid forwarded-HTTPS trust fixture: %#v", fixture)
 	}
 
+	verifier, err := bcrypt.GenerateFromPassword([]byte(fixture.AdminPassword), bcrypt.MinCost)
+	if err != nil {
+		t.Fatal(err)
+	}
 	statusFor := func(t *testing.T, trustedCIDR string) int {
 		t.Helper()
-		t.Setenv("SMART_ROUTER_ADMIN_PASSWORD_HASH_TEST", fixture.AdminPasswordBcrypt)
+		t.Setenv("SMART_ROUTER_ADMIN_PASSWORD_HASH_TEST", string(verifier))
 		dir := t.TempDir()
 		cfg := testConfig(t, "http://127.0.0.1:1", "provider-key", dir)
 		cfg.Server.UsageDB = freshSQLiteUsageDBConfigForTest(filepath.Join(dir, "usage.sqlite"))

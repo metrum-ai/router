@@ -333,15 +333,6 @@ func adminSetPaginationHeaders(w http.ResponseWriter, r *http.Request, page admi
 	w.Header().Set("X-Page-Limit", strconv.Itoa(page.Limit))
 }
 
-// adminCursorInt64 and adminCursorString decode cursor tuple members with an
-// explicit error instead of silently paginating from zero.
-func adminCursorInt64(payload adminCursorPayload, index int) (int64, error) {
-	if index >= len(payload.Values) {
-		return 0, fmt.Errorf("cursor value missing")
-	}
-	return strconv.ParseInt(payload.Values[index], 10, 64)
-}
-
 // adminRetryAfterSeconds rounds a cooldown up to whole seconds, minimum 1.
 func adminRetryAfterSeconds(after time.Duration) int {
 	if after <= 0 {

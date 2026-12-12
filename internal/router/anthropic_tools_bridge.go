@@ -100,6 +100,7 @@ func encodeAnthropicToolsBridge(model string, req *IRRequest, target Target, out
 			case "thinking", "redacted_thinking":
 				if preserveBedrockReasoning {
 					if role != "assistant" {
+						//lint:ignore ST1005 Bedrock is the provider name.
 						return nil, fmt.Errorf("Bedrock reasoning blocks are supported only in assistant history")
 					}
 					bedrockContent = append(bedrockContent, block)

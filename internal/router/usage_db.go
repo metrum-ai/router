@@ -1815,7 +1815,7 @@ func sqliteDSNWithForeignKeys(path string) string {
 }
 
 func ensureSQLitePrivateMode(path string) error {
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600) // #nosec G304 -- The database or import command supplies the local SQLite or JSONL path.
 	if err != nil {
 		return err
 	}
@@ -1980,6 +1980,8 @@ func applyUsageExplicitBaseline(db *gorm.DB) error {
 				continue
 			}
 			for column := range columns {
+				// The migration definition supplies the table and column or index names from fixed schema lists.
+				// nosemgrep: go.lang.security.audit.database.string-formatted-query.string-formatted-query
 				if err := db.Exec("ALTER TABLE " + table + " DROP COLUMN " + column).Error; err != nil {
 					return fmt.Errorf("freeze usage baseline column %s.%s: %w", table, column, err)
 				}
@@ -2415,10 +2417,6 @@ func usageDefaultOuterParens(value string) bool {
 	return depth == 0 && !inString
 }
 
-func verifyUsageIndexes(db *gorm.DB, model any, expected *schema.Schema) error {
-	return verifyUsageIndexesExcept(db, model, expected, nil)
-}
-
 func verifyUsageIndexesExcept(db *gorm.DB, model any, expected *schema.Schema, excludedColumns map[string]struct{}) error {
 	// The PostgreSQL GORM migrator's index query joins index keys through
 	// a.attnum = ANY(i.indkey) without an ORDER BY. It therefore cannot safely
@@ -2698,50 +2696,6 @@ func usageForeignKeyActionMatches(expected, actual string) bool {
 		expected = "NO ACTION"
 	}
 	return expected == actual
-}
-
-var usageRelationalTables = []string{
-	"request_usage",
-	"request_attempts",
-	"request_trace_events",
-	"request_traffic_shape_events",
-	"request_upstream_shape_events",
-	"request_shapes",
-	"request_translation_shapes",
-	"request_token_estimates",
-	"request_translation_field_events",
-	"request_decision_shape_features",
-	"request_target_candidates",
-	"request_target_filter_reasons",
-	"request_routing_decisions",
-	"request_routing_signals",
-	"request_dynamic_score_terms",
-	"request_policy_executions",
-	"request_fallback_transitions",
-	"request_cache_reasons",
-	"request_errors",
-	"request_upstream_error_details",
-	"request_content_captures",
-	"request_content_headers",
-	"request_content_audit_events",
-	"authz_policy_sets",
-	"authz_policy_rules",
-	"authz_role_links",
-	"authz_policy_audit_events",
-	"security_access_events",
-	securityPostureReportTable,
-	"usage_rollup_runs",
-	"usage_rollup_hourly",
-	"usage_rollup_daily",
-	"usage_rollup_monthly_billing",
-	"usage_rollup_audit_events",
-	"usage_rollup_decision_buckets",
-	"retention_policy_versions",
-	"retention_policy_rules",
-	"retention_jobs",
-	"retention_job_table_results",
-	"legal_holds",
-	"legal_hold_audit_events",
 }
 
 // verifyUsageLegacyBaseline is the postcondition for the initial ledger
@@ -3969,7 +3923,7 @@ func ImportUsageJSONLTo(cfg UsageDBConfig, logPath string) (int, error) {
 	}
 	defer store.Close()
 
-	f, err := os.Open(logPath)
+	f, err := os.Open(logPath) // #nosec G304 -- The database or import command supplies the local SQLite or JSONL path.
 	if err != nil {
 		return 0, err
 	}
@@ -5268,6 +5222,8 @@ func usageRollupAuditSummary(run usageRollupRunRecord, action string) string {
 }
 
 func decisionBucketRollupRecords(rows []usageRow, rollupType, status, windowStart, windowEnd string) []usageRollupDecisionBucketRecord {
+	// addDecisionRollupBucket inserts keys for each observed dimension.
+	// nosemgrep: trailofbits.go.iterate-over-empty-map.iterate-over-empty-map
 	byDimension := map[string]*usageRollupDecisionBucketRecord{}
 	for _, row := range rows {
 		if row.RequestKind == "count_tokens" {
@@ -6638,6 +6594,8 @@ func (s *usageStore) adminShapeAggsSQL(opts UsageReportOptions, spec adminScalar
 	if err := s.usageRowsQuery(opts).Select(adminScalarAggSQLSelectExpr(adminSavingsBaselineDTO{})).Scan(&totalRec).Error; err != nil {
 		return nil, nil, false, err
 	}
+	// adminMergeShapeSQLRecord inserts buckets from the SQL results.
+	// nosemgrep: trailofbits.go.iterate-over-empty-map.iterate-over-empty-map
 	table := map[string]*adminShapeAgg{}
 	var hasMore bool
 	includeCaller := spec.ShapeReport == "overview" || spec.ShapeReport == "caller"
@@ -8434,66 +8392,6 @@ func (a *agg) add(row usageRow) {
 	}
 }
 
-func (a *agg) addAgg(other agg) {
-	a.UsageTokenBreakdown.add(other.UsageTokenBreakdown)
-	a.EstimatedRequestCount += other.EstimatedRequestCount
-	a.EstimatedInputTokens += other.EstimatedInputTokens
-	a.EstimatedOutputTokens += other.EstimatedOutputTokens
-	a.Calls += other.Calls
-	a.Errors += other.Errors
-	a.Streams += other.Streams
-	a.CacheHits += other.CacheHits
-	a.CacheMisses += other.CacheMisses
-	a.CacheBypass += other.CacheBypass
-	a.Fallbacks += other.Fallbacks
-	a.Attempts += other.Attempts
-	a.InputTokens += other.InputTokens
-	a.OutputTokens += other.OutputTokens
-	a.TotalTokens += other.TotalTokens
-	a.InputCostUSD += other.InputCostUSD
-	a.ImageCostUSD += other.ImageCostUSD
-	a.OutputCostUSD += other.OutputCostUSD
-	a.TotalCostUSD += other.TotalCostUSD
-	a.CostListUSD += other.CostListUSD
-	a.LatencyMS += other.LatencyMS
-	if other.MaxLatencyMS > a.MaxLatencyMS {
-		a.MaxLatencyMS = other.MaxLatencyMS
-	}
-	a.TTFBMS += other.TTFBMS
-	a.TTFBCount += other.TTFBCount
-	if other.MaxTTFBMS > a.MaxTTFBMS {
-		a.MaxTTFBMS = other.MaxTTFBMS
-	}
-	a.UpstreamMS += other.UpstreamMS
-	a.UpstreamMSCount += other.UpstreamMSCount
-	if other.MaxUpstreamMS > a.MaxUpstreamMS {
-		a.MaxUpstreamMS = other.MaxUpstreamMS
-	}
-	a.DownstreamMS += other.DownstreamMS
-	a.DownstreamMSCount += other.DownstreamMSCount
-	if other.MaxDownstreamMS > a.MaxDownstreamMS {
-		a.MaxDownstreamMS = other.MaxDownstreamMS
-	}
-	a.UpstreamOutputTPS += other.UpstreamOutputTPS
-	a.UpstreamOutputTPSCount += other.UpstreamOutputTPSCount
-	a.UpstreamTotalTPS += other.UpstreamTotalTPS
-	a.UpstreamTotalTPSCount += other.UpstreamTotalTPSCount
-	a.DownstreamOutputTPS += other.DownstreamOutputTPS
-	a.DownstreamOutputTPSCount += other.DownstreamOutputTPSCount
-	a.DownstreamTotalTPS += other.DownstreamTotalTPS
-	a.DownstreamTotalTPSCount += other.DownstreamTotalTPSCount
-	a.CacheItemsLatest = max(a.CacheItemsLatest, other.CacheItemsLatest)
-	a.CacheBytesLatest = max(a.CacheBytesLatest, other.CacheBytesLatest)
-	a.CacheMaxBytesLatest = max(a.CacheMaxBytesLatest, other.CacheMaxBytesLatest)
-	a.CacheOccupancyLatest = max(a.CacheOccupancyLatest, other.CacheOccupancyLatest)
-	a.CacheItemsMax = max(a.CacheItemsMax, other.CacheItemsMax)
-	a.CacheBytesMax = max(a.CacheBytesMax, other.CacheBytesMax)
-	a.CacheOccupancyMax = max(a.CacheOccupancyMax, other.CacheOccupancyMax)
-	a.CacheBytesSum += other.CacheBytesSum
-	a.CacheOccupancySum += other.CacheOccupancySum
-	a.CacheSnapshotCount += other.CacheSnapshotCount
-}
-
 func writeTokenTable(b *strings.Builder, title string, data map[string]*agg, meta map[string]usageRow) {
 	fmt.Fprintf(b, "## %s\n\n", title)
 	fmt.Fprintln(b, "| Token ID | Owner User | Project | Env | Caller ID | Calls | Errors | Total Tokens | Input Tokens | Output Tokens | Cost USD | Cache Hit | Cache Miss | Attempts | Fallbacks | Avg Upstream Output tok/s | Avg Downstream Write Output tok/s | Avg Latency ms | Max Latency ms |")
@@ -9087,13 +8985,6 @@ func fmtPct(v float64) string {
 		return "n/a"
 	}
 	return fmt.Sprintf("%.2f%%", v)
-}
-
-func boolInt(v bool) int {
-	if v {
-		return 1
-	}
-	return 0
 }
 
 func formatUsageTime(t time.Time) string {

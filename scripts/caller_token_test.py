@@ -27,7 +27,7 @@ class CallerTokenTest(unittest.TestCase):
             verifier(token[:-1] + changed)
 
     def test_legacy_secret_contains_underscores(self):
-        token_id = "rtr_metrum_test_matrix_dev_local"
+        token_id = "rtr_metrum_test_matrix_dev_local"  # noqa: S105  # nosec B105  # Public caller lookup ID; authentication uses the separate token verifier.
         self.assertEqual(verifier(token_id + "_part_one_two")[1], token_id)
 
     def test_missing_secret(self):

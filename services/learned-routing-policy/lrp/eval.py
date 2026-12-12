@@ -465,7 +465,7 @@ def evaluate(
                 "oracle",
             )
         }
-        random_source = random.Random(seed)
+        random_source = random.Random(seed)  # noqa: S311  # nosec B311 -- Seeded sampling makes benchmark cases reproducible.
         no_oracle, no_targets, incomplete = 0, 0, 0
         pin_state: dict[str, TargetKey] = {}
         static_latency = static_latency_map(cfg)

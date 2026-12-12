@@ -305,6 +305,8 @@ func (s *Service) handleResponsesInputTokens(w http.ResponseWriter, r *http.Requ
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(resp.StatusCode)
+	// This endpoint sets application/json before writing the protocol response.
+	// nosemgrep: go.lang.security.audit.xss.no-direct-write-to-responsewriter.no-direct-write-to-responsewriter
 	_, _ = w.Write(data)
 	s.finish(rc, resp.StatusCode, nil)
 }

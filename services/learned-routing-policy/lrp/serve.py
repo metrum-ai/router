@@ -483,7 +483,7 @@ def create_apps(
     async def route(request: Request, explain: bool = False) -> Response:
         started = time.monotonic()
         spans = PhaseSpans()
-        token_bucket = "unknown"
+        token_bucket = "unknown"  # noqa: S105  # nosec B105  # Fallback metric label for the estimated token count.
         try:
             with spans.phase("receive"):
                 if not authenticated(request):

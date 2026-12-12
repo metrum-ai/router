@@ -46,8 +46,8 @@ NOTICE_PATHS = ("NOTICE", "README.md", "LICENSE")
 
 
 def tracked_files() -> list[str]:
-    result = subprocess.run(
-        ["git", "ls-files", "-z"],
+    result = subprocess.run(  # nosec B603, B607  # The repository tool invokes git from the toolchain PATH with fixed arguments.
+        ["git", "ls-files", "-z"],  # noqa: S607  # The repository tool invokes git from the toolchain PATH with fixed arguments.
         cwd=ROOT,
         check=True,
         capture_output=True,

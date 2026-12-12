@@ -150,7 +150,7 @@ func enforceCallerBinding(caller *callerRuntime, r *http.Request, ip clientIPInf
 		return nil
 	}
 	if mode == "report" {
-		log.Printf("caller binding mismatch caller_id=%q reason=%s", caller.cfg.ID, reason)
+		log.Printf("caller binding mismatch caller_id=%q reason=%s", caller.cfg.ID, reason) // #nosec G706 -- The caller ID is quoted and callerBindingMismatch returns fixed reason codes.
 		return nil
 	}
 	return authPolicyError{status: http.StatusUnauthorized, code: "unauthorized", securityReason: reason}

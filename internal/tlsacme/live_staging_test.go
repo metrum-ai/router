@@ -23,6 +23,7 @@ import (
 	"crypto/x509"
 	"encoding/pem"
 	"fmt"
+	"log"
 	"os"
 	"strings"
 	"sync"
@@ -257,4 +258,18 @@ func TestLiveStaging(t *testing.T) {
 	if len(left) != 0 {
 		t.Fatalf("records created by this run were left behind: %v", left)
 	}
+}
+
+// testLogger is a logger for the opt-in live check (it is only compiled with
+// that build tag).
+func testLogger(t *testing.T) *log.Logger {
+	t.Helper()
+	return log.New(testWriter{t: t}, "", 0)
+}
+
+type testWriter struct{ t *testing.T }
+
+func (w testWriter) Write(p []byte) (int, error) {
+	w.t.Log(strings.TrimRight(string(p), "\n"))
+	return len(p), nil
 }

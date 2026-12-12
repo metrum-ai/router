@@ -23,7 +23,8 @@ def build(rows):
         calls = answer.get('tool_calls', [])
         messages = row['messages'][:-1]
         if calls:
-            messages = [{'role': 'system', 'content': 'Select tools from the following definitions. Return ONLY a JSON object with a tool_calls array of objects with function.name and function.arguments; arguments must be a JSON object or JSON-encoded object. Tool definitions: ' + json.dumps(row.get('tools', []))}] + messages
+            # This is a model prompt added to chat history; the evaluation builder never executes it as SQL.
+            messages = [{'role': 'system', 'content': 'Select tools from the following definitions. Return ONLY a JSON object with a tool_calls array of objects with function.name and function.arguments; arguments must be a JSON object or JSON-encoded object. Tool definitions: ' + json.dumps(row.get('tools', []))}] + messages  # noqa: S608  # nosec B608
             assertions = [{'type': 'is-json'}, {'type': 'contains-json', 'value': {
                 'type': 'object', 'required': ['tool_calls'], 'properties': {'tool_calls': {
                     'type': 'array', 'items': {'type': 'object', 'required': ['function'],

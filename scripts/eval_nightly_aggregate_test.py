@@ -15,6 +15,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from eval_report_schema import ReportError
 from eval_nightly_aggregate import AggregateError, aggregate_reports, main, wilson_interval
 
 
@@ -145,7 +146,7 @@ class AggregateTest(unittest.TestCase):
     def test_bad_report_schema_fails_closed(self):
         broken = report("broken")
         broken["cells"][0]["attempts"] = 0
-        with self.assertRaises(Exception):
+        with self.assertRaises(ReportError):
             aggregate_reports([broken], MATRIX)
 
     def test_cli_writes_aggregate_and_refuses_certification_below_sample_size(self):

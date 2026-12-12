@@ -44,16 +44,6 @@ callers:
   allow: [local-tiny]
 `
 
-func writeCLICallerConfig(t *testing.T) string {
-	t.Helper()
-	dir := t.TempDir()
-	path := filepath.Join(dir, "config.yaml")
-	if err := os.WriteFile(path, []byte(cliCallerConfig), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	return path
-}
-
 func runCallersGenerate(t *testing.T, args ...string) (string, error) {
 	t.Helper()
 	argv := append([]string{"run", ".", "callers", "generate"}, args...)

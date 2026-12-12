@@ -420,7 +420,7 @@ func newServiceWithUsageStore(cfg *Config, openUsageStore func(UsageDBConfig) (*
 	httpClient := newUpstreamHTTPClient(cfg.Server.Upstream)
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	if transport.TLSClientConfig == nil {
-		transport.TLSClientConfig = &tls.Config{}
+		transport.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12}
 	}
 	if cfg.Server.Upstream.TLS.PostQuantum == "required" {
 		tlsacme.RequirePostQuantum(transport.TLSClientConfig)
@@ -1160,31 +1160,6 @@ func healthPayload(ok bool, errorText string) map[string]any {
 	return payload
 }
 
-type discardAdminAuthWriter struct {
-	header http.Header
-	status int
-	body   []byte
-}
-
-func (w *discardAdminAuthWriter) Header() http.Header {
-	if w.header == nil {
-		w.header = make(http.Header)
-	}
-	return w.header
-}
-
-func (w *discardAdminAuthWriter) Write(b []byte) (int, error) {
-	w.body = append(w.body, b...)
-	if w.status == 0 {
-		w.status = http.StatusOK
-	}
-	return len(b), nil
-}
-
-func (w *discardAdminAuthWriter) WriteHeader(statusCode int) {
-	w.status = statusCode
-}
-
 func (s *Service) handleUnsupportedOpenAIEndpoint(w http.ResponseWriter, r *http.Request) {
 	anthropicHeader := r.Header.Get("Anthropic-Version") != "" || (r.Header.Get("X-API-Key") != "" && r.Header.Get("Authorization") == "")
 	anthropic := anthropicHeader || strings.HasPrefix(r.URL.Path, "/anthropic/") || strings.HasPrefix(r.URL.Path, "/v1/messages/batches") || r.URL.Path == "/v1/complete"
@@ -1631,25 +1606,41 @@ func (s *Service) writeMetricsPayload(w http.ResponseWriter, r *http.Request, rc
 	w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
 	w.WriteHeader(http.StatusOK)
 	s.handshakes.writeMetrics(w)
+	// This handler serves Prometheus exposition with a text/plain content type.
+	// nosemgrep: go.lang.security.audit.xss.no-io-writestring-to-responsewriter.no-io-writestring-to-responsewriter
 	_, _ = io.WriteString(w, s.metrics.Prometheus(s.trafficShape, migration))
 	if enabled, detectorDrops := s.detectorDropMetrics(); enabled {
+		// This handler serves Prometheus exposition with a text/plain content type.
+		// nosemgrep: go.lang.security.audit.xss.no-fprintf-to-responsewriter.no-fprintf-to-responsewriter
 		_, _ = fmt.Fprintf(w, "# HELP metrum_ai_router_detector_dropped_total Detector events dropped because the bounded queue was full.\n# TYPE metrum_ai_router_detector_dropped_total counter\nmetrum_ai_router_detector_dropped_total %d\n", detectorDrops)
+		// This handler serves Prometheus exposition with a text/plain content type.
+		// nosemgrep: go.lang.security.audit.xss.no-fprintf-to-responsewriter.no-fprintf-to-responsewriter
 		_, _ = fmt.Fprintf(w, "# HELP metrum_ai_router_detector_invalid_dropped_total Detector events rejected before queueing because they failed contract validation.\n# TYPE metrum_ai_router_detector_invalid_dropped_total counter\nmetrum_ai_router_detector_invalid_dropped_total %d\n", s.detectorInvalidDropped.Load())
 	}
+	// This handler serves Prometheus exposition with a text/plain content type.
+	// nosemgrep: go.lang.security.audit.xss.no-fprintf-to-responsewriter.no-fprintf-to-responsewriter
 	_, _ = fmt.Fprintf(w, "# HELP metrum_ai_router_honeytoken_events_deduplicated_total Honeytoken and canary security events suppressed by the per-token one-minute event bound.\n# TYPE metrum_ai_router_honeytoken_events_deduplicated_total counter\nmetrum_ai_router_honeytoken_events_deduplicated_total %d\n", s.honeytokenEventDrops.Load())
 	if s.tlsManager != nil {
 		// Empty unless a listener terminates TLS itself, so a v4.7 configuration keeps
 		// byte-identical /metrics output.
+		// This handler serves Prometheus exposition with a text/plain content type.
+		// nosemgrep: go.lang.security.audit.xss.no-io-writestring-to-responsewriter.no-io-writestring-to-responsewriter
 		_, _ = io.WriteString(w, s.tlsManager.Prometheus())
 	}
 	if s.securityEventStream != nil {
+		// This handler serves Prometheus exposition with a text/plain content type.
+		// nosemgrep: go.lang.security.audit.xss.no-io-writestring-to-responsewriter.no-io-writestring-to-responsewriter
 		_, _ = io.WriteString(w, s.securityEventStream.prometheus())
 	}
 	if s.usage != nil {
+		// This handler serves Prometheus exposition with a text/plain content type.
+		// nosemgrep: go.lang.security.audit.xss.no-io-writestring-to-responsewriter.no-io-writestring-to-responsewriter
 		_, _ = io.WriteString(w, s.usage.writer.prometheus())
 	}
 	// Admin-plane series are rendered only for an admin-plane scrape.
 	if adminPlaneAuthorized(r) {
+		// This handler serves Prometheus exposition with a text/plain content type.
+		// nosemgrep: go.lang.security.audit.xss.no-io-writestring-to-responsewriter.no-io-writestring-to-responsewriter
 		_, _ = io.WriteString(w, s.adminMetrics().Prometheus(s.adminFreshnessSource))
 	}
 	_ = rc
@@ -1999,6 +1990,8 @@ func (s *Service) handleLLM(w http.ResponseWriter, r *http.Request, dialect stri
 	}
 	responsesBodyOnChatEndpoint := false
 	if endpointDialect == "openai-chat" {
+		// The normalizer returns the detected shape by value alongside its rejection code.
+		// nosemgrep: trailofbits.go.invalid-usage-of-modified-variable.invalid-usage-of-modified-variable
 		normalizedBody, shape, errCode, err := normalizeResponsesBodyOnChatEndpoint(body)
 		if err != nil {
 			if errCode == "" {
@@ -3595,6 +3588,8 @@ func requestIsHTTPS(r *http.Request, trustedProxyCIDRs []string) bool {
 }
 
 func adminBasicDummyHash() []byte {
+	// Unknown-user timing comparison only. Authentication also requires a matching configured user.
+	// nosemgrep: generic.secrets.security.detected-bcrypt-hash.detected-bcrypt-hash
 	return []byte("$2a$10$PEWHfUFcvCRVUkh/hggt6eUYdDlrFr0cfzXvIXtLDKpS5uTtYq65i")
 }
 
@@ -3707,13 +3702,10 @@ func (s *Service) pick(rc *requestContext, groupName string, group ModelGroup, r
 			if len(filtered) > 0 {
 				targets = s.preferTieredKVTargets(groupName, targets, req)
 				trace := spendCeilingDecisionTrace(ceiling, len(filtered))
-				if label != nil {
-					label = safePolicyClassLabel(*label)
-				}
 				return decision{
 					Target:            targets[0],
 					Fallbacks:         targets[1:],
-					ClassLabel:        label,
+					ClassLabel:        safePolicyClassLabel(lbl),
 					Strategy:          strategy,
 					GroupName:         groupName,
 					DecisionTrace:     trace,
@@ -3853,34 +3845,6 @@ func shapeInputForRequest(req *IRRequest, callerDialect string) shapeReservation
 	}
 }
 
-func (s *Service) targetsForTrafficShape(rc *requestContext, groupName string, targets []Target, req *IRRequest, callerDialect string) ([]Target, error) {
-	if s == nil || s.shaping == nil || len(targets) == 0 {
-		return targets, nil
-	}
-	in := shapeInputForRequest(req, callerDialect)
-	out := make([]Target, 0, len(targets))
-	var maxRetryAfter time.Duration
-	for _, target := range targets {
-		result := s.shaping.Check(s.shapeScopes(groupName, target), in)
-		if result.OK {
-			out = append(out, target)
-			continue
-		}
-		if result.RetryAfter > maxRetryAfter {
-			maxRetryAfter = result.RetryAfter
-		}
-		s.recordShapeEvents(rc, result.Events)
-		s.recordShapeFilterReason(rc, target, result.Reason)
-		if rc != nil {
-			rc.trace("upstream_shape_filtered", result.Reason, target, 0, http.StatusServiceUnavailable, result.Reason, true, durationMillis(result.RetryAfter))
-		}
-	}
-	if len(out) == 0 {
-		return nil, upstreamCapacityThrottledError{RetryAfter: maxRetryAfter, TargetCount: len(targets)}
-	}
-	return out, nil
-}
-
 func (s *Service) admitTrafficShape(rc *requestContext, groupName string, target Target, in shapeReservationInput) shapeAdmissionResult {
 	if s == nil || s.shaping == nil {
 		return shapeAdmissionResult{OK: true}
@@ -3971,25 +3935,6 @@ func (s *Service) recordShapeEvents(rc *requestContext, events []upstreamShapeEv
 		}
 		rc.rec.UpstreamShapeEvents = append(rc.rec.UpstreamShapeEvents, event)
 	}
-}
-
-func (s *Service) recordShapeFilterReason(rc *requestContext, target Target, reason string) {
-	if !s.decisionTelemetryEnabled() || rc == nil || reason == "" {
-		return
-	}
-	maxReasons := s.cfg.Server.DecisionTelemetry.MaxFilterReasons
-	if maxReasons <= 0 {
-		maxReasons = 256
-	}
-	if len(rc.rec.DecisionFilterReasons) >= maxReasons {
-		return
-	}
-	rc.rec.DecisionFilterReasons = append(rc.rec.DecisionFilterReasons, decisionFilterReasonLogRecord{
-		Seq:            len(rc.rec.DecisionFilterReasons) + 1,
-		CandidateIndex: candidateIndexForTarget(rc.rec.DecisionCandidates, target),
-		Stage:          "traffic_shape",
-		Reason:         reason,
-	})
 }
 
 func (s *Service) callUpstreams(ctx context.Context, w http.ResponseWriter, rc *requestContext, callerDialect string, req *IRRequest, dec decision) (*IRResponse, int, bool, error) {
@@ -5304,10 +5249,6 @@ func (s *Service) projectBudgetConfig(project string) (ProjectBudgetConfig, bool
 	return ProjectBudgetConfig{}, false
 }
 
-func isChatToResponsesDialectPair(callerDialect, outDialect string) bool {
-	return normalizeDialect(callerDialect) == "openai-chat" && normalizeDialect(outDialect) == "openai-responses"
-}
-
 func routingRequirements(req *IRRequest, callerDialect string) []string {
 	requirements := requestInputModalities(req)
 	if rawValuePresent(req.Raw, "previous_response_id") {
@@ -5659,8 +5600,12 @@ func (s *Service) writeIRStream(w http.ResponseWriter, dialect string, resp *IRR
 	writeSSE := func(event string, data any) {
 		raw, _ := json.Marshal(data)
 		if event != "" {
+			// This handler writes protocol frames with the text/event-stream content type.
+			// nosemgrep: go.lang.security.audit.xss.no-fprintf-to-responsewriter.no-fprintf-to-responsewriter
 			_, _ = fmt.Fprintf(w, "event: %s\n", event)
 		}
+		// This handler writes protocol frames with the text/event-stream content type.
+		// nosemgrep: go.lang.security.audit.xss.no-fprintf-to-responsewriter.no-fprintf-to-responsewriter
 		_, _ = fmt.Fprintf(w, "data: %s\n\n", raw)
 		if flusher != nil {
 			flusher.Flush()
@@ -6582,17 +6527,6 @@ func callerUpstreamFailureReason(class string) (string, string) {
 	}
 }
 
-func sanitizeUpstreamError(err error) string {
-	if err == nil {
-		return ""
-	}
-	text := err.Error()
-	if len(text) > 240 {
-		text = text[:240]
-	}
-	return text
-}
-
 func (s *Service) writeModelNotFound(w http.ResponseWriter, rc *requestContext, model, reason string) {
 	if rc != nil {
 		rc.trace("request_error", reason, Target{}, 0, http.StatusNotFound, reason, false, 0)
@@ -6729,10 +6663,6 @@ func inferClient(r *http.Request) string {
 		return r.UserAgent()
 	}
 	return "unknown"
-}
-
-func callerIP(r *http.Request) string {
-	return resolveClientIP(r, ClientIPConfig{}).Address
 }
 
 func targetDialect(provider ProviderConfig, target Target) string {

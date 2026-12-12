@@ -33,6 +33,8 @@ class RealWeightsSmokeTest(unittest.TestCase):
                     request = Request(f"http://127.0.0.1:{server.server_port}/v1/detect", data=json.dumps(event).encode(),
                                       headers={"Content-Type": "application/json"})
                     started = time.monotonic()
+                    # This fixture requests its own HTTP server on the literal loopback address.
+                    # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
                     with urlopen(request, timeout=6) as response:
                         signals = json.load(response)
                     print(json.dumps({"fixture": name, "elapsed_seconds": round(time.monotonic()-started, 3), "signals": signals}))

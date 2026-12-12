@@ -67,33 +67,6 @@ func AdminAuditMetaFrom(ctx context.Context) (AdminAuditMeta, bool) {
 	return meta, ok
 }
 
-// adminAuditMetaFor builds the audit context of an operation from its principal
-// and request. The ticket is the operator-supplied incident reference, bounded
-// and redacted.
-func adminAuditMetaFor(principal Principal, domain string, op Operation, r *requestAuditSource) AdminAuditMeta {
-	meta := AdminAuditMeta{
-		Subject:      principal.Subject,
-		Kind:         principal.Kind,
-		CredentialID: principal.CredentialID,
-		Issuer:       principal.Issuer,
-		Domain:       domain,
-		Object:       op.Object,
-		Action:       op.Action,
-		OperationID:  op.ID,
-	}
-	if r != nil {
-		meta.RequestID = r.RequestID
-		meta.Ticket = safeAdminTicket(r.Ticket)
-	}
-	return meta
-}
-
-// requestAuditSource is the request-level part of the audit context.
-type requestAuditSource struct {
-	RequestID string
-	Ticket    string
-}
-
 const (
 	maxAdminTicketBytes = 200
 	maxAdminAuditField  = 300

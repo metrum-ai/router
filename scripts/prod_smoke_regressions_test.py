@@ -75,7 +75,7 @@ class ProdSmokeRegressionsTest(unittest.TestCase):
         self.fixtures.mkdir()
         self.db_path = Path(self.tmp.name) / "usage.sqlite"
         self.create_db()
-        self.token_env = "ROUTER_PROD_SMOKE_REGRESSION_TEST_TOKEN"
+        self.token_env = "ROUTER_PROD_SMOKE_REGRESSION_TEST_TOKEN"  # noqa: S105  # nosec B105  # Environment variable name used by the smoke fixture.
         os.environ[self.token_env] = "rtr_test_token_not_printed"
 
     def tearDown(self) -> None:

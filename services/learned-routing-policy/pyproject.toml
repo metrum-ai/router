@@ -38,6 +38,7 @@ packages = ["lrp"]
 testpaths = ["tests"]
 
 [tool.ruff]
+extend = "../../ruff.toml"
 target-version = "py312"
 line-length = 100
 

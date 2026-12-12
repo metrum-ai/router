@@ -23,7 +23,7 @@ RUBRIC = 'Evaluate correctness, relevance, instruction following and completenes
 def bootstrap(values, seed=326, repeats=10000):
     if not values:
         raise ValueError('empty sample')
-    rng = random.Random(seed)
+    rng = random.Random(seed)  # noqa: S311  # nosec B311 -- Seeded sampling makes benchmark cases reproducible.
     means = sorted(sum(rng.choices(values, k=len(values))) / len(values) for _ in range(repeats))
     return [means[int(repeats * .025)], means[int(repeats * .975)]]
 
@@ -38,7 +38,7 @@ def main():
     p.add_argument('--preflight-targets', nargs='*', default=[], help='static target aliases for custom judge routes')
     a = p.parse_args()
     rows = pq.read_table(a.human_parquet).to_pylist()
-    rng = random.Random(326)
+    rng = random.Random(326)  # noqa: S311  # nosec B311 -- Seeded sampling makes benchmark cases reproducible.
     rng.shuffle(rows)
     # One public human vote per distinct question avoids correlated duplicate votes.
     selected = {}

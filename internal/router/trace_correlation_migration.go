@@ -91,6 +91,8 @@ func revertTraceCorrelationMigration(db *gorm.DB) error {
 		if db.Migrator().HasColumn(&usageRecord{}, column.field) {
 			var err error
 			if db.Dialector.Name() == "sqlite" {
+				// The migration definition supplies the table and column or index names from fixed schema lists.
+				// nosemgrep: go.lang.security.audit.database.string-formatted-query.string-formatted-query
 				err = db.Exec("ALTER TABLE request_usage DROP COLUMN " + column.name).Error
 			} else {
 				err = db.Migrator().DropColumn(&usageRecord{}, column.field)

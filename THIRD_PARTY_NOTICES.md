@@ -1059,6 +1059,18 @@ Metrum AI Router includes, builds with, or refers to the dependencies below. The
 | npm | layout-base | 1.0.2 | MIT | [project](https://github.com/iVis-at-Bilkent/layout-base#readme) | build input / potential shipped browser code; documentation web app |
 | npm | layout-base | 2.0.1 | MIT | [project](https://github.com/iVis-at-Bilkent/layout-base#readme) | build input / potential shipped browser code; documentation web app |
 | npm | leven | 3.1.0 | MIT | [project](sindresorhus/leven) | build input / potential shipped browser code; documentation web app |
+| npm | lightningcss | 1.32.0 | MPL-2.0 | [project](https://github.com/parcel-bundler/lightningcss) | embedded admin app CSS build dependency |
+| npm | lightningcss-android-arm64 | 1.32.0 | MPL-2.0 | [project](https://github.com/parcel-bundler/lightningcss) | embedded admin app CSS build dependency |
+| npm | lightningcss-darwin-arm64 | 1.32.0 | MPL-2.0 | [project](https://github.com/parcel-bundler/lightningcss) | embedded admin app CSS build dependency |
+| npm | lightningcss-darwin-x64 | 1.32.0 | MPL-2.0 | [project](https://github.com/parcel-bundler/lightningcss) | embedded admin app CSS build dependency |
+| npm | lightningcss-freebsd-x64 | 1.32.0 | MPL-2.0 | [project](https://github.com/parcel-bundler/lightningcss) | embedded admin app CSS build dependency |
+| npm | lightningcss-linux-arm-gnueabihf | 1.32.0 | MPL-2.0 | [project](https://github.com/parcel-bundler/lightningcss) | embedded admin app CSS build dependency |
+| npm | lightningcss-linux-arm64-gnu | 1.32.0 | MPL-2.0 | [project](https://github.com/parcel-bundler/lightningcss) | embedded admin app CSS build dependency |
+| npm | lightningcss-linux-arm64-musl | 1.32.0 | MPL-2.0 | [project](https://github.com/parcel-bundler/lightningcss) | embedded admin app CSS build dependency |
+| npm | lightningcss-linux-x64-gnu | 1.32.0 | MPL-2.0 | [project](https://github.com/parcel-bundler/lightningcss) | embedded admin app CSS build dependency |
+| npm | lightningcss-linux-x64-musl | 1.32.0 | MPL-2.0 | [project](https://github.com/parcel-bundler/lightningcss) | embedded admin app CSS build dependency |
+| npm | lightningcss-win32-arm64-msvc | 1.32.0 | MPL-2.0 | [project](https://github.com/parcel-bundler/lightningcss) | embedded admin app CSS build dependency |
+| npm | lightningcss-win32-x64-msvc | 1.32.0 | MPL-2.0 | [project](https://github.com/parcel-bundler/lightningcss) | embedded admin app CSS build dependency |
 | npm | lilconfig | 3.1.3 | MIT | [project](https://github.com/antonk52/lilconfig) | build input / potential shipped browser code, shipped binary/web artifact; documentation web app, embedded admin app |
 | npm | lines-and-columns | 1.2.4 | MIT | [project](https://github.com/eventualbuddha/lines-and-columns#readme) | build input / potential shipped browser code, shipped binary/web artifact; documentation web app, embedded admin app |
 | npm | loader-runner | 4.3.2 | MIT | [project](https://github.com/webpack/loader-runner#readme) | build input / potential shipped browser code; documentation web app |

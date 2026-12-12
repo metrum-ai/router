@@ -66,7 +66,9 @@ env_name() {
 run_one() {
   local agent="$1"
   local group="$2"
-  local token_var="ROUTER_TOKEN_$(env_name "${agent}_${group}")"
+  local token_var
+  token_var=$(env_name "${agent}_${group}")
+  token_var="ROUTER_TOKEN_${token_var}"
   local token="${!token_var:-$HARBOR_ROUTER_TOKEN}"
   local log="$RUN_DIR/${agent}-${group}.log"
   local harbor_env="$RUN_DIR/${agent}-${group}.env"

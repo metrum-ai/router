@@ -15,7 +15,7 @@ from pathlib import Path
 
 GPT_MODEL = "gpt-4.1-mini"
 CLAUDE_MODEL = "claude-haiku-4-5-20251001"
-ROUTER_TOKEN_CONTAINER_PATH = "/run/harbor-e2e/router-token"
+ROUTER_TOKEN_CONTAINER_PATH = "/run/harbor-e2e/router-token"  # noqa: S105  # nosec B105  # This is a container mount path.
 
 
 def router_token_bind_mount(source: Path) -> dict[str, str | bool]:
