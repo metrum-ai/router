@@ -330,14 +330,13 @@ type affinityClientError struct {
 func (e affinityClientError) Error() string { return e.code }
 
 type responsesAffinityRequest struct {
-	runtime   *responsesAffinities
-	owner     responsesAffinityOwner
-	previous  *responseAffinityRecord
-	target    *Target
-	storage   bool
-	captured  bool
-	failed    bool
-	storeOnce bool
+	runtime  *responsesAffinities
+	owner    responsesAffinityOwner
+	previous *responseAffinityRecord
+	target   *Target
+	storage  bool
+	captured bool
+	failed   bool
 	// captureState is the lifecycle state known when the id is recorded: a
 	// unary response is normally already terminal, while a stream starts
 	// in_progress and is updated at its terminal event.

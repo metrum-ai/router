@@ -134,8 +134,3 @@ func (s *secretSet) redact(text string) string {
 	}
 	return text
 }
-
-// empty reports whether nothing was resolved.
-func (s *secretSet) empty() bool {
-	return s == nil || len(s.values) == 0
-}

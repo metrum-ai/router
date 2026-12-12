@@ -246,10 +246,6 @@ func (s *adminClientStore) update(ctx context.Context, id, name string, audit ..
 	})
 }
 
-func (s *adminClientStore) delete(ctx context.Context, id string, audit ...string) error {
-	return s.setStatus(ctx, id, "deleted", audit...)
-}
-
 func (s *adminClientStore) revokeCredential(ctx context.Context, clientID, credentialID string, audit ...string) error {
 	actor, requestID := adminClientAuditValues(audit)
 	if s == nil || s.db == nil {

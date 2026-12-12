@@ -30,8 +30,6 @@ import (
 type fakeAuthenticator struct {
 	principal Principal
 	err       error
-	// failForSubject makes that subject fail with errInvalid for throttle tests.
-	throttleOnErr bool
 }
 
 func (f *fakeAuthenticator) Authenticate(_ context.Context, r *http.Request) (Principal, error) {

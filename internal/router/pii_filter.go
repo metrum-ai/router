@@ -35,7 +35,6 @@ type compiledPIIRule struct {
 	name     string
 	prefix   string
 	re       *regexp.Regexp
-	entropy  bool
 	pemBlock bool
 }
 
