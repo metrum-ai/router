@@ -217,7 +217,7 @@ func TestMissionTaskIDRequiresSignedBoundedASCIIClaim(t *testing.T) {
 			t.Fatalf("valid task id rejected: %q", task)
 		}
 	}
-	for _, task := range []string{"", " task", "task/1", "task\n1", strings.Repeat("a", maxTaskIDBytes+1), "-task"} {
+	for _, task := range []string{"", " task", "task/1", "task\n1", strings.Repeat("a", maxTaskIDBytes+1), "-task", "taskŁ"} {
 		if validMissionTaskID(task) {
 			t.Fatalf("invalid task id accepted: %q", task)
 		}
