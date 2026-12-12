@@ -12,6 +12,14 @@ assert_used:
     - "*/tests/agent_compat/sdk_client.py"
     - "*/e2e/admin-control/suite.py"
     - "*/e2e/admin-api/run_e2e.py"
+    # B101: Expected class labels, health and routing decisions in the policy fixture.
+    - "*/examples/external-routing-policy/openjev_routing_harness.py"
+    # B101: Mock-router checks for responses, routing decisions, quotas and redacted logs.
+    - "*/examples/fine-tune-qwen3p8-27b/eval/router_e2e.py"
+    # B101: Response, audit-row and log-redaction checks in the governance evaluation.
+    - "*/examples/fine-tune-qwen3p8-27b/eval/governance.py"
+    # B101: Post-test check that the captured fixture logs omit the test canaries.
+    - "*/tests/api_compat/tests/conftest.py"
 
 # B404 reports importing subprocess even when the module never starts a process.
 # Keep Bandit's process-execution checks (B602–B607) enabled at each call site.
