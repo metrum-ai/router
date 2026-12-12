@@ -15,7 +15,7 @@ from urllib.parse import urlsplit, urlunsplit
 
 
 # Disposition vocabulary (EVAL-02 / AGENT-03). A skip or blocked cell is never a pass.
-DISPOSITION_PASS = "pass"
+DISPOSITION_PASS = "pass"  # noqa: S105  # nosec B105  # This is the adapter result label for a passing check.
 DISPOSITION_FAIL = "fail"
 DISPOSITION_SKIPPED = "skipped"
 DISPOSITION_BLOCKED = "blocked"

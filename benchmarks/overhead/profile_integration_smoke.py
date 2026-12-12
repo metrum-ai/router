@@ -19,7 +19,7 @@ from urllib.request import urlopen
 from test_load import Upstream
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-TOKEN_ID = "rtr_overhead_profile_smoke"
+TOKEN_ID = "rtr_overhead_profile_smoke"  # noqa: S105  # nosec B105  # Public caller lookup ID; authentication uses the separate token verifier.
 TOKEN = TOKEN_ID + "_secret"
 _SALT = b"overhead-smoke-salt16"
 _KEY = hashlib.pbkdf2_hmac("sha3_512", TOKEN.encode(), _SALT, 10000, 64)

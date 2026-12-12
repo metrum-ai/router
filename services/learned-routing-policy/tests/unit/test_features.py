@@ -92,7 +92,7 @@ def tiny_onnx(tmp_path):
     tokenizer = Tokenizer(
         models.WordLevel(
             {"[UNK]": 0, "[CLS]": 1, "[SEP]": 2, "old": 3, "latest": 4},
-            unk_token="[UNK]",
+            unk_token="[UNK]",  # noqa: S106  # nosec B106  # Tokenizer vocabulary symbol for unknown input.
         )
     )
     tokenizer.pre_tokenizer = pre_tokenizers.Whitespace()

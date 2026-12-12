@@ -155,7 +155,7 @@ def test_creates_weighted_instance_and_reuses_metrum_key() -> None:
         caller = cfg["callers"][0]
         if "token_sha256" in caller:
             raise AssertionError("structured caller tokens must use token_hash, not token_sha256")
-        if caller["token_id"] != "rtr_metrum_local-dev_example-project_dev_kdemo":
+        if caller["token_id"] != "rtr_metrum_local-dev_example-project_dev_kdemo":  # noqa: S105  # Public caller lookup ID; authentication uses the separate token verifier.
             raise AssertionError(caller["token_id"])
         scheme, iterations, salt, key = caller["token_hash"].split(":")
         if scheme != "pbkdf2-sha3-512" or iterations != "i=20000":
@@ -232,7 +232,7 @@ def test_public_token_id_never_includes_secret_with_underscores() -> None:
     if module.public_token_id(token) != "rtr_metrum_local-dev_example-project_dev_k20261011":
         raise AssertionError(module.public_token_id(token))
     fields = module.caller_token_fields(token)
-    if fields["token_id"] != "rtr_metrum_local-dev_example-project_dev_k20261011" or "token_hash" not in fields:
+    if fields["token_id"] != "rtr_metrum_local-dev_example-project_dev_k20261011" or "token_hash" not in fields:  # noqa: S105  # Public caller lookup ID; authentication uses the separate token verifier.
         raise AssertionError(sorted(fields))
     if "abc" in fields["token_id"]:
         raise AssertionError("token_id leaked secret material")
@@ -266,7 +266,7 @@ def test_d3_group_caller_uses_token_hash() -> None:
         raise AssertionError(caller["allow"])
     if "token_sha256" in caller or not caller["token_hash"].startswith("pbkdf2-sha3-512:i=20000:"):
         raise AssertionError("d3 config caller must use token_hash")
-    if caller["token_id"] != "rtr_metrum_local-dev_example-project_dev_k20261011":
+    if caller["token_id"] != "rtr_metrum_local-dev_example-project_dev_k20261011":  # noqa: S105  # Public caller lookup ID; authentication uses the separate token verifier.
         raise AssertionError(caller["token_id"])
 
 
