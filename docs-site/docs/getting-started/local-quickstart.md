@@ -106,8 +106,9 @@ foreground. Point clients at `http://127.0.0.1:18081/v1` with:
 export METRUM_API_KEY="$(tr -d '\n' < tmp/local-pi/METRUM_API_KEY)"
 ```
 
-Browser reports are disabled unless you supply a bcrypt verifier in
-`LOCAL_PI_ADMIN_PASSWORD_HASH` before setup. For an existing instance, set
+Local setup writes a random admin password to the mode-0600 file named in
+the generated README. Only the bcrypt verifier goes in the instance's
+`env.json`. Supply `LOCAL_PI_ADMIN_PASSWORD_HASH` to use your own login. For an existing instance, set
 your own verifier, regenerate the configuration with `--force`, and restart.
 The username is `admin`. Restrict network access to the listener.
 

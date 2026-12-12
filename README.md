@@ -133,8 +133,9 @@ Responses requests use Luna because the Fireworks target is configured for Chat.
 The reference `default` group in `config.example.yaml` uses the same two
 targets and weights.
 
-To enable browser reports in the local demo, supply a bcrypt verifier in
-`LOCAL_PI_ADMIN_PASSWORD_HASH` before generating the instance. The full
+Local setup generates a per-instance admin password in the mode-0600 file
+`tmp/local-pi/admin.password`. The generated README gives its location.
+Set `LOCAL_PI_ADMIN_PASSWORD_HASH` to use your own verifier instead. The full
 `config.example.yaml` also requires an operator-supplied verifier for its
 enabled Basic account. If you used an earlier demo, replace its shared
 verifier and restart the router.

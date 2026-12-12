@@ -1,4 +1,4 @@
-#!/usr/bin/env -S uv run --with pyyaml python
+#!/usr/bin/env -S uv run --with pyyaml --with bcrypt python
 # Copyright 2026 Metrum AI
 # SPDX-License-Identifier: Apache-2.0
 
@@ -25,7 +25,7 @@ def uv_python(*args: str) -> list[str]:
     uv = shutil.which("uv")
     if not uv:
         raise AssertionError("uv is required")
-    return [uv, "run", "--with", "pyyaml", "python", *args]
+    return [uv, "run", "--with", "pyyaml", "--with", "bcrypt", "python", *args]
 
 
 def write_executable(path: Path, body: str) -> None:
@@ -97,7 +97,7 @@ def test_creates_weighted_instance_and_reuses_metrum_key() -> None:
             raise AssertionError(local_env)
         if local_env.get("FIREWORKS_API_KEY") != "fireworks-test":
             raise AssertionError(local_env)
-        if set(local_env) != {"FIREWORKS_API_KEY", "OPENAI_API_KEY", "METRUM_API_KEY"}:
+        if set(local_env) != {"FIREWORKS_API_KEY", "OPENAI_API_KEY", "METRUM_API_KEY", "LOCAL_PI_ADMIN_PASSWORD_HASH"}:
             raise AssertionError(sorted(local_env))
 
         import yaml  # type: ignore
@@ -110,8 +110,20 @@ def test_creates_weighted_instance_and_reuses_metrum_key() -> None:
         if "Model identity: requested_group" not in (out / "README.txt").read_text(encoding="utf-8"):
             raise AssertionError("README.txt missing model identity")
         admin = cfg["server"]["admin_auth"]
-        if admin["basic"]["enabled"] or cfg["server"]["admin_reports"]["enabled"]:
-            raise AssertionError("browser reports require an explicit verifier")
+        if not admin["basic"]["enabled"] or not cfg["server"]["admin_reports"]["enabled"]:
+            raise AssertionError("browser reports disabled")
+        import bcrypt
+        password_file = out / "admin.password"
+        password = password_file.read_text().strip()
+        if not bcrypt.checkpw(password.encode(), local_env["LOCAL_PI_ADMIN_PASSWORD_HASH"].encode()):
+            raise AssertionError("generated password does not verify")
+        if any(stat.S_IMODE(path.stat().st_mode) != 0o600 for path in (password_file, out / "env.json")):
+            raise AssertionError("credential file permissions")
+        readme = (out / "README.txt").read_text()
+        if str(password_file) not in readme or "WARNING" not in first.stderr:
+            raise AssertionError("missing credential path or non-loopback warning")
+        if any(password in text for text in (readme, first.stdout, first.stderr, (out / "env.json").read_text())):
+            raise AssertionError("generated password exposed outside its private file")
         if list(cfg["models"]) != ["big-coder"]:
             raise AssertionError(list(cfg["models"]))
         if set(cfg["providers"]) != {"fireworks", "openai"}:
@@ -197,6 +209,8 @@ def test_creates_weighted_instance_and_reuses_metrum_key() -> None:
             [*first.args, "--force"], capture_output=True, text=True,
             env={**os.environ, "LOCAL_PI_ADMIN_PASSWORD_HASH": verifier},
         )
+        if password_file.exists():
+            raise AssertionError("obsolete generated password file after override")
         if configured.returncode:
             raise AssertionError("setup with an explicit verifier failed")
         cfg = yaml.safe_load((out / "config.yaml").read_text())
