@@ -1,0 +1,12 @@
+# Copyright 2026 Metrum AI
+# SPDX-License-Identifier: Apache-2.0
+assert_used:
+  # B101: test cases use assert to express expected results under normal Python.
+  # Keep the rule active in deployed modules, release tools and fixture helpers.
+  skips:
+    - "*/test_*.py"
+    - "*_test.py"
+
+# B404 reports importing subprocess even when the module never starts a process.
+# Keep Bandit's process-execution checks (B602–B607) enabled at each call site.
+skips: ["B404"]

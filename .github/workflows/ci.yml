@@ -124,6 +124,20 @@ jobs:
           key: ci-go-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.mod', 'go.sum') }}-${{ github.sha }}
           restore-keys: |
             ci-go-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.mod', 'go.sum') }}-
+      - name: Check Go security diagnostics
+        if: env.CI_RUN_GO == '1'
+        env:
+          GOFLAGS: -p=4
+        run: |
+          set -euo pipefail
+          # A short checkout path keeps go/packages from splitting internal/router
+          # into incomplete file lists when gosec requests its absolute paths.
+          scan_dir=$(mktemp -d /tmp/g.XXXXXX)
+          trap 'rm -r "$scan_dir"' EXIT
+          GOBIN="$scan_dir" go install github.com/securego/gosec/v2/cmd/gosec@v2.30.0
+          ln -s "$GITHUB_WORKSPACE" "$scan_dir/r"
+          cd "$scan_dir/r"
+          "$scan_dir/gosec" -concurrency=4 -conf=.gosec.json -severity=medium ./...
       - name: Other Go and Windows
         if: env.CI_RUN_GO == '1'
         run: env -u AWS_BEARER_TOKEN_BEDROCK make -k -j2 ci-go ci-windows

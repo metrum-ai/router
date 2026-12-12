@@ -18,7 +18,7 @@ func writeOperatorScaffold(outDir string, intent *StackIntent) ([]string, error)
 	crds := filepath.Join(opDir, "crds")
 	samples := filepath.Join(opDir, "samples")
 	for _, dir := range []string{opDir, crds, samples} {
-		if err := os.MkdirAll(dir, 0o755); err != nil {
+		if err := os.MkdirAll(dir, 0o755); err != nil { // #nosec G301 -- The generated deployment scaffold contains templates and references for distribution.
 			return nil, err
 		}
 	}
@@ -296,10 +296,10 @@ resources:
 	written := make([]string, 0, len(files))
 	for rel, body := range files {
 		path := filepath.Join(opDir, rel)
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil { // #nosec G301 -- The generated deployment scaffold contains templates and references for distribution.
 			return nil, err
 		}
-		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+		if err := os.WriteFile(path, []byte(body), 0o644); err != nil { // #nosec G306 -- The generated deployment scaffold contains templates and references for distribution.
 			return nil, err
 		}
 		written = append(written, filepath.ToSlash(filepath.Join("operator", rel)))

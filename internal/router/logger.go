@@ -496,7 +496,7 @@ func newRequestLogger(path string) (*requestLogger, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil && filepath.Dir(path) != "." {
 		return nil, err
 	}
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600) // #nosec G304 -- The configured local request log is opened for append with owner-only creation mode.
 	if err != nil {
 		return nil, err
 	}

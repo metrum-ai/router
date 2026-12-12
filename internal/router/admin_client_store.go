@@ -16,7 +16,7 @@ import (
 
 const (
 	adminClientTable           = "router_admin_clients"
-	adminClientCredentialTable = "router_admin_client_credentials"
+	adminClientCredentialTable = "router_admin_client_credentials" // #nosec G101 -- These constants identify database tables or columns.
 	adminClientMaxClients      = 1000
 	adminClientMaxCredentials  = 50
 )

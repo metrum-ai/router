@@ -100,7 +100,7 @@ func auditCommand(args []string) {
 	files := make([]*os.File, 0, len(args)-1)
 	readers := make([]io.Reader, 0, len(args)-1)
 	for _, path := range args[1:] {
-		f, err := os.Open(path)
+		f, err := os.Open(path) // #nosec G304,G703 -- The audit command reads its operator-selected input file.
 		if err != nil {
 			for _, opened := range files {
 				_ = opened.Close()
@@ -139,7 +139,7 @@ func controlPlaneCommand(args []string) {
 		fs.StringVar(&reason, "reason", "disaster-recovery", "short audit reason code")
 	}
 	timeout := fs.Duration("timeout", 3*time.Minute, "maximum wait for the asynchronous operation")
-	fs.Parse(args[1:])
+	fs.Parse(args[1:]) // #nosec G104 -- This FlagSet exits on parse errors.
 	if fs.NArg() != 0 || strings.TrimSpace(file) == "" {
 		die("control-plane %s requires --%s FILE", mode, map[string]string{"backup": "out", "restore": "in"}[mode])
 	}
@@ -275,7 +275,7 @@ func adminResourceCommand(args []string) {
 	queries := stringListFlag(fs, "query", "query parameter key=value (repeatable)")
 	all := fs.Bool("all", false, "write one JSON document per export page")
 	pageInfo := fs.Bool("page-info", false, "wrap a JSON page with its next cursor")
-	fs.Parse(args[1:])
+	fs.Parse(args[1:]) // #nosec G104 -- This FlagSet exits on parse errors.
 	if fs.NArg() != 0 || !strings.HasPrefix(*path, "/admin/v1/") || strings.Contains(*path, "?") || strings.Contains(*path, "#") {
 		die("admin-resource requires a clean --path under /admin/v1")
 	}
@@ -424,7 +424,7 @@ func containmentCommand(action string, args []string) {
 	callerID := fs.String("caller-id", "", "caller key ID")
 	reason := fs.String("reason", "", "short audit reason code")
 	ttl := fs.String("ttl", "", "optional suspension duration")
-	fs.Parse(args)
+	fs.Parse(args) // #nosec G104 -- This FlagSet exits on parse errors.
 	if fs.NArg() != 0 || strings.TrimSpace(*callerID) == "" || strings.TrimSpace(*reason) == "" {
 		die("%s requires --caller-id and --reason", action)
 	}
@@ -456,7 +456,7 @@ func emergencyCommand(args []string) {
 	reason := fs.String("reason", "", "bounded activation/deactivation reason")
 	until := fs.String("until", "", "absolute activation deadline (RFC3339)")
 	opts := addConfigDBFlags(fs)
-	fs.Parse(args[1:])
+	fs.Parse(args[1:]) // #nosec G104 -- This FlagSet exits on parse errors.
 	if strings.TrimSpace(*configPath) == "" {
 		die("emergency requires --config")
 	}
@@ -500,7 +500,7 @@ func configCommand(args []string) {
 		out := fs.String("output", "", "write patched config here (default stdout)")
 		dry := fs.Bool("dry-run", false, "preview without writing")
 		diff := fs.Bool("diff", false, "show before/after diff")
-		fs.Parse(args[1:])
+		fs.Parse(args[1:]) // #nosec G104 -- This FlagSet exits on parse errors.
 		cfg := loadConfig(*path)
 		before, err := os.ReadFile(*path)
 		if err != nil {
@@ -523,14 +523,14 @@ func configCommand(args []string) {
 			fmt.Print(string(after))
 		}
 		if !*dry && *out != "" {
-			if err := os.WriteFile(*out, after, 0600); err != nil {
+			if err := os.WriteFile(*out, after, 0600); err != nil { // #nosec G703 -- The operator selects the output configuration file.
 				die("%v", err)
 			}
 		}
 	case "validate":
 		fs := flag.NewFlagSet("config validate", flag.ExitOnError)
 		path := routerConfigFlag(fs, "router configuration path")
-		fs.Parse(args[1:])
+		fs.Parse(args[1:]) // #nosec G104 -- This FlagSet exits on parse errors.
 		cfg, err := router.LoadConfigForServe(*path)
 		if err != nil {
 			die("load config: %v", err)
@@ -541,7 +541,7 @@ func configCommand(args []string) {
 		from := fs.String("from", "", "existing router configuration path (with --api: from set id, empty = prior)")
 		to := fs.String("to", "", "candidate router configuration path (with --api: to set id, empty = active)")
 		useAPI, api := addAPIFlag(fs)
-		fs.Parse(args[1:])
+		fs.Parse(args[1:]) // #nosec G104 -- This FlagSet exits on parse errors.
 		if *useAPI {
 			client := mustAdminAPIClient(api)
 			query := url.Values{}
@@ -567,7 +567,7 @@ func configCommand(args []string) {
 		offline := fs.Bool("offline", false, "access the config database directly (router must be stopped)")
 		opts := addConfigDBFlags(fs)
 		useAPI, api := addAPIFlag(fs)
-		fs.Parse(args[1:])
+		fs.Parse(args[1:]) // #nosec G104 -- This FlagSet exits on parse errors.
 		if strings.TrimSpace(*yamlPath) == "" || strings.TrimSpace(*name) == "" {
 			die("config import requires --yaml and --name")
 		}
@@ -608,7 +608,7 @@ func configCommand(args []string) {
 		offline := fs.Bool("offline", false, "access the config database directly (router must be stopped)")
 		opts := addConfigDBFlags(fs)
 		useAPI, api := addAPIFlag(fs)
-		fs.Parse(args[1:])
+		fs.Parse(args[1:]) // #nosec G104 -- This FlagSet exits on parse errors.
 		if *offline && *useAPI {
 			die("config export cannot combine --offline and --api")
 		}
@@ -658,7 +658,7 @@ func configCommand(args []string) {
 		offline := fs.Bool("offline", false, "access the config database directly (router must be stopped)")
 		opts := addConfigDBFlags(fs)
 		useAPI, api := addAPIFlag(fs)
-		fs.Parse(args[1:])
+		fs.Parse(args[1:]) // #nosec G104 -- This FlagSet exits on parse errors.
 		if strings.TrimSpace(*setID) == "" {
 			die("config activate requires --set-id")
 		}
@@ -693,7 +693,7 @@ func configCommand(args []string) {
 		offline := fs.Bool("offline", false, "access the config database directly (router must be stopped)")
 		opts := addConfigDBFlags(fs)
 		useAPI, api := addAPIFlag(fs)
-		fs.Parse(args[1:])
+		fs.Parse(args[1:]) // #nosec G104 -- This FlagSet exits on parse errors.
 		if strings.TrimSpace(*setID) == "" {
 			die("config rollback requires --set-id")
 		}
@@ -741,7 +741,7 @@ func groupsCommand(args []string) {
 	switch args[0] {
 	case "list":
 		fs, api := addAdminAPIFlags("groups list")
-		fs.Parse(args[1:])
+		fs.Parse(args[1:]) // #nosec G104 -- This FlagSet exits on parse errors.
 		client := mustAdminAPIClient(api)
 		body, _, err := client.Do(http.MethodGet, "/admin/v1/config/groups", nil, nil)
 		if err != nil {
@@ -750,7 +750,7 @@ func groupsCommand(args []string) {
 		writeRawJSON(body)
 	case "show":
 		fs, api := addAdminAPIFlags("groups show")
-		fs.Parse(args[1:])
+		fs.Parse(args[1:]) // #nosec G104 -- This FlagSet exits on parse errors.
 		name := groupNameArg(fs)
 		client := mustAdminAPIClient(api)
 		body, _, err := client.Do(http.MethodGet, "/admin/v1/config/groups/"+name, nil, nil)
@@ -760,7 +760,7 @@ func groupsCommand(args []string) {
 		writeRawJSON(body)
 	case "history":
 		fs, api := addAdminAPIFlags("groups history")
-		fs.Parse(args[1:])
+		fs.Parse(args[1:]) // #nosec G104 -- This FlagSet exits on parse errors.
 		name := groupNameArg(fs)
 		client := mustAdminAPIClient(api)
 		body, _, err := client.Do(http.MethodGet, "/admin/v1/config/groups/"+name+"/history", nil, nil)
@@ -778,7 +778,7 @@ func groupsCommand(args []string) {
 		dryRun := fs.Bool("dry-run", false, "validate and diff only; change nothing")
 		force := fs.Bool("force", false, "override require_validation_status (needs config:force)")
 		validationStatus := fs.String("validation-status", "", "attest target validation status (for example passed; required by require_validation_status policy)")
-		fs.Parse(args[1:])
+		fs.Parse(args[1:]) // #nosec G104 -- This FlagSet exits on parse errors.
 		name := groupNameArg(fs)
 		client := mustAdminAPIClient(api)
 		specs := mustTargetSpecs(*targets)
@@ -800,7 +800,7 @@ func groupsCommand(args []string) {
 		position := fs.Int("position", -1, "insert position (default: append)")
 		reason := fs.String("reason", "", "audit reason")
 		dryRun := fs.Bool("dry-run", false, "validate only")
-		fs.Parse(args[1:])
+		fs.Parse(args[1:]) // #nosec G104 -- This FlagSet exits on parse errors.
 		name := groupNameArg(fs)
 		client := mustAdminAPIClient(api)
 		provider, ref := mustParseTargetFlag(*target)
@@ -820,7 +820,7 @@ func groupsCommand(args []string) {
 		fs, api := addAdminAPIFlags("groups bulk-targets")
 		changes := stringListFlag(fs, "change", "add=provider/model_ref or remove=provider/model_ref (repeatable, max 100)")
 		reason := fs.String("reason", "", "audit reason")
-		fs.Parse(args[1:])
+		fs.Parse(args[1:]) // #nosec G104 -- This FlagSet exits on parse errors.
 		name := groupNameArg(fs)
 		if len(*changes) == 0 || len(*changes) > 100 {
 			die("groups bulk-targets requires between 1 and 100 --change values")
@@ -843,7 +843,7 @@ func groupsCommand(args []string) {
 		fs, api := addAdminAPIFlags("groups remove-target")
 		target := fs.String("target", "", "provider/model_ref to remove")
 		reason := fs.String("reason", "", "audit reason")
-		fs.Parse(args[1:])
+		fs.Parse(args[1:]) // #nosec G104 -- This FlagSet exits on parse errors.
 		name := groupNameArg(fs)
 		client := mustAdminAPIClient(api)
 		provider, ref := mustParseTargetFlag(*target)
@@ -857,7 +857,7 @@ func groupsCommand(args []string) {
 		fs, api := addAdminAPIFlags("groups rollback")
 		setID := fs.String("set-id", "", "prior set id (default: set active before the last change to this group)")
 		reason := fs.String("reason", "", "audit reason")
-		fs.Parse(args[1:])
+		fs.Parse(args[1:]) // #nosec G104 -- This FlagSet exits on parse errors.
 		name := groupNameArg(fs)
 		client := mustAdminAPIClient(api)
 		body, _, err := client.Do(http.MethodPost, "/admin/v1/config/groups/"+name+"/rollback",
@@ -885,7 +885,7 @@ func groupsShadowCommand(args []string) {
 		duration := fs.Int64("duration-seconds", 0, "stop after this many seconds")
 		costCap := fs.Float64("cost-cap-usd", 0, "stop at this estimated shadow cost")
 		reason := fs.String("reason", "", "audit reason")
-		fs.Parse(args[1:])
+		fs.Parse(args[1:]) // #nosec G104 -- This FlagSet exits on parse errors.
 		name := groupNameArg(fs)
 		client := mustAdminAPIClient(api)
 		provider, ref := mustParseTargetFlag(*target)
@@ -900,7 +900,7 @@ func groupsShadowCommand(args []string) {
 	case "status", "promote", "stop":
 		fs, api := addAdminAPIFlags("groups shadow " + sub)
 		reason := fs.String("reason", "", "audit reason")
-		fs.Parse(args[1:])
+		fs.Parse(args[1:]) // #nosec G104 -- This FlagSet exits on parse errors.
 		name := groupNameArg(fs)
 		client := mustAdminAPIClient(api)
 		var body []byte
@@ -1133,7 +1133,7 @@ func callersCommand(args []string) {
 	switch args[0] {
 	case "delete":
 		fs, api := addAdminAPIFlags("callers delete")
-		fs.Parse(args[1:])
+		fs.Parse(args[1:]) // #nosec G104 -- This FlagSet exits on parse errors.
 		id := fs.Arg(0)
 		if fs.NArg() != 1 || id == "." || id == ".." || strings.Contains(id, "/") || strings.TrimSpace(id) == "" {
 			die("usage: callers delete [admin flags] CALLER_ID")
@@ -1146,7 +1146,7 @@ func callersCommand(args []string) {
 	case "update":
 		fs, api := addAdminAPIFlags("callers update")
 		file := fs.String("file", "", "JSON patch document")
-		fs.Parse(args[1:])
+		fs.Parse(args[1:]) // #nosec G104 -- This FlagSet exits on parse errors.
 		if fs.NArg() != 1 || *file == "" {
 			die("usage: callers update --file PATCH.json [admin flags] CALLER_ID")
 		}
@@ -1196,7 +1196,7 @@ func callersCommand(args []string) {
 		writeCfg := fs.Bool("write", false, "merge hashed caller into --config")
 		replaceCfg := fs.Bool("replace", false, "with --write, replace an existing caller that has the same id")
 		hashIterations := addTokenHashFlags(fs)
-		fs.Parse(args[1:])
+		fs.Parse(args[1:]) // #nosec G104 -- This FlagSet exits on parse errors.
 		if strings.TrimSpace(*tokenOut) == "" {
 			die("token-out is required")
 		}
@@ -1283,7 +1283,7 @@ func callersCommand(args []string) {
 		fs := flag.NewFlagSet("callers revoke", flag.ExitOnError)
 		path := routerConfigFlag(fs, "router configuration path")
 		id := fs.String("id", "", "caller id")
-		fs.Parse(args[1:])
+		fs.Parse(args[1:]) // #nosec G104 -- This FlagSet exits on parse errors.
 		cfg := loadConfigRaw(*path)
 		if err := smartrouterctl.RevokeCaller(cfg, *id); err != nil {
 			die("%v", err)
@@ -1303,7 +1303,7 @@ func callersCommand(args []string) {
 		tokenOut := fs.String("token-out", "", "new mode-0600 token file")
 		reactivate := fs.Bool("reactivate", false, "explicitly enable the caller and clear its revocation marker after rotation")
 		hashIterations := addTokenHashFlags(fs)
-		fs.Parse(args[1:])
+		fs.Parse(args[1:]) // #nosec G104 -- This FlagSet exits on parse errors.
 		if strings.TrimSpace(*tokenOut) == "" {
 			die("token-out is required")
 		}
@@ -1356,7 +1356,7 @@ func callersCommand(args []string) {
 		tokenFile := fs.String("token-file", "", "private file containing the existing raw token, or - to read stdin")
 		removeDisabled := fs.Bool("remove-disabled", false, "remove an entire disabled or revoked legacy caller for v4.8 compatibility")
 		iterations := addTokenHashFlags(fs)
-		fs.Parse(args[1:])
+		fs.Parse(args[1:]) // #nosec G104 -- This FlagSet exits on parse errors.
 		cfg, err := smartrouterctl.LoadConfigRawForCallerMigration(*path)
 		if err != nil {
 			die("load config: %v", err)
@@ -1428,7 +1428,7 @@ func callersCommand(args []string) {
 		fs := flag.NewFlagSet("callers hash", flag.ExitOnError)
 		tokenFile := fs.String("token-file", "", "file containing the raw caller token")
 		iterations := fs.Int("hash-iterations", router.CallerTokenHashDefaultIterations, "PBKDF2-SHA3-512 iterations")
-		fs.Parse(args[1:])
+		fs.Parse(args[1:]) // #nosec G104 -- This FlagSet exits on parse errors.
 		token := readTokenFile(*tokenFile)
 		tokenID, ok := router.CallerTokenIDFromToken(token)
 		if !ok {
@@ -1447,7 +1447,7 @@ func callersCommand(args []string) {
 		tokenHash := fs.String("token-hash", "", "token_hash value to check; alternative to --config/--id")
 		path := routerConfigFlag(fs, "router configuration path")
 		id := fs.String("id", "", "caller id in --config")
-		fs.Parse(args[1:])
+		fs.Parse(args[1:]) // #nosec G104 -- This FlagSet exits on parse errors.
 		token := readTokenFile(*tokenFile)
 		encoded := strings.TrimSpace(*tokenHash)
 		if encoded == "" {
@@ -1504,7 +1504,7 @@ func adminkeysCommand(args []string) {
 	permissions := fs.String("permissions", "config:read", "comma-separated admin permissions")
 	domain := fs.String("domain", "default", "authorization domain for the admin key subject")
 	iterations := fs.Int("hash-iterations", router.CallerTokenHashDefaultIterations, "PBKDF2-SHA3-512 iterations")
-	fs.Parse(args[1:])
+	fs.Parse(args[1:]) // #nosec G104 -- This FlagSet exits on parse errors.
 	if strings.TrimSpace(*tokenOut) == "" {
 		die("token-out is required")
 	}
@@ -1559,7 +1559,7 @@ func providersCommand(args []string) {
 		apiKeyEnv := fs.String("api-key-env", "", "environment variable name for api_key")
 		modelRef := fs.String("model-ref", "", "provider model map key")
 		modelID := fs.String("model", "", "served model id")
-		fs.Parse(args[1:])
+		fs.Parse(args[1:]) // #nosec G104 -- This FlagSet exits on parse errors.
 		cfg := loadConfigRaw(*path)
 		provider := router.ProviderConfig{
 			BaseURL: *baseURL, Dialect: *dialect, APIKeyEnv: *apiKeyEnv, AuthScheme: "bearer",
@@ -1604,7 +1604,7 @@ func providersCommand(args []string) {
 		fs := flag.NewFlagSet("providers remove", flag.ExitOnError)
 		path := routerConfigFlag(fs, "router configuration path")
 		name := fs.String("name", "", "provider name")
-		fs.Parse(args[1:])
+		fs.Parse(args[1:]) // #nosec G104 -- This FlagSet exits on parse errors.
 		cfg := loadConfigRaw(*path)
 		if err := smartrouterctl.RemoveProvider(cfg, *name); err != nil {
 			die("%v", err)
@@ -1646,7 +1646,7 @@ func modelsCommand(args []string) {
 		name := fs.String("name", "", "model group name")
 		strategy := fs.String("strategy", "static", "routing strategy")
 		targetsRaw := fs.String("targets", "", "comma-separated provider:model_ref[:weight]")
-		fs.Parse(args[1:])
+		fs.Parse(args[1:]) // #nosec G104 -- This FlagSet exits on parse errors.
 		targets, err := parseTargets(*targetsRaw)
 		if err != nil {
 			die("%v", err)
@@ -1673,7 +1673,7 @@ func readAdminSource(name string, args []string) (*string, *smartrouterctl.Admin
 	fs, api := addAdminAPIFlags(name)
 	path := routerConfigFlag(fs, "router configuration path")
 	offline := fs.Bool("offline", false, "read local configuration")
-	fs.Parse(args)
+	fs.Parse(args) // #nosec G104 -- This FlagSet exits on parse errors.
 	if fs.NArg() != 0 {
 		die("unexpected arguments for %s", name)
 	}
@@ -1734,7 +1734,7 @@ func usageCommand(args []string) {
 		fs := flag.NewFlagSet("usage summary", flag.ExitOnError)
 		path := routerConfigFlag(fs, "router configuration path")
 		since := fs.Duration("since", 24*time.Hour, "summary window")
-		fs.Parse(args[1:])
+		fs.Parse(args[1:]) // #nosec G104 -- This FlagSet exits on parse errors.
 		cfg := loadInstanceUsageConfig(*path)
 		if cfg.Server.UsageDB.Enable == nil || !*cfg.Server.UsageDB.Enable {
 			die("usage database is disabled")
@@ -1753,7 +1753,7 @@ func usageCommand(args []string) {
 		path := routerConfigFlag(fs, "router configuration path")
 		out := fs.String("out", "", "destination sqlite path")
 		confirm := fs.Bool("confirm-offline", false, "confirm router is stopped and SQLite is exclusive")
-		fs.Parse(args[1:])
+		fs.Parse(args[1:]) // #nosec G104 -- This FlagSet exits on parse errors.
 		if strings.TrimSpace(*out) == "" {
 			die("--out is required")
 		}
@@ -1768,7 +1768,7 @@ func usageCommand(args []string) {
 		path := routerConfigFlag(fs, "router configuration path")
 		from := fs.String("from", "", "backup sqlite path")
 		confirm := fs.Bool("confirm-offline", false, "confirm router is stopped and SQLite is exclusive")
-		fs.Parse(args[1:])
+		fs.Parse(args[1:]) // #nosec G104 -- This FlagSet exits on parse errors.
 		if strings.TrimSpace(*from) == "" {
 			die("--from is required")
 		}
@@ -1790,7 +1790,7 @@ func blueprintCommand(args []string) {
 	fs := flag.NewFlagSet("blueprint render", flag.ExitOnError)
 	intentPath := fs.String("intent", "", "stack intent YAML path")
 	outDir := fs.String("out", "", "output directory")
-	fs.Parse(args[1:])
+	fs.Parse(args[1:]) // #nosec G104 -- This FlagSet exits on parse errors.
 	intent, err := smartrouterctl.LoadIntent(*intentPath)
 	if err != nil {
 		die("load intent: %v", err)
@@ -1899,7 +1899,7 @@ func writeNewPrivateFile(path string, contents []byte) error {
 	if strings.TrimSpace(path) == "" || filepath.Base(path) == "." {
 		return errors.New("token output path is invalid")
 	}
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600) // #nosec G304 -- The caller selects the local destination and exclusive creation rejects existing files.
 	if err != nil {
 		return err
 	}
@@ -1977,7 +1977,7 @@ func readTokenFile(path string) string {
 	if strings.TrimSpace(path) == "" {
 		die("--token-file is required")
 	}
-	raw, err := os.ReadFile(path)
+	raw, err := os.ReadFile(path) // #nosec G304 -- The operator selects the credential file on the command line.
 	if err != nil {
 		die("read token file: %v", err)
 	}

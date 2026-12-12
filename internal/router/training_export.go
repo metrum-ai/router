@@ -210,7 +210,9 @@ func (s *Service) handleTrainingExport(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/zip")
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Disposition", `attachment; filename="router-capture.zip"`)
-	w.Write(data)
+	// The response is a ZIP attachment built by the training exporter.
+	// nosemgrep: go.lang.security.audit.xss.no-direct-write-to-responsewriter.no-direct-write-to-responsewriter
+	w.Write(data) // #nosec G104 -- The ZIP response is already committed; a disconnected client cannot receive another HTTP error.
 }
 
 func (s *Service) buildTrainingArchive(f trainingFilters, auditID uint) ([]byte, error) {
@@ -379,8 +381,8 @@ func (s *Service) buildTrainingArchive(f trainingFilters, auditID uint) ([]byte,
 		}
 		row := map[string]any{"messages": clean["messages"], "tools": clean["tools"], "provenance": map[string]any{"trace_hash": trainingHash([]byte(u.RequestID)), "task_hash": label.TaskHash, "trace_sha256": trainingHash([]byte(u.RequestID)), "task_sha256": label.TaskHash, "content_hash": hash, "captured_at": req.TS, "response_captured": responseCaptured, "teacher_transcript_incomplete": response["stop_reason"] == "tool_calls" || !responseCaptured, "teacher_provider": u.TargetProvider, "teacher_model": u.TargetModel}, "outcome": map[string]any{"version": label.Version, "task_hash": label.TaskHash, "task_success": label.TaskSuccess, "schema_valid": label.SchemaValid, "tool_schema_valid": label.SchemaValid, "quality": label.Quality}, "replay": map[string]any{"version": "router-replay-v1", "backend": label.Backend, "checker": "expected-tool-calls-v1", "seed": label.Seed, "initial_messages": initial, "tools": clean["tools"], "expected_calls": fixture, "expected_final": label.ExpectedFinal}}
 		encoded, _ := json.Marshal(row)
-		files[split].Write(encoded)
-		files[split].WriteByte('\n')
+		files[split].Write(encoded) // #nosec G104 -- The archive accumulates rows in a bytes.Buffer, whose writes always return nil errors.
+		files[split].WriteByte('\n') // #nosec G104 -- The archive accumulates rows in a bytes.Buffer, whose writes always return nil errors.
 		if files["train.jsonl"].Len()+files["val.jsonl"].Len()+files["test.jsonl"].Len() > 64<<20 {
 			return nil, errors.New("export exceeds 64 MiB; narrow range")
 		}

@@ -104,14 +104,14 @@ func resolvePolicyCredential(file string) (string, error) {
 	if file == "" {
 		return ResolveAdminCredential("")
 	}
-	before, err := os.Lstat(file)
+	before, err := os.Lstat(file) // #nosec G703 -- The local policy command selects the credential file and verifies its identity before use.
 	if err != nil {
 		return "", fmt.Errorf("admin key file unavailable")
 	}
 	if !before.Mode().IsRegular() || before.Mode().Perm() != 0600 {
 		return "", fmt.Errorf("admin key file must be a regular mode-0600 file")
 	}
-	f, err := os.Open(file)
+	f, err := os.Open(file) // #nosec G304,G703 -- The local policy command selects the credential file and verifies its identity before use.
 	if err != nil {
 		return "", fmt.Errorf("admin key file unavailable")
 	}

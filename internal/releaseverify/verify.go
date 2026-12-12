@@ -209,7 +209,7 @@ func download(ctx context.Context, client *http.Client, url string, limit int64)
 }
 
 func fileSHA256(filename string) (string, error) {
-	file, err := os.Open(filename)
+	file, err := os.Open(filename) // #nosec G304 -- Verification reads the selected local binary or the downloaded temporary archive.
 	if err != nil {
 		return "", err
 	}
@@ -264,7 +264,7 @@ func digestFromZip(filename, binaryName string) (string, error) {
 }
 
 func digestFromTarGzip(filename, binaryName string) (string, error) {
-	file, err := os.Open(filename)
+	file, err := os.Open(filename) // #nosec G304 -- Verification reads the selected local binary or the downloaded temporary archive.
 	if err != nil {
 		return "", err
 	}
@@ -287,6 +287,7 @@ func digestFromTarGzip(filename, binaryName string) (string, error) {
 		if name != binaryName && !strings.HasSuffix(name, "/"+binaryName) {
 			continue
 		}
+		//lint:ignore SA1019 Older tar archives may encode regular files with the legacy type flag.
 		if header.Typeflag != tar.TypeReg && header.Typeflag != tar.TypeRegA || header.Size < 0 || header.Size > maxBinaryBytes {
 			return "", fmt.Errorf("release package binary is not a bounded regular file")
 		}
@@ -310,7 +311,9 @@ func digestReader(reader io.Reader) (string, error) {
 func runCommand(parent context.Context, binary string, args ...string) error {
 	ctx, cancel := context.WithTimeout(parent, commandTimeout)
 	defer cancel()
-	command := exec.CommandContext(ctx, binary, args...)
+	// The local release verifier invokes the selected verifier binary with separate arguments.
+	// nosemgrep: go.lang.security.audit.dangerous-exec-command.dangerous-exec-command
+	command := exec.CommandContext(ctx, binary, args...) // #nosec G204 -- The local verifier invokes the selected cosign or gh executable with separate arguments.
 	command.Stdout = io.Discard
 	command.Stderr = io.Discard
 	if err := command.Run(); err != nil {

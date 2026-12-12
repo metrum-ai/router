@@ -59,14 +59,17 @@ func main() {
 		// Schema identifiers cannot be bound as SQL parameters. *name passed
 		// validSchema (^[a-z][a-z0-9_]{0,40}$) above, so no untrusted text can
 		// reach the SQL text (metrum-ai/router#412).
+		// #nosec G701 -- validSchema restricts the identifier, table names come from a fixed list, and the search value is bound.
 		if _, err := db.Exec(`DROP SCHEMA IF EXISTS ` + *name + ` CASCADE`); err != nil { // nosemgrep: go.lang.security.audit.database.string-formatted-query.string-formatted-query,go.lang.security.audit.sqli.gosql-sqli.gosql-sqli
 			die("preclean: %v", err)
 		}
+		// #nosec G701 -- validSchema restricts the identifier, table names come from a fixed list, and the search value is bound.
 		if _, err := db.Exec(`CREATE SCHEMA ` + *name); err != nil { // nosemgrep: go.lang.security.audit.database.string-formatted-query.string-formatted-query,go.lang.security.audit.sqli.gosql-sqli.gosql-sqli
 			die("create schema: %v", err)
 		}
 		fmt.Println("created")
 	case "drop":
+		// #nosec G701 -- validSchema restricts the identifier, table names come from a fixed list, and the search value is bound.
 		if _, err := db.Exec(`DROP SCHEMA IF EXISTS ` + *name + ` CASCADE`); err != nil { // nosemgrep: go.lang.security.audit.database.string-formatted-query.string-formatted-query,go.lang.security.audit.sqli.gosql-sqli.gosql-sqli
 			die("drop schema: %v", err)
 		}
@@ -85,7 +88,9 @@ func main() {
 			// *name passed validSchema above and table comes from the fixed
 			// allowlist; the needle is bound as $1, never interpolated
 			// (metrum-ai/router#412).
+			// #nosec G201 -- validSchema restricts the identifier, table names come from a fixed list, and the search value is bound.
 			query := fmt.Sprintf(`SELECT COUNT(*) FROM %s.%s AS rowref WHERE row_to_json(rowref)::text LIKE '%%' || $1 || '%%'`, *name, table) // nosemgrep: go.lang.security.audit.database.string-formatted-query.string-formatted-query
+			// #nosec G701 -- validSchema restricts the identifier, table names come from a fixed list, and the search value is bound.
 			if err := db.QueryRow(query, needle).Scan(&count); err != nil {                                                                    // nosemgrep: go.lang.security.audit.sqli.gosql-sqli.gosql-sqli
 				if strings.Contains(err.Error(), "does not exist") {
 					continue

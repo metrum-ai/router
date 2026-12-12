@@ -559,6 +559,8 @@ func (s *Service) handleEmbeddings(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("X-Metrum-Usage-Source", usageSource)
 	w.WriteHeader(http.StatusOK)
+	// This endpoint sets application/json before writing the protocol response.
+	// nosemgrep: go.lang.security.audit.xss.no-direct-write-to-responsewriter.no-direct-write-to-responsewriter
 	_, _ = w.Write(data)
 	s.finish(rc, http.StatusOK, nil)
 }
