@@ -403,6 +403,9 @@ func legacyACMECacheFindings(cfg *router.Config, oldPath string) []securityDocto
 
 func securityDoctorConfigFindings(cfg *router.Config) []securityDoctorFinding {
 	var out []securityDoctorFinding
+	if cfg.RedisTLSVerificationDisabled() {
+		out = append(out, doctorFinding("redis-tls-verification-disabled", "warn", "A Redis bridge session backend accepts unverified certificates.", "Disable insecure_skip_verify, configure server_name and install the issuing CA in the router trust store."))
+	}
 	if strings.TrimSpace(cfg.Server.Listen) != "" && !router.AdminListenIsLoopback(cfg.Server.Listen) && !cfg.Server.TLS.Enabled() {
 		out = append(out, doctorFinding("serving-tls", "warn", "serving listener is not loopback-bound and Router TLS is disabled", "Enable server.tls with a trusted certificate or terminate TLS at a trusted proxy."))
 	} else {
