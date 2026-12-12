@@ -9,6 +9,7 @@
 set -euo pipefail
 m="$1"; rev="$2"; port="${3:-8000}"; shift 3 || shift $#
 cd "$HOME"
+# shellcheck disable=SC1091 # The recorded experiment sources the virtualenv created on the remote host.
 source d3venv/bin/activate
 pkill -f "d3_server.py" || true
 for _ in $(seq 1 30); do pgrep -f d3_server.py >/dev/null || break; sleep 1; done
