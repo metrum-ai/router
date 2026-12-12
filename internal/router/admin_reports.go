@@ -1250,7 +1250,9 @@ func (s *Service) handleAdminSecurityCSRFToken(w http.ResponseWriter, r *http.Re
 		return
 	}
 	token := hex.EncodeToString(raw[:])
-	http.SetCookie(w, &http.Cookie{Name: adminReportsCSRFCookie, Value: token, Path: prefix, Secure: r.TLS != nil, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	// Secure follows the same trusted TLS determination used for admin authentication.
+	// nosemgrep: go.lang.security.audit.net.cookie-missing-secure.cookie-missing-secure
+	http.SetCookie(w, &http.Cookie{Name: adminReportsCSRFCookie, Value: token, Path: prefix, Secure: requestIsHTTPS(r, s.cfg.Server.AdminAuth.Basic.TrustedProxyCIDRs), HttpOnly: true, SameSite: http.SameSiteStrictMode}) // #nosec G124 -- Direct or trusted proxy TLS sets Secure. HTTP-only local deployments require an exact origin and token.
 	writeJSON(w, http.StatusOK, map[string]string{"csrf_token": token})
 }
 
@@ -1259,7 +1261,7 @@ func (s *Service) validAdminReportsCSRF(w http.ResponseWriter, r *http.Request, 
 	token := r.Header.Get("X-CSRF-Token")
 	origin, originErr := url.Parse(r.Header.Get("Origin"))
 	scheme := "http"
-	if r.TLS != nil {
+	if requestIsHTTPS(r, s.cfg.Server.AdminAuth.Basic.TrustedProxyCIDRs) {
 		scheme = "https"
 	}
 	if cookie == nil || err != nil || token == "" || len(token) != len(cookie.Value) || subtle.ConstantTimeCompare([]byte(token), []byte(cookie.Value)) != 1 || originErr != nil || origin == nil || origin.Scheme != scheme || !strings.EqualFold(origin.Host, r.Host) || r.URL.Path != prefix+"/api/security/containment" {
