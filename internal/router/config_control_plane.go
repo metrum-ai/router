@@ -166,6 +166,9 @@ func ConfigControlPlaneMigrationRunner(cfg UsageDBConfig) (*migrationRunner, fun
 		return nil, nil, err
 	}
 	r, err := NewMigrationRunner(db, configControlPlaneScope, configControlPlaneCompatibility, configControlPlaneMigrationDefinitions)
+	if err == nil {
+		err = checkConfigStoreSchema(r)
+	}
 	if err != nil {
 		sqlDB, _ := db.DB()
 		if sqlDB != nil {
@@ -180,6 +183,34 @@ func ConfigControlPlaneMigrationRunner(cfg UsageDBConfig) (*migrationRunner, fun
 		}
 		return sqlDB.Close()
 	}, nil
+}
+
+// Old ledgers identify migrations by ID alone. New writers also persist the
+// schema version so a previous binary can report an unknown migration accurately.
+func checkConfigStoreSchema(r *migrationRunner) error {
+	var exists int64
+	query := "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'schema_migration_ledger'"
+	if r.db.Dialector.Name() == "postgres" {
+		query = "SELECT count(to_regclass('schema_migration_ledger'))"
+	}
+	if err := r.db.Raw(query).Scan(&exists).Error; err != nil || exists == 0 {
+		return err
+	}
+	var latest migrationLedgerRecord
+	// SELECT * also reads pre-version ledgers, leaving SchemaVersion at zero.
+	result := r.db.Where("scope = ? AND state = ?", r.scope, "applied").Order("migration_id DESC").Limit(1).Find(&latest)
+	if result.Error != nil || result.RowsAffected == 0 {
+		return result.Error
+	}
+	const recovery = "restore the pre-upgrade configuration and usage database backups before rollback (see the upgrade guide)"
+	if latest.SchemaVersion > r.compatibility.MaxSchema {
+		return fmt.Errorf("configuration database schema %d exceeds supported schema %d; %s", latest.SchemaVersion, r.compatibility.MaxSchema, recovery)
+	}
+	head := r.definitions[len(r.definitions)-1].ID
+	if latest.MigrationID > head {
+		return fmt.Errorf("configuration database migration %d exceeds supported migration %d (schema %d); %s", latest.MigrationID, head, r.compatibility.MaxSchema, recovery)
+	}
+	return nil
 }
 
 // LoadActiveConfigFromDB loads the one validated active set for runtimeScope.

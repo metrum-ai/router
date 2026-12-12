@@ -6,6 +6,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+Database-backed startup, configuration validation, import and migration status refuse a configuration database migrated beyond the supported schema. Restore both the configuration and usage databases from their matching pre-upgrade backups before restarting the older binary.
+
 ## v5.2.0
 
 Read the [upgrade guide](https://github.com/metrum-ai/router/blob/v5.2.0/docs/UPGRADE-v5.2.0.md) before replacing v5.1.0.

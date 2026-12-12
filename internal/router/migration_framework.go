@@ -346,6 +346,7 @@ type MigrationLedgerEntry struct {
 }
 
 type migrationLedgerRecord struct {
+	SchemaVersion  int    `gorm:"column:schema_version;not null;default:0"`
 	Scope          string `gorm:"primaryKey;column:scope;type:text"`
 	MigrationID    int    `gorm:"primaryKey;column:migration_id"`
 	Checksum       string `gorm:"column:checksum;type:text;not null"`
@@ -560,7 +561,7 @@ func MigrationChecksum(parts ...string) string {
 func (r *migrationRunner) ensureLedger() error {
 	// Explicit DDL keeps the framework bootstrap independent of AutoMigrate.
 	for _, stmt := range []string{
-		`CREATE TABLE IF NOT EXISTS schema_migration_ledger (scope TEXT NOT NULL, migration_id BIGINT NOT NULL, checksum TEXT NOT NULL, manifest_digest TEXT NOT NULL DEFAULT '', state TEXT NOT NULL, started_at TEXT NOT NULL, completed_at TEXT NOT NULL DEFAULT '', runner TEXT NOT NULL DEFAULT '', duration_ms BIGINT NOT NULL DEFAULT 0, error_code TEXT NOT NULL DEFAULT '', error_text TEXT NOT NULL DEFAULT '', PRIMARY KEY (scope, migration_id))`,
+		`CREATE TABLE IF NOT EXISTS schema_migration_ledger (scope TEXT NOT NULL, migration_id BIGINT NOT NULL, schema_version INTEGER NOT NULL DEFAULT 0, checksum TEXT NOT NULL, manifest_digest TEXT NOT NULL DEFAULT '', state TEXT NOT NULL, started_at TEXT NOT NULL, completed_at TEXT NOT NULL DEFAULT '', runner TEXT NOT NULL DEFAULT '', duration_ms BIGINT NOT NULL DEFAULT 0, error_code TEXT NOT NULL DEFAULT '', error_text TEXT NOT NULL DEFAULT '', PRIMARY KEY (scope, migration_id))`,
 		`CREATE TABLE IF NOT EXISTS schema_migration_locks (scope TEXT NOT NULL PRIMARY KEY, runner TEXT NOT NULL, generation BIGINT NOT NULL DEFAULT 0, locked_at TEXT NOT NULL, expires_at TEXT NOT NULL)`,
 		`CREATE TABLE IF NOT EXISTS schema_migration_lock_generations (scope TEXT NOT NULL PRIMARY KEY, generation BIGINT NOT NULL)`,
 		`CREATE TABLE IF NOT EXISTS schema_migration_attempts (scope TEXT NOT NULL, migration_id BIGINT NOT NULL, attempt BIGINT NOT NULL, action TEXT NOT NULL, state TEXT NOT NULL, owner_generation BIGINT NOT NULL DEFAULT 0, backup_evidence_ref TEXT NOT NULL DEFAULT '', recovery_evidence_ref TEXT NOT NULL DEFAULT '', started_at TEXT NOT NULL, completed_at TEXT NOT NULL DEFAULT '', safe_error_class TEXT NOT NULL DEFAULT '', PRIMARY KEY (scope, migration_id, attempt), CONSTRAINT schema_migration_attempts_ledger_fk FOREIGN KEY (scope, migration_id) REFERENCES schema_migration_ledger(scope, migration_id) ON DELETE RESTRICT)`,
@@ -569,6 +570,11 @@ func (r *migrationRunner) ensureLedger() error {
 	} {
 		if err := r.db.Exec(stmt).Error; err != nil {
 			return fmt.Errorf("migration ledger bootstrap: %w", err)
+		}
+	}
+	if !r.db.Migrator().HasColumn(&migrationLedgerRecord{}, "schema_version") {
+		if err := r.db.Migrator().AddColumn(&migrationLedgerRecord{}, "SchemaVersion"); err != nil {
+			return fmt.Errorf("migration ledger schema version upgrade: %w", err)
 		}
 	}
 	if !r.db.Migrator().HasColumn(&migrationDataJobRecord{}, "cancel_requested_at") {
@@ -1035,7 +1041,7 @@ func (r *migrationRunner) applyOne(d MigrationDefinition, runner, backupEvidence
 		if err := applyMigrationTimeouts(tx); err != nil {
 			return err
 		}
-		rec := migrationLedgerRecord{Scope: r.scope, MigrationID: d.ID, Checksum: d.Checksum, ManifestDigest: d.ManifestDigest, State: "running", StartedAt: started, Runner: safeMigrationText(runner)}
+		rec := migrationLedgerRecord{Scope: r.scope, MigrationID: d.ID, SchemaVersion: d.SchemaVersion, Checksum: d.Checksum, ManifestDigest: d.ManifestDigest, State: "running", StartedAt: started, Runner: safeMigrationText(runner)}
 		if err := tx.Create(&rec).Error; err != nil {
 			return errors.New("migration already running or applied")
 		}
@@ -1093,7 +1099,7 @@ func (r *migrationRunner) applyOneNonTransactional(d MigrationDefinition, runner
 		if err := applyMigrationTimeouts(tx); err != nil {
 			return err
 		}
-		if err := tx.Create(&migrationLedgerRecord{Scope: r.scope, MigrationID: d.ID, Checksum: d.Checksum, ManifestDigest: d.ManifestDigest, State: "running", StartedAt: now.Format(time.RFC3339Nano), Runner: safeMigrationText(runner)}).Error; err != nil {
+		if err := tx.Create(&migrationLedgerRecord{Scope: r.scope, MigrationID: d.ID, SchemaVersion: d.SchemaVersion, Checksum: d.Checksum, ManifestDigest: d.ManifestDigest, State: "running", StartedAt: now.Format(time.RFC3339Nano), Runner: safeMigrationText(runner)}).Error; err != nil {
 			return err
 		}
 		// A crash after independently committed work leaves durable running
@@ -1132,7 +1138,7 @@ func (r *migrationRunner) recordFailure(d MigrationDefinition, runner, action, b
 		var rec migrationLedgerRecord
 		err := tx.Where("scope = ? AND migration_id = ?", r.scope, d.ID).First(&rec).Error
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			rec = migrationLedgerRecord{Scope: r.scope, MigrationID: d.ID, Checksum: d.Checksum, ManifestDigest: d.ManifestDigest, State: "failed", StartedAt: now, CompletedAt: now, Runner: safeMigrationText(runner), ErrorCode: code, ErrorText: code}
+			rec = migrationLedgerRecord{Scope: r.scope, MigrationID: d.ID, SchemaVersion: d.SchemaVersion, Checksum: d.Checksum, ManifestDigest: d.ManifestDigest, State: "failed", StartedAt: now, CompletedAt: now, Runner: safeMigrationText(runner), ErrorCode: code, ErrorText: code}
 			if err := tx.Create(&rec).Error; err != nil {
 				return err
 			}

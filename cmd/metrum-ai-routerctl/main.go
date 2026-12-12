@@ -531,7 +531,10 @@ func configCommand(args []string) {
 		fs := flag.NewFlagSet("config validate", flag.ExitOnError)
 		path := routerConfigFlag(fs, "router configuration path")
 		fs.Parse(args[1:])
-		cfg := loadConfig(*path)
+		cfg, err := router.LoadConfigForServe(*path)
+		if err != nil {
+			die("load config: %v", err)
+		}
 		writeJSON(configSummary(cfg))
 	case "diff":
 		fs := flag.NewFlagSet("config diff", flag.ExitOnError)

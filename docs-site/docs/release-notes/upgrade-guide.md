@@ -5,6 +5,10 @@ doc_type: reference
 
 # Upgrade Guide
 
+## Restore both stores before rollback
+
+Database-backed startup, configuration validation, import and migration status refuse a configuration database migrated beyond the supported schema. Restore both the configuration and usage databases from their matching pre-upgrade backups before restarting the older binary.
+
 ## Set caller quotas before upgrading
 
 Check the active configuration for every caller, including suspended and expired callers. Set a finite global, project, environment, or caller quota, or explicitly declare an unlimited policy. Use the installation's required limits. For example, `server.quota_defaults.month.tokens: 2000000` caps each inheriting caller at two million tokens per month. Stage and validate a copy of the configuration before activation. Retain the previous configuration for rollback.
