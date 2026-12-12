@@ -136,12 +136,17 @@ try:
             failed = False
             for task_id, path in cells:
                 (TMP / 'router-token').write_text(token)
+                with relay.budget.lock:
+                    log_offset = relay.records_path.stat().st_size if relay.records_path.exists() else 0
                 before_cost, before_rows = usage_snapshot()
                 result = run(task_id, 'openai-responses', 'routed', 'gpt', 18080, path)
                 after_cost, after_rows = usage_snapshot()
                 row_count = after_rows - before_rows
                 measured_cost = round(after_cost - before_cost, 8) if row_count > 0 else None
+                with relay.budget.lock:
+                    outcomes = guarded_relay.provider_outcomes(relay.records_path, log_offset)
                 results[task_id] = {
+                    'provider_outcomes': outcomes,
                     'exit': result['exit'],
                     'attempts': len(result['values']),
                     'passes': result['values'].count('1'),
