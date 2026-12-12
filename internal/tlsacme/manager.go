@@ -89,7 +89,6 @@ type Manager struct {
 
 	store     *Store
 	provider  dns.Provider
-	solver    challengeSolver
 	certifier Certifier
 	ari       *ariClient
 	metrics   *metrics

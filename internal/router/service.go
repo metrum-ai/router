@@ -3933,25 +3933,6 @@ func (s *Service) recordShapeEvents(rc *requestContext, events []upstreamShapeEv
 	}
 }
 
-func (s *Service) recordShapeFilterReason(rc *requestContext, target Target, reason string) {
-	if !s.decisionTelemetryEnabled() || rc == nil || reason == "" {
-		return
-	}
-	maxReasons := s.cfg.Server.DecisionTelemetry.MaxFilterReasons
-	if maxReasons <= 0 {
-		maxReasons = 256
-	}
-	if len(rc.rec.DecisionFilterReasons) >= maxReasons {
-		return
-	}
-	rc.rec.DecisionFilterReasons = append(rc.rec.DecisionFilterReasons, decisionFilterReasonLogRecord{
-		Seq:            len(rc.rec.DecisionFilterReasons) + 1,
-		CandidateIndex: candidateIndexForTarget(rc.rec.DecisionCandidates, target),
-		Stage:          "traffic_shape",
-		Reason:         reason,
-	})
-}
-
 func (s *Service) callUpstreams(ctx context.Context, w http.ResponseWriter, rc *requestContext, callerDialect string, req *IRRequest, dec decision) (*IRResponse, int, bool, error) {
 	targets := append([]Target{dec.Target}, dec.Fallbacks...)
 	var lastErr error
@@ -5262,10 +5243,6 @@ func (s *Service) projectBudgetConfig(project string) (ProjectBudgetConfig, bool
 		}
 	}
 	return ProjectBudgetConfig{}, false
-}
-
-func isChatToResponsesDialectPair(callerDialect, outDialect string) bool {
-	return normalizeDialect(callerDialect) == "openai-chat" && normalizeDialect(outDialect) == "openai-responses"
 }
 
 func routingRequirements(req *IRRequest, callerDialect string) []string {

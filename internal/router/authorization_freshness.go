@@ -135,19 +135,6 @@ func (s *policyFreshnessState) PolicyFreshness() (desired, applied int64, observ
 	return s.desired, s.applied, s.observedAt, s.ok
 }
 
-// invalidate clears the successful-synchronization marker without rewinding the
-// recorded revision or observation time. Mutating admin requests then fail
-// closed until a complete authoritative synchronization succeeds again. It is
-// used when a configuration reload cannot publish a matching authorizer.
-func (s *policyFreshnessState) invalidate() {
-	if s == nil {
-		return
-	}
-	s.mu.Lock()
-	s.ok = false
-	s.mu.Unlock()
-}
-
 func (s *policyFreshnessState) stale(now time.Time) bool {
 	if s == nil {
 		return true

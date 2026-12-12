@@ -8986,13 +8986,6 @@ func fmtPct(v float64) string {
 	return fmt.Sprintf("%.2f%%", v)
 }
 
-func boolInt(v bool) int {
-	if v {
-		return 1
-	}
-	return 0
-}
-
 func formatUsageTime(t time.Time) string {
 	return t.UTC().Format("2006-01-02T15:04:05.000000000Z")
 }
