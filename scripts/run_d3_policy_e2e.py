@@ -225,7 +225,8 @@ def privacy_ok(db: Path, forbidden: list[str], logs: list[Path]) -> bool:
     for table in DECISION_TABLES + ("request_usage", "request_attempts"):
         if not rows(db, f'PRAGMA table_info("{table}")'):
             return False
-        for row in rows(db, f'SELECT * FROM "{table}"'):
+        # Table names come from the fixed decision-table inventory in this smoke.
+        for row in rows(db, f'SELECT * FROM "{table}"'):  # noqa: S608  # nosec B608
             for value in row.values():
                 if isinstance(value, str) and any(s in value for s in forbidden):
                     return False

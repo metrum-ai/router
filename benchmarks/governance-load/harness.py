@@ -722,7 +722,7 @@ class Store:
         if not caller_id.replace("-", "").isalnum():
             raise ValueError("caller id must be a harness slug")
         sql = (
-            "SELECT request_id, caller_id, token_id, status, stream, total_tokens, input_tokens, output_tokens, "
+            "SELECT request_id, caller_id, token_id, status, stream, total_tokens, input_tokens, output_tokens, "  # noqa: S608  # nosec B608
             "coalesce(error,'') AS error, coalesce(usage_source,'') AS usage_source, pii_filter_applied, "
             "pii_filter_replacements, cache, "
             "attempts, fallback_used, target_provider FROM request_usage "
