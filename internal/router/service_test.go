@@ -33,6 +33,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/metrum-ai/router/internal/buildinfo"
@@ -15586,6 +15587,24 @@ func TestMain(m *testing.M) {
 // prefix redirects to its own trailing-slash path for valid prefixes, and
 // that an unsafe prefix that bypassed validation is never used as a redirect
 // target.
+func TestCloseJoinsAuditJanitorsBeforeClosingStores(t *testing.T) {
+	svc := newTestService(t, "http://127.0.0.1:1", "provider-key")
+	synctest.Test(t, func(t *testing.T) {
+		finishPurge := make(chan struct{})
+		svc.adminAuditJanitorDone = append(svc.adminAuditJanitorDone, finishPurge)
+		closed := make(chan struct{})
+		go func() { defer close(closed); svc.Close() }()
+		synctest.Wait()
+		select {
+		case <-closed:
+			t.Error("service shutdown completed during an active audit purge")
+		default:
+		}
+		close(finishPurge)
+		<-closed
+	})
+}
+
 func TestAdminReportsPrefixRedirectStaysLocal(t *testing.T) {
 	hash := mustBcryptHash(t, "redirect-check")
 	t.Setenv("SMART_ROUTER_ADMIN_PASSWORD_HASH_REDIRECT_TEST", hash)

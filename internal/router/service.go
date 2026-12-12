@@ -678,6 +678,10 @@ func (s *Service) Close() {
 	}
 	if s.adminAuditJanitorStop != nil {
 		close(s.adminAuditJanitorStop)
+		for _, done := range s.adminAuditJanitorDone {
+			<-done
+		}
+		s.adminAuditJanitorDone = nil
 		s.adminAuditJanitorStop = nil
 	}
 	if s.configNotifyStop != nil {
