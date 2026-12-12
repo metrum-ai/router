@@ -2,7 +2,7 @@
 # isolation is bubblewrap namespaces; Docker runners cannot load host AA policy.
 FROM myoung34/github-runner:ubuntu-noble
 
-USER root
+USER 0:0
 ENV DEBIAN_FRONTEND=noninteractive
 
 RUN apt-get update \
@@ -35,5 +35,7 @@ RUN curl -fsSL https://astral.sh/uv/install.sh | env UV_INSTALL_DIR=/usr/local/b
 # The base entrypoint defaults RUN_AS_ROOT to true; explicitly select its
 # non-root path before changing USER. Install tooling above as root.
 ENV RUN_AS_ROOT=false
+# The base image owns the runner account and its primary group. Resolve both from its passwd database.
+# hadolint ignore=DL3066
 USER runner
 WORKDIR /actions-runner
