@@ -6,6 +6,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+- Shutdown waits for active audit retention workers before closing their databases.
+
 Database-backed startup, configuration validation, import and migration status refuse a configuration database migrated beyond the supported schema. Restore both the configuration and usage databases from their matching pre-upgrade backups before restarting the older binary.
 
 - The serving listener, admin listener and provider clients can require hybrid TLS key exchange. Handshake metrics and the security console expose negotiated groups.
