@@ -482,10 +482,7 @@ func validateDomain(domain string) bool {
 	if domain == "" || len(domain) > 253 {
 		return false
 	}
-	name := domain
-	if strings.HasPrefix(name, "*.") {
-		name = name[2:]
-	}
+	name := strings.TrimPrefix(domain, "*.")
 	if strings.Contains(name, "*") || strings.HasPrefix(name, ".") || strings.HasSuffix(name, ".") {
 		return false
 	}

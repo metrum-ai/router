@@ -42,6 +42,8 @@ def safe_extract(archive: Path, destination: Path) -> None:
             # Every ZIP member was checked above for absolute paths, parent components and backslashes.
             package.extractall(destination)  # noqa: S202  # nosec B202
         return
+    # The extraction explicitly uses the standard data filter.
+    # nosemgrep: trailofbits.python.tarfile-extractall-traversal.tarfile-extractall-traversal
     with tarfile.open(archive, "r:gz") as package:
         package.extractall(destination, filter="data")
 

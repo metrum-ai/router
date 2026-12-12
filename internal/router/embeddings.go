@@ -470,6 +470,8 @@ func (s *Service) handleEmbeddings(w http.ResponseWriter, r *http.Request) {
 		addRouterWarningHeaders(w.Header(), ad.WarningText)
 		rc.rec.Warnings = append(rc.rec.Warnings, ad.WarningText)
 	}
+	// Policy filtering returns a value struct with reportable counts even on a blocked request.
+	// nosemgrep: trailofbits.go.invalid-usage-of-modified-variable.invalid-usage-of-modified-variable
 	piiResult, err := applyEmbeddingsPII(req, group.PIIFilter)
 	if err != nil {
 		var blocked piiFilterBlockedError

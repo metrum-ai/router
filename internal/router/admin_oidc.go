@@ -496,9 +496,7 @@ func claimStringList(claims map[string]any, name string) []string {
 			}
 		}
 	case string:
-		for _, item := range strings.Split(v, ",") {
-			out = append(out, item)
-		}
+		out = append(out, strings.Split(v, ",")...)
 	}
 	cleaned := out[:0]
 	seen := map[string]bool{}
