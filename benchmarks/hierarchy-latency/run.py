@@ -818,8 +818,8 @@ def main() -> int:
     stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
     work = ROOT / ".out" / "hierarchy-latency" / f"{stamp}-{args.name}"
     work.mkdir(parents=True, exist_ok=False)
-    commit = os.environ.get("HIER_ROUTER_COMMIT", "") or subprocess.run(
-        ["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True
+    commit = os.environ.get("HIER_ROUTER_COMMIT", "") or subprocess.run(  # nosec B603, B607  # The repository tool invokes git from the toolchain PATH with fixed arguments.
+        ["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True  # noqa: S607  # The repository tool invokes git from the toolchain PATH with fixed arguments.
     ).stdout.strip() or "unknown"
     child_env = dict(os.environ)
     for secret in ("OPENAI_API_KEY", "ANTHROPIC_API_KEY", "FIREWORKS_API_KEY"):

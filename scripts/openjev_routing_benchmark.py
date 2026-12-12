@@ -250,7 +250,7 @@ def main() -> int:
             )
 
         commit = (
-            subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT).decode().strip()
+            subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT).decode().strip()  # noqa: S607  # nosec B603, B607  # The repository tool invokes git from the toolchain PATH with fixed arguments.
         )
         evidence = {
             "demo": "openjev-task-class-routing",

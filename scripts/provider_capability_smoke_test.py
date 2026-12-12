@@ -135,13 +135,13 @@ def main() -> int:
     make = (ROOT / "Makefile").read_text()
     require("capability-smoke-unit" in make and "SKIP_TESTS" in make, "Make capability contract missing")
 
-    normal_make = subprocess.run(["make", "-n", "build-go-only"], cwd=ROOT, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    normal_make = subprocess.run(["make", "-n", "build-go-only"], cwd=ROOT, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)  # noqa: S607  # nosec B603, B607  # The repository tool invokes make from the toolchain PATH with fixed arguments.
     require(normal_make.returncode == 0 and "provider_capability_smoke.py unit" in normal_make.stdout, "normal build must invoke the unit gate")
-    skipped_make = subprocess.run(["make", "capability-smoke-unit", "SKIP_TESTS=true"], cwd=ROOT, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    skipped_make = subprocess.run(["make", "capability-smoke-unit", "SKIP_TESTS=true"], cwd=ROOT, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)  # noqa: S607  # nosec B603, B607  # The repository tool invokes make from the toolchain PATH with fixed arguments.
     require(skipped_make.returncode == 0 and "WARNING: SKIP_TESTS=true" in skipped_make.stdout, "explicit skip must be visible")
-    invalid_skip = subprocess.run(["make", "capability-smoke-unit", "SKIP_TESTS=1"], cwd=ROOT, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    invalid_skip = subprocess.run(["make", "capability-smoke-unit", "SKIP_TESTS=1"], cwd=ROOT, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)  # noqa: S607  # nosec B603, B607  # The repository tool invokes make from the toolchain PATH with fixed arguments.
     require(invalid_skip.returncode != 0 and "must be true or false" in invalid_skip.stderr, "invalid skip must fail")
-    dry_run = subprocess.run(["make", "-n", "package-one-no-docs"], cwd=ROOT, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    dry_run = subprocess.run(["make", "-n", "package-one-no-docs"], cwd=ROOT, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)  # noqa: S607  # nosec B603, B607  # The repository tool invokes make from the toolchain PATH with fixed arguments.
     require(dry_run.returncode == 0 and "provider_capability_smoke.py unit" in dry_run.stdout, "package-one-no-docs bypasses capability gate")
     print("Provider capability smoke regression tests passed")
     return 0

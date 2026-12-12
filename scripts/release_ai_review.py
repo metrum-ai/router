@@ -577,8 +577,8 @@ def call_model(
 
 
 def codex_cli_version() -> str:
-    result = subprocess.run(
-        ["codex", "--version"], check=True, stdout=subprocess.PIPE,
+    result = subprocess.run(  # nosec B603, B607  # The repository tool invokes codex from the toolchain PATH with fixed arguments.
+        ["codex", "--version"], check=True, stdout=subprocess.PIPE,  # noqa: S607  # The repository tool invokes codex from the toolchain PATH with fixed arguments.
         stderr=subprocess.DEVNULL, text=True, timeout=15,
     ).stdout.strip()
     if not result or len(result) > 100 or "\n" in result:
@@ -1037,8 +1037,8 @@ def normalized_finding_title(title: str) -> str:
 
 def git_blob_sha(ref: str, path: str) -> str:
     blob = read_git_blob(ref, path)
-    result = subprocess.run(
-        ["git", "hash-object", "--stdin"], input=blob, check=True,
+    result = subprocess.run(  # nosec B603, B607  # The repository tool invokes git from the toolchain PATH with fixed arguments.
+        ["git", "hash-object", "--stdin"], input=blob, check=True,  # noqa: S607  # The repository tool invokes git from the toolchain PATH with fixed arguments.
         stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
     )
     return result.stdout.decode("ascii").strip()

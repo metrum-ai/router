@@ -231,6 +231,8 @@ func applyUsageAdminDenialColumnsMigration(db *gorm.DB) error {
 		if migrator.HasColumn("security_access_events", column) {
 			continue
 		}
+		// The migration definition supplies the table and column or index names from fixed schema lists.
+		// nosemgrep: go.lang.security.audit.database.string-formatted-query.string-formatted-query
 		stmt := fmt.Sprintf(`ALTER TABLE security_access_events ADD COLUMN %s TEXT NOT NULL DEFAULT ''`, column)
 		if err := db.Exec(stmt).Error; err != nil {
 			return fmt.Errorf("add security log column %s: %w", column, err)

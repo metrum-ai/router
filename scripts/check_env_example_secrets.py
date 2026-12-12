@@ -56,8 +56,8 @@ RETIRED_AGENT_CREDENTIAL_PATHS = (
 
 def tracked_env_examples() -> list[Path]:
     try:
-        result = subprocess.run(
-            ["git", "ls-files", "*env.example.json"],
+        result = subprocess.run(  # nosec B603, B607  # The repository tool invokes git from the toolchain PATH with fixed arguments.
+            ["git", "ls-files", "*env.example.json"],  # noqa: S607  # The repository tool invokes git from the toolchain PATH with fixed arguments.
             cwd=ROOT,
             check=True,
             text=True,
@@ -159,8 +159,8 @@ def main() -> int:
     errors.extend(local_credential_ignore_errors())
     # Service fixtures are public too. Content-bearing runtime artifacts must
     # remain outside the product tree; scan tracked service sources and fixtures.
-    service_files = subprocess.run(
-        ["git", "ls-files", "services/"], cwd=ROOT, check=True, text=True,
+    service_files = subprocess.run(  # nosec B603, B607  # The repository tool invokes git from the toolchain PATH with fixed arguments.
+        ["git", "ls-files", "services/"], cwd=ROOT, check=True, text=True,  # noqa: S607  # The repository tool invokes git from the toolchain PATH with fixed arguments.
         stdout=subprocess.PIPE, stderr=subprocess.PIPE,
     )
     for relative in service_files.stdout.splitlines():

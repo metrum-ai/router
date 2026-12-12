@@ -41,7 +41,7 @@ def main(argv=None):
     if args.shard_count < 1 or (args.shard_index is not None and not 0 <= args.shard_index < args.shard_count):
         parser.error('invalid shard index/count')
     durations = json.loads(TIMINGS.read_text())['seconds']
-    listing = subprocess.run(['go', 'test', './internal/router', '-list', '^(Test|Example|Fuzz)'], check=True, text=True, stdout=subprocess.PIPE)
+    listing = subprocess.run(['go', 'test', './internal/router', '-list', '^(Test|Example|Fuzz)'], check=True, text=True, stdout=subprocess.PIPE)  # noqa: S607  # nosec B603, B607  # The repository tool invokes go from the toolchain PATH with fixed arguments.
     names = [line for line in listing.stdout.splitlines() if NAME.fullmatch(line)]
     shards = partition(names, durations, args.shard_count)
     indices = range(args.shard_count) if args.shard_index is None else [args.shard_index]

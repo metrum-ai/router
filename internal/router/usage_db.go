@@ -1980,6 +1980,8 @@ func applyUsageExplicitBaseline(db *gorm.DB) error {
 				continue
 			}
 			for column := range columns {
+				// The migration definition supplies the table and column or index names from fixed schema lists.
+				// nosemgrep: go.lang.security.audit.database.string-formatted-query.string-formatted-query
 				if err := db.Exec("ALTER TABLE " + table + " DROP COLUMN " + column).Error; err != nil {
 					return fmt.Errorf("freeze usage baseline column %s.%s: %w", table, column, err)
 				}
