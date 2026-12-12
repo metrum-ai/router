@@ -495,8 +495,9 @@ func AdminPeerCertificates(r *http.Request) []*x509.Certificate {
 // serves and drains independently of the serving server; an accept-loop failure
 // is reported on Err and never stops inference.
 type AdminPlane struct {
-	cfg     AdminPlaneConfig
-	handler http.Handler
+	connState func(net.Conn, http.ConnState)
+	cfg       AdminPlaneConfig
+	handler   http.Handler
 	// clientCAS holds the AdminClientCASource under an atomic so the reload
 	// callback and every handshake see one consistent source (no data race).
 	clientCAS atomic.Pointer[adminCASourceHolder]
@@ -712,6 +713,9 @@ func (p *AdminPlane) routerTLSConfig() (*tls.Config, error) {
 		ClientCAs:  p.clientCASnapshot(),
 		NextProtos: []string{"http/1.1"},
 	}
+	if p.cfg.TLS.PostQuantum == "required" {
+		tlsacme.RequirePostQuantum(cfg)
+	}
 	if !useACME {
 		cfg.Certificates = []tls.Certificate{cert}
 	}
@@ -785,6 +789,7 @@ func (p *AdminPlane) Start() error {
 			ln = tls.NewListener(ln, p.tlsCfg)
 		}
 		srv = p.newHTTPServer()
+		srv.ConnState = p.connState
 	}
 	var unixLn *net.UnixListener
 	var unixServeLn net.Listener
@@ -1192,6 +1197,7 @@ func adminListenerSettingsDiffer(current, next AdminPlaneConfig) bool {
 	if strings.TrimSpace(current.TLS.Mode) != strings.TrimSpace(next.TLS.Mode) ||
 		strings.TrimSpace(current.TLS.CertFile) != strings.TrimSpace(next.TLS.CertFile) ||
 		strings.TrimSpace(current.TLS.KeyFile) != strings.TrimSpace(next.TLS.KeyFile) ||
+		current.TLS.PostQuantum != next.TLS.PostQuantum ||
 		strings.TrimSpace(current.TLS.MinVersion) != strings.TrimSpace(next.TLS.MinVersion) ||
 		strings.TrimSpace(current.TLS.ClientCAFile) != strings.TrimSpace(next.TLS.ClientCAFile) ||
 		strings.TrimSpace(current.TLS.ClientAuth) != strings.TrimSpace(next.TLS.ClientAuth) {

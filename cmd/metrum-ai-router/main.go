@@ -46,6 +46,19 @@ func main() {
 		log.Fatalf("initialize router: %v", err)
 	}
 	defer svc.Close()
+	effective := func(policy string) string {
+		if policy == "" {
+			return "preferred"
+		}
+		return policy
+	}
+	listenerPolicy := func(active bool, policy string) string {
+		if !active {
+			return "inactive"
+		}
+		return effective(policy)
+	}
+	log.Printf("TLS post_quantum serving=%s admin=%s upstream=%s", listenerPolicy(cfg.Server.TLS.Enabled(), cfg.Server.TLS.PostQuantum), listenerPolicy(cfg.Admin.Enabled && cfg.Admin.TLS.Mode == "router", cfg.Admin.TLS.PostQuantum), effective(cfg.Server.Upstream.TLS.PostQuantum))
 
 	// The admin control plane gets its own listener, deadlines and drain
 	// (#809). It starts on loopback by default; set admin.enabled: false to keep
@@ -57,8 +70,9 @@ func main() {
 
 	timeouts := serverTimeoutsFor(cfg)
 	srv := &http.Server{
-		Addr:    cfg.Server.Listen,
-		Handler: svc.Handler(),
+		Addr:      cfg.Server.Listen,
+		Handler:   svc.Handler(),
+		ConnState: svc.TLSConnState("serving"),
 	}
 	applyServerTimeouts(srv, timeouts)
 

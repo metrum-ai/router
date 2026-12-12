@@ -14,3 +14,9 @@ Stop all writers. The v5.1.0 binary refuses usage schema 27. With config schema 
 ## Build and configuration references
 
 The release uses Go 1.27.5 for GO-2026-7052. See the [changelog](../CHANGELOG.md#v520) for dependency updates. The [configuration reference](../docs-site/docs/configuration/router-config.md) explains lifetime-token limits at server, project and environment scope. The [CLI reference](../docs-site/docs/reference/routerctl-quota-migration.md) demonstrates offline dry-run and write modes for `config migrate --quota-defaults`.
+
+### Post-quantum TLS in the next release
+
+Existing configurations use the preferred policy. To require hybrid key exchange,
+verify peer and health-check compatibility before restarting each replica.
+See [Post-quantum TLS](../docs-site/docs/configuration/tls.md#post-quantum-tls).

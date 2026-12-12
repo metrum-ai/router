@@ -9,6 +9,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/subtle"
+	"crypto/tls"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -58,6 +59,7 @@ var defaultImageURLLookup egressLookupIPFunc = func(ctx context.Context, host st
 }
 
 type Service struct {
+	handshakes         *tlsHandshakes
 	identifiers        IdentifierTransform
 	cfg                *Config
 	mux                *http.ServeMux
@@ -414,8 +416,19 @@ func newServiceWithUsageStore(cfg *Config, openUsageStore func(UsageDBConfig) (*
 		_ = usage.Close()
 		return nil, err
 	}
+	handshakes := &tlsHandshakes{}
 	httpClient := newUpstreamHTTPClient(cfg.Server.Upstream)
-	tokenExchange, err := newTokenExchangeRuntime(cfg.Security.TokenExchange, nil, os.LookupEnv, httpClient)
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	if transport.TLSClientConfig == nil {
+		transport.TLSClientConfig = &tls.Config{}
+	}
+	if cfg.Server.Upstream.TLS.PostQuantum == "required" {
+		tlsacme.RequirePostQuantum(transport.TLSClientConfig)
+	}
+	observeUpstreamTLS(transport.TLSClientConfig, handshakes)
+	httpClient.Transport = &providerTLSTransport{Transport: transport, required: cfg.Server.Upstream.TLS.PostQuantum == "required"}
+	identityClient := newUpstreamHTTPClient(cfg.Server.Upstream)
+	tokenExchange, err := newTokenExchangeRuntime(cfg.Security.TokenExchange, nil, os.LookupEnv, identityClient)
 	if err != nil {
 		httpClient.CloseIdleConnections()
 		_ = quota.Close()
@@ -432,6 +445,7 @@ func newServiceWithUsageStore(cfg *Config, openUsageStore func(UsageDBConfig) (*
 		cfg:                cfg,
 		mux:                http.NewServeMux(),
 		httpClient:         httpClient,
+		handshakes:         handshakes,
 		externalPolicies:   map[string]*externalPolicyStrategy{},
 		imageURLLookup:     defaultImageURLLookup,
 		imageURLDNSTimeout: defaultImageURLDNSTimeout,
@@ -530,7 +544,7 @@ func newServiceWithUsageStore(cfg *Config, openUsageStore func(UsageDBConfig) (*
 		return nil, err
 	}
 	if cfg.Server.AdminAuth.OIDC.Enabled {
-		s.adminOIDC, err = newAdminOIDCRuntime(context.Background(), cfg.Server.AdminAuth.OIDC, s.httpClient)
+		s.adminOIDC, err = newAdminOIDCRuntime(context.Background(), cfg.Server.AdminAuth.OIDC, identityClient)
 		if err != nil {
 			_ = quota.Close()
 			_ = logger.Close()
@@ -661,6 +675,9 @@ func (s *Service) TLSManager() *tlsacme.Manager {
 }
 
 func (s *Service) Close() {
+	if s.httpClient != nil {
+		s.httpClient.CloseIdleConnections()
+	}
 	s.closeAdminCredentialAuditCounters()
 	if s.adminClientMonitorStop != nil {
 		close(s.adminClientMonitorStop)
@@ -1609,6 +1626,7 @@ func (s *Service) writeMetricsPayload(w http.ResponseWriter, r *http.Request, rc
 	}
 	w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
 	w.WriteHeader(http.StatusOK)
+	s.handshakes.writeMetrics(w)
 	_, _ = io.WriteString(w, s.metrics.Prometheus(s.trafficShape, migration))
 	if enabled, detectorDrops := s.detectorDropMetrics(); enabled {
 		_, _ = fmt.Fprintf(w, "# HELP metrum_ai_router_detector_dropped_total Detector events dropped because the bounded queue was full.\n# TYPE metrum_ai_router_detector_dropped_total counter\nmetrum_ai_router_detector_dropped_total %d\n", detectorDrops)

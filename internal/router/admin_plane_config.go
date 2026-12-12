@@ -173,6 +173,9 @@ func defaultAdminPlaneConfig(cfg *AdminPlaneConfig) {
 	}
 	if strings.TrimSpace(cfg.TLS.MinVersion) == "" {
 		cfg.TLS.MinVersion = adminTLSMinVersion12
+		if cfg.TLS.PostQuantum == "required" {
+			cfg.TLS.MinVersion = adminTLSMinVersion13
+		}
 	}
 	if strings.TrimSpace(cfg.TLS.ClientAuth) == "" {
 		cfg.TLS.ClientAuth = adminClientAuthNone

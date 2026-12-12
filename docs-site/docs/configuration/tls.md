@@ -223,3 +223,23 @@ issue rather than racing another replica.
   hostname (issuance, renewal information, record management and teardown);
   a production CA run is an operator step. The automated tests use the Pebble
   test CA.
+
+## Post-quantum TLS
+
+Set `server.tls.post_quantum`, `admin.tls.post_quantum` or
+`server.upstream.tls.post_quantum` independently. The default, `preferred`,
+uses Go's TLS defaults and permits classical peers. With `required`, the
+router uses TLS 1.3 and X25519MLKEM768. The hybrid group protects key
+exchange. Certificate signatures remain classical.
+
+Use router-terminated TLS on listeners. Remove an explicit TLS 1.2 minimum
+or set it to 1.3. All provider base URLs must use HTTPS before enabling
+required upstream. Test load-balancer and health-check probes first.
+Classical-only probes and clients are refused. A reverse proxy that terminates TLS
+controls the client-facing hop. Apply policy changes by restarting each replica.
+To restore classical compatibility, set the affected path to preferred and restart.
+
+The Security console shows the latest negotiated group on each path for the
+current replica. The counter `router_tls_handshakes_total{path,group}` resets
+on restart. Outbound identity, database and certificate-issuance connections
+use their own transport settings.

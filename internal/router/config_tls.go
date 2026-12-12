@@ -27,6 +27,39 @@ import (
 	"github.com/metrum-ai/router/internal/tlsacme"
 )
 
+// These keys are otherwise ignored by permissive YAML decoding. Check the
+// original document before defaults erase the operator's explicit choices.
+func validatePostQuantumKeys(root map[string]any) error {
+	server, _ := root["server"].(map[string]any)
+	upstream, _ := server["upstream"].(map[string]any)
+	admin, _ := root["admin"].(map[string]any)
+	for path, section := range map[string]map[string]any{"server.tls": server, "admin.tls": admin, "server.upstream.tls": upstream} {
+		block, _ := section["tls"].(map[string]any)
+		if block["post_quantum"] != "required" {
+			continue
+		}
+		for _, key := range []string{"max_version", "curves", "curve_preferences"} {
+			if _, exists := block[key]; exists {
+				return fmt.Errorf("%s.%s is unsupported with post_quantum required", path, key)
+			}
+		}
+		if path == "server.upstream.tls" {
+			if v, ok := block["min_version"]; ok && fmt.Sprint(v) != "1.3" {
+				return fmt.Errorf("%s.min_version conflicts with post_quantum required", path)
+			}
+		}
+	}
+	return nil
+}
+
+func validatePostQuantum(policy, path string) error {
+	switch policy {
+	case "", "preferred", "required":
+		return nil
+	}
+	return fmt.Errorf("%s.post_quantum must be preferred or required", path)
+}
+
 type ServerTLSConfig struct {
 	ListenerTLSConfig `yaml:",inline"`
 	ClientAuth        string `yaml:"client_auth,omitempty" json:"clientAuth,omitempty"`
@@ -63,6 +96,7 @@ func validateServerTLS(cfg ServerTLSConfig) error {
 // "admin.tls".
 type ListenerTLSConfig struct {
 	instanceBase string
+	PostQuantum  string `yaml:"post_quantum,omitempty" json:"postQuantum,omitempty"`
 
 	// Mode is off (default) or router. The admin listener also accepts proxy,
 	// which means the certificate is terminated elsewhere and this router holds
@@ -207,6 +241,17 @@ func ValidateAdminListenerTLS(cfg ListenerTLSConfig, errorPrefix string) error {
 
 func validateListenerTLS(cfg ListenerTLSConfig, listener, errorPrefix string, allowProxy bool) error {
 	mode := strings.ToLower(strings.TrimSpace(cfg.Mode))
+	if err := validatePostQuantum(cfg.PostQuantum, errorPrefix); err != nil {
+		return err
+	}
+	if cfg.PostQuantum == "required" {
+		if mode != "router" {
+			return fmt.Errorf("%s.post_quantum required needs mode router", errorPrefix)
+		}
+		if cfg.MinVersion != "" && cfg.MinVersion != "1.3" {
+			return fmt.Errorf("%s.min_version conflicts with post_quantum required", errorPrefix)
+		}
+	}
 	if !tlsModeSupported(mode, allowProxy) {
 		allowed := "off or router"
 		if allowProxy {
@@ -336,6 +381,7 @@ func (c ListenerTLSConfig) managerConfig(listener, errorPrefix string) tlsacme.C
 		CacheDir:               cache,
 		KeyType:                acme.KeyType,
 		MinVersion:             c.MinVersion,
+		RequirePostQuantum:     c.PostQuantum == "required",
 		StartupTimeout:         seconds(acme.StartupTimeoutSeconds),
 		ReloadInterval:         seconds(acme.ReloadIntervalSeconds),
 		Renewal: tlsacme.RenewalConfig{
