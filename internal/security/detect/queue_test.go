@@ -8,6 +8,7 @@ import (
 	"math"
 	"sync/atomic"
 	"testing"
+	"testing/cryptotest"
 	"time"
 
 	"github.com/metrum-ai/router/pkg/detector"
@@ -69,6 +70,31 @@ func TestQueueOverflowDropsWithoutBlocking(t *testing.T) {
 	}
 	if dispatch.Dropped() != 1 {
 		t.Fatalf("drops=%d, want 1", dispatch.Dropped())
+	}
+}
+
+func TestFractionalSamplingUsesCryptoRandom(t *testing.T) {
+	// The same random draws must select a nested set as the rate increases.
+	draw := func(rate float64) [64]bool {
+		cryptotest.SetGlobalRandom(t, 42)
+		var decisions [64]bool
+		for i := range decisions {
+			decisions[i] = sample(rate)
+		}
+		return decisions
+	}
+	low, high := draw(0.25), draw(0.75)
+	selected, additional, skipped := false, false, false
+	for i := range low {
+		if low[i] && !high[i] {
+			t.Fatal("higher rate rejected a previously selected draw")
+		}
+		selected = selected || low[i]
+		additional = additional || high[i] && !low[i]
+		skipped = skipped || !high[i]
+	}
+	if !selected || !additional || !skipped {
+		t.Fatal("expected draws in all three rate intervals")
 	}
 }
 
