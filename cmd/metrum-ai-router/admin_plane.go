@@ -40,10 +40,10 @@ func startAdminPlane(cfg *router.Config, svc *router.Service, listenOverride str
 		return nil, err
 	}
 	if addr := plane.Addr(); addr != "" {
-		log.Printf("Metrum AI Router admin plane listening on %s", addr)
+		log.Printf("Metrum AI Router admin plane listening on %q", addr) // #nosec G706 -- The quoted listener address or socket path escapes control characters.
 	}
 	if socket := strings.TrimSpace(cfg.Admin.UnixSocket.Path); socket != "" {
-		log.Printf("Metrum AI Router admin plane listening on Unix socket %s", socket)
+		log.Printf("Metrum AI Router admin plane listening on Unix socket %q", socket) // #nosec G706 -- The quoted listener address or socket path escapes control characters.
 	}
 	go func() {
 		if serveErr, ok := <-plane.Err(); ok && serveErr != nil {
