@@ -27,7 +27,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def main():
-    paths = subprocess.check_output(["git", "ls-files", "-z"], cwd=ROOT).decode().split("\0")
+    paths = subprocess.check_output(["git", "ls-files", "-z"], cwd=ROOT).decode().split("\0")  # noqa: S607  # nosec B603, B607  # The repository tool invokes git from the toolchain PATH with fixed arguments.
     failed = False
     for name in filter(None, paths):
         path = ROOT / name

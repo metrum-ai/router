@@ -1724,8 +1724,8 @@ def main() -> int:
         # Fail closed on a DSN that would put credentials on a command line.
         parse_dsn(os.environ[args.dsn_env])
     work = new_workdir(args.name)
-    commit = os.environ.get("GOVLOAD_ROUTER_COMMIT", "") or subprocess.run(
-        ["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True
+    commit = os.environ.get("GOVLOAD_ROUTER_COMMIT", "") or subprocess.run(  # nosec B603, B607  # The repository tool invokes git from the toolchain PATH with fixed arguments.
+        ["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True  # noqa: S607  # The repository tool invokes git from the toolchain PATH with fixed arguments.
     ).stdout.strip() or "unknown"
     child_env = dict(os.environ)
     child_env.pop("OPENAI_API_KEY", None)
