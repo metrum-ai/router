@@ -39,6 +39,35 @@ func TestLoadEnvJSONSetsMissingValuesOnly(t *testing.T) {
 	}
 }
 
+func TestLoadEnvJSONRejectsUnusableValueBeforeApplyingKeys(t *testing.T) {
+	const first, second = "ROUTER_TEST_ENV_FIRST", "ROUTER_TEST_ENV_SECOND"
+	for _, name := range []string{first, second} {
+		t.Setenv(name, "")
+		if err := os.Unsetenv(name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	path := filepath.Join(t.TempDir(), "env.json")
+	data, err := json.Marshal(map[string]string{first: "ordinary", second: "private\x00value"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	err = loadEnvJSON(path)
+	if err == nil || !strings.Contains(err.Error(), second) || strings.Contains(err.Error(), "private") {
+		t.Fatal("expected an error identifying only the invalid key")
+	}
+	if _, exists := os.LookupEnv(first); exists {
+		t.Fatal("valid entry was applied from an invalid file")
+	}
+	t.Setenv(second, "override")
+	if err := loadEnvJSON(path); err != nil {
+		t.Fatalf("existing process override: %v", err)
+	}
+}
+
 func TestDirectModelTargetInheritsCapabilitiesOnly(t *testing.T) {
 	price := 0.25
 	catalog := ProviderModel{

@@ -1884,8 +1884,15 @@ func loadEnvJSONKeys(path string) ([]string, error) {
 		if !validEnvName(k) {
 			return keys, fmt.Errorf("load %s: invalid env key %q", path, k)
 		}
+		if _, exists := os.LookupEnv(k); !exists && strings.IndexByte(v, 0) >= 0 {
+			return keys, fmt.Errorf("load %s: env key %q has a value containing NUL", path, k)
+		}
+	}
+	for k, v := range env {
 		if _, exists := os.LookupEnv(k); !exists {
-			os.Setenv(k, v)
+			if err := os.Setenv(k, v); err != nil {
+				return keys, fmt.Errorf("load %s: cannot set env key %q", path, k)
+			}
 		}
 	}
 	return keys, nil
