@@ -6,7 +6,23 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from guarded_relay import provider_outcomes
+from guarded_relay import NoUpstreamRedirects, checked_upstream_base, provider_outcomes
+
+
+class UpstreamPolicyTest(unittest.TestCase):
+    def test_accepts_https_and_loopback_fixture_addresses(self):
+        for base in ("", "https://relay.example.invalid/prefix", "http://127.0.0.1:8000", "http://[::1]:8000"):
+            self.assertEqual(checked_upstream_base(base), base)
+
+    def test_rejects_invalid_upstream_configuration(self):
+        for base in ("http://relay.example.invalid", "file:///tmp/fixture", "https:///path", "https://user@host", "https://host?q=1"):
+            with self.subTest(base=base), self.assertRaises(ValueError):
+                checked_upstream_base(base)
+
+    def test_redirect_handler_declines_followup_requests(self):
+        handler = NoUpstreamRedirects()
+        for code in (301, 302, 303, 307, 308):
+            self.assertIsNone(handler.redirect_request(None, None, code, "", {}, "https://example.invalid"))
 
 
 class ProviderOutcomesTest(unittest.TestCase):
