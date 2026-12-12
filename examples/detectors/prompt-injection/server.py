@@ -253,8 +253,8 @@ def load_classifier():
             digest.update(block)
     if digest.hexdigest() != MODEL_WEIGHTS_SHA256:
         raise RuntimeError("downloaded model weights failed SHA-256 verification")
-    tokenizer = AutoTokenizer.from_pretrained(model_path, use_fast=False, local_files_only=True)
-    classifier_model = AutoModelForSequenceClassification.from_pretrained(model_path, local_files_only=True)
+    tokenizer = AutoTokenizer.from_pretrained(model_path, use_fast=False, local_files_only=True)  # nosec B615  # This loads the staged model directory with local_files_only enabled.
+    classifier_model = AutoModelForSequenceClassification.from_pretrained(model_path, local_files_only=True)  # nosec B615  # This loads the staged model directory with local_files_only enabled.
     classifier = pipeline(
         "text-classification",
         model=classifier_model,
