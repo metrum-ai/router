@@ -626,16 +626,37 @@ def build_config(
     return config
 
 
+def has_retired_caller(config: object) -> bool:
+    callers = config.get("callers") if isinstance(config, dict) else None
+    return isinstance(callers, list) and any(
+        isinstance(caller, dict) and isinstance(caller.get("token_id"), str)
+        and caller["token_id"].strip() == RETIRED_BOOTSTRAP_CALLER_ID
+        and bool(caller.get("token_hash"))
+        for caller in callers
+    )
+
+
 def write_yaml(path: Path, data: dict) -> None:
     try:
         import yaml  # type: ignore
     except ImportError:
         die("PyYAML is required (uv run --with pyyaml --with bcrypt python scripts/local_pi_instance.py)")
-    if path.exists():
+    for backup_path in path.parent.glob(path.name + ".bak.*"):
+        if backup_path.is_symlink() or not backup_path.is_file():
+            continue
+        try:
+            retired = has_retired_caller(yaml.safe_load(backup_path.read_bytes()))
+        except yaml.YAMLError:
+            # Preserve a backup whose contents cannot be identified.
+            continue
+        if retired:
+            backup_path.unlink(missing_ok=True)
+    previous = path.read_bytes() if path.exists() else None
+    if previous is not None and not has_retired_caller(yaml.safe_load(previous)):
         # Exclusive creation prevents same-second or concurrent backup collisions.
         fd, backup = tempfile.mkstemp(prefix=path.name + ".bak.", dir=path.parent)
         with os.fdopen(fd, "wb") as dest:
-            dest.write(path.read_bytes())
+            dest.write(previous)
     path.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
 
 
@@ -914,12 +935,17 @@ def main() -> None:
 
     config_path = out_dir / "config.yaml"
     config_exists = config_path.exists()
+    retired_config = False
     if config_exists:
         import yaml
-        current = yaml.safe_load(config_path.read_text()) or {}
-        for caller in current.get("callers") or []:
-            reject_retired_caller_id(caller.get("token_id", ""))
+        try:
+            current = yaml.safe_load(config_path.read_bytes()) or {}
+        except yaml.YAMLError:
+            die("cannot parse config.yaml; check its YAML before regenerating")
+        retired_config = has_retired_caller(current)
     if config_exists and not args.force:
+        if retired_config:
+            die("retired bootstrap caller in config.yaml; regenerate with --force before starting the instance")
         if args.rotate_key or args.rotate_identifier_key:
             die("rotation regenerates config; pass --force after reviewing existing edits")
         listen = current["server"]["listen"]
@@ -969,7 +995,7 @@ def main() -> None:
     token_path = out_dir / "METRUM_API_KEY"
     router_token_path = out_dir / "router.token"
 
-    existing = "" if args.rotate_key else resolve_existing_token(out_dir, source_env)
+    existing = "" if args.rotate_key or retired_config else resolve_existing_token(out_dir, source_env)
     if existing:
         token = existing
         write_yaml(

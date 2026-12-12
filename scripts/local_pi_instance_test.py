@@ -281,12 +281,51 @@ def test_retired_caller_config_is_refused() -> None:
                      "token_hash": instance.caller_token_hash("synthetic test input")}
             original = json.dumps({"server": {"listen": "127.0.0.1:18081"}, "callers": [grant]})
             config.write_text(original)
-            for flags in ([], ["--force"], ["--configure-pi"], ["--run"]):
+            for flags in ([], ["--configure-pi"], ["--run"]):
                 result = subprocess.run(uv_python(str(SCRIPT), "--out-dir", str(out), *flags),
                                         capture_output=True)
                 assert result.returncode != 0
-                assert b"retired bootstrap caller" in result.stderr
+                assert b"retired bootstrap caller" in result.stderr and b"--force" in result.stderr
+                assert grant["token_hash"].encode() not in result.stderr + result.stdout
                 assert config.read_text() == original
+
+
+def test_force_recovers_retired_config_and_purges_only_affected_backups() -> None:
+    import local_pi_instance as instance
+    import yaml
+
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        out = root / "local-pi"
+        out.mkdir()
+        grant = {"token_id": instance.RETIRED_BOOTSTRAP_CALLER_ID,
+                 "token_hash": instance.caller_token_hash("synthetic fixture")}
+        retired = yaml.safe_dump({"callers": [grant]})
+        (out / "config.yaml").write_text(retired)
+        for suffix in ("one", "two"):
+            (out / f"config.yaml.bak.{suffix}").write_text(retired)
+        safe = out / "config.yaml.bak.keep"
+        safe.write_text("callers: []\n")
+        ctl = root / "routerctl"
+        write_executable(ctl, """#!/usr/bin/env python3
+            import pathlib, secrets, sys
+            dest = pathlib.Path(sys.argv[sys.argv.index('--token-out') + 1])
+            dest.write_text('rtr_metrum_local-dev_example-project_dev_kfixture_' + secrets.token_hex())
+        """)
+        env_json = root / "env.json"
+        env_json.write_text(json.dumps(dict.fromkeys(("FIREWORKS_API_KEY", "OPENAI_API_KEY"), "fixture")))
+        command = uv_python(str(SCRIPT), "--out-dir", str(out), "--repo-root", str(ROOT),
+                            "--env-json", str(env_json), "--smartrouterctl", str(ctl), "--force")
+        result = subprocess.run(command, capture_output=True, check=True)
+        assert grant["token_hash"].encode() not in result.stdout + result.stderr
+        assert not instance.has_retired_caller(yaml.safe_load((out / "config.yaml").read_bytes()))
+        assert list(out.glob("config.yaml.bak.*")) == [safe]
+        assert safe.read_text() == "callers: []\n"
+        (out / "config.yaml.bak.late").write_text(retired)
+        subprocess.run([*command, "--rotate-key"], capture_output=True, check=True)
+        assert not (out / "config.yaml.bak.late").exists()
+        assert safe.read_text() == "callers: []\n"
+        assert len(list(out.glob("config.yaml.bak.*"))) == 2
 
 
 def test_public_token_id_never_includes_secret_with_underscores() -> None:
@@ -461,6 +500,7 @@ if __name__ == "__main__":
     test_failed_caller_generation_leaves_no_bootstrap_config()
     test_interrupted_generation_preserves_existing_config()
     test_retired_caller_config_is_refused()
+    test_force_recovers_retired_config_and_purges_only_affected_backups()
     test_creates_weighted_instance_and_reuses_metrum_key()
     test_public_token_id_never_includes_secret_with_underscores()
     test_d3_group_caller_uses_token_hash()
