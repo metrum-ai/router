@@ -172,3 +172,36 @@ func TestSecurityConsoleReleaseInstructionsEndToEnd(t *testing.T) {
 	}
 	infer(t, http.StatusOK)
 }
+
+func TestReportCSRFCookieBehindTLSProxy(t *testing.T) {
+	svc := &Service{cfg: &Config{}}
+	svc.cfg.Server.AdminAuth.Basic.TrustedProxyCIDRs = []string{"192.0.2.0/24"}
+	const prefix = "/admin/reports"
+	for _, tc := range []struct {
+		name, remote string
+		secure       bool
+	}{
+		{"trusted", "192.0.2.10:1234", true},
+		{"untrusted", "198.51.100.10:1234", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, "http://example.test"+prefix+"/api/security/csrf-token", nil)
+			req.RemoteAddr = tc.remote
+			req.Header.Set("X-Forwarded-Proto", "https")
+			rec := httptest.NewRecorder()
+			svc.handleAdminSecurityCSRFToken(rec, req, prefix)
+			cookies := rec.Result().Cookies()
+			if len(cookies) != 1 || cookies[0].Secure != tc.secure {
+				t.Fatal("unexpected CSRF cookie transport policy")
+			}
+			req.Method = http.MethodPost
+			req.URL.Path = prefix + "/api/security/containment"
+			req.AddCookie(cookies[0])
+			req.Header.Set("X-CSRF-Token", cookies[0].Value)
+			req.Header.Set("Origin", "https://example.test")
+			if svc.validAdminReportsCSRF(httptest.NewRecorder(), req, prefix) != tc.secure {
+				t.Fatal("origin validation disagrees with trusted HTTPS configuration")
+			}
+		})
+	}
+}
