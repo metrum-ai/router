@@ -92,12 +92,12 @@ func main() {
 			log.Fatalf("tls: %v", err)
 		}
 		go func() {
-			log.Printf("Metrum AI Router listening on %s (TLS)", cfg.Server.Listen)
+			log.Printf("Metrum AI Router listening on %q (TLS)", cfg.Server.Listen) // #nosec G706 -- The quoted listener address escapes control characters.
 			errs <- srv.ListenAndServeTLS("", "")
 		}()
 	} else {
 		go func() {
-			log.Printf("Metrum AI Router listening on %s", cfg.Server.Listen)
+			log.Printf("Metrum AI Router listening on %q", cfg.Server.Listen) // #nosec G706 -- The quoted listener address escapes control characters.
 			errs <- srv.ListenAndServe()
 		}()
 	}

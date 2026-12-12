@@ -193,7 +193,7 @@ func (s *externalPolicyStrategy) noteFeedbackFailure(requestID, class string) {
 	if mode == "ignore" {
 		return
 	}
-	log.Printf("external policy feedback delivery failed request_id=%s error_class=%s", sanitizeFeedbackRequestID(requestID), class)
+	log.Printf("external policy feedback delivery failed request_id=%q error_class=%s", sanitizeFeedbackRequestID(requestID), class) // #nosec G706 -- The bounded request ID is quoted and the error class comes from fixed internal labels.
 }
 
 func sanitizeFeedbackRequestID(requestID string) string {
