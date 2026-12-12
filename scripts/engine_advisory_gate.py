@@ -140,13 +140,24 @@ def enumerate_images(deploy_root: Path = DEPLOY) -> list[EngineImage]:
     return sorted(images.values(), key=lambda item: (item.source.as_posix(), item.reference))
 
 
+class AdvisoryRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        # Advisory data must come from the configured API; pagination is checked separately.
+        return None
+
+
+ADVISORY_OPENER = urllib.request.build_opener(AdvisoryRedirectHandler())
+
+
 def request_json(url: str, payload: dict[str, Any] | None = None) -> Any:
+    if url != OSV_QUERY:
+        raise GateError("unexpected advisory API endpoint")
     data = None if payload is None else json.dumps(payload).encode("utf-8")
     headers = {"Accept": "application/vnd.github+json"} if payload is None else {"Content-Type": "application/json"}
     headers["User-Agent"] = "router-engine-advisory-gate"
     request = urllib.request.Request(url, data=data, headers=headers, method="GET" if data is None else "POST")
     try:
-        with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:
+        with ADVISORY_OPENER.open(request, timeout=TIMEOUT_SECONDS) as response:
             if response.status != 200:
                 raise GateError("advisory API returned a non-success response")
             return read_json_response(response)
@@ -166,7 +177,7 @@ def github_advisories(package: str, version: str) -> list[dict[str, Any]]:
             raise GateError("GitHub advisory pagination exceeded the page limit")
         page_count += 1
         parsed_url = urllib.parse.urlparse(url)
-        if parsed_url.scheme != "https" or parsed_url.hostname != "api.github.com":
+        if parsed_url.scheme != "https" or parsed_url.netloc.lower() not in {"api.github.com", "api.github.com:443"}:
             raise GateError("GitHub advisory pagination returned an untrusted host")
         headers = {
             "Accept": "application/vnd.github+json",
@@ -178,7 +189,7 @@ def github_advisories(package: str, version: str) -> list[dict[str, Any]]:
         request = urllib.request.Request(url, headers=headers)
         for attempt in range(2):
             try:
-                with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:
+                with ADVISORY_OPENER.open(request, timeout=TIMEOUT_SECONDS) as response:
                     page = read_json_response(response)
                     if response.status != 200 or not isinstance(page, list):
                         raise GateError("GitHub advisory API returned an invalid response")
