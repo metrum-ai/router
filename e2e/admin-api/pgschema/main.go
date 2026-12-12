@@ -91,7 +91,7 @@ func main() {
 			// #nosec G201 -- validSchema restricts the identifier, table names come from a fixed list, and the search value is bound.
 			query := fmt.Sprintf(`SELECT COUNT(*) FROM %s.%s AS rowref WHERE row_to_json(rowref)::text LIKE '%%' || $1 || '%%'`, *name, table) // nosemgrep: go.lang.security.audit.database.string-formatted-query.string-formatted-query
 			// #nosec G701 -- validSchema restricts the identifier, table names come from a fixed list, and the search value is bound.
-			if err := db.QueryRow(query, needle).Scan(&count); err != nil {                                                                    // nosemgrep: go.lang.security.audit.sqli.gosql-sqli.gosql-sqli
+			if err := db.QueryRow(query, needle).Scan(&count); err != nil { // nosemgrep: go.lang.security.audit.sqli.gosql-sqli.gosql-sqli
 				if strings.Contains(err.Error(), "does not exist") {
 					continue
 				}
