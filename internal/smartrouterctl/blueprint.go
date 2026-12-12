@@ -678,16 +678,19 @@ spec:
 		"MaxModelLen": model.MaxModelLen,
 		"GPU":         model.GPUCount,
 	}
-	depPath := filepath.Join(dir, model.Name+"-deployment.yaml")
-	svcPath := filepath.Join(dir, model.Name+"-service.yaml")
-	if err := executeTemplateFile(depPath, depTmpl, data); err != nil {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
 		return err
 	}
-	return executeTemplateFile(svcPath, svcTmpl, data)
+	defer root.Close()
+	if err := executeTemplateFile(root, model.Name+"-deployment.yaml", depTmpl, data); err != nil {
+		return err
+	}
+	return executeTemplateFile(root, model.Name+"-service.yaml", svcTmpl, data)
 }
 
-func executeTemplateFile(path string, tmpl *template.Template, data any) error {
-	f, err := os.Create(path)
+func executeTemplateFile(root *os.Root, name string, tmpl *template.Template, data any) error {
+	f, err := root.Create(name)
 	if err != nil {
 		return err
 	}
