@@ -420,7 +420,7 @@ func newServiceWithUsageStore(cfg *Config, openUsageStore func(UsageDBConfig) (*
 	httpClient := newUpstreamHTTPClient(cfg.Server.Upstream)
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	if transport.TLSClientConfig == nil {
-		transport.TLSClientConfig = &tls.Config{}
+		transport.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12}
 	}
 	if cfg.Server.Upstream.TLS.PostQuantum == "required" {
 		tlsacme.RequirePostQuantum(transport.TLSClientConfig)
@@ -2011,6 +2011,8 @@ func (s *Service) handleLLM(w http.ResponseWriter, r *http.Request, dialect stri
 	}
 	responsesBodyOnChatEndpoint := false
 	if endpointDialect == "openai-chat" {
+		// The normalizer returns the detected shape by value alongside its rejection code.
+		// nosemgrep: trailofbits.go.invalid-usage-of-modified-variable.invalid-usage-of-modified-variable
 		normalizedBody, shape, errCode, err := normalizeResponsesBodyOnChatEndpoint(body)
 		if err != nil {
 			if errCode == "" {
@@ -3721,13 +3723,10 @@ func (s *Service) pick(rc *requestContext, groupName string, group ModelGroup, r
 			if len(filtered) > 0 {
 				targets = s.preferTieredKVTargets(groupName, targets, req)
 				trace := spendCeilingDecisionTrace(ceiling, len(filtered))
-				if label != nil {
-					label = safePolicyClassLabel(*label)
-				}
 				return decision{
 					Target:            targets[0],
 					Fallbacks:         targets[1:],
-					ClassLabel:        label,
+					ClassLabel:        safePolicyClassLabel(lbl),
 					Strategy:          strategy,
 					GroupName:         groupName,
 					DecisionTrace:     trace,

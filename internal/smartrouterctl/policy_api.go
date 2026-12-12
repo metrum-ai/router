@@ -78,7 +78,7 @@ func NewPolicyAPIClientWithSocket(endpoint, keyFile, socketPath string) (*Policy
 	transport.Protocols = new(http.Protocols)
 	transport.Protocols.SetHTTP1(true)
 	if transport.TLSClientConfig == nil {
-		transport.TLSClientConfig = &tls.Config{}
+		transport.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12}
 	}
 	// Clone initializes the source's HTTP2 defaults before copying TLS. Limit
 	// ALPN explicitly as well: Protocols alone does not clear inherited h2.

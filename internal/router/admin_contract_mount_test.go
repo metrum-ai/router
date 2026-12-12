@@ -907,8 +907,8 @@ func TestAdminV1RateLimitAtHTTP(t *testing.T) {
 // not invent a status.
 func TestAdminV1HandlerPassesThroughHandlerStatus(t *testing.T) {
 	harness := newAdminV1Harness(t)
-	recorder := harness.do(t, http.MethodGet, "/admin/v1/config/status", nil, nil)
-	recorder = harness.do(t, http.MethodGet, "/admin/v1/config/groups/g1", nil, nil)
+	harness.do(t, http.MethodGet, "/admin/v1/config/status", nil, nil)
+	recorder := harness.do(t, http.MethodGet, "/admin/v1/config/groups/g1", nil, nil)
 	// File mode with a nil live config returns the handler's own conflict.
 	if recorder.Code != http.StatusConflict {
 		t.Fatalf("status = %d, want the handler's 409 (%s)", recorder.Code, recorder.Body.String())

@@ -449,8 +449,8 @@ func (s *adminClientStore) authenticate(ctx context.Context, p Principal) (bool,
 		// claims this policy subject, an unregistered credential cannot bypass its
 		// disabled, deleted, revoked, or expired state by changing its credential ID.
 		var managed int64
-		managedQuery := "SELECT COUNT(*) FROM " + adminClientCredentialTable + " x WHERE x.subject=?"
-		managedArgs := []any{p.Subject}
+		var managedQuery string
+		var managedArgs []any
 		if p.Kind == "mtls" {
 			identities := adminPrincipalMTLSIdentities(p)
 			managedQuery = "SELECT COUNT(*) FROM " + adminClientCredentialTable + " x WHERE (x.subject=?"

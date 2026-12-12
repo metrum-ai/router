@@ -694,6 +694,8 @@ def write_start_script(out_dir: Path, repo_root: Path) -> None:
         ),
         encoding="utf-8",
     )
+    # The executable launcher grants read, write and execute only to the instance owner.
+    # nosemgrep: python.lang.security.audit.insecure-file-permissions.insecure-file-permissions
     os.chmod(start, 0o700)
 
 

@@ -32,6 +32,8 @@ def run(command: list[str], *, timeout: int, check: bool = True) -> subprocess.C
 
 def unpack(archive: Path, destination: Path) -> Path:
     destination.mkdir(parents=True)
+    # The loop checks each destination and extraction uses the standard data filter.
+    # nosemgrep: trailofbits.python.tarfile-extractall-traversal.tarfile-extractall-traversal
     with tarfile.open(archive, "r:gz") as bundle:
         root = destination.resolve()
         for member in bundle.getmembers():

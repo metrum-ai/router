@@ -18,8 +18,7 @@ import (
 )
 
 func adminTestRequest(method, target string, body string) *http.Request {
-	var reader *strings.Reader
-	reader = strings.NewReader(body)
+	reader := strings.NewReader(body)
 	request := httptest.NewRequest(method, target, reader)
 	return request.WithContext(WithAdminRequestID(request.Context(), "req_test_0123456789"))
 }

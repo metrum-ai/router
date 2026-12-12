@@ -159,7 +159,7 @@ func prepareAdminMachineRuntimeSettings(c AdminMachineAuthenticationConfig, exte
 				return s, errors.New("admin.authentication subject mapping ambiguous")
 			}
 			ids[id] = m.Subject
-			subjects = append(subjects, adminMachineJWTSubject{Claim: m.Claim, Value: m.Value, Subject: m.Subject})
+			subjects = append(subjects, adminMachineJWTSubject(m))
 		}
 		s.issuers = append(s.issuers, adminMachineIssuerSettings{profile: adminMachineJWTConfig{Issuer: i.IssuerURL, Audience: i.Audience, Kind: kind, Algorithms: algs, MaxLifetime: maxLife, ClockSkew: skew, clockSkewExplicit: i.ClockSkew != "", JWKSCacheTTL: s.jwksCacheTTL, JWKSRefreshMinInterval: s.jwksRefreshMinInterval, JWKSRequestTimeout: s.jwksRequestTimeout, Subjects: subjects, AllowedJWKSHosts: hosts, AllowPrivateNetwork: i.AllowPrivateNetwork, AllowLegacyTokenType: i.AllowLegacyTokenType}, minimumConstraint: minimum})
 	}
