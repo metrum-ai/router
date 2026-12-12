@@ -12,17 +12,17 @@ PROJECT="${PROJECT:-harbor-algotune-pca}"
 AGENTS="${AGENTS:-codex,claude-code}"
 MODEL_GROUPS="${MODEL_GROUPS:-default,fast,small,medium,high,big-coder}"
 OUT_DIR="${OUT_DIR:-$EXAMPLE_DIR/generated/$CASE_ID}"
-TOKEN_GEN_BIN="${ROUTER_TOKEN_GEN_BIN:-$ROOT/router-token-gen}"
+token_gen_path="${ROUTER_TOKEN_GEN_BIN:-$ROOT/router-token-gen}"
 
-if [[ ! -x "$TOKEN_GEN_BIN" ]]; then
+if [[ ! -x "$token_gen_path" ]]; then
   if command -v go >/dev/null 2>&1; then
     TOKEN_GEN_BIN=(go run "$ROOT/cmd/metrum-ai-router-token-gen")
   else
-    echo "router-token-gen not found at $TOKEN_GEN_BIN and go is not available" >&2
+    echo "router-token-gen not found at $token_gen_path and go is not available" >&2
     exit 2
   fi
 else
-  TOKEN_GEN_BIN=("$TOKEN_GEN_BIN")
+  TOKEN_GEN_BIN=("$token_gen_path")
 fi
 
 mkdir -p "$OUT_DIR"
