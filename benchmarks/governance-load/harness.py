@@ -474,7 +474,7 @@ models:
 users:
   - id: harness-owner
     name: Harness Owner
-    type: service_account
+    type: service_account  # Router user type enum.  # nosemgrep: generic.secrets.security.detected-google-gcm-service-account.detected-google-gcm-service-account
     status: active
 
 projects:

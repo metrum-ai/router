@@ -217,7 +217,7 @@ spec:
   users:
     - id: local-operator
       name: Local Operator
-      type: service_account
+      type: service_account  # Router user type enum.  # nosemgrep: generic.secrets.security.detected-google-gcm-service-account.detected-google-gcm-service-account
       status: active
   projects:
     - id: local
