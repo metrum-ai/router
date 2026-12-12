@@ -16,6 +16,8 @@ import (
 	"time"
 )
 
+const RedisTLSPostureCheck = "redis-tls-verification-disabled"
+
 const defaultBridgeStatefulSessionHeader = "X-Router-Session"
 const defaultBridgeStatefulSessionBackend = "memory"
 const defaultBridgeStatefulSessionRedisNamespace = "metrum-ai-router"
