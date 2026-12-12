@@ -168,13 +168,14 @@ func (s *Service) serveCountTokens(w http.ResponseWriter, r *http.Request, rc *r
 		s.writeError(w, rc, status, code)
 		return
 	}
-	if contentType := resp.Header.Get("Content-Type"); contentType != "" {
-		w.Header().Set("Content-Type", contentType)
-	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
 	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
 		w.Header().Set("X-Metrum-Usage-Source", "reported")
 	}
 	w.WriteHeader(resp.StatusCode)
+	// The unary API sets a fixed JSON media type and disables content sniffing.
+	// nosemgrep: go.lang.security.audit.xss.no-direct-write-to-responsewriter.no-direct-write-to-responsewriter
 	_, _ = w.Write(data)
 	s.finish(rc, resp.StatusCode, nil)
 }
