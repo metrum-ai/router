@@ -182,12 +182,14 @@ func copySQLiteFamily(src, dst string) error {
 	if filepath.Clean(src) == filepath.Clean(dst) {
 		return fmt.Errorf("source and destination must differ")
 	}
-	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(dst), 0o700); err != nil {
 		return err
 	}
 	// Remove destination sidecars so a restore cannot leave a stale WAL attached.
 	for _, suffix := range []string{"", "-wal", "-shm"} {
-		_ = os.Remove(dst + suffix)
+		if err := os.Remove(dst + suffix); err != nil && !os.IsNotExist(err) {
+			return err
+		}
 	}
 	copied := 0
 	for _, suffix := range []string{"", "-wal", "-shm"} {
@@ -226,11 +228,7 @@ func copyFile(src, dst string) error {
 		return err
 	}
 	defer in.Close()
-	info, err := in.Stat()
-	if err != nil {
-		return err
-	}
-	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, info.Mode().Perm())
+	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		return err
 	}
