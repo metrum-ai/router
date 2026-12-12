@@ -11,6 +11,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"database/sql"
+	"database/sql/driver"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -955,7 +956,7 @@ func resetMigrationOwnershipTimeouts(db *gorm.DB) error {
 // acquireLock is the durable single-runner guard. PostgreSQL additionally
 // takes a session advisory lock; the caller must use withMigrationOwnership so
 // acquire, execution, and release remain on the same physical connection.
-func (r *migrationRunner) acquireLock(runner string) error {
+func (r *migrationRunner) acquireLock(runner string) (acquireErr error) {
 	if r.db.Dialector.Name() == "postgres" || r.db.Dialector.Name() == "postgresql" {
 		var acquired bool
 		conn, err := r.postgresAdvisorySession()
@@ -963,10 +964,14 @@ func (r *migrationRunner) acquireLock(runner string) error {
 			return errors.New("migration runner is already active for this scope")
 		}
 		r.advisorySession = conn
+		defer func() {
+			if acquireErr != nil {
+				acquireErr = errors.Join(acquireErr, r.releaseAdvisoryLock())
+			}
+		}()
 	}
 	now := time.Now().UTC()
 	if err := r.db.Session(&gorm.Session{NewDB: true}).Where("scope = ? AND expires_at < ?", r.scope, now.Format(time.RFC3339Nano)).Delete(&migrationLockRecord{}).Error; err != nil {
-		r.releaseAdvisoryLock()
 		return errors.New("migration lock cleanup failed")
 	}
 	var generation int64
@@ -976,7 +981,6 @@ func (r *migrationRunner) acquireLock(runner string) error {
 		}
 		return tx.Raw("SELECT generation FROM schema_migration_lock_generations WHERE scope = ?", r.scope).Scan(&generation).Error
 	}); err != nil || generation <= 0 {
-		r.releaseAdvisoryLock()
 		if err != nil && safeMigrationErrorCode(err) == "migration-timeout" {
 			return errors.New("migration ownership acquisition timed out")
 		}
@@ -984,7 +988,6 @@ func (r *migrationRunner) acquireLock(runner string) error {
 	}
 	lock := migrationLockRecord{Scope: r.scope, Runner: safeMigrationText(runner), Generation: generation, LockedAt: now.Format(time.RFC3339Nano), ExpiresAt: now.Add(30 * time.Minute).Format(time.RFC3339Nano)}
 	if err := r.db.Session(&gorm.Session{NewDB: true}).Create(&lock).Error; err != nil {
-		r.releaseAdvisoryLock()
 		return errors.New("migration runner is already active for this scope")
 	}
 	r.ownerGeneration = generation
@@ -1008,13 +1011,24 @@ func (r *migrationRunner) releaseAdvisoryLock() error {
 		if err != nil {
 			return err
 		}
-		var released bool
-		if err := conn.QueryRowContext(context.Background(), "SELECT pg_advisory_unlock(hashtext($1))", r.scope).Scan(&released); err != nil {
-			return err
+		return releaseMigrationAdvisorySession(conn, r.scope)
+	}
+	return nil
+}
+
+// A failed unlock leaves session ownership uncertain. Discard the physical
+// connection before database/sql can lend it to another migration runner.
+func releaseMigrationAdvisorySession(conn *sql.Conn, scope string) error {
+	var released bool
+	if err := conn.QueryRowContext(context.Background(), "SELECT pg_advisory_unlock(hashtext($1))", scope).Scan(&released); err != nil {
+		discardErr := conn.Raw(func(any) error { return driver.ErrBadConn })
+		if discardErr != nil && !errors.Is(discardErr, driver.ErrBadConn) && !errors.Is(discardErr, sql.ErrConnDone) {
+			return errors.New("migration advisory lock release and connection discard failed")
 		}
-		if !released {
-			return errors.New("migration advisory lock was not held by release session")
-		}
+		return errors.New("migration advisory lock release failed")
+	}
+	if !released {
+		return errors.New("migration advisory lock was not held by release session")
 	}
 	return nil
 }
