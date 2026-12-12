@@ -3607,6 +3607,8 @@ func requestIsHTTPS(r *http.Request, trustedProxyCIDRs []string) bool {
 }
 
 func adminBasicDummyHash() []byte {
+	// Unknown-user timing comparison only. Authentication also requires a matching configured user.
+	// nosemgrep: generic.secrets.security.detected-bcrypt-hash.detected-bcrypt-hash
 	return []byte("$2a$10$PEWHfUFcvCRVUkh/hggt6eUYdDlrFr0cfzXvIXtLDKpS5uTtYq65i")
 }
 

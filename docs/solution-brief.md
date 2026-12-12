@@ -383,10 +383,10 @@ models:
       - { provider: kimi, model_ref: kimi-k2.7-code, weight: 10 }
 
 users:
-  - { id: example-standard, name: Example Standard Caller, type: service_account, status: active }
-  - { id: example-coding, name: Example Coding Caller, type: service_account, status: active }
-  - { id: metrics-admin, name: Metrics Admin, type: service_account, status: active }
-  - { id: content-admin, name: Content Admin, type: service_account, status: active }
+  - { id: example-standard, name: Example Standard Caller, type: service_account, status: active }  # Router user type enum.  # nosemgrep: generic.secrets.security.detected-google-gcm-service-account.detected-google-gcm-service-account
+  - { id: example-coding, name: Example Coding Caller, type: service_account, status: active }  # Router user type enum.  # nosemgrep: generic.secrets.security.detected-google-gcm-service-account.detected-google-gcm-service-account
+  - { id: metrics-admin, name: Metrics Admin, type: service_account, status: active }  # Router user type enum.  # nosemgrep: generic.secrets.security.detected-google-gcm-service-account.detected-google-gcm-service-account
+  - { id: content-admin, name: Content Admin, type: service_account, status: active }  # Router user type enum.  # nosemgrep: generic.secrets.security.detected-google-gcm-service-account.detected-google-gcm-service-account
 
 projects:
   - { id: example-project, name: Example Project, status: active }

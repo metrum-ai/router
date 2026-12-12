@@ -67,20 +67,13 @@ patterns as a second safeguard.
 
 ## Configure
 
-Generate a bcrypt hash on an admin workstation or deployment host:
+On the deployment host, enter the admin password at the prompt and export its
+bcrypt verifier for the router process. Use the same verifier in your deployment
+secret if the service runs under a process manager.
 
 ```bash
-python3 - <<'PY'
-import bcrypt
-password = b"replace-with-a-strong-password"
-print(bcrypt.hashpw(password, bcrypt.gensalt(rounds=12)).decode())
-PY
-```
-
-Store the hash in a deployment secret or process environment, for example:
-
-```bash
-export SMART_ROUTER_ADMIN_PASSWORD_HASH='$2b$12$exampleplaceholderexampleplaceholderexampleplaceholder'
+SMART_ROUTER_ADMIN_PASSWORD_HASH="$(python3 -c 'import bcrypt, getpass; print(bcrypt.hashpw(getpass.getpass("Admin password: ").encode(), bcrypt.gensalt(rounds=12)).decode())')" &&
+  export SMART_ROUTER_ADMIN_PASSWORD_HASH
 ```
 
 Configure Basic Auth:

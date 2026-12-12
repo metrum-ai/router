@@ -87,7 +87,7 @@ def main():
             cfg['server']['admin_auth']={'basic':{'enabled':False,'users':[]}}
             cfg['server']['admin_reports']={'enabled':False}
             cfg['server']['default_model_group']='demo'
-            cfg['users']=[{'id':u,'name':u,'type':'service_account','status':'active'} for u in tokens]
+            cfg['users']=[{'id':u,'name':u,'type':'service_account','status':'active'} for u in tokens]  # Router user type enum.  # nosemgrep: generic.secrets.security.detected-google-gcm-service-account.detected-google-gcm-service-account
             cfg['projects']=[{'id':'project','name':'project','status':'active'}]
             cfg['project_memberships']=[{'user_id':u,'project':'project','role':'developer','status':'active'} for u in tokens]
             model={'model':'mock-model','tier':'mock','input_modalities':['text'],'output_modalities':['text'],

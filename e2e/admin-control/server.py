@@ -99,7 +99,7 @@ def instance(bindir, full=False):
                                       "permissions": ["config:read"]}],
                                       "authorization": {"enabled": True, "policy": [
                                           "p, adminkey:operator, *, *, .*", "g, adminkey:operator, security-admin, *"]}}},
-            "users": [{"id": "tester", "name": "Tester", "type": "service_account", "status": "active"}],
+            "users": [{"id": "tester", "name": "Tester", "type": "service_account", "status": "active"}],  # Router user type enum.  # nosemgrep: generic.secrets.security.detected-google-gcm-service-account.detected-google-gcm-service-account
             "projects": [{"id": "demo", "name": "Demo", "status": "active", "environments": [{"id": "dev", "status": "active"}, {"id": "canary", "status": "active"}]}],
             "project_memberships": [{"user_id": "tester", "project": "demo", "role": "developer", "status": "active"}],
             "state_path": str(root / "router-state.json"),
