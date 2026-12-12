@@ -13,23 +13,27 @@ import (
 // owner-only last-known-good backup. Callers validate integrity on read; a
 // backup is never used to mask a present but invalid primary file.
 func writeVersionedStateFile(path string, raw []byte) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
 	if previous, err := os.ReadFile(path); err == nil {
-		if err := os.WriteFile(path+".bak", previous, 0o600); err != nil {
+		if err := replacePrivateStateFile(path+".bak", previous); err != nil {
 			return err
 		}
 	} else if !os.IsNotExist(err) {
 		return err
 	}
+	return replacePrivateStateFile(path, raw)
+}
+
+func replacePrivateStateFile(path string, raw []byte) error {
 	tmp, err := os.CreateTemp(filepath.Dir(path), ".state-*")
 	if err != nil {
 		return err
 	}
 	tmpName := tmp.Name()
 	defer os.Remove(tmpName)
-	if err := tmp.Chmod(0o600); err == nil {
+	if err = tmp.Chmod(0o600); err == nil {
 		_, err = tmp.Write(raw)
 	}
 	if closeErr := tmp.Close(); err == nil {
