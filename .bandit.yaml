@@ -6,6 +6,12 @@ assert_used:
   skips:
     - "*/test_*.py"
     - "*_test.py"
+    # B101: These test harnesses assert wire responses, SDK output and admin state transitions.
+    - "*/tests/api_compat/harness/oracles.py"
+    - "*/tests/api_compat/harness/mutations.py"
+    - "*/tests/agent_compat/sdk_client.py"
+    - "*/e2e/admin-control/suite.py"
+    - "*/e2e/admin-api/run_e2e.py"
 
 # B404 reports importing subprocess even when the module never starts a process.
 # Keep Bandit's process-execution checks (B602–B607) enabled at each call site.
