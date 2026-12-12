@@ -19,6 +19,29 @@ func TestNvidiaLLMDCompatRequiresLLMDBlock(t *testing.T) {
 	}
 }
 
+func TestBlueprintModelResourceNames(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		valid bool
+	}{
+		{"m", true}, {"vllm-2", true}, {strings.Repeat("m", 63), true},
+		{"nested/model", false}, {`nested\model`, false}, {".", false},
+		{"model-", false}, {"invalid name", false}, {strings.Repeat("m", 64), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			local := validNvidiaLocalIntent("b200")
+			local.ServingModels[0].Name = tc.name
+			llmd := validNvidiaLLMDIntent()
+			llmd.LLMD.ModelServer.Name = tc.name
+			for _, intent := range []*smartrouterctl.StackIntent{local, llmd} {
+				if err := intent.Validate(); (err == nil) != tc.valid {
+					t.Fatalf("%s: Validate() = %v", intent.Profile, err)
+				}
+			}
+		})
+	}
+}
+
 func validNvidiaLLMDIntent() *smartrouterctl.StackIntent {
 	return &smartrouterctl.StackIntent{
 		Profile:         "nvidia-llmd-compat",
