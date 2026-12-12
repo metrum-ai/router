@@ -106,10 +106,10 @@ foreground. Point clients at `http://127.0.0.1:18081/v1` with:
 export METRUM_API_KEY="$(tr -d '\n' < tmp/local-pi/METRUM_API_KEY)"
 ```
 
-The demo enables `/admin/reports/` with HTTP Basic login `admin` / `admin` by
-default. Open `http://127.0.0.1:18081/admin/reports/`. The router listens on
-all interfaces, so replace `LOCAL_PI_ADMIN_PASSWORD_HASH` in `env.json` and
-restrict network access before using this setup outside a controlled demo.
+Browser reports are disabled unless you supply a bcrypt verifier in
+`LOCAL_PI_ADMIN_PASSWORD_HASH` before setup. For an existing instance, set
+your own verifier, regenerate the configuration with `--force`, and restart.
+The username is `admin`. Restrict network access to the listener.
 
 The generated config sets `server.responses.model_identity: requested_group`,
 so every response from this instance reports `"model": "big-coder"`, whichever

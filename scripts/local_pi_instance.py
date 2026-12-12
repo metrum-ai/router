@@ -51,8 +51,8 @@ ROOT = Path(__file__).resolve().parents[1]
 
 UPSTREAM_KEYS = ("FIREWORKS_API_KEY", "OPENAI_API_KEY")
 ADMIN_HASH_ENV = "LOCAL_PI_ADMIN_PASSWORD_HASH"
-# Demo-only default login: admin/admin. Override with ADMIN_HASH_ENV in env.json.
-DEMO_ADMIN_PASSWORD_HASH = "$2b$12$o8v1ntt3UOcyHUoCRKF4.eYHga/4SHaiGlOTrw8YEcp97knODcP/m"
+# Recognize the retired shared verifier in environments copied from old examples.
+RETIRED_ADMIN_HASH_DIGEST = "19e0c942d17232e96935d4d43feb078cef219778d375430e5ed76867a7a93836"
 CALLER_ID = "local-dev-example-project-dev"
 OWNER_USER = "local-dev"
 PROJECT = "example-project"
@@ -407,6 +407,7 @@ def build_config(
     id_key_hex: str,
     token: str,
     d3_policy: dict | None = None,
+    enable_admin_reports: bool = False,
 ) -> dict:
     models = {
         GROUP: {
@@ -569,6 +570,9 @@ def build_config(
             }
         ],
     }
+    if not enable_admin_reports:
+        config["server"]["admin_auth"] = {"basic": {"enabled": False, "users": []}}
+        config["server"]["admin_reports"] = {"enabled": False}
     if d3_policy:
         # Shadow agreement and policy latency come from request_policy_executions.
         config["server"]["decision_telemetry"] = {"enabled": True}
@@ -672,7 +676,7 @@ def write_readme(out_dir: Path, listen: str) -> None:
                 "  usage.sqlite request_usage.target_model keeps the serving upstream)",
                 "",
                 f"Admin reports: http://{client_listen(listen)}/admin/reports/",
-                "Demo login: admin / admin (override LOCAL_PI_ADMIN_PASSWORD_HASH in env.json)",
+                "Set LOCAL_PI_ADMIN_PASSWORD_HASH in the source env.json and regenerate to enable the admin login.",
                 "",
                 "Caller token files (mode 0600):",
                 f"  {out_dir / 'METRUM_API_KEY'}",
@@ -884,6 +888,9 @@ def main() -> None:
         die("no existing config; run local-router-setup before configure-pi")
 
     source_env = load_json_object(env_json)
+    admin_hash = source_env.get(ADMIN_HASH_ENV) or os.environ.get(ADMIN_HASH_ENV)
+    if admin_hash and hashlib.sha256(admin_hash.encode()).hexdigest() == RETIRED_ADMIN_HASH_DIGEST:
+        die(f"replace the retired shared verifier in {ADMIN_HASH_ENV} or unset it to disable browser reports")
     missing = [k for k in UPSTREAM_KEYS if not (source_env.get(k) or os.environ.get(k))]
     if missing:
         die(
@@ -919,7 +926,8 @@ def main() -> None:
         write_yaml(
             config_path,
             build_config(
-                out_dir=out_dir, listen=args.listen, id_key_hex=id_key, token=token, d3_policy=d3_policy
+                out_dir=out_dir, listen=args.listen, id_key_hex=id_key, token=token, d3_policy=d3_policy,
+                enable_admin_reports=bool(admin_hash),
             ),
         )
         token_reused = True
@@ -933,6 +941,7 @@ def main() -> None:
                 id_key_hex=id_key,
                 token="rtr_metrum_placeholder_example-project_dev_k00000000_PLACEHOLDER",
                 d3_policy=d3_policy,
+                enable_admin_reports=bool(admin_hash),
             ),
         )
         tmp_token = out_dir / ".metrum-api-key.new"
@@ -940,7 +949,8 @@ def main() -> None:
         write_yaml(
             config_path,
             build_config(
-                out_dir=out_dir, listen=args.listen, id_key_hex=id_key, token=token, d3_policy=d3_policy
+                out_dir=out_dir, listen=args.listen, id_key_hex=id_key, token=token, d3_policy=d3_policy,
+                enable_admin_reports=bool(admin_hash),
             ),
         )
         tmp_token.unlink(missing_ok=True)
@@ -950,11 +960,8 @@ def main() -> None:
     write_private(router_token_path, token)
 
     local_env = {key: (source_env.get(key) or os.environ.get(key, "")) for key in UPSTREAM_KEYS}
-    local_env[ADMIN_HASH_ENV] = (
-        source_env.get(ADMIN_HASH_ENV)
-        or os.environ.get(ADMIN_HASH_ENV)
-        or DEMO_ADMIN_PASSWORD_HASH
-    )
+    if admin_hash:
+        local_env[ADMIN_HASH_ENV] = admin_hash
     local_env["METRUM_API_KEY"] = token
     write_private(out_dir / "env.json", json.dumps(local_env, indent=2) + "\n")
 

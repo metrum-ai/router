@@ -12,14 +12,13 @@ model. `local` is the policy's tier name even when the target is hosted.
 
 `config.example.json` drives the demo setup. The script builds its actual router
 configuration in a private temporary directory; it is **not a production config**.
-Local-only basic admin credentials are public demo credentials. Never expose this
-router or reuse these credentials. The tiny email regex is not a general-purpose
+The loopback demo generates a new Basic admin credential for each run. The tiny email regex is not a general-purpose
 PII detector or a data-loss-prevention guarantee. Security reports can contain
 IP addresses and identities: only a summary, not the CSV, is printed.
 
 ## Run
 
-From the repository root (Go, Python 3 and PyYAML required). The demo builds
+From the repository root (Go, Python 3, PyYAML and bcrypt required). The demo builds
 `routerctl` and uses `callers hash` to create PBKDF2 token verifiers in private
 state:
 
