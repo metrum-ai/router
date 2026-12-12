@@ -3208,10 +3208,6 @@ func trafficBackoffEnabled(cfg TrafficBackoffConfig) bool {
 	return trafficBackoffConfigured(cfg)
 }
 
-func validateAdminAuth(cfg AdminAuthConfig, usage UsageDBConfig) error {
-	return validateAdminAuthMode(cfg, usage, true)
-}
-
 func validateContainmentWebhook(cfg ContainmentWebhookConfig) error {
 	if !cfg.Enabled {
 		if strings.TrimSpace(cfg.SecretEnv) != "" || strings.TrimSpace(cfg.TimestampWindow) != "" {

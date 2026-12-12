@@ -554,12 +554,6 @@ func nativeStreamTestService(t *testing.T, upstreamURL, dialect string, targets 
 	return svc
 }
 
-// requestedGroupIdentity switches a test config to
-// server.responses.model_identity: requested_group (Metrum AI issue #254).
-func requestedGroupIdentity(cfg *Config) {
-	cfg.Server.Responses.ModelIdentity = ModelIdentityRequestedGroup
-}
-
 // sseModels returns every JSON "model" value found in the SSE data payloads
 // of body, at any depth, in order.
 func sseModels(t *testing.T, body string) []string {

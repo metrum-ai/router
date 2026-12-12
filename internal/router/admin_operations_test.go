@@ -426,27 +426,6 @@ func emptyConfigAdminTestDB(t *testing.T) *gorm.DB {
 	return runner.db
 }
 
-func adminOperationsTestUsageDB(t *testing.T, name string) *gorm.DB {
-	t.Helper()
-	db, err := openUsageDB(UsageDBConfig{Driver: "sqlite", Path: filepath.Join(t.TempDir(), name+"-usage.sqlite")})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		sqlDB, _ := db.DB()
-		if sqlDB != nil {
-			_ = sqlDB.Close()
-		}
-	})
-	if err := db.AutoMigrate(&authzPolicySetRecord{}, &authzPolicyRuleRecord{}, &authzRoleLinkRecord{}, &policyMutationRevision{}, &authzPolicyAuditEventRecord{}); err != nil {
-		t.Fatal(err)
-	}
-	if err := applyUsageAdminAuditMigration(db); err != nil {
-		t.Fatal(err)
-	}
-	return db
-}
-
 func seedBackupPolicyData(t *testing.T, db *gorm.DB) {
 	t.Helper()
 	set := authzPolicySetRecord{ID: "policy-backup", Name: "main", Version: 1, Status: "active", CreatedBy: "test", CreatedAt: "2026-11-16T00:00:00Z", ActivatedAt: "2026-11-16T00:00:00Z"}

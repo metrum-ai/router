@@ -1156,19 +1156,6 @@ func (r *migrationRunner) recordFailure(d MigrationDefinition, runner, action, b
 	return fmt.Errorf("migration %d failed (%s)", d.ID, code)
 }
 
-func (r *migrationRunner) recordAttempt(d MigrationDefinition, runner, action, state, backupEvidenceRef, recoveryEvidenceRef, errorClass string) error {
-	now := time.Now().UTC().Format(time.RFC3339Nano)
-	if r.db.Dialector.Name() == "sqlite" {
-		// The exclusive SQLite connection already serializes this one scalar
-		// insert. Starting a second transaction after an exclusive operation
-		// can ask the driver pool for another writer and self-deadlock.
-		return r.recordAttemptTx(r.db, d, runner, action, state, backupEvidenceRef, recoveryEvidenceRef, errorClass, now)
-	}
-	return r.db.Transaction(func(tx *gorm.DB) error {
-		return r.recordAttemptTx(tx, d, runner, action, state, backupEvidenceRef, recoveryEvidenceRef, errorClass, now)
-	})
-}
-
 func (r *migrationRunner) recordAttemptTx(tx *gorm.DB, d MigrationDefinition, runner, action, state, backupEvidenceRef, recoveryEvidenceRef, errorClass, now string) error {
 	clean := tx.Session(&gorm.Session{NewDB: true})
 	var next int64

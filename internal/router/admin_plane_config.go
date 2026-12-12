@@ -225,17 +225,6 @@ func (c *AdminPlaneConfig) metricsOnServingPort() bool {
 	return !c.Enabled
 }
 
-func (c *AdminPlaneConfig) externalBaseURL() *url.URL {
-	if c == nil || strings.TrimSpace(c.ExternalURL) == "" {
-		return nil
-	}
-	parsed, err := url.Parse(strings.TrimSpace(c.ExternalURL))
-	if err != nil {
-		return nil
-	}
-	return parsed
-}
-
 // adminListenIsLoopback reports whether the configured admin address binds a
 // loopback interface only. A bare ":port" binds every interface and is not
 // loopback.

@@ -545,47 +545,6 @@ func trafficTuningRecordsByKey(records []trafficTuningSQLAggRecord) map[string]*
 	return out
 }
 
-func (s *usageStore) trafficTuningAttemptsForRows(rows []usageRow, opts UsageReportOptions) ([]trafficTuningAttempt, error) {
-	if s == nil || s.db == nil || len(rows) == 0 {
-		return nil, nil
-	}
-	requestIDs := make([]string, 0, len(rows))
-	for _, row := range rows {
-		if row.RequestID != "" {
-			requestIDs = append(requestIDs, row.RequestID)
-		}
-	}
-	if len(requestIDs) == 0 {
-		return nil, nil
-	}
-	q := s.db.Model(&requestAttemptRecord{}).Where("request_id IN ?", requestIDs)
-	if opts.TargetProvider != "" {
-		q = q.Where("provider = ?", opts.TargetProvider)
-	}
-	if opts.TargetModel != "" {
-		q = q.Where("model = ?", opts.TargetModel)
-	}
-	if opts.TargetDialect != "" {
-		q = q.Where("dialect = ?", opts.TargetDialect)
-	}
-	var records []requestAttemptRecord
-	if err := q.Find(&records).Error; err != nil {
-		return nil, err
-	}
-	out := make([]trafficTuningAttempt, 0, len(records))
-	for _, record := range records {
-		out = append(out, trafficTuningAttempt{
-			RequestID:      record.RequestID,
-			StatusCode:     record.StatusCode,
-			ErrorClass:     record.ErrorClass,
-			TimedOut:       record.TimedOut,
-			ClientCanceled: record.ClientCanceled,
-			RetryAfterMS:   record.RetryAfterMS,
-		})
-	}
-	return out, nil
-}
-
 type trafficTuningDimensionKey struct {
 	key       string
 	secondary string

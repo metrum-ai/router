@@ -366,10 +366,6 @@ func (a *authorizer) explain(subject, domain, object, action string) (bool, []st
 	return a.enforcer.EnforceEx(subject, domain, object, action)
 }
 
-func authzSubjectForBasic(subject adminBasicRuntime) authorizationSubject {
-	return authorizationSubject{subject: subject.subject, domain: subject.domain, source: "basic"}
-}
-
 func authzSubjectForAdmin(subject adminAuthSubject) authorizationSubject {
 	return authorizationSubject{subject: subject.subject, domain: subject.domain, source: subject.source}
 }

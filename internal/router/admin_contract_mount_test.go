@@ -16,8 +16,9 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"gorm.io/gorm"
 	"time"
+
+	"gorm.io/gorm"
 )
 
 // ---------------------------------------------------------------------------
@@ -287,8 +288,6 @@ func addReportPlaceholderHandlers(registry *AdminV1Registry, handlers map[string
 }
 
 var adminTestBackgroundContext = context.Background()
-
-func rContext() context.Context { return adminTestBackgroundContext }
 
 func (h *adminV1Harness) do(t *testing.T, method, target string, body any, headers map[string]string) *httptest.ResponseRecorder {
 	t.Helper()
@@ -1559,26 +1558,6 @@ func countingServingAuthorizer(t *testing.T) *authorizer {
 	return &authorizer{enforcer: enforcer}
 }
 
-// fakeServingAuthorizer builds the casbin authorizer the real reports handler decides
-// through: an allowing policy when allow is true, an empty (denying) one otherwise.
-func fakeServingAuthorizer(t *testing.T, allow bool) *authorizer {
-	t.Helper()
-	enforcer, err := newAuthzEnforcer()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if allow {
-		for _, object := range []string{authzObjectAdminReports, authzObjectSecurityReports} {
-			for _, action := range []string{authzActionRead, authzActionExport, authzActionDrilldown} {
-				if _, err := enforcer.AddPolicy("adminkey:test", AdminGlobalDomain, object, action); err != nil {
-					t.Fatal(err)
-				}
-			}
-		}
-	}
-	return &authorizer{enforcer: enforcer}
-}
-
 // TestAdminV1SensitiveResponseNeverStored proves the mount never persists a
 // credential-bearing response: the idempotency row holds metadata only, and a retry
 // answers "in doubt" (the one-time secret is unavailable) instead of replaying the token.
@@ -1820,9 +1799,6 @@ func TestAdminV1HandlerSideAuthorizeMapsErrors(t *testing.T) {
 		t.Fatalf("code = %q", problem.Code)
 	}
 }
-
-// opExtraObject marks a handler-side permission that carries its own decision error.
-const opExtraObject = "admin:config"
 
 func ptrPrincipal(r *http.Request) *Principal {
 	if principal, ok := PrincipalFrom(r.Context()); ok {

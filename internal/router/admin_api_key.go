@@ -388,13 +388,6 @@ func adminAuthSubjectForAPIKey(runtime *adminAPIKeyRuntime) adminAuthSubject {
 	}
 }
 
-// adminKeyDigestMatches reports whether token equals the cached verified
-// digest for this key. The digest is HMAC-SHA3-512 under a per-process random
-// key, so a config reload or restart simply re-runs the KDF once.
-func (s *Service) adminKeyDigestMatches(runtime *adminAPIKeyRuntime, token string) bool {
-	return adminKeyDigestMatchesState(s.callerAuth, runtime, token)
-}
-
 func adminKeyDigestMatchesState(st *callerAuthState, runtime *adminAPIKeyRuntime, token string) bool {
 	if st == nil || runtime == nil {
 		return false

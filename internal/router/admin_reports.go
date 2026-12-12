@@ -1499,14 +1499,6 @@ func (s *Service) handleAdminReportVersion(w http.ResponseWriter, r *http.Reques
 	})
 }
 
-func adminReportUsesSavingsBaseline(relPath string) bool {
-	if relPath == "/api/savings" {
-		return true
-	}
-	spec, ok := adminScalarEndpointSpecs(relPath)
-	return ok && spec.WithBaseline
-}
-
 var adminScalarReports = []adminScalarEndpointSpec{
 	{OperationID: "savingsByUser", Summary: "Savings by caller user", Report: "savings-by-user", Dimension: "caller_user", Sort: "savings", WithBaseline: true},
 	{OperationID: "savingsByKey", Summary: "Savings by token", Report: "savings-by-key", Dimension: "token_id", Sort: "savings", WithBaseline: true},
@@ -4060,57 +4052,6 @@ func adminMaxInt64(a, b int64) int64 {
 	return b
 }
 
-func buildAdminSavingsResponse(filters adminReportFilters, rows []usageRow, baseline adminSavingsBaselineDTO, baselines []adminSavingsBaselineDTO) adminSavingsResponse {
-	total := &adminSavingsAgg{}
-	byHour := map[string]*adminSavingsAgg{}
-	byGroupAgg := map[string]*adminSavingsAgg{}
-	missingTokens := 0
-	missingActualCost := 0
-	for _, row := range rows {
-		if row.InputTokens == 0 && row.OutputTokens == 0 && row.TotalTokens == 0 {
-			missingTokens++
-		}
-		if row.Cache != "hit" && row.TotalCostUSD == 0 && (row.InputTokens > 0 || row.OutputTokens > 0 || row.TotalTokens > 0) {
-			missingActualCost++
-		}
-		total.add(row, baseline)
-		adminSavingsAggFor(byHour, row.TS.UTC().Truncate(time.Hour).Format(time.RFC3339)).add(row, baseline)
-		adminSavingsAggFor(byGroupAgg, defaultString(row.ResolvedGroup, row.RequestedModel)).add(row, baseline)
-	}
-	generatedAt := formatUsageTime(time.Now().UTC())
-	byTime := adminSavingsRowsFromAgg(byHour)
-	byGroup := adminSavingsRowsFromAgg(byGroupAgg)
-	sort.Slice(byGroup, func(i, j int) bool {
-		if byGroup[i].SavingsUSD == byGroup[j].SavingsUSD {
-			return byGroup[i].Key < byGroup[j].Key
-		}
-		return byGroup[i].SavingsUSD > byGroup[j].SavingsUSD
-	})
-	byGroupHasMore := len(byGroup) > filters.Limit
-	if byGroupHasMore {
-		byGroup = byGroup[:filters.Limit]
-	}
-	warnings := []string{}
-	if missingTokens > 0 {
-		warnings = append(warnings, strconv.Itoa(missingTokens)+" row(s) had no stored input/output token usage")
-	}
-	if missingActualCost > 0 {
-		warnings = append(warnings, strconv.Itoa(missingActualCost)+" row(s) had token usage but zero stored actual cost")
-	}
-	return adminSavingsResponse{
-		Period:       adminReportPeriod{From: formatUsageTime(filters.From), To: formatUsageTime(filters.To)},
-		Baseline:     baseline,
-		Baselines:    baselines,
-		Summary:      total.row("total"),
-		ByTime:       byTime,
-		ByGroup:      byGroup,
-		Charts:       adminSavingsCharts(filters, generatedAt, byTime),
-		Warnings:     warnings,
-		Pagination:   adminTopNPagination(filters, len(byGroup), byGroupHasMore, "Savings aggregate rows are top-N by savings for the selected filters."),
-		GeneratedUTC: generatedAt,
-	}
-}
-
 func (s *Service) buildAdminSavingsResponseSQL(filters adminReportFilters, baseline adminSavingsBaselineDTO) (adminSavingsResponse, error) {
 	total, byTime, byGroup, hasMore, missingTokens, missingActualCost, err := s.usage.adminSavingsAggsSQL(filters.UsageReportOptions, baseline, filters.Limit)
 	if err != nil {
@@ -4325,48 +4266,6 @@ func adminDiagnosticParentOptions(opts UsageReportOptions, diagnostic string) Us
 	}
 	opts.ErrorClass = ""
 	return opts
-}
-
-func (s *Service) buildAdminDiagnosticReportResponse(filters adminReportFilters, rows []usageRow, spec adminScalarEndpointSpec) (adminScalarReportResponse, error) {
-	generatedAt := formatUsageTime(time.Now().UTC())
-	total := &agg{}
-	for _, row := range rows {
-		total.add(row)
-	}
-	resp := adminScalarReportResponse{
-		Period:       adminReportPeriod{From: formatUsageTime(filters.From), To: formatUsageTime(filters.To)},
-		Report:       spec.Report,
-		Summary:      adminSummaryFromAgg(total),
-		GeneratedUTC: generatedAt,
-	}
-	rowByRequestID := adminUsageRowsByRequestID(rows)
-	requestIDs := sortedRequestIDs(rowByRequestID)
-	if len(requestIDs) == 0 {
-		resp.Pagination = adminTopNPagination(filters, 0, false, "Diagnostic aggregate rows are top-N for the selected filters.")
-		return resp, nil
-	}
-	var table map[string]*adminDiagnosticAgg
-	var err error
-	switch spec.Diagnostic {
-	case "upstream_failures":
-		table, err = s.adminUpstreamFailureAggs(requestIDs, rowByRequestID, filters.UsageReportOptions)
-	case "request_shape_mismatches":
-		table, err = s.adminRequestShapeMismatchAggs(requestIDs, rowByRequestID, filters.UsageReportOptions)
-	case "fallback_health":
-		table, err = s.adminFallbackHealthAggs(requestIDs, rowByRequestID, filters.UsageReportOptions)
-	case "client_impact":
-		table, err = s.adminClientImpactAggs(requestIDs, rowByRequestID, filters.UsageReportOptions)
-	default:
-		table = map[string]*adminDiagnosticAgg{}
-	}
-	if err != nil {
-		return adminScalarReportResponse{}, err
-	}
-	reportRows := adminDiagnosticRowsFromAgg(table, defaultString(filters.Sort, spec.Sort), filters.Limit)
-	resp.Rows = reportRows
-	resp.Charts = adminDiagnosticCharts(filters, generatedAt, spec, reportRows)
-	resp.Pagination = adminTopNPagination(filters, len(reportRows), len(table) > filters.Limit, "Diagnostic aggregate rows are top-N for the selected filters.")
-	return resp, nil
 }
 
 type adminDiagnosticAgg struct {

@@ -3866,34 +3866,6 @@ func shapeInputForRequest(req *IRRequest, callerDialect string) shapeReservation
 	}
 }
 
-func (s *Service) targetsForTrafficShape(rc *requestContext, groupName string, targets []Target, req *IRRequest, callerDialect string) ([]Target, error) {
-	if s == nil || s.shaping == nil || len(targets) == 0 {
-		return targets, nil
-	}
-	in := shapeInputForRequest(req, callerDialect)
-	out := make([]Target, 0, len(targets))
-	var maxRetryAfter time.Duration
-	for _, target := range targets {
-		result := s.shaping.Check(s.shapeScopes(groupName, target), in)
-		if result.OK {
-			out = append(out, target)
-			continue
-		}
-		if result.RetryAfter > maxRetryAfter {
-			maxRetryAfter = result.RetryAfter
-		}
-		s.recordShapeEvents(rc, result.Events)
-		s.recordShapeFilterReason(rc, target, result.Reason)
-		if rc != nil {
-			rc.trace("upstream_shape_filtered", result.Reason, target, 0, http.StatusServiceUnavailable, result.Reason, true, durationMillis(result.RetryAfter))
-		}
-	}
-	if len(out) == 0 {
-		return nil, upstreamCapacityThrottledError{RetryAfter: maxRetryAfter, TargetCount: len(targets)}
-	}
-	return out, nil
-}
-
 func (s *Service) admitTrafficShape(rc *requestContext, groupName string, target Target, in shapeReservationInput) shapeAdmissionResult {
 	if s == nil || s.shaping == nil {
 		return shapeAdmissionResult{OK: true}
@@ -6599,17 +6571,6 @@ func callerUpstreamFailureReason(class string) (string, string) {
 	}
 }
 
-func sanitizeUpstreamError(err error) string {
-	if err == nil {
-		return ""
-	}
-	text := err.Error()
-	if len(text) > 240 {
-		text = text[:240]
-	}
-	return text
-}
-
 func (s *Service) writeModelNotFound(w http.ResponseWriter, rc *requestContext, model, reason string) {
 	if rc != nil {
 		rc.trace("request_error", reason, Target{}, 0, http.StatusNotFound, reason, false, 0)
@@ -6746,10 +6707,6 @@ func inferClient(r *http.Request) string {
 		return r.UserAgent()
 	}
 	return "unknown"
-}
-
-func callerIP(r *http.Request) string {
-	return resolveClientIP(r, ClientIPConfig{}).Address
 }
 
 func targetDialect(provider ProviderConfig, target Target) string {
