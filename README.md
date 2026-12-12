@@ -133,10 +133,12 @@ Responses requests use Luna because the Fireworks target is configured for Chat.
 The reference `default` group in `config.example.yaml` uses the same two
 targets and weights.
 
-The local demo and `config.example.yaml` enable the admin reports dashboard by
-default at `http://127.0.0.1:18081/admin/reports/`, with `admin` / `admin`.
-Both listen on all interfaces; replace `LOCAL_PI_ADMIN_PASSWORD_HASH` in
-`env.json` and restrict network access before using these examples elsewhere.
+Local setup generates a per-instance admin password in the mode-0600 file
+`tmp/local-pi/admin.password`. The generated README gives its location.
+Set `LOCAL_PI_ADMIN_PASSWORD_HASH` to use your own verifier instead. The full
+`config.example.yaml` also requires an operator-supplied verifier for its
+enabled Basic account. If you used an earlier demo, replace its shared
+verifier and restart the router.
 
 `config.example.yaml` remains the full catalog reference. Do not copy it for a
 first local trial.
