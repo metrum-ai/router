@@ -46,7 +46,7 @@ class FanoutTarget(BaseModel):
     router_group: str = ""
     # Export the actual temporary group's targets, not just an operator assertion.
     router_targets: list[dict[str, str]] = Field(default_factory=list)
-    output_token_field: str = "max_tokens"
+    output_token_field: str = "max_tokens"  # noqa: S105  # The API field name selects the output token limit.
 
     def offline(self) -> dict[str, str]:
         return {

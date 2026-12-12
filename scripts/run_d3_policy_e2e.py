@@ -247,7 +247,7 @@ def execute(args: argparse.Namespace, checks: list[dict[str, Any]]) -> dict[str,
                                     cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=600)
             if result.returncode:
                 raise HarnessError("router_build_failed")
-        token_id = "rtr_metrum_d3_e2e_test"
+        token_id = "rtr_metrum_d3_e2e_test"  # noqa: S105  # nosec B105  # Public caller lookup ID; authentication uses the separate token verifier.
         token = token_id + "_" + secrets.token_urlsafe(32)
         d3_key, provider_key = (secrets.token_urlsafe(32) for _ in range(2))
         salt = secrets.token_bytes(32)
