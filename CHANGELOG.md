@@ -6,14 +6,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
-- Shutdown waits for active audit retention workers before closing their databases.
+## v5.3.0
 
-Database-backed startup, configuration validation, import and migration status refuse a configuration database migrated beyond the supported schema. Restore both the configuration and usage databases from their matching pre-upgrade backups before restarting the older binary.
+Back up the configuration and usage stores together before replacing v5.2.0. Follow the [upgrade and rollback guide](https://github.com/metrum-ai/router/blob/v5.3.0/docs/UPGRADE-v5.3.0.md).
 
-- The serving listener, admin listener and provider clients can require hybrid TLS key exchange. Handshake metrics and the security console expose negotiated groups.
-- Fix default retention jobs failing when counting legal holds for MCP tool audit events.
-
-- Retired the Chat-to-Responses session stores and Redis client. Older configurations still load and emit one startup warning for `stateful_sessions`. Native Responses continuation continues to use the usage database.
+- Serving, admin and provider connections can independently require TLS 1.3 hybrid key exchange. The default permits classical peers. Metrics and the Security console report negotiated groups.
+- Legacy Chat-to-Responses session stores and the Redis client are retired. Existing session configuration loads with a warning. Native Responses continuation uses the usage database.
+- Config schema 23 and usage schema 27 remain current. Migration ledgers gain a version column. Database-backed startup, validation, import and migration status refuse unsupported future configuration stores.
+- Retention counts legal holds on requestless MCP tool events. Shutdown joins active retention workers before closing their stores.
+- SQLite backup and restore files use private permissions. New SQLite directories use mode 0700. Local demo setup generates private login and caller credentials. Configuration loading reports unusable env.json settings.
+- The reports CSRF cookie honors trusted TLS termination. Unary token-count and stored-response bodies use the API JSON media type. Blueprint rendering validates model names before writing manifests.
+- Signed quota state survives partial writes. Mission task IDs enforce the ASCII alphabet. Migration lock cleanup discards uncertain PostgreSQL sessions.
+- Detector sampling uses cryptographic randomness. Text logs quote variable fields. Advisory requests and guarded relay credentials stay within configured destination policies.
+- Updated Kubernetes workload security contexts, quota references, live smoke credentials, Harbor evidence, CI argument handling, runner download failure handling and scanner coverage.
 
 ## v5.2.0
 
