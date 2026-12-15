@@ -71,12 +71,12 @@ func (m *projectBudgetManager) add(project string, cfg ProjectBudgetConfig, cost
 		for _, pct := range thresholds {
 			if !item.state.alerts[pct] && item.state.spent >= item.ceiling*float64(pct)/100 {
 				item.state.alerts[pct] = true
-				log.Printf("event=project_budget action=threshold project=%q window=%s threshold_percent=%d ceiling_usd=%.6f", project, item.window, pct, item.ceiling)
+				log.Printf("event=project_budget action=threshold project=%q window=%s threshold_percent=%d ceiling_usd=%.6f", project, item.window, pct, item.ceiling) // #nosec G706 -- The project is quoted, the window is day or month, and remaining fields are numeric.
 			}
 		}
 		if !item.state.tripped && item.state.spent >= item.ceiling {
 			item.state.tripped = true
-			log.Printf("event=project_budget action=trip project=%q window=%s ceiling_usd=%.6f", project, item.window, item.ceiling)
+			log.Printf("event=project_budget action=trip project=%q window=%s ceiling_usd=%.6f", project, item.window, item.ceiling) // #nosec G706 -- The project is quoted, the window is day or month, and remaining fields are numeric.
 		}
 	}
 	m.daily[project], m.monthly[project] = d, mo

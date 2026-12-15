@@ -152,8 +152,8 @@ def test_make_discover_invalidates_before_identity_failure(root: Path) -> None:
         "EKS_ECR_REPOSITORY": "approved-router-repository",
         "EKS_DISCOVERY_OUTPUT": str(output),
     }
-    completed = subprocess.run(
-        ["make", "eks-discover"],
+    completed = subprocess.run(  # nosec B603, B607  # The repository tool invokes make from the toolchain PATH with fixed arguments.
+        ["make", "eks-discover"],  # noqa: S607  # The repository tool invokes make from the toolchain PATH with fixed arguments.
         cwd=ROOT,
         env=environment,
         text=True,

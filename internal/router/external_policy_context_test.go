@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -347,5 +348,18 @@ func conversationFixtureRequest(t *testing.T, dialect, conversationID, text stri
 	default:
 		t.Fatalf("unknown dialect %s", dialect)
 		return nil
+	}
+}
+
+func TestFeedbackFailureQuotesRequestID(t *testing.T) {
+	var captured strings.Builder
+	previous := log.Writer()
+	log.SetOutput(&captured)
+	t.Cleanup(func() { log.SetOutput(previous) })
+
+	strategy := externalPolicyStrategy{}
+	strategy.noteFeedbackFailure("job\t42", "marshal_failed")
+	if !strings.Contains(captured.String(), `request_id="job\t42" error_class=marshal_failed`) {
+		t.Fatalf("unexpected feedback log: %q", captured.String())
 	}
 }

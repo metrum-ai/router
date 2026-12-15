@@ -15,7 +15,7 @@ def supported(version):
 
 
 def main():
-    output = subprocess.check_output(["go", "version"], text=True).strip()
+    output = subprocess.check_output(["go", "version"], text=True).strip()  # noqa: S607  # nosec B603, B607  # The repository tool invokes go from the toolchain PATH with fixed arguments.
     print(output)
     fields = output.split()
     version = fields[2] if len(fields) >= 3 and fields[:2] == ["go", "version"] else "unknown"

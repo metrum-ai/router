@@ -75,8 +75,8 @@ def main() -> int:
     require("id >/tmp/smart-llmrouter-make-poc" not in combined, f"dry-run exposed executable payload:\n{combined}")
     require("$VERSION" in combined or "${VERSION}" in combined, "dry-run should defer metadata to shell environment expansion")
 
-    host_goos = subprocess.check_output(["go", "env", "GOHOSTOS"], text=True).strip()
-    host_goarch = subprocess.check_output(["go", "env", "GOHOSTARCH"], text=True).strip()
+    host_goos = subprocess.check_output(["go", "env", "GOHOSTOS"], text=True).strip()  # noqa: S607  # nosec B603, B607  # The repository tool invokes go from the toolchain PATH with fixed arguments.
+    host_goarch = subprocess.check_output(["go", "env", "GOHOSTARCH"], text=True).strip()  # noqa: S607  # nosec B603, B607  # The repository tool invokes go from the toolchain PATH with fixed arguments.
     cross_arch_smoke = run_make("-n", "capability-smoke-unit", "GOARCH=arm64")
     cross_arch_output = cross_arch_smoke.stdout + cross_arch_smoke.stderr
     require(

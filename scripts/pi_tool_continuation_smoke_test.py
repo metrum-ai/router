@@ -187,6 +187,8 @@ class FakeRouter(BaseHTTPRequestHandler):
 
 
 def write_fake_pi(path: Path, db: Path, response_model: str) -> None:
+    # The fixture's SQLite statement is constant; its request ID is bound at runtime.
+    insert_usage = "INSERT INTO request_usage VALUES (?, 200, 'big-coder', 'openai', 'gpt-6-luna')"
     path.write_text(
         textwrap.dedent(
             f"""\
@@ -200,7 +202,7 @@ def write_fake_pi(path: Path, db: Path, response_model: str) -> None:
             pathlib.Path("proof.txt").write_text(token)
             with sqlite3.connect({str(db)!r}) as conn:
                 for i in range(3):
-                    conn.execute("INSERT INTO request_usage VALUES (?, 200, 'big-coder', 'openai', 'gpt-6-luna')", (f"req_pi_{{i}}",))
+                    conn.execute({insert_usage!r}, (f"req_pi_{{i}}",))
             def msg(content):
                 return {{"type": "message_end", "message": {{"role": "assistant", "content": content, "model": "big-coder", "responseModel": {response_model!r}}}}}
             for tool in ("write", "read"):

@@ -196,6 +196,7 @@ func TestReasoningScopeDigestIsUnambiguous(t *testing.T) {
 	if a.digest() == b.digest() {
 		t.Fatal("scope digests collide across field boundaries")
 	}
+	//lint:ignore SA4000 Separate evaluations verify that repeated digest computation is deterministic.
 	if a.digest() != a.digest() {
 		t.Fatal("scope digest is not stable")
 	}

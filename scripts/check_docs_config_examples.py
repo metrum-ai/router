@@ -11,7 +11,7 @@ import sys
 
 
 def main() -> int:
-    return subprocess.call(["go", "run", "./cmd/docs-config-example-check"])
+    return subprocess.call(["go", "run", "./cmd/docs-config-example-check"])  # noqa: S607  # nosec B603, B607  # The repository tool invokes go from the toolchain PATH with fixed arguments.
 
 
 if __name__ == "__main__":

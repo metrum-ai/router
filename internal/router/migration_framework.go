@@ -11,6 +11,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"database/sql"
+	"database/sql/driver"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -346,6 +347,7 @@ type MigrationLedgerEntry struct {
 }
 
 type migrationLedgerRecord struct {
+	SchemaVersion  int    `gorm:"column:schema_version;not null;default:0"`
 	Scope          string `gorm:"primaryKey;column:scope;type:text"`
 	MigrationID    int    `gorm:"primaryKey;column:migration_id"`
 	Checksum       string `gorm:"column:checksum;type:text;not null"`
@@ -560,7 +562,7 @@ func MigrationChecksum(parts ...string) string {
 func (r *migrationRunner) ensureLedger() error {
 	// Explicit DDL keeps the framework bootstrap independent of AutoMigrate.
 	for _, stmt := range []string{
-		`CREATE TABLE IF NOT EXISTS schema_migration_ledger (scope TEXT NOT NULL, migration_id BIGINT NOT NULL, checksum TEXT NOT NULL, manifest_digest TEXT NOT NULL DEFAULT '', state TEXT NOT NULL, started_at TEXT NOT NULL, completed_at TEXT NOT NULL DEFAULT '', runner TEXT NOT NULL DEFAULT '', duration_ms BIGINT NOT NULL DEFAULT 0, error_code TEXT NOT NULL DEFAULT '', error_text TEXT NOT NULL DEFAULT '', PRIMARY KEY (scope, migration_id))`,
+		`CREATE TABLE IF NOT EXISTS schema_migration_ledger (scope TEXT NOT NULL, migration_id BIGINT NOT NULL, schema_version INTEGER NOT NULL DEFAULT 0, checksum TEXT NOT NULL, manifest_digest TEXT NOT NULL DEFAULT '', state TEXT NOT NULL, started_at TEXT NOT NULL, completed_at TEXT NOT NULL DEFAULT '', runner TEXT NOT NULL DEFAULT '', duration_ms BIGINT NOT NULL DEFAULT 0, error_code TEXT NOT NULL DEFAULT '', error_text TEXT NOT NULL DEFAULT '', PRIMARY KEY (scope, migration_id))`,
 		`CREATE TABLE IF NOT EXISTS schema_migration_locks (scope TEXT NOT NULL PRIMARY KEY, runner TEXT NOT NULL, generation BIGINT NOT NULL DEFAULT 0, locked_at TEXT NOT NULL, expires_at TEXT NOT NULL)`,
 		`CREATE TABLE IF NOT EXISTS schema_migration_lock_generations (scope TEXT NOT NULL PRIMARY KEY, generation BIGINT NOT NULL)`,
 		`CREATE TABLE IF NOT EXISTS schema_migration_attempts (scope TEXT NOT NULL, migration_id BIGINT NOT NULL, attempt BIGINT NOT NULL, action TEXT NOT NULL, state TEXT NOT NULL, owner_generation BIGINT NOT NULL DEFAULT 0, backup_evidence_ref TEXT NOT NULL DEFAULT '', recovery_evidence_ref TEXT NOT NULL DEFAULT '', started_at TEXT NOT NULL, completed_at TEXT NOT NULL DEFAULT '', safe_error_class TEXT NOT NULL DEFAULT '', PRIMARY KEY (scope, migration_id, attempt), CONSTRAINT schema_migration_attempts_ledger_fk FOREIGN KEY (scope, migration_id) REFERENCES schema_migration_ledger(scope, migration_id) ON DELETE RESTRICT)`,
@@ -569,6 +571,11 @@ func (r *migrationRunner) ensureLedger() error {
 	} {
 		if err := r.db.Exec(stmt).Error; err != nil {
 			return fmt.Errorf("migration ledger bootstrap: %w", err)
+		}
+	}
+	if !r.db.Migrator().HasColumn(&migrationLedgerRecord{}, "schema_version") {
+		if err := r.db.Migrator().AddColumn(&migrationLedgerRecord{}, "SchemaVersion"); err != nil {
+			return fmt.Errorf("migration ledger schema version upgrade: %w", err)
 		}
 	}
 	if !r.db.Migrator().HasColumn(&migrationDataJobRecord{}, "cancel_requested_at") {
@@ -949,7 +956,7 @@ func resetMigrationOwnershipTimeouts(db *gorm.DB) error {
 // acquireLock is the durable single-runner guard. PostgreSQL additionally
 // takes a session advisory lock; the caller must use withMigrationOwnership so
 // acquire, execution, and release remain on the same physical connection.
-func (r *migrationRunner) acquireLock(runner string) error {
+func (r *migrationRunner) acquireLock(runner string) (acquireErr error) {
 	if r.db.Dialector.Name() == "postgres" || r.db.Dialector.Name() == "postgresql" {
 		var acquired bool
 		conn, err := r.postgresAdvisorySession()
@@ -957,10 +964,14 @@ func (r *migrationRunner) acquireLock(runner string) error {
 			return errors.New("migration runner is already active for this scope")
 		}
 		r.advisorySession = conn
+		defer func() {
+			if acquireErr != nil {
+				acquireErr = errors.Join(acquireErr, r.releaseAdvisoryLock())
+			}
+		}()
 	}
 	now := time.Now().UTC()
 	if err := r.db.Session(&gorm.Session{NewDB: true}).Where("scope = ? AND expires_at < ?", r.scope, now.Format(time.RFC3339Nano)).Delete(&migrationLockRecord{}).Error; err != nil {
-		r.releaseAdvisoryLock()
 		return errors.New("migration lock cleanup failed")
 	}
 	var generation int64
@@ -970,7 +981,6 @@ func (r *migrationRunner) acquireLock(runner string) error {
 		}
 		return tx.Raw("SELECT generation FROM schema_migration_lock_generations WHERE scope = ?", r.scope).Scan(&generation).Error
 	}); err != nil || generation <= 0 {
-		r.releaseAdvisoryLock()
 		if err != nil && safeMigrationErrorCode(err) == "migration-timeout" {
 			return errors.New("migration ownership acquisition timed out")
 		}
@@ -978,7 +988,6 @@ func (r *migrationRunner) acquireLock(runner string) error {
 	}
 	lock := migrationLockRecord{Scope: r.scope, Runner: safeMigrationText(runner), Generation: generation, LockedAt: now.Format(time.RFC3339Nano), ExpiresAt: now.Add(30 * time.Minute).Format(time.RFC3339Nano)}
 	if err := r.db.Session(&gorm.Session{NewDB: true}).Create(&lock).Error; err != nil {
-		r.releaseAdvisoryLock()
 		return errors.New("migration runner is already active for this scope")
 	}
 	r.ownerGeneration = generation
@@ -1002,13 +1011,24 @@ func (r *migrationRunner) releaseAdvisoryLock() error {
 		if err != nil {
 			return err
 		}
-		var released bool
-		if err := conn.QueryRowContext(context.Background(), "SELECT pg_advisory_unlock(hashtext($1))", r.scope).Scan(&released); err != nil {
-			return err
+		return releaseMigrationAdvisorySession(conn, r.scope)
+	}
+	return nil
+}
+
+// A failed unlock leaves session ownership uncertain. Discard the physical
+// connection before database/sql can lend it to another migration runner.
+func releaseMigrationAdvisorySession(conn *sql.Conn, scope string) error {
+	var released bool
+	if err := conn.QueryRowContext(context.Background(), "SELECT pg_advisory_unlock(hashtext($1))", scope).Scan(&released); err != nil {
+		discardErr := conn.Raw(func(any) error { return driver.ErrBadConn })
+		if discardErr != nil && !errors.Is(discardErr, driver.ErrBadConn) && !errors.Is(discardErr, sql.ErrConnDone) {
+			return errors.New("migration advisory lock release and connection discard failed")
 		}
-		if !released {
-			return errors.New("migration advisory lock was not held by release session")
-		}
+		return errors.New("migration advisory lock release failed")
+	}
+	if !released {
+		return errors.New("migration advisory lock was not held by release session")
 	}
 	return nil
 }
@@ -1035,7 +1055,7 @@ func (r *migrationRunner) applyOne(d MigrationDefinition, runner, backupEvidence
 		if err := applyMigrationTimeouts(tx); err != nil {
 			return err
 		}
-		rec := migrationLedgerRecord{Scope: r.scope, MigrationID: d.ID, Checksum: d.Checksum, ManifestDigest: d.ManifestDigest, State: "running", StartedAt: started, Runner: safeMigrationText(runner)}
+		rec := migrationLedgerRecord{Scope: r.scope, MigrationID: d.ID, SchemaVersion: d.SchemaVersion, Checksum: d.Checksum, ManifestDigest: d.ManifestDigest, State: "running", StartedAt: started, Runner: safeMigrationText(runner)}
 		if err := tx.Create(&rec).Error; err != nil {
 			return errors.New("migration already running or applied")
 		}
@@ -1093,7 +1113,7 @@ func (r *migrationRunner) applyOneNonTransactional(d MigrationDefinition, runner
 		if err := applyMigrationTimeouts(tx); err != nil {
 			return err
 		}
-		if err := tx.Create(&migrationLedgerRecord{Scope: r.scope, MigrationID: d.ID, Checksum: d.Checksum, ManifestDigest: d.ManifestDigest, State: "running", StartedAt: now.Format(time.RFC3339Nano), Runner: safeMigrationText(runner)}).Error; err != nil {
+		if err := tx.Create(&migrationLedgerRecord{Scope: r.scope, MigrationID: d.ID, SchemaVersion: d.SchemaVersion, Checksum: d.Checksum, ManifestDigest: d.ManifestDigest, State: "running", StartedAt: now.Format(time.RFC3339Nano), Runner: safeMigrationText(runner)}).Error; err != nil {
 			return err
 		}
 		// A crash after independently committed work leaves durable running
@@ -1132,7 +1152,7 @@ func (r *migrationRunner) recordFailure(d MigrationDefinition, runner, action, b
 		var rec migrationLedgerRecord
 		err := tx.Where("scope = ? AND migration_id = ?", r.scope, d.ID).First(&rec).Error
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			rec = migrationLedgerRecord{Scope: r.scope, MigrationID: d.ID, Checksum: d.Checksum, ManifestDigest: d.ManifestDigest, State: "failed", StartedAt: now, CompletedAt: now, Runner: safeMigrationText(runner), ErrorCode: code, ErrorText: code}
+			rec = migrationLedgerRecord{Scope: r.scope, MigrationID: d.ID, SchemaVersion: d.SchemaVersion, Checksum: d.Checksum, ManifestDigest: d.ManifestDigest, State: "failed", StartedAt: now, CompletedAt: now, Runner: safeMigrationText(runner), ErrorCode: code, ErrorText: code}
 			if err := tx.Create(&rec).Error; err != nil {
 				return err
 			}
@@ -1148,19 +1168,6 @@ func (r *migrationRunner) recordFailure(d MigrationDefinition, runner, action, b
 		return fmt.Errorf("migration failed and durable recovery record could not be written: %w", err)
 	}
 	return fmt.Errorf("migration %d failed (%s)", d.ID, code)
-}
-
-func (r *migrationRunner) recordAttempt(d MigrationDefinition, runner, action, state, backupEvidenceRef, recoveryEvidenceRef, errorClass string) error {
-	now := time.Now().UTC().Format(time.RFC3339Nano)
-	if r.db.Dialector.Name() == "sqlite" {
-		// The exclusive SQLite connection already serializes this one scalar
-		// insert. Starting a second transaction after an exclusive operation
-		// can ask the driver pool for another writer and self-deadlock.
-		return r.recordAttemptTx(r.db, d, runner, action, state, backupEvidenceRef, recoveryEvidenceRef, errorClass, now)
-	}
-	return r.db.Transaction(func(tx *gorm.DB) error {
-		return r.recordAttemptTx(tx, d, runner, action, state, backupEvidenceRef, recoveryEvidenceRef, errorClass, now)
-	})
 }
 
 func (r *migrationRunner) recordAttemptTx(tx *gorm.DB, d MigrationDefinition, runner, action, state, backupEvidenceRef, recoveryEvidenceRef, errorClass, now string) error {

@@ -75,7 +75,9 @@ func newMachineJWTHTTPClient(cfg adminMachineJWTConfig, provided *http.Client) (
 		// Environment proxies and custom TLS dialers must not bypass the protected
 		// origin dialer. Each issuer owns an independent transport/policy snapshot.
 		transport.Proxy = nil
+		//lint:ignore SA1019 Clear the legacy dial hook so it cannot bypass the guarded transport.
 		transport.Dial = nil
+		//lint:ignore SA1019 Clear the legacy dial hook so it cannot bypass the guarded transport.
 		transport.DialTLS = nil
 		transport.DialTLSContext = nil
 		transport.DialContext = (&net.Dialer{Timeout: cfg.JWKSRequestTimeout, KeepAlive: 30 * time.Second, Control: machineJWTDialControl(cfg.AllowPrivateNetwork)}).DialContext

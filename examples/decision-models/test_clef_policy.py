@@ -34,6 +34,8 @@ class TestClefPolicy(unittest.TestCase):
             adapter=start(clef_policy.make_handler(f'http://127.0.0.1:{upstream.server_port}/v1/systemone',model='Cloudflare/clef-flash'))
             payload={**self.payload,'request':{'messages':[{'role':'user','content':'hello'}]}}
             req=Request(f'http://127.0.0.1:{adapter.server_port}/route',json.dumps(payload).encode(),{'Content-Type':'application/json'})
+            # This fixture requests its own HTTP server on the literal loopback address.
+            # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
             with urlopen(req,timeout=3) as response:self.assertEqual(response.status,200)
             self.assertEqual(seen[0]['model'],'Cloudflare/clef-flash')
 
