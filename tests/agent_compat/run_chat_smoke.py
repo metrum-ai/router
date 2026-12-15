@@ -24,7 +24,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 PI = ROOT / "tests/agent_compat/node_modules/.bin/pi"
-TOKEN_ID = "rtr_agent_compat_local_test"
+TOKEN_ID = "rtr_agent_compat_local_test"  # noqa: S105  # nosec B105  # Public caller lookup ID; authentication uses the separate token verifier.
 TOKEN = TOKEN_ID + "_secret"
 _SALT = b"agent-compat-test-salt16"
 _KEY = hashlib.pbkdf2_hmac("sha3_512", TOKEN.encode(), _SALT, 10000, 64)
@@ -166,7 +166,7 @@ def main():
             work = Path(tmp)
             env = runtime_environment()
             binary = work / "router"
-            subprocess.run(["go", "build", "-tags", "dev_no_license", "-o", str(binary), "./cmd/metrum-ai-router"], cwd=ROOT, env=env, check=True)
+            subprocess.run(["go", "build", "-o", str(binary), "./cmd/metrum-ai-router"], cwd=ROOT, env=env, check=True)
             ports = []
             while len(ports) < depth:
                 candidate = free_port()

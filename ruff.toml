@@ -1,0 +1,20 @@
+# Copyright 2026 Metrum AI
+# SPDX-License-Identifier: Apache-2.0
+[lint.per-file-ignores]
+# S101: these test modules express expected results with Python assertions.
+"test_*.py" = ["S101"]
+"*_test.py" = ["S101"]
+# S101: These test harnesses assert wire responses, SDK output and admin state transitions.
+"tests/api_compat/harness/oracles.py" = ["S101"]
+"tests/api_compat/harness/mutations.py" = ["S101"]
+"tests/agent_compat/sdk_client.py" = ["S101"]
+"e2e/admin-control/suite.py" = ["S101"]
+"e2e/admin-api/run_e2e.py" = ["S101"]
+# S101: Expected class labels, health and routing decisions in the policy fixture.
+"examples/external-routing-policy/openjev_routing_harness.py" = ["S101"]
+# S101: Mock-router checks for responses, routing decisions, quotas and redacted logs.
+"examples/fine-tune-qwen3p8-27b/eval/router_e2e.py" = ["S101"]
+# S101: Response, audit-row and log-redaction checks in the governance evaluation.
+"examples/fine-tune-qwen3p8-27b/eval/governance.py" = ["S101"]
+# S101: Post-test check that the captured fixture logs omit the test canaries.
+"tests/api_compat/tests/conftest.py" = ["S101"]

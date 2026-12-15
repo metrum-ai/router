@@ -6,7 +6,7 @@ import re
 import subprocess
 import sys
 
-MINIMUM = (1, 27, 4)
+MINIMUM = (1, 27, 5)
 
 
 def supported(version):
@@ -15,14 +15,14 @@ def supported(version):
 
 
 def main():
-    output = subprocess.check_output(["go", "version"], text=True).strip()
+    output = subprocess.check_output(["go", "version"], text=True).strip()  # noqa: S607  # nosec B603, B607  # The repository tool invokes go from the toolchain PATH with fixed arguments.
     print(output)
     fields = output.split()
     version = fields[2] if len(fields) >= 3 and fields[:2] == ["go", "version"] else "unknown"
     if not supported(version):
-        print(f"Go patch floor violation: {version}; require stable Go >= 1.27.4", file=sys.stderr)
+        print(f"Go patch floor violation: {version}; require stable Go >= 1.27.5", file=sys.stderr)
         return 1
-    print(f"Go patch floor verified: {version} (minimum 1.27.4)")
+    print(f"Go patch floor verified: {version} (minimum 1.27.5)")
     return 0
 
 

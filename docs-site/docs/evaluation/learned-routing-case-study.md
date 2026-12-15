@@ -155,8 +155,7 @@ matter as much as the count of cheap selections.
 
 ## Actual inference: target, prediction and reason
 
-The harness starts a normal Go router binary with a temporary test-only signed
-license, the LRP HTTP service loading the trained bundle, and loopback mock
+The harness starts a normal Go router binary, the LRP HTTP service loading the trained bundle, and loopback mock
 upstreams. An observer forwards the router's normalized policy request unchanged
 to `/route`, then calls authenticated `/explain` with that exact in-memory
 payload. It never saves the payload. The explanation is a separate call with the

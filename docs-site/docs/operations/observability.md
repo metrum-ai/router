@@ -12,7 +12,7 @@ Metrum AI Router exposes operational signals for health, readiness, metrics, log
 | Surface | Path or tool | Access model | Use |
 |---|---|---|---|
 | Health | `/healthz` | Deployment-controlled network access | Process liveness. |
-| Readiness | `/readyz` | Deployment-controlled network access | License, config, and dependency readiness. |
+| Readiness | `/readyz` | Deployment-controlled network access | Config and dependency readiness. |
 | Version | `/version` | Deployment-controlled network access | Safe release version and build timestamp. |
 | Metrics | `/metrics` | Caller subject with metrics authorization | Prometheus-style operational telemetry. |
 | Usage reports | `router-usage-report` | Secure admin shell with DB access | Markdown usage, cost, latency, throughput, and rollup reports. |
@@ -96,7 +96,6 @@ Useful log dimensions include:
 - latency and upstream attempt count;
 - fallback state;
 - cache state;
-- safe license status;
 - safe quota or budget outcome.
 
 ## Usage And Performance Reports
@@ -154,4 +153,3 @@ Tune thresholds by workload. Developer tools and agentic clients can produce lar
 
 - [Request Troubleshooting](../troubleshooting/requests) for one failed or slow request.
 - [Operational Troubleshooting](../troubleshooting/) for install, routing, quota, metrics, and provider issues.
-- [Software Licenses](../legal/software-licenses) for the 3.0.0 licensing removal. Runtime `license-*` errors are no longer emitted.

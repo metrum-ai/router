@@ -90,11 +90,11 @@ esac
         self.assertIn("unexpected maintenance failure", completed.stderr)
 
     def test_expected_router_config_schema_includes_authentication_counters(self):
-        self.assertEqual(MODULE.ROUTER_CONFIG_SCHEMA_VERSION, 22)
+        self.assertEqual(MODULE.ROUTER_CONFIG_SCHEMA_VERSION, 23)
 
     def test_v48_legacy_caller_config_migrates_with_real_commands(self):
         root = Path(__file__).parents[1]
-        token_id = "rtr_metrum_migration_prod_v48_k1"
+        token_id = "rtr_metrum_migration_prod_v48_k1"  # noqa: S105  # nosec B105  # Public caller lookup ID; authentication uses the separate token verifier.
         token = token_id + "_existing-held-token-secret"
         digest = hashlib.sha256(token.encode()).hexdigest()
         second_id = "rtr_metrum_migration_prod_v48_k2"

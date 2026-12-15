@@ -73,7 +73,6 @@ PRIVATE_PATTERNS = [
     ),
     ("private AWS account", re.compile(r"\b121701826775\b")),
     ("private backup bucket", re.compile(r"metrum-backups/smart-llmrouter|RESTIC_REPO_PATH.:\s*[\"']metrum-cto")),
-    ("stale Metrum-issued license wording", re.compile(r"Metrum-issued")),
     (
         "private personal copy-paste email",
         re.compile(r"(?:CADDY_EMAIL=|email\s+\{?\$\{?CADDY_EMAIL:)chetan@metrum\.ai"),

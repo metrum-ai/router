@@ -53,6 +53,8 @@ umask 077
 # Short private pathname avoids socket length limits. Concurrent runs use
 # different socket directories and never bind a TCP port.
 cluster=$(mktemp -d /tmp/router-ci-pg.XXXXXXXX)
+# The EXIT trap invokes cleanup.
+# shellcheck disable=SC2329
 cleanup() {
   if [[ -f $cluster/data/postmaster.pid ]]; then
     "$bindir/pg_ctl" -D "$cluster/data" -m immediate -w stop || return 1

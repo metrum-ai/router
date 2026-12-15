@@ -94,7 +94,8 @@ type Config struct {
 	// KeyType is ecdsa_p256 (default) or rsa_2048.
 	KeyType string
 	// MinVersion is the minimum TLS version: 1.2 (default) or 1.3.
-	MinVersion string
+	MinVersion         string
+	RequirePostQuantum bool
 	// StartupTimeout bounds the first issuance when no certificate is cached.
 	StartupTimeout time.Duration
 	// ReloadInterval is how often a replica re-reads the shared certificate store.
@@ -481,10 +482,7 @@ func validateDomain(domain string) bool {
 	if domain == "" || len(domain) > 253 {
 		return false
 	}
-	name := domain
-	if strings.HasPrefix(name, "*.") {
-		name = name[2:]
-	}
+	name := strings.TrimPrefix(domain, "*.")
 	if strings.Contains(name, "*") || strings.HasPrefix(name, ".") || strings.HasSuffix(name, ".") {
 		return false
 	}

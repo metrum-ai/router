@@ -338,7 +338,7 @@ Actual router cost is summed from stored request-time input, output, image, calc
 
 ## Version Status
 
-The browser shell calls `/admin/reports/api/version` after load and displays a compact version chip with the router version, build date, and license compile mode when available. The endpoint uses the same admin reports authentication, license, and `admin:reports` `read` authorization as aggregate report APIs. It does not require a usage database and does not expose raw router tokens, token hashes, provider keys, full config, prompts, images, tool outputs, cookies, or OIDC tokens.
+The browser shell calls `/admin/reports/api/version` after load and displays a compact version chip with the router version and build date when available. The endpoint uses the same admin reports authentication and `admin:reports` `read` authorization as aggregate report APIs. It does not require a usage database and does not expose raw router tokens, token hashes, provider keys, full config, prompts, images, tool outputs, cookies, or OIDC tokens.
 
 Use it as a quick operator check that the loaded browser bundle is talking to the expected router binary. The public `/version` endpoint remains available for deployment health checks; `/admin/reports/api/version` exists so authenticated report users can see build metadata without leaving the admin report surface.
 
@@ -369,7 +369,7 @@ curl -i -u admin:replace-with-password \
   "$ROUTER_BASE_URL/admin/reports/api/version"
 ```
 
-Expected for an authorized subject: `200` JSON with `summary`, `series`, `charts`, grouped tables, request rows where applicable, and `pagination` metadata. Request and security-event APIs return `mode: "cursor"` and `next_cursor` when another page exists. Aggregate APIs return `mode: "top_n"`. The catalog-status response includes `groupSummary` plus active target fields such as `activeEligibilitySkin`, `effectiveToolSupport`, and `inactiveToolSupport`; the catalog-status and retention-status responses also include `charts` so those tabs are not table-only. The version endpoint returns safe build fields such as `version`, `build_date`, runtime platform, and `license_compile_mode`.
+Expected for an authorized subject: `200` JSON with `summary`, `series`, `charts`, grouped tables, request rows where applicable, and `pagination` metadata. Request and security-event APIs return `mode: "cursor"` and `next_cursor` when another page exists. Aggregate APIs return `mode: "top_n"`. The catalog-status response includes `groupSummary` plus active target fields such as `activeEligibilitySkin`, `effectiveToolSupport`, and `inactiveToolSupport`; the catalog-status and retention-status responses also include `charts` so those tabs are not table-only. The version endpoint returns safe build fields such as `version`, `build_date`, and runtime platform.
 
 For OpenAI-compatible upstream failures, start with Request shape / Upstream failures and filter by status or error class. A provider 403 mentioning `store` usually means the resolved target should leave `force_store_false` unset; a provider 400 mentioning `max_tokens` may mean the target needs `output_token_field: max_completion_tokens`. Then check Provider catalog status for the active target row and confirm `forceStoreFalse`, `outputTokenField`, tool support, effective tool support, inactive tool support, dialect, active groups, and any `request_shape_support` metadata. Use request-size filters such as `request_bytes_bucket` when large agent payloads could be a separate issue.
 

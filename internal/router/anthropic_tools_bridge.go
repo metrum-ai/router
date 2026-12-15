@@ -100,6 +100,7 @@ func encodeAnthropicToolsBridge(model string, req *IRRequest, target Target, out
 			case "thinking", "redacted_thinking":
 				if preserveBedrockReasoning {
 					if role != "assistant" {
+						//lint:ignore ST1005 Bedrock is the provider name.
 						return nil, fmt.Errorf("Bedrock reasoning blocks are supported only in assistant history")
 					}
 					bedrockContent = append(bedrockContent, block)
@@ -140,7 +141,7 @@ func encodeAnthropicToolsBridge(model string, req *IRRequest, target Target, out
 		bridgeTarget.Bridges.ChatToResponses.StructuredOutputs = target.StructuredOutput
 		bridgeTarget.Bridges.ChatToResponses.Images = targetSupportsInputModalities(target, []string{"image"})
 		bridgeTarget.Bridges.ChatToResponses.Reasoning = requestRequiresReasoning(req)
-		return encodeChatToResponsesBridge(model, &chat, bridgeTarget, "")
+		return encodeChatToResponsesBridge(model, &chat, bridgeTarget)
 	}
 	body := map[string]any{"model": model, "messages": messages, "stream": req.Stream, "tools": chat.Tools}
 	if preserveBedrockReasoning {

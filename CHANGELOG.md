@@ -6,6 +6,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## v5.3.0
+
+Back up the configuration and usage stores together before replacing v5.2.0. Follow the [upgrade and rollback guide](https://github.com/metrum-ai/router/blob/v5.3.0/docs/UPGRADE-v5.3.0.md).
+
+- Serving, admin and provider connections can independently require TLS 1.3 hybrid key exchange. The default permits classical peers. Metrics and the Security console report negotiated groups.
+- Legacy Chat-to-Responses session stores and the Redis client are retired. Existing session configuration loads with a warning. Native Responses continuation uses the usage database.
+- Config schema 23 and usage schema 27 remain current. Migration ledgers gain a version column. Database-backed startup, validation, import and migration status refuse unsupported future configuration stores.
+- Retention counts legal holds on requestless MCP tool events. Shutdown joins active retention workers before closing their stores.
+- SQLite backup and restore files use private permissions. New SQLite directories use mode 0700. Local demo setup generates private login and caller credentials. Configuration loading reports unusable env.json settings.
+- The reports CSRF cookie honors trusted TLS termination. Unary token-count and stored-response bodies use the API JSON media type. Blueprint rendering validates model names before writing manifests.
+- Signed quota state survives partial writes. Mission task IDs enforce the ASCII alphabet. Migration lock cleanup discards uncertain PostgreSQL sessions.
+- Detector sampling uses cryptographic randomness. Text logs quote variable fields. Advisory requests and guarded relay credentials stay within configured destination policies.
+- Updated Kubernetes workload security contexts, quota references, live smoke credentials, Harbor evidence, CI argument handling, runner download failure handling and scanner coverage.
+
+## v5.2.0
+
+Read the [upgrade guide](https://github.com/metrum-ai/router/blob/v5.2.0/docs/UPGRADE-v5.2.0.md) before replacing v5.1.0.
+
+- Back up the config and usage databases before upgrading. Config schema 23 removes three obsolete server license columns. Usage schema 27 removes eight legacy request metadata columns and their two indexes from older installations. Restore both pre-upgrade backups before reverting the binary. Delete the obsolete `server.license` block from YAML before startup or canonical import.
+- Operator examples, tooling and the reports console remove obsolete licensing guidance and metadata.
+- Router now builds with Go 1.27.5 for GO-2026-7052.
+- AWS SDK for Go v2 updates include config 1.33.12, credentials 1.21.3, Route 53 1.73.0, Bedrock Runtime 1.64.0, eventstream 1.7.27 and STS 1.53.0. Other Go updates include pgx 5.13.0, go-jose 4.1.9, x/crypto 0.59.0 and x/oauth2 0.38.0.
+- The learned routing policy service updates to cryptography 51. Release workflows update actions/download-artifact to v8.0.2 and the Syft installer action to v0.24.4. Dependency locks are refreshed for examples, documentation and compatibility tests.
+- The configuration reference documents lifetime-token defaults at server, project and environment scope. The CLI reference includes an offline quota migration example with dry-run and write modes.
+
 ## v5.1.0
 
 Read the [upgrade notes](docs/UPGRADE-v5.1.0.md) before replacing a v5.0.0 binary.

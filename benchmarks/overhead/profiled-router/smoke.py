@@ -32,7 +32,7 @@ def main():
             work = Path(temp)
             env = runtime_environment()
             binary = work / 'profiled-router'
-            subprocess.run(['go', 'build', '-tags', 'dev_no_license', '-o', str(binary), './benchmarks/overhead/profiled-router'], cwd=ROOT, env=env, check=True)
+            subprocess.run(['go', 'build', '-o', str(binary), './benchmarks/overhead/profiled-router'], cwd=ROOT, env=env, check=True)
             port = free_port()
             config = f'''server:
   listen: "127.0.0.1:{port}"
@@ -64,6 +64,8 @@ callers:
                     if process.poll() is not None:
                         raise RuntimeError('profiled router exited before ready')
                     try:
+                        # This fixture requests its own HTTP server on the literal loopback address.
+                        # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
                         if urlopen(f'http://127.0.0.1:{port}/readyz', timeout=1).status == 200:
                             break
                     except OSError:

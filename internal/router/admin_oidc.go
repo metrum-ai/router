@@ -44,6 +44,7 @@ type adminAuthSubject struct {
 }
 
 type adminOIDCRuntime struct {
+	client     *http.Client
 	cfg        AdminOIDCConfig
 	oauth2     *oauth2.Config
 	verifier   *oidc.IDTokenVerifier
@@ -96,6 +97,7 @@ func newAdminOIDCRuntime(ctx context.Context, cfg AdminOIDCConfig, httpClient *h
 		Scopes:       scopes,
 	}
 	return &adminOIDCRuntime{
+		client:   httpClient,
 		cfg:      cfg,
 		oauth2:   oauthConfig,
 		verifier: provider.Verifier(&oidc.Config{ClientID: clientID}),
@@ -172,8 +174,8 @@ func (s *Service) handleAdminOIDCCallback(w http.ResponseWriter, r *http.Request
 		return
 	}
 	ctx := r.Context()
-	if s.httpClient != nil {
-		ctx = oidc.ClientContext(ctx, s.httpClient)
+	if s.adminOIDC.client != nil {
+		ctx = oidc.ClientContext(ctx, s.adminOIDC.client)
 	}
 	token, err := s.adminOIDC.oauth2.Exchange(ctx, code, oauth2.SetAuthURLParam("code_verifier", login.codeVerifier))
 	if err != nil {
@@ -494,9 +496,7 @@ func claimStringList(claims map[string]any, name string) []string {
 			}
 		}
 	case string:
-		for _, item := range strings.Split(v, ",") {
-			out = append(out, item)
-		}
+		out = append(out, strings.Split(v, ",")...)
 	}
 	cleaned := out[:0]
 	seen := map[string]bool{}
@@ -581,6 +581,7 @@ func (s *adminSessionStore) cookie(value string, expires time.Time) *http.Cookie
 	// Secure is set dynamically (false positive): secureCookies() defaults to true and
 	// only permits cleartext cookies for explicitly configured non-TLS local admin
 	// deployments (metrum-ai/router#412).
+	// #nosec G124 -- HttpOnly is enabled and Secure and SameSite follow the validated admin session policy.
 	return &http.Cookie{ // nosemgrep: go.lang.security.audit.net.cookie-missing-secure.cookie-missing-secure
 		Name:     s.cookieName(),
 		Value:    value,
@@ -597,6 +598,7 @@ func (s *adminSessionStore) expiredCookie() *http.Cookie {
 	// Secure is set dynamically (false positive): secureCookies() defaults to true and
 	// only permits cleartext cookies for explicitly configured non-TLS local admin
 	// deployments (metrum-ai/router#412). This cookie clears the session, no value.
+	// #nosec G124 -- HttpOnly is enabled and Secure and SameSite follow the validated admin session policy.
 	return &http.Cookie{ // nosemgrep: go.lang.security.audit.net.cookie-missing-secure.cookie-missing-secure
 		Name:     s.cookieName(),
 		Value:    "",

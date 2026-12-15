@@ -29,7 +29,7 @@ func TestCountTokensProxyUnbilled(t *testing.T) {
 		if r.Header.Get("X-API-Key") != "provider-key" || r.Header.Get("Authorization") != "" || r.Header.Get("Anthropic-Version") != "2023-06-01" {
 			t.Error("provider authentication mismatch")
 		}
-		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Content-Type", "text/plain")
 		if call == 3 {
 			w.Header().Set("Retry-After", "5")
 			w.WriteHeader(429)
@@ -124,6 +124,9 @@ func TestCountTokensProxyUnbilled(t *testing.T) {
 				t.Fatalf("sanitized error status=%d body=%s", response.StatusCode, data)
 			}
 			continue
+		}
+		if response.Header.Get("Content-Type") != "application/json" || response.Header.Get("X-Content-Type-Options") != "nosniff" {
+			t.Fatal("count response must use the router JSON media type")
 		}
 		if response.StatusCode != 200 || string(data) != "{\n  \"input_tokens\": 12345, \"exact\": true\n}" || response.Header.Get("X-Metrum-Usage-Source") != "reported" {
 			t.Fatalf("status=%d body=%s", response.StatusCode, data)

@@ -7,10 +7,27 @@ package router
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 )
+
+func TestRuntimeLockCreatesPrivateDirectory(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "database")
+	lock, err := AcquireUsageRuntimeLock(filepath.Join(dir, "usage.sqlite"), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lock.Close()
+	info, err := os.Stat(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm()&0o077 != 0 {
+		t.Fatalf("database directory has permissions %o", info.Mode().Perm())
+	}
+}
 
 func TestSharedRuntimeLockTimesOutDuringExclusiveMaintenance(t *testing.T) {
 	path := t.TempDir() + "/db.sqlite"

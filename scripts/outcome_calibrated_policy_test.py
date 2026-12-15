@@ -105,7 +105,7 @@ def check_marker_parsing(module) -> None:
 
     # Differential check against the legacy regexes, including nested and
     # overlapping prefixes, on inputs short enough for backtracking to be cheap.
-    rng = random.Random(20261011)
+    rng = random.Random(20261011)  # noqa: S311  # nosec B311 -- The test seed reproduces generated parser inputs.
     atoms = ["[[outcome-calibration:", "[[outcome-live-demo:", "[[outcome-", "[[", "]]", "]", "[", "a", "b", " ", "\n", "\r", ":"]
     for _ in range(5000):
         text = "".join(rng.choice(atoms) for _ in range(rng.randint(0, 12)))

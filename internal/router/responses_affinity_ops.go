@@ -331,13 +331,12 @@ func (s *Service) forwardStoredResponseUnary(w http.ResponseWriter, r *http.Requ
 		s.recordStoredResponseStatus(rc, row, raw)
 	}
 	body := s.rewriteStoredResponseBody(raw, row.ModelGroup)
-	contentType := strings.TrimSpace(resp.Header.Get("Content-Type"))
-	if contentType == "" {
-		contentType = "application/json"
-	}
-	w.Header().Set("Content-Type", contentType)
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.WriteHeader(resp.StatusCode)
 	if len(body) > 0 {
+		// The unary API sets a fixed JSON media type and disables content sniffing.
+		// nosemgrep: go.lang.security.audit.xss.no-direct-write-to-responsewriter.no-direct-write-to-responsewriter
 		_, _ = w.Write(body)
 	}
 	rc.rec.Status = resp.StatusCode

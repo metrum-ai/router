@@ -63,8 +63,7 @@ Prepare these deployment-owned files before first startup:
 - A durable state directory for router state, logs, and usage data.
 - At least one caller token generated with `metrum-ai-router-token-gen`.
 
-Leftover `license.json` files are unused in 3.0.0+ and are not a deployment
-prerequisite. Do not store provider keys, raw router tokens, token hashes, full
+Do not store provider keys, raw router tokens, token hashes, full
 production configs, or private host details in tickets, public docs,
 screenshots, or package notes.
 

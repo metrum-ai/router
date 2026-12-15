@@ -128,14 +128,14 @@ def main():
         try:
             binaries = {k: build_tester(k, v[0]) for k, v in TESTERS.items()}
             router = work / 'router'
-            subprocess.run(['go', 'build', '-tags', 'dev_no_license', '-o', str(router), './cmd/metrum-ai-router'], cwd=ROOT, check=True)
+            subprocess.run(['go', 'build', '-o', str(router), './cmd/metrum-ai-router'], cwd=ROOT, check=True)
             ports = {k: port() for k in ('openai', 'anthropic', 'router')}
             if len(set(ports.values())) != 3:
                 raise RuntimeError('could not reserve unique ports')
             for kind in TESTERS:
                 processes.append(subprocess.Popen([str(binaries[kind][1]), '-addr', f'127.0.0.1:{ports[kind]}'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
                 wait_listening(ports[kind], processes[-1])
-            token_id = 'rtr_compat_synthetic'
+            token_id = 'rtr_compat_synthetic'  # noqa: S105  # nosec B105  # Public caller lookup ID; authentication uses the separate token verifier.
             token = token_id + '_secret'
             salt = secrets.token_bytes(32)
             key = hashlib.pbkdf2_hmac('sha3_512', token.encode(), salt, 20000, 64)

@@ -291,6 +291,8 @@ func (s *Service) recoverToolCall(ctx context.Context, rc *requestContext, calle
 			return last, attempts, fallbackUsed
 		}
 		attemptIndex := len(rc.rec.AttemptsDetail) + 1
+		// callOne returns an attempt record by value on failure, and only the success path reads next.
+		// nosemgrep: trailofbits.go.invalid-usage-of-modified-variable.invalid-usage-of-modified-variable
 		next, attempt, err := s.callOne(ctx, nil, rc, callerDialect, req, dec.GroupName, targets[index], attemptIndex)
 		if err != nil {
 			if attempt.ErrorMessage != "" {

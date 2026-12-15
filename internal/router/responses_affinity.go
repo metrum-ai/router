@@ -68,15 +68,6 @@ type ResponsesAffinityConfig struct {
 
 func (c ResponsesAffinityConfig) enabled() bool { return len(c.EnabledGroups) > 0 }
 
-func (c ResponsesAffinityConfig) groupEnabled(name string) bool {
-	for _, group := range c.EnabledGroups {
-		if strings.TrimSpace(group) == name {
-			return true
-		}
-	}
-	return false
-}
-
 var (
 	errResponsesAffinityGroups    = errors.New("server responses_affinity enabled_groups must name existing model groups without duplicates")
 	errResponsesAffinityNative    = errors.New("server responses_affinity enabled group requires at least one native Responses target")
@@ -339,14 +330,13 @@ type affinityClientError struct {
 func (e affinityClientError) Error() string { return e.code }
 
 type responsesAffinityRequest struct {
-	runtime   *responsesAffinities
-	owner     responsesAffinityOwner
-	previous  *responseAffinityRecord
-	target    *Target
-	storage   bool
-	captured  bool
-	failed    bool
-	storeOnce bool
+	runtime  *responsesAffinities
+	owner    responsesAffinityOwner
+	previous *responseAffinityRecord
+	target   *Target
+	storage  bool
+	captured bool
+	failed   bool
 	// captureState is the lifecycle state known when the id is recorded: a
 	// unary response is normally already terminal, while a stream starts
 	// in_progress and is updated at its terminal event.

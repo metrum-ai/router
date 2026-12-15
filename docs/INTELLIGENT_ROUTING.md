@@ -1,7 +1,7 @@
 # Intelligent Routing Foundation
 
 Source-only implementation note for issue #505. This first increment adds the
-licensed, validated configuration contract for `strategy: intelligent`; it is
+validated configuration contract for `strategy: intelligent`; it is
 not an enablement guide for an active decision-model selector.
 
 An intelligent group names a catalogued decision model independently of its
@@ -56,5 +56,4 @@ deterministic baseline. It has no provider invocation or telemetry side effect.
 
 Do not add an intelligent group to production until those later capabilities,
 direct decision-model smokes, router-level shape tests, and rollout/rollback
-documentation are complete. The feature requires the `intelligent_routing`
-license capability in addition to ordinary routing.
+documentation are complete.

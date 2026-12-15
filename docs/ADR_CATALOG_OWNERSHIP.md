@@ -11,8 +11,7 @@
 The router already treats the provider catalog as deployment-owned YAML inventory
 and model-group `targets[]` as the only activation and weight authority. There is
 no `CatalogBundle` type, no catalog signing, and no catalog verification path in
-`internal/` today. Licence signing exists in the customer-lifecycle / router-license
-path and is being removed wholesale by the W1 Phase B packaging change.
+`internal/` today.
 
 Signed catalog bundles and private-targets-only are different products with
 different permanent obligations. This ADR forces the product decision before
@@ -25,8 +24,6 @@ This decision is distinct from:
   manager) — instance config packaging, not a provider catalog.
 - **LRP signed bundles** — optional Ed25519 manifests for learned-routing model
   artifacts under `$LRP_DATA_DIR`, not the OpenAI-compatible provider catalog.
-- **License Ed25519 signing** — runtime entitlement envelopes (being deleted in
-  W1 Phase B).
 
 ## Decision options
 
@@ -64,18 +61,7 @@ verifies and loads offline (air-gapped friendly).
 - Ongoing support for operators when verification fails or catalogs drift from
   live provider SKUs.
 
-**Trade-offs.** Higher product surface and permanent ops cost. Must not reuse the
-deleted licence-signing toolchain without an explicit rebuild (see below).
-
-## W1 interaction (required flag)
-
-W1 Phase B deletes licence issuance and verification (`metrum-ai-router-license`,
-embedded licence keys, customer-lifecycle licence publish). **If Option B is
-chosen after that deletion, catalog signing and verification must be rebuilt as
-an independent trust path** — new key hierarchy, new artifact format, new
-loader. That rebuild cost is a real consequence of W1 and must be visible to the
-decision-maker before W1 Phase B merges. Do not assume leftover licence crypto
-will be available to bootstrap Option B.
+**Trade-offs.** Option B adds a permanent publishing cost and requires its own key hierarchy, artifact format, and verification code.
 
 ## Decision
 

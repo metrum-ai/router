@@ -190,7 +190,7 @@ Core capabilities:
 - Server-side provider key injection, keeping upstream credentials out of client machines and application code.
 - Caller API tokens with traceable public prefixes, hashed token storage, per-caller allow lists, rate limits, quotas, and lifetime token budgets.
 - Configurable deployment-defined model groups. Names such as `small`, `medium`, `high`, `default`, `fast`, `big-coder`, or `vision` are example/reference deployment names, not product-required names.
-- Routing strategies including static, weighted, failover, dynamic_score observed-performance policy, and external policy services. Dynamic score includes caller-isolated, TTL-bounded, process-local conversation affinity. External policy supports baseline, shadow, and enforce promotion states without bypassing eligibility. Legacy `latency`/`cost`/`semantic` selectors remain compatibility stubs; `strategy: intelligent` is baseline-only licensed config, not an active decision-model picker.
+- Routing strategies including static, weighted, failover, dynamic_score observed-performance policy, and external policy services. Dynamic score includes caller-isolated, TTL-bounded, process-local conversation affinity. External policy supports baseline, shadow, and enforce promotion states without bypassing eligibility. Legacy `latency`/`cost`/`semantic` selectors remain compatibility stubs; `strategy: intelligent` is baseline-only config, not an active decision-model picker.
 - Same-dialect OpenAI Chat and Anthropic Messages native SSE with incremental tool/usage events, cancellation propagation, and no replay or fallback after response commitment. Same-dialect OpenAI Responses streaming and explicitly enabled Responses-to-Chat streaming are also incremental; the latter translates Chat SSE into Responses lifecycle events. Set `server.streaming.translator: synthesized` to retain unary upstream synthesis.
 - In-process LRU plus TTL cache for eligible unary responses.
 - Structured request logs, Prometheus-compatible metrics, and durable relational usage reporting with request-time pricing/cost fields.
@@ -383,10 +383,10 @@ models:
       - { provider: kimi, model_ref: kimi-k2.7-code, weight: 10 }
 
 users:
-  - { id: example-standard, name: Example Standard Caller, type: service_account, status: active }
-  - { id: example-coding, name: Example Coding Caller, type: service_account, status: active }
-  - { id: metrics-admin, name: Metrics Admin, type: service_account, status: active }
-  - { id: content-admin, name: Content Admin, type: service_account, status: active }
+  - { id: example-standard, name: Example Standard Caller, type: service_account, status: active }  # Router user type enum.  # nosemgrep: generic.secrets.security.detected-google-gcm-service-account.detected-google-gcm-service-account
+  - { id: example-coding, name: Example Coding Caller, type: service_account, status: active }  # Router user type enum.  # nosemgrep: generic.secrets.security.detected-google-gcm-service-account.detected-google-gcm-service-account
+  - { id: metrics-admin, name: Metrics Admin, type: service_account, status: active }  # Router user type enum.  # nosemgrep: generic.secrets.security.detected-google-gcm-service-account.detected-google-gcm-service-account
+  - { id: content-admin, name: Content Admin, type: service_account, status: active }  # Router user type enum.  # nosemgrep: generic.secrets.security.detected-google-gcm-service-account.detected-google-gcm-service-account
 
 projects:
   - { id: example-project, name: Example Project, status: active }

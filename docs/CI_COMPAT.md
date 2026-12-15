@@ -5,7 +5,7 @@
 
 `make compat-mock` builds the two pinned official-SDK testers and their mock
 servers from source, caching the resulting binaries under `~/.cache/router-compat`
-(or `COMPAT_CACHE`). It builds the working-tree router with `dev_no_license`,
+(or `COMPAT_CACHE`). It builds the working-tree router,
 starts all three processes on loopback, runs the explicit 31 OpenAI and 28
 Anthropic router-relevant suites from issue #536,
 and tears down the processes. No upstream credentials or paid calls are used.

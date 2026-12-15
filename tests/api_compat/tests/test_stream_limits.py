@@ -247,7 +247,7 @@ def race_build(tmp_path_factory):
     log = (out_dir / "build.log").open("w", encoding="utf-8")
     env = os.environ | {"GOPROXY": "off", "GOSUMDB": "off", "GOTOOLCHAIN": "local", "CGO_ENABLED": "1"}
     proc = subprocess.Popen(
-        ["go", "build", "-race", "-tags", "dev_no_license", "-o", str(out_dir / "router"), "./cmd/metrum-ai-router"],
+        ["go", "build", "-race", "-o", str(out_dir / "router"), "./cmd/metrum-ai-router"],
         cwd=Path(__file__).parents[3],
         env=env,
         stdout=log,

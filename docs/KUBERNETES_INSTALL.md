@@ -37,6 +37,6 @@ Run one small Chat, Responses, or Anthropic Messages smoke for each client API s
 
 ## Upgrade And Rollback
 
-Use normal Kubernetes rollout controls with an immutable image tag and a reviewed config or Secret change. Back up config, license state, and usage database state before rollout. Roll back with `kubectl rollout undo` only when the previous image and configuration are still available and compatible with the current database state.
+Use normal Kubernetes rollout controls with an immutable image tag and a reviewed config or Secret change. Back up config and usage database state before rollout. Roll back with `kubectl rollout undo` only when the previous image and configuration are still available and compatible with the current database state.
 
 For packaged manifests or Helm support, track the Kubernetes packaging implementation issue for the release you are deploying.

@@ -29,8 +29,6 @@ server:
     driver: sqlite
     path: /var/lib/smart-llmrouter/usage.sqlite
     migration_policy: deployment-job
-  # eval-72h (and similar) licenses set max_retention_days: 7; diagnostics
-  # default to 30 and fail readyz with license-retention-limit-exceeded.
   diagnostics:
     enabled: true
     retention_days: 7

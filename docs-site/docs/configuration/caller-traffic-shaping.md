@@ -5,7 +5,7 @@ doc_type: reference
 
 # Caller Traffic Shaping
 
-Caller traffic shaping smooths short bursts before upstream calls. It complements hard controls such as `rpm`, `tpm`, `concurrent`, quotas, budgets, and license checks; it does not replace them.
+Caller traffic shaping smooths short bursts before upstream calls. It complements hard controls such as `rpm`, `tpm`, `concurrent`, quotas and budgets; it does not replace them.
 
 This example is a partial subset of `config.example.yaml`; the shipped sample config is the source of truth.
 

@@ -479,8 +479,7 @@ func TestImportCanonicalYAMLRejectsDeprecatedLicenseKey(t *testing.T) {
 	db := r.db
 
 	yamlDoc := `server:
-  license:
-    key: some-license-key
+  license: {}
   identifiers:
     mode: passthrough
 providers:
@@ -503,7 +502,7 @@ callers:
 `
 	_, err = ImportCanonicalYAML(db, "staging", "license-test", []byte(yamlDoc), "test-actor")
 	if err == nil {
-		t.Fatal("ImportCanonicalYAML must reject deprecated server.license key")
+		t.Fatal("ImportCanonicalYAML must reject the removed server block")
 	}
 	if !strings.Contains(err.Error(), "server.license is rejected") {
 		t.Fatalf("unexpected error: %v", err)
