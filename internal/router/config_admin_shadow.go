@@ -656,7 +656,7 @@ func (s *Service) maybeShadowRequest(groupName, callerDialect string, body []byt
 	if !run.notAfter.IsZero() && time.Now().UTC().After(run.notAfter) {
 		return
 	}
-	if run.rate < 1.0 && rand.Float64() >= run.rate {
+	if run.rate < 1.0 && rand.Float64() >= run.rate { // #nosec G404 -- This draw samples shadow traffic at the configured rate.
 		return
 	}
 	select {

@@ -316,7 +316,7 @@ def main() -> int:
 
         oj_lat = [r["openjevLatencyMs"] for r in routed if r.get("openjevLatencyMs") is not None]
         e2e = [r["e2e_ms"] for r in routed]
-        commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+        commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()  # noqa: S607  # nosec B603, B607  # The repository tool invokes git from the toolchain PATH with fixed arguments.
         evidence = {
             "demo": "openjev-task-class-routing-live",
             "generated_at": datetime.now(timezone.utc).isoformat(),

@@ -547,8 +547,8 @@ def main():
         raise SystemExit("pass --config (or RELEASE_GATE_CONFIG) with a full-capability router config")
     ensure_lanes_servable(args.config)
     compat_source = args.compat_config or args.config
-    sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
-    dirty = subprocess.check_output(["git", "status", "--porcelain"], cwd=ROOT, text=True).strip()
+    sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()  # noqa: S607  # nosec B603, B607  # The repository tool invokes git from the toolchain PATH with fixed arguments.
+    dirty = subprocess.check_output(["git", "status", "--porcelain"], cwd=ROOT, text=True).strip()  # noqa: S607  # nosec B603, B607  # The repository tool invokes git from the toolchain PATH with fixed arguments.
     if dirty and not args.allow_dirty:
         raise SystemExit("worktree is dirty; the gate must run on an exact release-candidate commit")
     for key in ("ROUTER_CALLER_TOKEN", "OPENAI_API_KEY"):

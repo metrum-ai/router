@@ -311,10 +311,6 @@ func validateBackupTables(database controlPlaneBackupDatabase, allowlist []strin
 	return nil
 }
 
-func restoreControlPlaneBackup(ctx context.Context, configDB, usageDB *gorm.DB, bundle controlPlaneBackupBundle) error {
-	return restoreControlPlaneBackupWithAudit(ctx, configDB, usageDB, bundle, nil)
-}
-
 func restoreControlPlaneBackupWithAudit(ctx context.Context, configDB, usageDB *gorm.DB, bundle controlPlaneBackupBundle, audit *AdminAuditRecord) error {
 	if configDB == nil || usageDB == nil {
 		return errors.New("both control-plane stores are required")

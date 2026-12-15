@@ -17,4 +17,4 @@ A core FAIL remains outstanding until an explicit maintainer decision accepts it
 
 Core cases are mandatory GA gates. The catalog selects upgrade, CLI, configuration and packaging checks, paired real-handler security scenarios, the admin permission matrix and concurrent audit export, endpoint-family smoke tests and the performance gate. Every other case is extended. Shared documentation checks list their source issues separated by a vertical bar. Review each issue's acceptance evidence alongside the four shared documentation checks.
 
-For GA, create an annotated tag whose message carries the v5.0.0 section of CHANGELOG.md. Verify the published release body against that section. Preserve the release-note failure on rc.3 in its original results.
+For every release candidate and GA, create an annotated tag with the complete matching CHANGELOG.md section as its message, including the version heading and upgrade notes. For example, v5.2.0-rc.1 and v5.2.0 both use the v5.2.0 section. Verify the published release body against that section. Preserve historical release-note failures in their original results.

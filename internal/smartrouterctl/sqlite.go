@@ -182,12 +182,14 @@ func copySQLiteFamily(src, dst string) error {
 	if filepath.Clean(src) == filepath.Clean(dst) {
 		return fmt.Errorf("source and destination must differ")
 	}
-	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(dst), 0o700); err != nil {
 		return err
 	}
 	// Remove destination sidecars so a restore cannot leave a stale WAL attached.
 	for _, suffix := range []string{"", "-wal", "-shm"} {
-		_ = os.Remove(dst + suffix)
+		if err := os.Remove(dst + suffix); err != nil && !os.IsNotExist(err) {
+			return err
+		}
 	}
 	copied := 0
 	for _, suffix := range []string{"", "-wal", "-shm"} {
@@ -221,16 +223,12 @@ func countSQLiteFamily(base string) int {
 }
 
 func copyFile(src, dst string) error {
-	in, err := os.Open(src)
+	in, err := os.Open(src) // #nosec G304 -- The offline backup or restore command supplies the source database and its fixed WAL/SHM suffixes.
 	if err != nil {
 		return err
 	}
 	defer in.Close()
-	info, err := in.Stat()
-	if err != nil {
-		return err
-	}
-	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, info.Mode().Perm())
+	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) // #nosec G304 -- The offline operator selects the destination; exclusive creation prevents overwriting an existing file.
 	if err != nil {
 		return err
 	}
@@ -260,7 +258,7 @@ func integrityCheck(path string) (bool, error) {
 
 // OpenEmptySQLite creates an empty sqlite file for tests.
 func OpenEmptySQLite(path string) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
 	gdb, err := gorm.Open(sqlite.Open(path), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})

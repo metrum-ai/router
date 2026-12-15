@@ -238,6 +238,8 @@ func generateKey(keyType string) (crypto.Signer, []byte, error) {
 	var err error
 	switch keyType {
 	case KeyTypeRSA2048:
+		// The explicit rsa_2048 compatibility setting requests this size. New configurations default to ECDSA P-256.
+		// nosemgrep: go.lang.security.audit.crypto.use_of_weak_rsa_key.use-of-weak-rsa-key
 		key, err = rsa.GenerateKey(rand.Reader, 2048)
 	default:
 		key, err = ecdsa.GenerateKey(elliptic.P256(), rand.Reader)

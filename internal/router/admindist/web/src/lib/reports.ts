@@ -69,6 +69,7 @@ export type ReportChart = {
 };
 
 export type ReportResponse = {
+  tlsGroups?: Record<string, string>;
   period?: ReportPeriod;
   report?: string;
   summary?: ReportSummary;

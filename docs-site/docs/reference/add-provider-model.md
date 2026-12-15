@@ -344,18 +344,9 @@ models:
             enabled: true
             tools: true
             tool_choice: true
-            stateful_sessions:
-              enabled: false
-              backend: memory
-              session_header: X-Router-Session
-              ttl_seconds: 3600
-              max_entries: 10000
-              # For shared multi-replica continuation, set backend: redis and
-              # configure address, namespace, env credential refs, TLS, and
-              # bounded timeouts after Redis smokes pass.
 ```
 
-Run router-level `POST /v1/chat/completions` smokes for unary and streaming text, function-tool calls, and a negative not-enabled shape such as image input when that mode is not enabled. With `server.streaming.translator: incremental` (the default), Chat→Responses streaming translates upstream Responses SSE into Chat SSE; `synthesized` uses a unary upstream call. Verify bridged requests always send `store:false` and omit `previous_response_id`, even with legacy session settings. Chat callers supply full history. Keep legacy session bookkeeping disabled in new deployments. Verify usage and diagnostic rows show inbound Chat, target Responses, `/v1/responses` endpoint path, safe translation-shape buckets, and no raw prompt/tool-schema/session-header persistence. Do not enable bridge streaming, images, structured outputs, reasoning, or parallel tool calls until those exact bridge shapes pass.
+Run router-level `POST /v1/chat/completions` smokes for unary and streaming text, function-tool calls, and a negative not-enabled shape such as image input when that mode is not enabled. With `server.streaming.translator: incremental` (the default), Chat→Responses streaming translates upstream Responses SSE into Chat SSE; `synthesized` uses a unary upstream call. Verify bridged requests always send `store:false` and omit `previous_response_id`, even with legacy session settings. Chat callers supply full history. Remove deprecated `stateful_sessions` blocks. Verify usage and diagnostic rows show inbound Chat, target Responses, `/v1/responses` endpoint path, safe translation-shape buckets, and no raw prompt/tool-schema/session-header persistence. Do not enable bridge streaming, images, structured outputs, reasoning, or parallel tool calls until those exact bridge shapes pass.
 
 ## 6. Add Production Weight Conservatively
 
