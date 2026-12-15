@@ -6,6 +6,7 @@
 The release review is generated locally from the exact code commit being reviewed. Use the Codex provider with the selected model and no Anthropic key:
 
 ```sh
+export GITHUB_REPOSITORY=metrum-ai/router
 BASE_TAG=v4.8.0
 BASE_COMMIT="$(git rev-parse --verify "${BASE_TAG}^{commit}")"
 REVIEW_HEAD="$(git rev-parse --verify HEAD)"
