@@ -549,7 +549,7 @@ class ProvenanceWorkflowTest(unittest.TestCase):
                 self.assertEqual(contract["env"]["JSIGN_JAR"], "${{ runner.temp }}/signing/jsign.jar")
                 self.assertEqual(contract["env"]["SYFT_COMMAND"], "${{ steps.syft.outputs.cmd }}")
                 syft = next(step for step in steps if step.get("name") == "Install pinned Syft")
-                self.assertEqual(syft["uses"], "anchore/sbom-action/download-syft@d8a2c0130026bf585de5c176ab8f7ce62d75bf04")
+                self.assertEqual(syft["uses"], "anchore/sbom-action/download-syft@dfcb83b97731532d72be422cbc51ee64adb6fd56")
 
                 tool_paths = [
                     cosign["with"]["install-dir"], envsubst["run"],

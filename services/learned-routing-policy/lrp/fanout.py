@@ -46,7 +46,7 @@ class FanoutTarget(BaseModel):
     router_group: str = ""
     # Export the actual temporary group's targets, not just an operator assertion.
     router_targets: list[dict[str, str]] = Field(default_factory=list)
-    output_token_field: str = "max_tokens"
+    output_token_field: str = "max_tokens"  # noqa: S105  # The API field name selects the output token limit.
 
     def offline(self) -> dict[str, str]:
         return {
@@ -278,7 +278,7 @@ async def run_fanout(
         client = httpx.AsyncClient(trust_env=False)
     assert client is not None
     stats = {"written": 0, "skipped": 0}
-    rng = random.Random(seed)
+    rng = random.Random(seed)  # noqa: S311  # nosec B311 -- This generator supplies retry jitter only.
     try:
         with journal(out) as handle:
             done = existing_rows(out, "response", response_key)

@@ -29,6 +29,7 @@ func TestAdminEmergencyKeyProofAndLifetime(t *testing.T) {
 	if proof.credentialID != cfg.id || proof.subject != cfg.subject || proof.issuer != cfg.issuer || len(proof.bindingDigest) != 64 {
 		t.Fatal("incorrect verified metadata")
 	}
+	//lint:ignore SA9005 The test verifies that JSON serialization cannot expose proof material.
 	encoded, err := json.Marshal(proof)
 	if err != nil {
 		t.Fatal(err)

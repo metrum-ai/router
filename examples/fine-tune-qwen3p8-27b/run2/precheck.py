@@ -18,7 +18,7 @@ import urllib.request
 
 
 def cases():
-    rng = random.Random(355999)
+    rng = random.Random(355999)  # noqa: S311  # nosec B311 -- Seeded sampling makes benchmark cases reproducible.
     result = []
     for i in range(12):
         a,b = rng.randrange(201,1000),rng.randrange(201,1000)

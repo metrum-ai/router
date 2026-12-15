@@ -9,12 +9,14 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/subtle"
+	"crypto/tls"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"log"
+	"log/slog"
 	"math"
 	"math/big"
 	"mime"
@@ -58,6 +60,7 @@ var defaultImageURLLookup egressLookupIPFunc = func(ctx context.Context, host st
 }
 
 type Service struct {
+	handshakes         *tlsHandshakes
 	identifiers        IdentifierTransform
 	cfg                *Config
 	mux                *http.ServeMux
@@ -112,7 +115,6 @@ type Service struct {
 	adminAuthorizeFn       func(context.Context, Principal, string, string, string) error
 	adminIdempotency       atomic.Value
 	trafficShape           *trafficShapeManager
-	bridgeSessions         *bridgeSessionBackends
 	observations           *dynamicObservationStore
 	toolReliability        *toolReliabilityStore
 	toolFirewall           *toolFirewallRuntime
@@ -253,7 +255,6 @@ type requestContext struct {
 	method                 string
 	pathTemplate           string
 	rec                    logRecord
-	bridgeSessionHeaders   map[string]string
 	via                    []string
 	securityRecorded       bool
 	securityReason         string
@@ -393,12 +394,8 @@ func newServiceWithUsageStore(cfg *Config, openUsageStore func(UsageDBConfig) (*
 		_ = logger.Close()
 		return nil, err
 	}
-	bridgeSessions, err := newBridgeSessionBackends(context.Background(), cfg)
-	if err != nil {
-		_ = quota.Close()
-		_ = logger.Close()
-		_ = usage.Close()
-		return nil, err
+	if cfg.HasLegacyBridgeSessions() {
+		slog.Warn("stateful_sessions is deprecated and ignored")
 	}
 	provenance, err := newReasoningProvenanceBinding(cfg.Server.ReasoningProvenance, os.Getenv)
 	if err != nil {
@@ -414,14 +411,24 @@ func newServiceWithUsageStore(cfg *Config, openUsageStore func(UsageDBConfig) (*
 		_ = usage.Close()
 		return nil, err
 	}
+	handshakes := &tlsHandshakes{}
 	httpClient := newUpstreamHTTPClient(cfg.Server.Upstream)
-	tokenExchange, err := newTokenExchangeRuntime(cfg.Security.TokenExchange, nil, os.LookupEnv, httpClient)
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	if transport.TLSClientConfig == nil {
+		transport.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12}
+	}
+	if cfg.Server.Upstream.TLS.PostQuantum == "required" {
+		tlsacme.RequirePostQuantum(transport.TLSClientConfig)
+	}
+	observeUpstreamTLS(transport.TLSClientConfig, handshakes)
+	httpClient.Transport = &providerTLSTransport{Transport: transport, required: cfg.Server.Upstream.TLS.PostQuantum == "required"}
+	identityClient := newUpstreamHTTPClient(cfg.Server.Upstream)
+	tokenExchange, err := newTokenExchangeRuntime(cfg.Security.TokenExchange, nil, os.LookupEnv, identityClient)
 	if err != nil {
 		httpClient.CloseIdleConnections()
 		_ = quota.Close()
 		_ = logger.Close()
 		_ = usage.Close()
-		bridgeSessions.Close()
 		return nil, err
 	}
 	if tokenExchange != nil {
@@ -432,6 +439,7 @@ func newServiceWithUsageStore(cfg *Config, openUsageStore func(UsageDBConfig) (*
 		cfg:                cfg,
 		mux:                http.NewServeMux(),
 		httpClient:         httpClient,
+		handshakes:         handshakes,
 		externalPolicies:   map[string]*externalPolicyStrategy{},
 		imageURLLookup:     defaultImageURLLookup,
 		imageURLDNSTimeout: defaultImageURLDNSTimeout,
@@ -446,7 +454,6 @@ func newServiceWithUsageStore(cfg *Config, openUsageStore func(UsageDBConfig) (*
 		usage:              usage,
 		metrics:            newMetricsStore(),
 		trafficShape:       newTrafficShapeManager(),
-		bridgeSessions:     bridgeSessions,
 		observations:       newDynamicObservationStore(),
 		toolReliability:    newToolReliabilityStore(reliabilitySeed.Targets...),
 		toolFirewall:       newToolFirewallRuntime(cfg.Server.ToolFirewall),
@@ -469,7 +476,6 @@ func newServiceWithUsageStore(cfg *Config, openUsageStore func(UsageDBConfig) (*
 			_ = quota.Close()
 			_ = logger.Close()
 			_ = usage.Close()
-			bridgeSessions.Close()
 			return nil, hierarchyErr
 		}
 		s.hierarchyPolicy.Store(hierarchyPolicy)
@@ -485,21 +491,18 @@ func newServiceWithUsageStore(cfg *Config, openUsageStore func(UsageDBConfig) (*
 		_ = quota.Close()
 		_ = logger.Close()
 		_ = usage.Close()
-		bridgeSessions.Close()
 		return nil, fmt.Errorf("admin policy freshness: %w", err)
 	}
 	if err := s.initConfigControlPlane(); err != nil {
 		_ = quota.Close()
 		_ = logger.Close()
 		_ = usage.Close()
-		bridgeSessions.Close()
 		return nil, err
 	}
 	if _, err := rand.Read(s.reportCursor[:]); err != nil {
 		_ = quota.Close()
 		_ = logger.Close()
 		_ = usage.Close()
-		bridgeSessions.Close()
 		return nil, fmt.Errorf("generate admin report cursor key: %w", err)
 	}
 	if _, err := rand.Read(s.mcpAuditKey[:]); err != nil {
@@ -512,7 +515,6 @@ func newServiceWithUsageStore(cfg *Config, openUsageStore func(UsageDBConfig) (*
 		_ = quota.Close()
 		_ = logger.Close()
 		_ = usage.Close()
-		bridgeSessions.Close()
 		return nil, err
 	}
 	// The factory needs the bootstrap authorizer, so it is installed here; the
@@ -530,12 +532,11 @@ func newServiceWithUsageStore(cfg *Config, openUsageStore func(UsageDBConfig) (*
 		return nil, err
 	}
 	if cfg.Server.AdminAuth.OIDC.Enabled {
-		s.adminOIDC, err = newAdminOIDCRuntime(context.Background(), cfg.Server.AdminAuth.OIDC, s.httpClient)
+		s.adminOIDC, err = newAdminOIDCRuntime(context.Background(), cfg.Server.AdminAuth.OIDC, identityClient)
 		if err != nil {
 			_ = quota.Close()
 			_ = logger.Close()
 			_ = usage.Close()
-			bridgeSessions.Close()
 			return nil, err
 		}
 	}
@@ -661,6 +662,9 @@ func (s *Service) TLSManager() *tlsacme.Manager {
 }
 
 func (s *Service) Close() {
+	if s.httpClient != nil {
+		s.httpClient.CloseIdleConnections()
+	}
 	s.closeAdminCredentialAuditCounters()
 	if s.adminClientMonitorStop != nil {
 		close(s.adminClientMonitorStop)
@@ -678,6 +682,10 @@ func (s *Service) Close() {
 	}
 	if s.adminAuditJanitorStop != nil {
 		close(s.adminAuditJanitorStop)
+		for _, done := range s.adminAuditJanitorDone {
+			<-done
+		}
+		s.adminAuditJanitorDone = nil
 		s.adminAuditJanitorStop = nil
 	}
 	if s.configNotifyStop != nil {
@@ -710,7 +718,6 @@ func (s *Service) Close() {
 	if err := s.usage.Close(); err != nil {
 		log.Printf("usage writer shutdown did not complete cleanly (see usage_write_dropped_total)")
 	}
-	s.bridgeSessions.Close()
 	for _, policy := range s.externalPolicies {
 		policy.Close()
 	}
@@ -1137,31 +1144,6 @@ func healthPayload(ok bool, errorText string) map[string]any {
 		payload["error"] = errorText
 	}
 	return payload
-}
-
-type discardAdminAuthWriter struct {
-	header http.Header
-	status int
-	body   []byte
-}
-
-func (w *discardAdminAuthWriter) Header() http.Header {
-	if w.header == nil {
-		w.header = make(http.Header)
-	}
-	return w.header
-}
-
-func (w *discardAdminAuthWriter) Write(b []byte) (int, error) {
-	w.body = append(w.body, b...)
-	if w.status == 0 {
-		w.status = http.StatusOK
-	}
-	return len(b), nil
-}
-
-func (w *discardAdminAuthWriter) WriteHeader(statusCode int) {
-	w.status = statusCode
 }
 
 func (s *Service) handleUnsupportedOpenAIEndpoint(w http.ResponseWriter, r *http.Request) {
@@ -1609,25 +1591,42 @@ func (s *Service) writeMetricsPayload(w http.ResponseWriter, r *http.Request, rc
 	}
 	w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
 	w.WriteHeader(http.StatusOK)
+	s.handshakes.writeMetrics(w)
+	// This handler serves Prometheus exposition with a text/plain content type.
+	// nosemgrep: go.lang.security.audit.xss.no-io-writestring-to-responsewriter.no-io-writestring-to-responsewriter
 	_, _ = io.WriteString(w, s.metrics.Prometheus(s.trafficShape, migration))
 	if enabled, detectorDrops := s.detectorDropMetrics(); enabled {
+		// This handler serves Prometheus exposition with a text/plain content type.
+		// nosemgrep: go.lang.security.audit.xss.no-fprintf-to-responsewriter.no-fprintf-to-responsewriter
 		_, _ = fmt.Fprintf(w, "# HELP metrum_ai_router_detector_dropped_total Detector events dropped because the bounded queue was full.\n# TYPE metrum_ai_router_detector_dropped_total counter\nmetrum_ai_router_detector_dropped_total %d\n", detectorDrops)
+		// This handler serves Prometheus exposition with a text/plain content type.
+		// nosemgrep: go.lang.security.audit.xss.no-fprintf-to-responsewriter.no-fprintf-to-responsewriter
 		_, _ = fmt.Fprintf(w, "# HELP metrum_ai_router_detector_invalid_dropped_total Detector events rejected before queueing because they failed contract validation.\n# TYPE metrum_ai_router_detector_invalid_dropped_total counter\nmetrum_ai_router_detector_invalid_dropped_total %d\n", s.detectorInvalidDropped.Load())
 	}
+	// This handler serves Prometheus exposition with a text/plain content type.
+	// nosemgrep: go.lang.security.audit.xss.no-fprintf-to-responsewriter.no-fprintf-to-responsewriter
 	_, _ = fmt.Fprintf(w, "# HELP metrum_ai_router_honeytoken_events_deduplicated_total Honeytoken and canary security events suppressed by the per-token one-minute event bound.\n# TYPE metrum_ai_router_honeytoken_events_deduplicated_total counter\nmetrum_ai_router_honeytoken_events_deduplicated_total %d\n", s.honeytokenEventDrops.Load())
 	if s.tlsManager != nil {
 		// Empty unless a listener terminates TLS itself, so a v4.7 configuration keeps
 		// byte-identical /metrics output.
+		// This handler serves Prometheus exposition with a text/plain content type.
+		// nosemgrep: go.lang.security.audit.xss.no-io-writestring-to-responsewriter.no-io-writestring-to-responsewriter
 		_, _ = io.WriteString(w, s.tlsManager.Prometheus())
 	}
 	if s.securityEventStream != nil {
+		// This handler serves Prometheus exposition with a text/plain content type.
+		// nosemgrep: go.lang.security.audit.xss.no-io-writestring-to-responsewriter.no-io-writestring-to-responsewriter
 		_, _ = io.WriteString(w, s.securityEventStream.prometheus())
 	}
 	if s.usage != nil {
+		// This handler serves Prometheus exposition with a text/plain content type.
+		// nosemgrep: go.lang.security.audit.xss.no-io-writestring-to-responsewriter.no-io-writestring-to-responsewriter
 		_, _ = io.WriteString(w, s.usage.writer.prometheus())
 	}
 	// Admin-plane series are rendered only for an admin-plane scrape.
 	if adminPlaneAuthorized(r) {
+		// This handler serves Prometheus exposition with a text/plain content type.
+		// nosemgrep: go.lang.security.audit.xss.no-io-writestring-to-responsewriter.no-io-writestring-to-responsewriter
 		_, _ = io.WriteString(w, s.adminMetrics().Prometheus(s.adminFreshnessSource))
 	}
 	_ = rc
@@ -1977,6 +1976,8 @@ func (s *Service) handleLLM(w http.ResponseWriter, r *http.Request, dialect stri
 	}
 	responsesBodyOnChatEndpoint := false
 	if endpointDialect == "openai-chat" {
+		// The normalizer returns the detected shape by value alongside its rejection code.
+		// nosemgrep: trailofbits.go.invalid-usage-of-modified-variable.invalid-usage-of-modified-variable
 		normalizedBody, shape, errCode, err := normalizeResponsesBodyOnChatEndpoint(body)
 		if err != nil {
 			if errCode == "" {
@@ -2480,18 +2481,11 @@ func (s *Service) handleLLM(w http.ResponseWriter, r *http.Request, dialect stri
 	if dec.DecisionTrace != "" {
 		rc.trace("routing_decision", dec.DecisionTrace, dec.Target, 0, 0, "", false, 0)
 	}
-	sessionTargets := append([]Target{dec.Target}, dec.Fallbacks...)
-	rc.bridgeSessionHeaders = collectBridgeSessionHeaders(r.Header, sessionTargets)
-	if rc.bridgeSessionHeaders != nil {
-		req.NoCache = true
-		rc.trace("bridge_session_requested", "chat-to-responses stateful session header present", dec.Target, 0, 0, "", false, 0)
-	}
-
 	// Responses-to-Anthropic developer histories are newly eligible, but raw
 	// history item types and tool results are not fully represented in cache
 	// keys. Bypass cache if Anthropic can serve, including as a fallback.
 	if developerHistory {
-		for _, target := range sessionTargets {
+		for _, target := range append([]Target{dec.Target}, dec.Fallbacks...) {
 			if targetDialect(s.cfg.Provider[target.Provider], target) == "anthropic" {
 				req.NoCache = true
 				break
@@ -3573,6 +3567,8 @@ func requestIsHTTPS(r *http.Request, trustedProxyCIDRs []string) bool {
 }
 
 func adminBasicDummyHash() []byte {
+	// Unknown-user timing comparison only. Authentication also requires a matching configured user.
+	// nosemgrep: generic.secrets.security.detected-bcrypt-hash.detected-bcrypt-hash
 	return []byte("$2a$10$PEWHfUFcvCRVUkh/hggt6eUYdDlrFr0cfzXvIXtLDKpS5uTtYq65i")
 }
 
@@ -3685,13 +3681,10 @@ func (s *Service) pick(rc *requestContext, groupName string, group ModelGroup, r
 			if len(filtered) > 0 {
 				targets = s.preferTieredKVTargets(groupName, targets, req)
 				trace := spendCeilingDecisionTrace(ceiling, len(filtered))
-				if label != nil {
-					label = safePolicyClassLabel(*label)
-				}
 				return decision{
 					Target:            targets[0],
 					Fallbacks:         targets[1:],
-					ClassLabel:        label,
+					ClassLabel:        safePolicyClassLabel(lbl),
 					Strategy:          strategy,
 					GroupName:         groupName,
 					DecisionTrace:     trace,
@@ -3831,34 +3824,6 @@ func shapeInputForRequest(req *IRRequest, callerDialect string) shapeReservation
 	}
 }
 
-func (s *Service) targetsForTrafficShape(rc *requestContext, groupName string, targets []Target, req *IRRequest, callerDialect string) ([]Target, error) {
-	if s == nil || s.shaping == nil || len(targets) == 0 {
-		return targets, nil
-	}
-	in := shapeInputForRequest(req, callerDialect)
-	out := make([]Target, 0, len(targets))
-	var maxRetryAfter time.Duration
-	for _, target := range targets {
-		result := s.shaping.Check(s.shapeScopes(groupName, target), in)
-		if result.OK {
-			out = append(out, target)
-			continue
-		}
-		if result.RetryAfter > maxRetryAfter {
-			maxRetryAfter = result.RetryAfter
-		}
-		s.recordShapeEvents(rc, result.Events)
-		s.recordShapeFilterReason(rc, target, result.Reason)
-		if rc != nil {
-			rc.trace("upstream_shape_filtered", result.Reason, target, 0, http.StatusServiceUnavailable, result.Reason, true, durationMillis(result.RetryAfter))
-		}
-	}
-	if len(out) == 0 {
-		return nil, upstreamCapacityThrottledError{RetryAfter: maxRetryAfter, TargetCount: len(targets)}
-	}
-	return out, nil
-}
-
 func (s *Service) admitTrafficShape(rc *requestContext, groupName string, target Target, in shapeReservationInput) shapeAdmissionResult {
 	if s == nil || s.shaping == nil {
 		return shapeAdmissionResult{OK: true}
@@ -3949,25 +3914,6 @@ func (s *Service) recordShapeEvents(rc *requestContext, events []upstreamShapeEv
 		}
 		rc.rec.UpstreamShapeEvents = append(rc.rec.UpstreamShapeEvents, event)
 	}
-}
-
-func (s *Service) recordShapeFilterReason(rc *requestContext, target Target, reason string) {
-	if !s.decisionTelemetryEnabled() || rc == nil || reason == "" {
-		return
-	}
-	maxReasons := s.cfg.Server.DecisionTelemetry.MaxFilterReasons
-	if maxReasons <= 0 {
-		maxReasons = 256
-	}
-	if len(rc.rec.DecisionFilterReasons) >= maxReasons {
-		return
-	}
-	rc.rec.DecisionFilterReasons = append(rc.rec.DecisionFilterReasons, decisionFilterReasonLogRecord{
-		Seq:            len(rc.rec.DecisionFilterReasons) + 1,
-		CandidateIndex: candidateIndexForTarget(rc.rec.DecisionCandidates, target),
-		Stage:          "traffic_shape",
-		Reason:         reason,
-	})
 }
 
 func (s *Service) callUpstreams(ctx context.Context, w http.ResponseWriter, rc *requestContext, callerDialect string, req *IRRequest, dec decision) (*IRResponse, int, bool, error) {
@@ -4158,7 +4104,6 @@ func (s *Service) callOne(ctx context.Context, w http.ResponseWriter, rc *reques
 			rc.rec.StreamMode = "native_same_dialect"
 		}
 	}
-	chatResponsesSession := bridgeSessionLookup{}
 	var upReqBody []byte
 	var err error
 	if rc.rec.Endpoint == "responses.compact" {
@@ -4174,10 +4119,9 @@ func (s *Service) callOne(ctx context.Context, w http.ResponseWriter, rc *reques
 	} else if passthrough {
 		upReqBody, err = encodeToolPassthrough(outDialect, target.Model, req, target)
 	} else if chatResponsesBridge {
-		chatResponsesSession = s.chatToResponsesBridgeSession(ctx, rc, groupName, target, attemptIndex)
 		bridgeReq := *req
 		bridgeReq.Stream = bridgeStream
-		upReqBody, err = encodeChatToResponsesBridge(target.Model, &bridgeReq, target, chatResponsesSession.PreviousResponseID)
+		upReqBody, err = encodeChatToResponsesBridge(target.Model, &bridgeReq, target)
 	} else if callerDialect == "anthropic" && anthropicToolsBridgeEnabled(target, outDialect) {
 		upReqBody, err = encodeAnthropicToolsBridge(target.Model, req, target, outDialect, provider)
 	} else {
@@ -4628,9 +4572,6 @@ func (s *Service) callOne(ctx context.Context, w http.ResponseWriter, rc *reques
 			attempt.ClientCanceled = upErr.Canceled
 			return nil, attempt, upErr
 		}
-		if chatResponsesBridge {
-			s.setChatToResponsesBridgeSession(ctx, rc, chatResponsesSession, target, streamResult.Response.ID, attemptIndex)
-		}
 		return streamResult.Response, attempt, nil
 	}
 	raw, oversized, err := s.readUpstreamSuccessBody(httpResp.Body)
@@ -4695,7 +4636,6 @@ func (s *Service) callOne(ctx context.Context, w http.ResponseWriter, rc *reques
 			attempt.Retryable = true
 			return nil, attempt, upstreamError{Class: "decode_error", Message: err.Error(), Retryable: true, Err: err}
 		}
-		s.setChatToResponsesBridgeSession(ctx, rc, chatResponsesSession, target, resp.ID, attemptIndex)
 		attempt.ReasoningTokens = resp.Usage.ReasoningTokens
 		return resp, attempt, nil
 	}
@@ -5282,10 +5222,6 @@ func (s *Service) projectBudgetConfig(project string) (ProjectBudgetConfig, bool
 	return ProjectBudgetConfig{}, false
 }
 
-func isChatToResponsesDialectPair(callerDialect, outDialect string) bool {
-	return normalizeDialect(callerDialect) == "openai-chat" && normalizeDialect(outDialect) == "openai-responses"
-}
-
 func routingRequirements(req *IRRequest, callerDialect string) []string {
 	requirements := requestInputModalities(req)
 	if rawValuePresent(req.Raw, "previous_response_id") {
@@ -5637,8 +5573,12 @@ func (s *Service) writeIRStream(w http.ResponseWriter, dialect string, resp *IRR
 	writeSSE := func(event string, data any) {
 		raw, _ := json.Marshal(data)
 		if event != "" {
+			// This handler writes protocol frames with the text/event-stream content type.
+			// nosemgrep: go.lang.security.audit.xss.no-fprintf-to-responsewriter.no-fprintf-to-responsewriter
 			_, _ = fmt.Fprintf(w, "event: %s\n", event)
 		}
+		// This handler writes protocol frames with the text/event-stream content type.
+		// nosemgrep: go.lang.security.audit.xss.no-fprintf-to-responsewriter.no-fprintf-to-responsewriter
 		_, _ = fmt.Fprintf(w, "data: %s\n\n", raw)
 		if flusher != nil {
 			flusher.Flush()
@@ -6560,17 +6500,6 @@ func callerUpstreamFailureReason(class string) (string, string) {
 	}
 }
 
-func sanitizeUpstreamError(err error) string {
-	if err == nil {
-		return ""
-	}
-	text := err.Error()
-	if len(text) > 240 {
-		text = text[:240]
-	}
-	return text
-}
-
 func (s *Service) writeModelNotFound(w http.ResponseWriter, rc *requestContext, model, reason string) {
 	if rc != nil {
 		rc.trace("request_error", reason, Target{}, 0, http.StatusNotFound, reason, false, 0)
@@ -6707,10 +6636,6 @@ func inferClient(r *http.Request) string {
 		return r.UserAgent()
 	}
 	return "unknown"
-}
-
-func callerIP(r *http.Request) string {
-	return resolveClientIP(r, ClientIPConfig{}).Address
 }
 
 func targetDialect(provider ProviderConfig, target Target) string {

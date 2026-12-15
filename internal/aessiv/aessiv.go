@@ -159,7 +159,7 @@ func dbl(b *[16]byte) {
 		b[i] = b[i]<<1 | z
 		z = zz
 	}
-	b[15] ^= byte(subtle.ConstantTimeSelect(int(z), 0x87, 0))
+	b[15] ^= byte(subtle.ConstantTimeSelect(int(z), 0x87, 0)) // #nosec G115 -- ConstantTimeSelect returns either 0x87 or zero.
 }
 
 func sliceForAppend(in []byte, n int) (head, tail []byte) {

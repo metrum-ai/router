@@ -1,0 +1,3 @@
+id,status,version,commit,target_digest,run_id,command,observed,evidence
+RT-DB-001,PASS,v5.2.0-rc.2,2a7fee86515a74472f2a1ea75ac3e180fcde73f3,git:2a7fee86515a74472f2a1ea75ac3e180fcde73f3,rc2-rt-db-001,"Run migration, reporting and retention tests; inspect seeded-store migration","Seeded rows and schema postconditions verified. Usage reporting, retention, and rollup parity tests passed.",upg013-diagnostic.json | db-fixtures.txt
+RT-DB-002,PASS,v5.2.0-rc.2,2a7fee86515a74472f2a1ea75ac3e180fcde73f3,git:2a7fee86515a74472f2a1ea75ac3e180fcde73f3,rc2-rt-db-002,TestCompatibilityToolReliabilitySeed*,Neutral seed and evidence/source validation tests passed.,db-seed.txt
