@@ -35,7 +35,7 @@ import (
 
 const (
 	configControlPlanePhase11MigrationID = 2026110701
-	adminCredentialEventsTable           = "router_admin_credential_events"
+	adminCredentialEventsTable           = "router_admin_credential_events" // #nosec G101 -- These constants identify database tables or columns.
 )
 
 // ConfigControlPlanePhase11MigrationDefinition returns the immutable migration

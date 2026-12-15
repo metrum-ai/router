@@ -108,6 +108,8 @@ class RealClientRouterSmokeTest(unittest.TestCase):
                 raise RuntimeError("local router exited before readiness")
             try:
                 import urllib.request
+                # This fixture requests its own HTTP server on the literal loopback address.
+                # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
                 with urllib.request.urlopen(f"http://127.0.0.1:{cls.router_port}/readyz", timeout=0.5) as response:
                     if response.status == 200:
                         break

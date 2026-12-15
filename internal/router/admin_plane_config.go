@@ -173,6 +173,9 @@ func defaultAdminPlaneConfig(cfg *AdminPlaneConfig) {
 	}
 	if strings.TrimSpace(cfg.TLS.MinVersion) == "" {
 		cfg.TLS.MinVersion = adminTLSMinVersion12
+		if cfg.TLS.PostQuantum == "required" {
+			cfg.TLS.MinVersion = adminTLSMinVersion13
+		}
 	}
 	if strings.TrimSpace(cfg.TLS.ClientAuth) == "" {
 		cfg.TLS.ClientAuth = adminClientAuthNone
@@ -220,17 +223,6 @@ func (c *AdminPlaneConfig) metricsOnServingPort() bool {
 		return *c.Metrics.OnServingPort
 	}
 	return !c.Enabled
-}
-
-func (c *AdminPlaneConfig) externalBaseURL() *url.URL {
-	if c == nil || strings.TrimSpace(c.ExternalURL) == "" {
-		return nil
-	}
-	parsed, err := url.Parse(strings.TrimSpace(c.ExternalURL))
-	if err != nil {
-		return nil
-	}
-	return parsed
 }
 
 // adminListenIsLoopback reports whether the configured admin address binds a

@@ -4,7 +4,6 @@
 package router
 
 import (
-	"context"
 	"testing"
 	"time"
 )
@@ -106,25 +105,6 @@ func TestDynamicScoreAffinityIsolatedByProject(t *testing.T) {
 	}
 	if routingSignalsContain(decisionB.RoutingSignals, "affinity_hit") {
 		t.Fatalf("project B inherited project A's pin: %#v", decisionB.RoutingSignals)
-	}
-}
-
-func TestSA4ChatToResponsesBridgeStickinessUnaffected(t *testing.T) {
-	svc, group, caller := dynamicAffinityTestSetup(t)
-	req := &IRRequest{Messages: []IRMessage{{Role: "user", Content: "bridge regression"}}}
-	_, _ = svc.pick(nil, "adaptive", group, req, "openai-chat", caller, "")
-	target := Target{Provider: "responses", Model: "responses-model", Dialect: "openai-responses"}
-	rc := &requestContext{caller: caller, rec: logRecord{TokenID: "token-public"}}
-	key := bridgeSessionKey(rc, "bridge-group", target, "session-alpha")
-	if err := svc.bridgeSessions.memory.Set(context.Background(), key, "resp_previous", time.Minute, 10); err != nil {
-		t.Fatal(err)
-	}
-	entry, ok, err := svc.bridgeSessions.memory.Get(context.Background(), key)
-	if err != nil || !ok || entry.PreviousResponseID != "resp_previous" {
-		t.Fatalf("bridge session changed by dynamic affinity: entry=%#v ok=%v err=%v", entry, ok, err)
-	}
-	if got := bridgeSessionKey(rc, "bridge-group", target, "session-alpha"); got != key {
-		t.Fatalf("bridge key changed: got=%q want=%q", got, key)
 	}
 }
 

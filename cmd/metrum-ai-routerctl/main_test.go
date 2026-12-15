@@ -4,6 +4,7 @@
 package main
 
 import (
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -21,6 +22,7 @@ import (
 
 	"github.com/metrum-ai/router/internal/router"
 	"github.com/metrum-ai/router/internal/smartrouterctl"
+	"golang.org/x/crypto/bcrypt"
 	"gopkg.in/yaml.v3"
 )
 
@@ -240,9 +242,20 @@ func TestCustomerConfigAndModelReadCommands(t *testing.T) {
 			body = []byte(text)
 		} else {
 			target = "env.json"
-			// Example env keeps the transform key empty; fill a valid 64-byte
-			// hex value so rewrite-mode validation matches production loading.
-			body = []byte(strings.Replace(string(body), `"ROUTER_ID_TRANSFORM_KEY": ""`, `"ROUTER_ID_TRANSFORM_KEY": "`+strings.Repeat("ab", 64)+`"`, 1))
+			var env map[string]string
+			if err := json.Unmarshal(body, &env); err != nil {
+				t.Fatal(err)
+			}
+			verifier, err := bcrypt.GenerateFromPassword([]byte(rand.Text()), bcrypt.MinCost)
+			if err != nil {
+				t.Fatal(err)
+			}
+			env["LOCAL_PI_ADMIN_PASSWORD_HASH"] = string(verifier)
+			env["ROUTER_ID_TRANSFORM_KEY"] = strings.Repeat("ab", 64)
+			body, err = json.Marshal(env)
+			if err != nil {
+				t.Fatal(err)
+			}
 		}
 		if err := os.WriteFile(filepath.Join(dir, target), body, 0o600); err != nil {
 			t.Fatal(err)
@@ -631,19 +644,10 @@ callers:
     allow: [default]
 models:
   default:
-    strategy: static
+    strategy: ${ROUTERCTL_TEST_SECRET}
     targets:
       - provider: mock
         model: mock-model
-        bridges:
-          chat_to_responses:
-            enabled: true
-            stateful_sessions:
-              enabled: true
-              backend: redis
-              redis:
-                address: 127.0.0.1:1
-                password_env: ${ROUTERCTL_TEST_SECRET}
 `
 
 // TestRouterctlNeverPrintsSecretValues feeds a config whose secret env vars,
@@ -691,7 +695,7 @@ func TestRouterctlNeverPrintsSecretValues(t *testing.T) {
 
 	stdout, stderr, err = run("config", "validate", "--config", configPath)
 	check("config validate", stdout, stderr)
-	if err == nil || !strings.Contains(stderr, "password_env") || !strings.Contains(stderr, "$ROUTERCTL_TEST_SECRET") {
+	if err == nil || !strings.Contains(stderr, "strategy") || !strings.Contains(stderr, "$ROUTERCTL_TEST_SECRET") {
 		t.Fatalf("config validate: %v stdout=%s stderr=%s", err, stdout, stderr)
 	}
 

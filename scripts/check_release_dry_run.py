@@ -86,7 +86,7 @@ def validate(dist: Path, version: str, commit: str, previous: str, previous_comm
         errors.append(f"AI review validation failed: {exc}")
     except subprocess.CalledProcessError:
         errors.append("AI review Git or generated-check validation command failed")
-    except (OSError, json.JSONDecodeError, ValueError, TypeError, AttributeError):
+    except (OSError, TypeError, AttributeError):
         errors.append("AI release review artifact or report could not be validated")
 
     try:

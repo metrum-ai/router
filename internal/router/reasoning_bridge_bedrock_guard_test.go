@@ -182,7 +182,7 @@ func TestBedrockReasoningCodecRejectsMalformedBeforeDispatch(t *testing.T) {
 			}
 		})
 	}
-	response, err := bedrockDo(nil, "", []byte(`{"model":"anthropic.claude-fixture","bedrock_reasoning":true,"messages":[{"role":"assistant","bedrock_content":[{"type":"thinking","thinking":"thought","signature":""}]}]}`))
+	response, err := bedrockDo(t.Context(), "", []byte(`{"model":"anthropic.claude-fixture","bedrock_reasoning":true,"messages":[{"role":"assistant","bedrock_content":[{"type":"thinking","thinking":"thought","signature":""}]}]}`))
 	if err != nil {
 		t.Fatal(err)
 	}
