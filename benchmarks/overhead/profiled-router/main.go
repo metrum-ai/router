@@ -105,8 +105,7 @@ func (p *profiler) start() error {
 		return fmt.Errorf("create CPU profile: %w", err)
 	}
 	if err = pprof.StartCPUProfile(f); err != nil {
-		f.Close()
-		return fmt.Errorf("start CPU profile: %w", err)
+		return errors.Join(fmt.Errorf("start CPU profile: %w", err), f.Close())
 	}
 	p.cpu, p.started = f, true
 	return nil

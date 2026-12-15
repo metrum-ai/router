@@ -76,20 +76,14 @@ func TestHierarchyParentPublishesCallerBoundPolicy(t *testing.T) {
 	}
 	deadline := time.After(time.Second)
 	seenAuthFailure := false
-	for {
+	for !seenAuthFailure {
 		select {
 		case event := <-events:
 			if event.Kind == "auth_failure" {
 				seenAuthFailure = true
 			}
 		case <-deadline:
-			if !seenAuthFailure {
-				t.Fatal("policy endpoint did not emit auth_failure")
-			}
-			break
-		}
-		if seenAuthFailure {
-			break
+			t.Fatal("policy endpoint did not emit auth_failure")
 		}
 	}
 	request = httptest.NewRequest(http.MethodGet, hierarchyPolicyPath, nil)

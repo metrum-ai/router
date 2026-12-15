@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"regexp"
 	"sort"
 	"strings"
 
@@ -17,6 +18,9 @@ import (
 )
 
 const IntentSchema = "metrum.ai/smartrouter-stack-intent/v1"
+
+// Model names are used verbatim as Kubernetes resource names and manifest basenames.
+var modelResourceName = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$`)
 
 // StackIntent is a non-Kubernetes input that describes a deployable stack.
 type StackIntent struct {
@@ -102,7 +106,7 @@ type ServingModelIntent struct {
 
 // LoadIntent reads and validates a stack intent YAML file.
 func LoadIntent(path string) (*StackIntent, error) {
-	raw, err := os.ReadFile(path)
+	raw, err := os.ReadFile(path) // #nosec G304 -- The blueprint command reads its explicit local stack intent file.
 	if err != nil {
 		return nil, err
 	}
@@ -189,6 +193,9 @@ func (i *StackIntent) Validate() error {
 	for idx, model := range i.ServingModels {
 		if strings.TrimSpace(model.Name) == "" {
 			return fmt.Errorf("serving_models[%d].name is required", idx)
+		}
+		if !modelResourceName.MatchString(model.Name) {
+			return fmt.Errorf("serving_models[%d].name must be a lowercase DNS label of at most 63 characters", idx)
 		}
 		if strings.TrimSpace(model.ServedModelID) == "" {
 			return fmt.Errorf("serving_models[%d].served_model_id is required", idx)
@@ -314,6 +321,9 @@ func (l *LLMDCompatIntent) validate(namespace string) error {
 	if strings.TrimSpace(ms.Name) == "" {
 		l.ModelServer.Name = "vllm-llmd-backend"
 		ms = l.ModelServer
+	}
+	if !modelResourceName.MatchString(ms.Name) {
+		return fmt.Errorf("llmd.model_server.name must be a lowercase DNS label of at most 63 characters")
 	}
 	if strings.TrimSpace(ms.HuggingFaceID) == "" {
 		return fmt.Errorf("llmd.model_server.huggingface_id is required")

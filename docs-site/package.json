@@ -50,7 +50,10 @@
     "postcss-selector-parser": "^7.1.6",
     "serve-handler": {
       "minimatch": "$minimatch"
-    }
+    },
+    "cross-spawn": "7.1.1",
+    "css-what": "8.1.0",
+    "terser": "5.51.4"
   },
   "engines": {
     "node": ">=22.12"

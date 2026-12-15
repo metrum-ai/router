@@ -217,7 +217,7 @@ func TestMissionTaskIDRequiresSignedBoundedASCIIClaim(t *testing.T) {
 			t.Fatalf("valid task id rejected: %q", task)
 		}
 	}
-	for _, task := range []string{"", " task", "task/1", "task\n1", strings.Repeat("a", maxTaskIDBytes+1), "-task"} {
+	for _, task := range []string{"", " task", "task/1", "task\n1", strings.Repeat("a", maxTaskIDBytes+1), "-task", "taskŁ"} {
 		if validMissionTaskID(task) {
 			t.Fatalf("invalid task id accepted: %q", task)
 		}
@@ -989,10 +989,4 @@ func TestTokenExchangeWritesSecurityEvents(t *testing.T) {
 	if strings.Contains(text, subject) || strings.Contains(text, "do-not-write-this-subject-token") {
 		t.Fatal("security event output contains a subject token")
 	}
-}
-
-func canceledTokenExchangeContext() context.Context {
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	return ctx
 }

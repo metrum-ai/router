@@ -1,0 +1,26 @@
+# Copyright 2026 Metrum AI
+# SPDX-License-Identifier: Apache-2.0
+assert_used:
+  # B101: test cases use assert to express expected results under normal Python.
+  # Keep the rule active in deployed modules, release tools and fixture helpers.
+  skips:
+    - "*/test_*.py"
+    - "*_test.py"
+    # B101: These test harnesses assert wire responses, SDK output and admin state transitions.
+    - "*/tests/api_compat/harness/oracles.py"
+    - "*/tests/api_compat/harness/mutations.py"
+    - "*/tests/agent_compat/sdk_client.py"
+    - "*/e2e/admin-control/suite.py"
+    - "*/e2e/admin-api/run_e2e.py"
+    # B101: Expected class labels, health and routing decisions in the policy fixture.
+    - "*/examples/external-routing-policy/openjev_routing_harness.py"
+    # B101: Mock-router checks for responses, routing decisions, quotas and redacted logs.
+    - "*/examples/fine-tune-qwen3p8-27b/eval/router_e2e.py"
+    # B101: Response, audit-row and log-redaction checks in the governance evaluation.
+    - "*/examples/fine-tune-qwen3p8-27b/eval/governance.py"
+    # B101: Post-test check that the captured fixture logs omit the test canaries.
+    - "*/tests/api_compat/tests/conftest.py"
+
+# B404 reports importing subprocess even when the module never starts a process.
+# Keep Bandit's process-execution checks (B602–B607) enabled at each call site.
+skips: ["B404"]

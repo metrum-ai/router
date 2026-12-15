@@ -176,7 +176,7 @@ func (s *externalPolicyStrategy) postFeedbackOnce(ctx context.Context, feedbackU
 	if client == nil {
 		client = s.client
 	}
-	resp, err := client.Do(req)
+	resp, err := client.Do(req) // #nosec G704 -- deliverFeedback validates the configured endpoint and the egress client checks redirects.
 	if err != nil {
 		return auditSafeHTTPError(err, "external policy feedback request failed")
 	}
@@ -193,7 +193,7 @@ func (s *externalPolicyStrategy) noteFeedbackFailure(requestID, class string) {
 	if mode == "ignore" {
 		return
 	}
-	log.Printf("external policy feedback delivery failed request_id=%s error_class=%s", sanitizeFeedbackRequestID(requestID), class)
+	log.Printf("external policy feedback delivery failed request_id=%q error_class=%s", sanitizeFeedbackRequestID(requestID), class) // #nosec G706 -- The bounded request ID is quoted and the error class comes from fixed internal labels.
 }
 
 func sanitizeFeedbackRequestID(requestID string) string {

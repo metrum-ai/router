@@ -19,6 +19,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -514,4 +515,75 @@ func TestServeE2EFailsClosedWithoutActiveSet(t *testing.T) {
 	if !strings.Contains(err.Error(), "active") {
 		t.Fatalf("LoadConfigForServe error must mention the active set: %v", err)
 	}
+}
+
+func TestConfigStoreRefusesNewerSchemaAtOpen(t *testing.T) {
+	t.Setenv("MOCK_API_KEY", "fixture")
+	path := serveAuthE2EDB(t)
+	store := UsageDBConfig{Driver: "sqlite", Path: path}
+	r, closeDB, err := ConfigControlPlaneMigrationRunner(store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = closeDB() })
+	applyConfigControlPlaneMigrationsForTest(t, r)
+	id, err := ImportCanonicalYAML(r.db, "staging", "initial", []byte(serveAuthCanonicalYAML()), "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ActivateConfigSet(r.db, "staging", id, "test"); err != nil {
+		t.Fatal(err)
+	}
+	bootstrap := filepath.Join(t.TempDir(), "bootstrap.yaml")
+	if err := os.WriteFile(bootstrap, []byte(serveAuthBootstrapYAML(t, path, "staging")), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadConfigForServe(bootstrap); err != nil {
+		t.Fatal(err)
+	}
+	head := r.definitions[len(r.definitions)-1]
+	if err := r.db.Model(&migrationLedgerRecord{}).Where("scope = ? AND migration_id = ?", r.scope, head.ID).Update("schema_version", head.SchemaVersion-1).Error; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadConfigForServe(bootstrap); err != nil {
+		t.Fatal(err)
+	}
+	record := migrationLedgerRecord{Scope: r.scope, MigrationID: head.ID + 1, SchemaVersion: head.SchemaVersion + 1, State: "applied"}
+	if err := r.db.Create(&record).Error; err != nil {
+		t.Fatal(err)
+	}
+	for _, open := range []func() error{
+		func() error { _, err := LoadConfigForServe(bootstrap); return err },
+		func() error {
+			_, close, err := ConfigControlPlaneMigrationRunner(store)
+			if err == nil {
+				_ = close()
+			}
+			return err
+		},
+	} {
+		err := open()
+		if err == nil {
+			t.Fatal("accepted newer schema")
+		}
+		for _, want := range []string{strconv.Itoa(record.SchemaVersion), strconv.Itoa(head.SchemaVersion), "restore the pre-upgrade"} {
+			if !strings.Contains(err.Error(), want) {
+				t.Fatalf("error %q missing %q", err, want)
+			}
+		}
+	}
+	for _, tc := range []struct {
+		name string
+		args []string
+	}{
+		{"metrum-ai-routerctl", []string{"config", "validate", "--config", bootstrap}},
+		{"metrum-ai-router-migrate", []string{"--action=status", "--scope=router-config", "--driver=sqlite", "--db=" + path}},
+	} {
+		cmd := exec.Command("go", append([]string{"run", "../../cmd/" + tc.name}, tc.args...)...)
+		out, err := cmd.CombinedOutput()
+		if err == nil || !strings.Contains(string(out), "restore the pre-upgrade") {
+			t.Fatalf("%s accepted the store or omitted recovery: %v, %s", tc.name, err, out)
+		}
+	}
+
 }

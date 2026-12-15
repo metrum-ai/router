@@ -46,6 +46,19 @@ func main() {
 		log.Fatalf("initialize router: %v", err)
 	}
 	defer svc.Close()
+	effective := func(policy string) string {
+		if policy == "" {
+			return "preferred"
+		}
+		return policy
+	}
+	listenerPolicy := func(active bool, policy string) string {
+		if !active {
+			return "inactive"
+		}
+		return effective(policy)
+	}
+	log.Printf("TLS post_quantum serving=%s admin=%s upstream=%s", listenerPolicy(cfg.Server.TLS.Enabled(), cfg.Server.TLS.PostQuantum), listenerPolicy(cfg.Admin.Enabled && cfg.Admin.TLS.Mode == "router", cfg.Admin.TLS.PostQuantum), effective(cfg.Server.Upstream.TLS.PostQuantum))
 
 	// The admin control plane gets its own listener, deadlines and drain
 	// (#809). It starts on loopback by default; set admin.enabled: false to keep
@@ -56,9 +69,10 @@ func main() {
 	}
 
 	timeouts := serverTimeoutsFor(cfg)
-	srv := &http.Server{
-		Addr:    cfg.Server.Listen,
-		Handler: svc.Handler(),
+	srv := &http.Server{ // #nosec G112 -- applyServerTimeouts sets ReadHeaderTimeout before serving.
+		Addr:      cfg.Server.Listen,
+		Handler:   svc.Handler(),
+		ConnState: svc.TLSConnState("serving"),
 	}
 	applyServerTimeouts(srv, timeouts)
 
@@ -78,12 +92,12 @@ func main() {
 			log.Fatalf("tls: %v", err)
 		}
 		go func() {
-			log.Printf("Metrum AI Router listening on %s (TLS)", cfg.Server.Listen)
+			log.Printf("Metrum AI Router listening on %q (TLS)", cfg.Server.Listen) // #nosec G706 -- The quoted listener address escapes control characters.
 			errs <- srv.ListenAndServeTLS("", "")
 		}()
 	} else {
 		go func() {
-			log.Printf("Metrum AI Router listening on %s", cfg.Server.Listen)
+			log.Printf("Metrum AI Router listening on %q", cfg.Server.Listen) // #nosec G706 -- The quoted listener address escapes control characters.
 			errs <- srv.ListenAndServe()
 		}()
 	}

@@ -42,7 +42,25 @@ trap cleanup EXIT
 
 pass() { printf 'PASS  %s\n' "$1"; }
 fail() { printf 'FAIL  %s\n' "$1"; FAILURES=$((FAILURES + 1)); }
-check() { if eval "$2"; then pass "$1"; else fail "$1${3:+: $3}"; fi; }
+check() {
+  local label="$1"
+  shift
+  if "$@"; then pass "$label"; else fail "$label"; fi
+}
+
+lacks_client_proxy() { ! grep -qi evil-client-proxy; }
+
+has_model() {
+  python3 -c 'import json,sys; sys.exit(not any(m["id"] == sys.argv[1] for m in json.load(sys.stdin)["data"]))' "$1"
+}
+
+used_fallback() {
+  test "$1" -eq "$2" && test "$3" = frontier-demo
+}
+
+next_count() {
+  python3 -c 'import sys; print(int(sys.argv[1]) + 1)' "$1"
+}
 note() { printf '      %s\n' "$1"; }
 
 # Evaluate an expression against the JSON document on stdin as `d`.
@@ -73,7 +91,7 @@ wait_ready() {
 }
 
 restart_local_routers() {
-  local count=${#PIDS[@]} start=$(( ${#PIDS[@]} - 2 ))
+  local start=$(( ${#PIDS[@]} - 2 ))
   for pid in "${PIDS[@]:start:2}"; do
     kill "$pid" >/dev/null 2>&1 || true
     wait "$pid" >/dev/null 2>&1 || true
@@ -113,28 +131,40 @@ start_local() {
     python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))[sys.argv[2]])' "$WORK/$1.hash.json" "$2"
   }
 
-  export ROUTER_ID_TRANSFORM_KEY="$(openssl rand -hex 64)"
-  export ROUTER_ID_TRANSFORM_KEY_ID="ref-$(date -u +%Y%m%d)"
+  ROUTER_ID_TRANSFORM_KEY="$(openssl rand -hex 64)"
+  export ROUTER_ID_TRANSFORM_KEY
+  ROUTER_ID_TRANSFORM_KEY_ID="ref-$(date -u +%Y%m%d)"
+  export ROUTER_ID_TRANSFORM_KEY_ID
   export EDGE_USAGE_DRIVER=sqlite EDGE_USAGE_PATH="$WORK/state/edge-usage.sqlite" EDGE_USAGE_DSN=""
   export DC_USAGE_DRIVER=sqlite DC_USAGE_PATH="$WORK/state/dc-usage.sqlite" DC_USAGE_DSN=""
   export EDGE_STATE_PATH="$WORK/state/edge-state.json" EDGE_LOG_PATH="$WORK/state/edge-requests.jsonl"
   export DC_STATE_PATH="$WORK/state/dc-state.json" DC_LOG_PATH="$WORK/state/dc-requests.jsonl"
   export MAX_ROUTER_HOPS=4 DC_UPSTREAM_TIMEOUT_MS=480000
   export EDGE_OWNER_USER=ops EDGE_PROJECT=edge-prod EDGE_ENVIRONMENT=prod
-  export EDGE_CALLER_ID=app EDGE_CALLER_TOKEN_HASH="$(hash_field app token_hash)" \
-         EDGE_CALLER_TOKEN_ID="$(hash_field app token_id)"
+  EDGE_CALLER_ID=app
+  EDGE_CALLER_TOKEN_HASH="$(hash_field app token_hash)"
+  EDGE_CALLER_TOKEN_ID="$(hash_field app token_id)"
+  export EDGE_CALLER_ID EDGE_CALLER_TOKEN_HASH EDGE_CALLER_TOKEN_ID
   export EDGE_CALLER_RPM=600 EDGE_CALLER_TPM=400000 EDGE_CALLER_CONCURRENT=32
   export EDGE_CALLER_DAY_REQUESTS=0 EDGE_CALLER_DAY_TOKENS=0 EDGE_CALLER_MONTH_TOKENS=0
-  export EDGE_LOOPBACK_CALLER_ID=dc-loopback \
-         EDGE_LOOPBACK_TOKEN_HASH="$(hash_field dc-to-edge token_hash)" \
-         EDGE_LOOPBACK_TOKEN_ID="$(hash_field dc-to-edge token_id)"
-  export DC_OWNER_USER=ops DC_PROJECT=dc-prod DC_ENVIRONMENT=prod DC_CALLER_ID=edge-router \
-         DC_CALLER_TOKEN_HASH="$(hash_field edge-to-dc token_hash)" \
-         DC_CALLER_TOKEN_ID="$(hash_field edge-to-dc token_id)"
+  EDGE_LOOPBACK_CALLER_ID=dc-loopback
+  EDGE_LOOPBACK_TOKEN_HASH="$(hash_field dc-to-edge token_hash)"
+  EDGE_LOOPBACK_TOKEN_ID="$(hash_field dc-to-edge token_id)"
+  export EDGE_LOOPBACK_CALLER_ID EDGE_LOOPBACK_TOKEN_HASH EDGE_LOOPBACK_TOKEN_ID
+  DC_OWNER_USER=ops
+  DC_PROJECT=dc-prod
+  DC_ENVIRONMENT=prod
+  DC_CALLER_ID=edge-router
+  DC_CALLER_TOKEN_HASH="$(hash_field edge-to-dc token_hash)"
+  DC_CALLER_TOKEN_ID="$(hash_field edge-to-dc token_id)"
+  export DC_OWNER_USER DC_PROJECT DC_ENVIRONMENT DC_CALLER_ID DC_CALLER_TOKEN_HASH DC_CALLER_TOKEN_ID
   export DC_CALLER_RPM=1200 DC_CALLER_TPM=1000000 DC_CALLER_CONCURRENT=64
-  export DC_ROUTER_TOKEN="$(cat "$WORK/edge-to-dc.token")"
-  export DC_LOOPBACK_TOKEN="$(cat "$WORK/dc-to-edge.token")"
-  export APP_TOKEN="$(cat "$WORK/app.token")"
+  DC_ROUTER_TOKEN="$(cat "$WORK/edge-to-dc.token")"
+  export DC_ROUTER_TOKEN
+  DC_LOOPBACK_TOKEN="$(cat "$WORK/dc-to-edge.token")"
+  export DC_LOOPBACK_TOKEN
+  APP_TOKEN="$(cat "$WORK/app.token")"
+  export APP_TOKEN
   export DC_ROUTER_URL="http://127.0.0.1:18081/v1"
   export EDGE_ROUTER_URL="http://127.0.0.1:18080/v1"
   export FRONTIER_BASE_URL="http://127.0.0.1:19100/v1"
@@ -148,9 +178,11 @@ start_local() {
   DC_URL="http://127.0.0.1:18081"
   FRONTIER_URL="http://127.0.0.1:19100"
 
-  migrate_sqlite "$WORK/state/edge-usage.sqlite" "$WORK/state/migrate-edge.log" \
-    && migrate_sqlite "$WORK/state/dc-usage.sqlite" "$WORK/state/migrate-dc.log" \
-    || { fail "usage migration gate"; tail -n 5 "$WORK/state/migrate-edge.log" "$WORK/state/migrate-dc.log"; }
+  if ! migrate_sqlite "$WORK/state/edge-usage.sqlite" "$WORK/state/migrate-edge.log" ||
+     ! migrate_sqlite "$WORK/state/dc-usage.sqlite" "$WORK/state/migrate-dc.log"; then
+    fail "usage migration gate"
+    return 1
+  fi
 
   python3 demo-frontier/echo.py --port 19100 > "$WORK/state/frontier.log" 2>&1 &
   PIDS+=($!)
@@ -169,8 +201,6 @@ start_local() {
   wait_ready "$EDGE_URL" "edge tier"
 
   export ACCESS_TOKEN="$APP_TOKEN"
-  export EDGE_USAGE_QUERY="python3 $HERE/usage_rows.py --sqlite $EDGE_USAGE_PATH"
-  export DC_USAGE_QUERY="python3 $HERE/usage_rows.py --sqlite $DC_USAGE_PATH"
 }
 
 # Auth headers go through a mode-0600 curl config, never argv.
@@ -208,66 +238,62 @@ fi
 echo
 echo "== 1. readiness and model groups"
 models_json="$(curl -sS --max-time 10 -K "$AUTH" "$EDGE_URL/v1/models")"
-check "edge lists the caller's model group" \
-  "python3 -c 'import json,sys; d=json.loads(sys.argv[1]); print(any(m[\"id\"]==\"edge-default\" for m in d[\"data\"]))' '$models_json' | grep -q True"
-check "edge lists the CPU-first small-work group" \
-  "python3 -c 'import json,sys; d=json.loads(sys.argv[1]); print(any(m[\"id\"]==\"agent-small\" for m in d[\"data\"]))' '$models_json' | grep -q True"
+check "edge lists the caller's model group" has_model edge-default <<<"$models_json"
+check "edge lists the CPU-first small-work group" has_model agent-small <<<"$models_json"
 
 echo
 echo "== 2. two-hop request and hop-header hygiene"
 curl -sS --max-time 10 -X POST "$FRONTIER_URL/__reset" >/dev/null
 chain="$(chat edge-default true "$AUTH")"
 chain_status="$(printf '%s' "$chain" | tail -n1)"
-chain_body="$(printf '%s' "$chain" | sed '$d')"
-check "streamed request through both hops returns 200" "[[ '$chain_status' == 200 ]]"
+check "streamed request through both hops returns 200" test "$chain_status" = 200
 edge_headers="$(curl -sS -o /dev/null -D - --max-time 30 -K "$AUTH" -H 'Content-Type: application/json' \
   -d '{"model":"edge-default","max_tokens":8,"messages":[{"role":"user","content":"id check"}]}' \
   "$EDGE_URL/v1/chat/completions")"
 edge_request_id="$(grep -i '^x-request-id:' <<<"$edge_headers" | tr -d '\r' | cut -d' ' -f2-)"
-check "the response carries an edge request id" "[[ -n '$edge_request_id' ]]"
+check "the response carries an edge request id" test -n "$edge_request_id"
 echo_e="$(curl -sS --max-time 10 "$FRONTIER_URL/__echo")"
 echo_via="$(json_field 'd["last_headers"].get("via","")' <<<"$echo_e")"
-echo_count="$(json_field 'd["count"]' <<<"$echo_e")"
 note "frontier observed Via: ${echo_via:-<none>}"
 router_entries="$(printf '%s' "$echo_via" | grep -o 'metrum-ai-router' | wc -l | tr -d ' ')"
-check "the frontier sees exactly two router hop entries" "[[ '$router_entries' == 2 ]]"
-check "a caller-supplied Via entry never crosses the hop" "! grep -qi 'evil-client-proxy' <<<\"\$echo_via\""
+check "the frontier sees exactly two router hop entries" test "$router_entries" = 2
+check "a caller-supplied Via entry never crosses the hop" lacks_client_proxy <<<"$echo_via"
 
 small_work="$(curl -sS --max-time 30 -K "$AUTH" -H 'Content-Type: application/json' \
   -d '{"model":"agent-small","max_tokens":16,"messages":[{"role":"user","content":"classify: invoice or receipt"}]}' \
   -w '\n%{http_code}' "$EDGE_URL/v1/chat/completions")"
-check "a compact request reaches the small-work route" "[[ '$(printf '%s' "$small_work" | tail -n1)' == 200 ]]"
+check "a compact request reaches the small-work route" test "${small_work##*$'\n'}" = 200
 cpu_row=""
 for _ in $(seq 1 20); do
-  cpu_row="$(eval "$DC_USAGE_QUERY \"SELECT target_model FROM request_usage WHERE resolved_group = 'agent-small' ORDER BY ts DESC LIMIT 1\"" 2>/dev/null || true)"
+  cpu_row="$(python3 "$HERE/usage_rows.py" --sqlite "$DC_USAGE_PATH" "SELECT target_model FROM request_usage WHERE resolved_group = 'agent-small' ORDER BY ts DESC LIMIT 1" 2>/dev/null || true)"
   [[ -n "$cpu_row" ]] && break
   sleep 0.1
 done
-check "the compact request used the configured CPU model" "[[ '$cpu_row' == "$CPU_MODEL" ]]"
+check "the compact request used the configured CPU model" test "$cpu_row" = "$CPU_MODEL"
 cpu_echo="$(curl -sS --max-time 10 "$CPU_FIXTURE_URL/__echo")"
 cpu_model_seen="$(json_field 'd["last_model"]' <<<"$cpu_echo")"
-check "the CPU echo itself received the CPU model id" "[[ '$cpu_model_seen' == 'cpu-echo-demo' ]]"
+check "the CPU echo itself received the CPU model id" test "$cpu_model_seen" = cpu-echo-demo
 large_work="$(curl -sS --max-time 30 -K "$AUTH" -H 'Content-Type: application/json' \
   -d '{"model":"agent-small","max_tokens":256,"messages":[{"role":"user","content":"classify this request"}]}' \
   -w '\n%{http_code}' "$EDGE_URL/v1/chat/completions")"
-check "an output cap above the CPU budget escalates to the frontier" "[[ '$(printf '%s' "$large_work" | tail -n1)' == 200 ]]"
+check "an output cap above the CPU budget escalates to the frontier" test "${large_work##*$'\n'}" = 200
 curl -sS --max-time 10 -X POST -H 'Content-Type: application/json' -d '{"mode":"down"}' "$CPU_FIXTURE_URL/__configure" >/dev/null
 cpu_count_before="$(json_field 'd["count"]' <<<"$(curl -sS --max-time 10 "$CPU_FIXTURE_URL/__echo")")"
 cpu_down="$(curl -sS --max-time 30 -K "$AUTH" -H 'Content-Type: application/json' -d '{"model":"agent-small","max_tokens":16,"messages":[{"role":"user","content":"classify invoice"}]}' -w '\n%{http_code}' "$EDGE_URL/v1/chat/completions")"
-check "CPU-down request falls back to the frontier" "[[ '$(printf '%s' "$cpu_down" | tail -n1)' == 200 ]]"
+check "CPU-down request falls back to the frontier" test "${cpu_down##*$'\n'}" = 200
 cpu_count_after="$(json_field 'd["count"]' <<<"$(curl -sS --max-time 10 "$CPU_FIXTURE_URL/__echo")")"
 frontier_after_down="$(curl -sS --max-time 10 "$FRONTIER_URL/__echo")"
 frontier_model_after_down="$(json_field 'd["last_model"]' <<<"$frontier_after_down")"
-check "CPU-down attempt hit the CPU target then the frontier target" "[[ '$cpu_count_after' -eq $((cpu_count_before+1)) && '$frontier_model_after_down' == 'frontier-demo' ]]"
+check "CPU-down attempt hit the CPU target then the frontier target" used_fallback "$cpu_count_after" "$(next_count "$cpu_count_before")" "$frontier_model_after_down"
 restart_local_routers
 curl -sS --max-time 10 -X POST -H 'Content-Type: application/json' -d '{"mode":"timeout"}' "$CPU_FIXTURE_URL/__configure" >/dev/null
 cpu_count_before="$cpu_count_after"
 cpu_timeout="$(curl -sS --max-time 30 -K "$AUTH" -H 'Content-Type: application/json' -d '{"model":"agent-small","max_tokens":16,"messages":[{"role":"user","content":"classify receipt"}]}' -w '\n%{http_code}' "$EDGE_URL/v1/chat/completions")"
-check "CPU-timeout request falls back to the frontier" "[[ '$(printf '%s' "$cpu_timeout" | tail -n1)' == 200 ]]"
+check "CPU-timeout request falls back to the frontier" test "${cpu_timeout##*$'\n'}" = 200
 cpu_count_after="$(json_field 'd["count"]' <<<"$(curl -sS --max-time 10 "$CPU_FIXTURE_URL/__echo")")"
 frontier_after_timeout="$(curl -sS --max-time 10 "$FRONTIER_URL/__echo")"
 frontier_model_after_timeout="$(json_field 'd["last_model"]' <<<"$frontier_after_timeout")"
-check "CPU-timeout attempt hit the CPU target then the frontier target" "[[ '$cpu_count_after' -eq $((cpu_count_before+1)) && '$frontier_model_after_timeout' == 'frontier-demo' ]]"
+check "CPU-timeout attempt hit the CPU target then the frontier target" used_fallback "$cpu_count_after" "$(next_count "$cpu_count_before")" "$frontier_model_after_timeout"
 curl -sS --max-time 10 -X POST -H 'Content-Type: application/json' -d '{"mode":"ok"}' "$CPU_FIXTURE_URL/__configure" >/dev/null
 frontier_id="$(json_field 'd["last_headers"].get("x-request-id","")' <<<"$echo_e")"
 note "edge request id: ${edge_request_id:-<none>}; frontier saw x-request-id: ${frontier_id:-<none>} (cross-hop correlation is not automatic)"
@@ -277,8 +303,8 @@ echo "== 3. loop protection"
 loop="$(chat edge-loop-demo false "$AUTH")"
 loop_status="$(printf '%s' "$loop" | tail -n1)"
 loop_body="$(printf '%s' "$loop" | sed '$d')"
-check "a request that bounces between the tiers ends as 508" "[[ '$loop_status' == 508 ]]"
-check "the 508 names the loop" "grep -q 'loop' <<<\"\$loop_body\""
+check "a request that bounces between the tiers ends as 508" test "$loop_status" = 508
+check "the 508 names the loop" grep -q loop <<<"$loop_body"
 
 echo
 echo "== 4. caching at the nearest safe level"
@@ -286,20 +312,21 @@ curl -sS --max-time 10 -X POST "$FRONTIER_URL/__reset" >/dev/null
 first="$(chat edge-default false "$AUTH" 0)"
 second="$(chat edge-default false "$AUTH" 0)"
 after="$(json_field 'd["count"]' <<<"$(curl -sS --max-time 10 "$FRONTIER_URL/__echo")")"
-check "both identical requests succeed" \
-  "[[ '$(printf '%s' "$first" | tail -n1)' == 200 && '$(printf '%s' "$second" | tail -n1)' == 200 ]]"
-check "the edge served the repeat request without another frontier call" "[[ '$after' == 1 ]]"
+check "the first request succeeds" test "${first##*$'\n'}" = 200
+check "the identical repeat succeeds" test "${second##*$'\n'}" = 200
+check "the edge served the repeat request without another frontier call" test "$after" = 1
 note "frontier calls for two identical requests: $after"
 
 echo
 echo "== 5. per-hop usage rows"
-edge_row="$(eval "$EDGE_USAGE_QUERY \"SELECT request_id || '|' || resolved_group || '|' || status || '|' || latency_ms || '|' || coalesce(ttfb_ms,0) || '|' || total_tokens || '|' || coalesce(input_price_per_million_usd,0) FROM request_usage ORDER BY ts DESC LIMIT 1\"" 2>/dev/null || true)"
-dc_row="$(eval "$DC_USAGE_QUERY \"SELECT request_id || '|' || resolved_group || '|' || status || '|' || latency_ms || '|' || coalesce(ttfb_ms,0) || '|' || total_tokens || '|' || coalesce(input_price_per_million_usd,0) FROM request_usage ORDER BY ts DESC LIMIT 1\"" 2>/dev/null || true)"
+edge_row="$(python3 "$HERE/usage_rows.py" --sqlite "$EDGE_USAGE_PATH" "SELECT request_id || '|' || resolved_group || '|' || status || '|' || latency_ms || '|' || coalesce(ttfb_ms,0) || '|' || total_tokens || '|' || coalesce(input_price_per_million_usd,0) FROM request_usage ORDER BY ts DESC LIMIT 1" 2>/dev/null || true)"
+dc_row="$(python3 "$HERE/usage_rows.py" --sqlite "$DC_USAGE_PATH" "SELECT request_id || '|' || resolved_group || '|' || status || '|' || latency_ms || '|' || coalesce(ttfb_ms,0) || '|' || total_tokens || '|' || coalesce(input_price_per_million_usd,0) FROM request_usage ORDER BY ts DESC LIMIT 1" 2>/dev/null || true)"
 note "edge usage  request_id|group|status|latency_ms|ttfb_ms|tokens|input_price: ${edge_row:-<none>}"
 note "dc usage    request_id|group|status|latency_ms|ttfb_ms|tokens|input_price: ${dc_row:-<none>}"
 dc_request_id="${dc_row%%|*}"
 note "the two hops record different request ids (${edge_request_id:-<edge>} vs ${dc_request_id:-<dc>}): correlate by caller, group and time window"
-check "both hops wrote a usage row for their own work" "[[ -n '$edge_row' && -n '$dc_row' ]]"
+check "edge wrote its usage row" test -n "$edge_row"
+check "datacenter wrote its usage row" test -n "$dc_row"
 
 echo
 if [[ "$FAILURES" -gt 0 ]]; then

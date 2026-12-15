@@ -358,7 +358,7 @@ func TestInstructionAssemblerMatchesBridges645(t *testing.T) {
 			t.Fatal(err)
 		}
 		target := chatToResponsesTarget()
-		raw, err := encodeChatToResponsesBridge("m", req, target, "")
+		raw, err := encodeChatToResponsesBridge("m", req, target)
 		if err != nil {
 			t.Fatal(err)
 		}

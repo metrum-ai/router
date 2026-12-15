@@ -137,9 +137,21 @@ class NetworkFailureTests(unittest.TestCase):
                 gate.run_gate(images)
         github.assert_not_called()
 
+    def test_advisory_redirects_are_declined(self):
+        handler = next(h for h in gate.ADVISORY_OPENER.handlers
+                       if isinstance(h, gate.urllib.request.HTTPRedirectHandler))
+        request = gate.urllib.request.Request(gate.GITHUB_ADVISORIES)
+        self.assertIsNone(handler.redirect_request(request, None, 302, "", {}, "https://example.org/"))
+
+    def test_unexpected_endpoint_is_rejected_before_open(self):
+        with patch.object(gate.ADVISORY_OPENER, "open") as opener:
+            with self.assertRaisesRegex(gate.GateError, "unexpected advisory API"):
+                gate.request_json("https://example.org/")
+        opener.assert_not_called()
+
     def test_http_failure_reports_status_without_bypassing(self):
         failure = HTTPError(gate.GITHUB_ADVISORIES, 403, "rate limited", {}, None)
-        with patch.object(gate.urllib.request, "urlopen", side_effect=failure):
+        with patch.object(gate.ADVISORY_OPENER, "open", side_effect=failure):
             with self.assertRaisesRegex(gate.GateError, "HTTP 403"):
                 gate.github_advisories("vllm", "0.33.0")
 
@@ -160,7 +172,7 @@ class NetworkFailureTests(unittest.TestCase):
                 return b"[]"
 
         with patch.dict("os.environ", {"GITHUB_TOKEN": "test-token"}), \
-             patch.object(gate.urllib.request, "urlopen", side_effect=[failure, Response()]) as opener, \
+             patch.object(gate.ADVISORY_OPENER, "open", side_effect=[failure, Response()]) as opener, \
              patch.object(gate.time, "sleep") as sleep:
             self.assertEqual(gate.github_advisories("vllm", "0.33.0"), [])
         self.assertEqual(opener.call_count, 2)
@@ -168,7 +180,7 @@ class NetworkFailureTests(unittest.TestCase):
         sleep.assert_called_once_with(gate.MAX_RETRY_DELAY_SECONDS)
 
     def test_timeout_fails_closed(self):
-        with patch.object(gate.urllib.request, "urlopen", side_effect=TimeoutError):
+        with patch.object(gate.ADVISORY_OPENER, "open", side_effect=TimeoutError):
             with self.assertRaisesRegex(gate.GateError, "failed or timed out"):
                 gate.request_json(gate.OSV_QUERY, {"package": {"name": "vllm", "ecosystem": "PyPI"}, "version": "0.19.1"})
 
@@ -185,12 +197,12 @@ class NetworkFailureTests(unittest.TestCase):
             def read(self, limit):
                 return b"x" * limit
 
-        with patch.object(gate.urllib.request, "urlopen", return_value=Response()):
+        with patch.object(gate.ADVISORY_OPENER, "open", return_value=Response()):
             with self.assertRaisesRegex(gate.GateError, "size limit"):
                 gate.request_json(gate.OSV_QUERY, {"package": {"name": "vllm", "ecosystem": "PyPI"}, "version": "0.33.0"})
 
     def test_connection_failure_fails_closed(self):
-        with patch.object(gate.urllib.request, "urlopen", side_effect=URLError("offline")):
+        with patch.object(gate.ADVISORY_OPENER, "open", side_effect=URLError("offline")):
             with self.assertRaisesRegex(gate.GateError, "failed or timed out"):
                 gate.github_advisories("vllm", "0.19.1")
 
