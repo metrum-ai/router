@@ -722,6 +722,9 @@ func TestStoredResponseGetDeleteInputItems(t *testing.T) {
 	if rr.Code != http.StatusOK {
 		t.Fatalf("get status=%d body=%s", rr.Code, rr.Body.String())
 	}
+	if rr.Header().Get("Content-Type") != "application/json" || rr.Header().Get("X-Content-Type-Options") != "nosniff" {
+		t.Fatal("stored response must use the router JSON media type")
+	}
 	if got := stringValue(decodeJSONBody(t, rr.Body.String())["id"]); got != id {
 		t.Fatalf("get id=%q", got)
 	}

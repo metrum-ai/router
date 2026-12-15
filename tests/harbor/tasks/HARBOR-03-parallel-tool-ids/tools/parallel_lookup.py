@@ -43,7 +43,7 @@ def execute_parallel(requests: list[LookupRequest], *, seed: int = 42) -> list[L
         LookupResult(call_id=req.call_id, name="lookup", value=VALUES[req.key])
         for req in requests
     ]
-    rng = random.Random(seed)
+    rng = random.Random(seed)  # noqa: S311  # nosec B311 -- The fixture deliberately shuffles result order.
     shuffled = list(results)
     rng.shuffle(shuffled)
     return shuffled

@@ -8,6 +8,7 @@ apt-get install -y -qq ca-certificates curl python3 python3-venv gnupg
 install -m 0755 -d /etc/apt/keyrings
 curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
 chmod 0644 /etc/apt/keyrings/docker.asc
+# shellcheck disable=SC1091 # The target Ubuntu host supplies its release metadata.
 . /etc/os-release
 printf 'deb [arch=%s signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu %s stable\n' "$(dpkg --print-architecture)" "$VERSION_CODENAME" > /etc/apt/sources.list.d/docker.list
 apt-get update -qq

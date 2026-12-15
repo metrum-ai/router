@@ -132,7 +132,7 @@ def test_thompson_respects_exploration_allowlist():
         targets,
         preds,
         cfg,
-        random.Random(1),
+        random.Random(1),  # noqa: S311  # nosec B311 -- The policy test uses reproducible exploration draws.
         estimates=estimates,
         exploration_allowed=False,
         strategy="thompson",
@@ -142,7 +142,7 @@ def test_thompson_respects_exploration_allowlist():
         targets,
         preds,
         cfg,
-        random.Random(1),
+        random.Random(1),  # noqa: S311  # nosec B311 -- The policy test uses reproducible exploration draws.
         estimates=estimates,
         exploration_allowed=True,
         strategy="thompson",
@@ -151,7 +151,7 @@ def test_thompson_respects_exploration_allowlist():
 
 
 def test_thompson_sample_reproducible():
-    rng_a, rng_b = random.Random(42), random.Random(42)
+    rng_a, rng_b = random.Random(42), random.Random(42)  # noqa: S311  # nosec B311 -- The policy test uses reproducible exploration draws.
     assert sample_thompson_quality(0.5, 0.1, rng_a) == sample_thompson_quality(
         0.5, 0.1, rng_b
     )
@@ -266,7 +266,7 @@ def test_cold_start_thompson_exploration_label():
             estimates,
             {targets[1].key},
             cfg,
-            random.Random(seed),
+            random.Random(seed),  # noqa: S311  # nosec B311 -- The policy test uses reproducible exploration draws.
             exploration_allowed=True,
         )
         if decision.label == "lrp:explore-cold-start":

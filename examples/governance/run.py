@@ -1,4 +1,4 @@
-#!/usr/bin/env -S uv run --with pyyaml python
+#!/usr/bin/env -S uv run --with pyyaml --with bcrypt python
 # Copyright 2026 Metrum AI
 # SPDX-License-Identifier: Apache-2.0
 """Loopback governance demo using synthetic keys, PII and a mock upstream."""
@@ -20,6 +20,7 @@ import time
 from urllib.error import HTTPError,URLError
 from urllib.parse import urlparse
 from urllib.request import Request,urlopen
+import bcrypt
 import yaml
 
 ROOT=Path(__file__).resolve().parents[2]
@@ -63,7 +64,7 @@ def main():
         with (nullcontext(a.state_dir) if a.state_dir else tempfile.TemporaryDirectory(prefix='router-governance-')) as temp:
             state=Path(temp);port=demo.port();base=f'http://127.0.0.1:{port}'
             tokens={u:f'rtr_metrum_{u}_example-project_dev_k424_'+secrets.token_urlsafe(24) for u in ('scoped','rate','tokenlimited')}
-            cfg=m.build_config(out_dir=state,listen=f'127.0.0.1:{port}',id_key_hex=secrets.token_hex(64),token=tokens['scoped'])
+            cfg=m.build_config(out_dir=state,listen=f'127.0.0.1:{port}',id_key_hex=secrets.token_hex(64),token=tokens['scoped'],enable_admin_reports=True)
             cfg['server']['identifiers']={'mode':'passthrough'};cfg['server']['default_model_group']=s['allowed_group'];cfg['server']['decision_telemetry']={'enabled':True}
             cfg['server']['admin_auth']['basic']['users'][0]['domain']='example-project/dev'
             cfg['server']['admin_auth']['authorization']['policy']=['p, basic:admin, example-project/dev, admin:reports, read|export|drilldown','p, basic:admin, example-project/dev, admin:security_reports, read|export']
@@ -86,7 +87,8 @@ def main():
                 caller['quota']={'day':{'requests':s['daily_requests'] if user=='scoped' else 100,'tokens':10 if user=='tokenlimited' else s['daily_tokens']},'month':{'requests':0,'tokens':100000},'soft_pct':80}
                 cfg['callers'].append(caller)
             path=state/'config.yaml';path.write_text(yaml.safe_dump(cfg,sort_keys=False));path.chmod(0o600)
-            env=dict(os.environ);env['LOCAL_PI_ADMIN_PASSWORD_HASH']=m.DEMO_ADMIN_PASSWORD_HASH
+            admin_password=secrets.token_urlsafe(32)
+            env=dict(os.environ);env[m.ADMIN_HASH_ENV]=bcrypt.hashpw(admin_password.encode(),bcrypt.gensalt()).decode()
             with (state/'router.log').open('wb') as log,ExitStack() as cleanup:
                 process=subprocess.Popen([str(a.router.resolve()),'--config',str(path)],stdout=log,stderr=subprocess.STDOUT,env=env);cleanup.callback(demo.stop,process)
                 wait_for_router_ready(process, base+'/readyz', log_path=state/'router.log')
@@ -114,7 +116,7 @@ def main():
                     with urlopen(ordinary,timeout=15) as r: ordinary_status=r.status
                 except HTTPError as e: ordinary_status=e.code
                 if ordinary_status != 403: raise RuntimeError('ordinary caller unexpectedly accessed audit export')
-                auth='Basic '+base64.b64encode(b'admin:admin').decode()
+                auth='Basic '+base64.b64encode(f'admin:{admin_password}'.encode()).decode()
                 req=Request(base+'/admin/reports/security/export.csv?since=24h',headers={'Authorization':auth})
                 with urlopen(req,timeout=15) as r:csv=r.read().decode();status=r.status
                 if status!=200 or len(csv.splitlines())<2 or SYNTHETIC_EMAIL in csv or any(v in csv for v in tokens.values()):raise RuntimeError('unsafe or empty audit export')

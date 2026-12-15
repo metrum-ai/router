@@ -1,4 +1,4 @@
-#!/usr/bin/env -S uv run --with pyyaml python
+#!/usr/bin/env -S uv run --with pyyaml --with bcrypt python
 # Copyright 2026 Metrum AI
 # SPDX-License-Identifier: Apache-2.0
 
@@ -29,7 +29,7 @@ d3 groups are added to the caller allow list and to the pi model list. Without
 --d3-policy-url the generated config is unchanged.
 
 Output stays under a gitignored directory (default tmp/local-pi).
-Run with: uv run --with pyyaml python scripts/local_pi_instance.py
+Run with: uv run --with pyyaml --with bcrypt python scripts/local_pi_instance.py
 """
 
 from __future__ import annotations
@@ -37,9 +37,11 @@ from __future__ import annotations
 import argparse
 import base64
 import hashlib
+import ipaddress
 import json
 import os
 import secrets
+import stat
 import shutil
 import subprocess
 import sys
@@ -51,8 +53,8 @@ ROOT = Path(__file__).resolve().parents[1]
 
 UPSTREAM_KEYS = ("FIREWORKS_API_KEY", "OPENAI_API_KEY")
 ADMIN_HASH_ENV = "LOCAL_PI_ADMIN_PASSWORD_HASH"
-# Demo-only default login: admin/admin. Override with ADMIN_HASH_ENV in env.json.
-DEMO_ADMIN_PASSWORD_HASH = "$2b$12$o8v1ntt3UOcyHUoCRKF4.eYHga/4SHaiGlOTrw8YEcp97knODcP/m"
+# Recognize the retired shared verifier in environments copied from old examples.
+RETIRED_ADMIN_HASH_DIGEST = "19e0c942d17232e96935d4d43feb078cef219778d375430e5ed76867a7a93836"
 CALLER_ID = "local-dev-example-project-dev"
 OWNER_USER = "local-dev"
 PROJECT = "example-project"
@@ -201,7 +203,7 @@ def client_listen(listen: str) -> str:
     host, sep, port = listen.rpartition(":")
     if not sep:
         return listen
-    if host in ("0.0.0.0", "::", "[::]"):
+    if host in ("0.0.0.0", "::", "[::]"):  # noqa: S104  # nosec B104 -- Wildcard listener hosts are converted to loopback for client requests.
         return f"127.0.0.1:{port}"
     return listen
 
@@ -245,8 +247,43 @@ def load_json_object(path: Path) -> dict[str, str]:
 
 def write_private(path: Path, text: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
-    os.chmod(path, 0o600)
+    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as tmp:
+        staged = Path(tmp.name)
+        try:
+            tmp.write(text)
+            tmp.flush()
+            os.replace(staged, path)
+        finally:
+            staged.unlink(missing_ok=True)
+
+
+def generated_admin_hash(password_file: Path) -> str:
+    import bcrypt
+
+    try:
+        mode = password_file.lstat().st_mode
+    except FileNotFoundError:
+        password = secrets.token_urlsafe(32)
+        write_private(password_file, password + "\n")
+    else:
+        if not stat.S_ISREG(mode) or stat.S_IMODE(mode) != 0o600:
+            die("generated admin password file must be a regular mode-0600 file")
+        password = password_file.read_text(encoding="utf-8").rstrip("\n")
+        if not password or len(password.encode()) > 72:
+            die("invalid generated admin password file")
+    return bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode()
+
+
+def warn_non_loopback(listen: str) -> None:
+    host = listen.rpartition(":")[0].strip("[]")
+    if host.lower() == "localhost":
+        return
+    try:
+        if ipaddress.ip_address(host).is_loopback:
+            return
+    except ValueError:
+        pass
+    print(f"WARNING: {listen} is not a loopback listener. Restrict network access or bind to loopback.", file=sys.stderr)
 
 
 def public_token_id(token: str) -> str:
@@ -264,6 +301,15 @@ def public_token_id(token: str) -> str:
     if len(parts) < 7:
         return token
     return "_".join(parts[:6])
+
+
+# The retired bootstrap caller had a fixed public lookup ID and a fresh salt
+# for every verifier. Reserve that ID so every generated variant is rejected.
+RETIRED_BOOTSTRAP_CALLER_ID = 'rtr_metrum_placeholder_example-project_dev_k00000000'
+
+def reject_retired_caller_id(token_id: str | None) -> None:
+    if isinstance(token_id, str) and token_id.strip() == RETIRED_BOOTSTRAP_CALLER_ID:
+        die("retired bootstrap caller in local instance; remove its grant and rotate the caller key")
 
 
 CALLER_TOKEN_HASH_ITERATIONS = 20000
@@ -293,6 +339,7 @@ def caller_token_fields(caller_token: str) -> dict[str, str]:
     The router requires the public token_id prefix to look up a salted verifier.
     """
     token_id = public_token_id(caller_token)
+    reject_retired_caller_id(token_id)
     if token_id == caller_token.strip() or not caller_token.strip().startswith(token_id + "_"):
         die("caller token must use the <token_id>_<secret> shape; rotate it with routerctl callers rotate")
     return {"token_hash": caller_token_hash(caller_token), "token_id": token_id}
@@ -407,6 +454,7 @@ def build_config(
     id_key_hex: str,
     token: str,
     d3_policy: dict | None = None,
+    enable_admin_reports: bool = False,
 ) -> dict:
     models = {
         GROUP: {
@@ -500,7 +548,7 @@ def build_config(
             {
                 "id": OWNER_USER,
                 "name": "Local Developer",
-                "type": "service_account",
+                "type": "service_account",  # Router user type enum.  # nosemgrep: generic.secrets.security.detected-google-gcm-service-account.detected-google-gcm-service-account
                 "status": "active",
             }
         ],
@@ -569,22 +617,46 @@ def build_config(
             }
         ],
     }
+    if not enable_admin_reports:
+        config["server"]["admin_auth"] = {"basic": {"enabled": False, "users": []}}
+        config["server"]["admin_reports"] = {"enabled": False}
     if d3_policy:
         # Shadow agreement and policy latency come from request_policy_executions.
         config["server"]["decision_telemetry"] = {"enabled": True}
     return config
 
 
+def has_retired_caller(config: object) -> bool:
+    callers = config.get("callers") if isinstance(config, dict) else None
+    return isinstance(callers, list) and any(
+        isinstance(caller, dict) and isinstance(caller.get("token_id"), str)
+        and caller["token_id"].strip() == RETIRED_BOOTSTRAP_CALLER_ID
+        and bool(caller.get("token_hash"))
+        for caller in callers
+    )
+
+
 def write_yaml(path: Path, data: dict) -> None:
     try:
         import yaml  # type: ignore
     except ImportError:
-        die("PyYAML is required (uv run --with pyyaml python scripts/local_pi_instance.py)")
-    if path.exists():
+        die("PyYAML is required (uv run --with pyyaml --with bcrypt python scripts/local_pi_instance.py)")
+    for backup_path in path.parent.glob(path.name + ".bak.*"):
+        if backup_path.is_symlink() or not backup_path.is_file():
+            continue
+        try:
+            retired = has_retired_caller(yaml.safe_load(backup_path.read_bytes()))
+        except yaml.YAMLError:
+            # Preserve a backup whose contents cannot be identified.
+            continue
+        if retired:
+            backup_path.unlink(missing_ok=True)
+    previous = path.read_bytes() if path.exists() else None
+    if previous is not None and not has_retired_caller(yaml.safe_load(previous)):
         # Exclusive creation prevents same-second or concurrent backup collisions.
         fd, backup = tempfile.mkstemp(prefix=path.name + ".bak.", dir=path.parent)
         with os.fdopen(fd, "wb") as dest:
-            dest.write(path.read_bytes())
+            dest.write(previous)
     path.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
 
 
@@ -609,9 +681,7 @@ def reuse_or_create_identifier_key(out_dir: Path, rotate: bool) -> str:
     return secrets.token_hex(64)
 
 
-def create_token_via_ctl(ctl: list[str], repo_root: Path, config_path: Path, token_path: Path) -> str:
-    if token_path.exists():
-        token_path.unlink()
+def create_token_via_ctl(ctl: list[str], repo_root: Path, token_path: Path) -> str:
     run(
         ctl
         + [
@@ -625,9 +695,6 @@ def create_token_via_ctl(ctl: list[str], repo_root: Path, config_path: Path, tok
             "dev",
             "--allow",
             GROUP,
-            "--config",
-            str(config_path),
-            "--write",
             "--token-out",
             str(token_path),
         ],
@@ -653,10 +720,12 @@ def write_start_script(out_dir: Path, repo_root: Path) -> None:
         ),
         encoding="utf-8",
     )
+    # The executable launcher grants read, write and execute only to the instance owner.
+    # nosemgrep: python.lang.security.audit.insecure-file-permissions.insecure-file-permissions
     os.chmod(start, 0o700)
 
 
-def write_readme(out_dir: Path, listen: str) -> None:
+def write_readme(out_dir: Path, listen: str, generated_password: bool) -> None:
     base = f"http://{client_listen(listen)}/v1"
     (out_dir / "README.txt").write_text(
         "\n".join(
@@ -672,7 +741,8 @@ def write_readme(out_dir: Path, listen: str) -> None:
                 "  usage.sqlite request_usage.target_model keeps the serving upstream)",
                 "",
                 f"Admin reports: http://{client_listen(listen)}/admin/reports/",
-                "Demo login: admin / admin (override LOCAL_PI_ADMIN_PASSWORD_HASH in env.json)",
+                (f"Admin login: admin. Read the generated password from {out_dir / 'admin.password'} (mode 0600)."
+                 if generated_password else "Admin login: admin. Use the password for the supplied LOCAL_PI_ADMIN_PASSWORD_HASH."),
                 "",
                 "Caller token files (mode 0600):",
                 f"  {out_dir / 'METRUM_API_KEY'}",
@@ -866,24 +936,38 @@ def main() -> None:
     out_dir.mkdir(parents=True, mode=0o700, exist_ok=True)
 
     config_path = out_dir / "config.yaml"
-    if config_path.exists() and not args.force:
+    config_exists = config_path.exists()
+    retired_config = False
+    if config_exists:
+        import yaml
+        try:
+            current = yaml.safe_load(config_path.read_bytes()) or {}
+        except yaml.YAMLError:
+            die("cannot parse config.yaml; check its YAML before regenerating")
+        retired_config = has_retired_caller(current)
+    if config_exists and not args.force:
+        if retired_config:
+            die("retired bootstrap caller in config.yaml; regenerate with --force before starting the instance")
         if args.rotate_key or args.rotate_identifier_key:
             die("rotation regenerates config; pass --force after reviewing existing edits")
-        import yaml
-        current = yaml.safe_load(config_path.read_text())
         listen = current["server"]["listen"]
+        warn_non_loopback(listen)
         if args.configure_pi:
             configure_pi(out_dir, listen)
         print(json.dumps({"config": str(config_path), "listen": listen, "token_reused": True}))
         print("Preserved existing local config (use --force to regenerate).", file=sys.stderr)
         if args.run:
             start = out_dir / "start.sh"
-            os.execv(start, [str(start)])
+            os.execv(start, [str(start)])  # noqa: S606  # nosec B606 -- Explicit --run executes the selected instance launcher by absolute path.
         return
     if args.configure_pi:
         die("no existing config; run local-router-setup before configure-pi")
 
+    warn_non_loopback(args.listen)
     source_env = load_json_object(env_json)
+    admin_hash = source_env.get(ADMIN_HASH_ENV) or os.environ.get(ADMIN_HASH_ENV)
+    if admin_hash and hashlib.sha256(admin_hash.encode()).hexdigest() == RETIRED_ADMIN_HASH_DIGEST:
+        die(f"replace the retired shared verifier in {ADMIN_HASH_ENV} or unset it to generate an instance-specific password")
     missing = [k for k in UPSTREAM_KEYS if not (source_env.get(k) or os.environ.get(k))]
     if missing:
         die(
@@ -913,53 +997,43 @@ def main() -> None:
     token_path = out_dir / "METRUM_API_KEY"
     router_token_path = out_dir / "router.token"
 
-    existing = "" if args.rotate_key else resolve_existing_token(out_dir, source_env)
+    existing = "" if args.rotate_key or retired_config else resolve_existing_token(out_dir, source_env)
     if existing:
         token = existing
         write_yaml(
             config_path,
             build_config(
-                out_dir=out_dir, listen=args.listen, id_key_hex=id_key, token=token, d3_policy=d3_policy
+                out_dir=out_dir, listen=args.listen, id_key_hex=id_key, token=token, d3_policy=d3_policy,
+                enable_admin_reports=True,
             ),
         )
         token_reused = True
     else:
-        # Seed a config the ctl can merge into, then replace with the full shape.
+        # Mint the caller before publishing its verifier in the instance configuration.
+        with tempfile.TemporaryDirectory(dir=out_dir) as private_dir:
+            token = create_token_via_ctl(ctl, repo_root, Path(private_dir) / "caller.token")
         write_yaml(
             config_path,
             build_config(
-                out_dir=out_dir,
-                listen=args.listen,
-                id_key_hex=id_key,
-                token="rtr_metrum_placeholder_example-project_dev_k00000000_PLACEHOLDER",
-                d3_policy=d3_policy,
+                out_dir=out_dir, listen=args.listen, id_key_hex=id_key, token=token, d3_policy=d3_policy,
+                enable_admin_reports=True,
             ),
         )
-        tmp_token = out_dir / ".metrum-api-key.new"
-        token = create_token_via_ctl(ctl, repo_root, config_path, tmp_token)
-        write_yaml(
-            config_path,
-            build_config(
-                out_dir=out_dir, listen=args.listen, id_key_hex=id_key, token=token, d3_policy=d3_policy
-            ),
-        )
-        tmp_token.unlink(missing_ok=True)
         token_reused = False
 
     write_private(token_path, token)
     write_private(router_token_path, token)
 
     local_env = {key: (source_env.get(key) or os.environ.get(key, "")) for key in UPSTREAM_KEYS}
-    local_env[ADMIN_HASH_ENV] = (
-        source_env.get(ADMIN_HASH_ENV)
-        or os.environ.get(ADMIN_HASH_ENV)
-        or DEMO_ADMIN_PASSWORD_HASH
-    )
+    password_file = out_dir / "admin.password"
+    local_env[ADMIN_HASH_ENV] = admin_hash or generated_admin_hash(password_file)
     local_env["METRUM_API_KEY"] = token
     write_private(out_dir / "env.json", json.dumps(local_env, indent=2) + "\n")
 
     write_start_script(out_dir, repo_root)
-    write_readme(out_dir, args.listen)
+    if admin_hash:
+        password_file.unlink(missing_ok=True)
+    write_readme(out_dir, args.listen, generated_password=not admin_hash)
 
     # Do not print bearer tokens or values derived from them on stdout.
     summary = {
@@ -1001,7 +1075,7 @@ def main() -> None:
 
     if args.run:
         start = out_dir / "start.sh"
-        os.execv(start, [str(start)])
+        os.execv(start, [str(start)])  # noqa: S606  # nosec B606 -- Explicit --run executes the selected instance launcher by absolute path.
 
 
 if __name__ == "__main__":
