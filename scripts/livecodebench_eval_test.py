@@ -30,6 +30,8 @@ class PinnedScorerTask(dict):
 
 def main() -> int:
     values=LCB.contract(); need(values["release_version"] == "release_v6" and values["task_count"] == 40 and values["prompt_formatter"] == "lcb_runner.prompts.code_generation.format_prompt_generation@28fef95e:OpenAIChat", "release/sample/prompt pin changed")
+    requirements = (ROOT / "evaluators/livecodebench/requirements.txt").read_text().splitlines()
+    need(f"datasets=={values['datasets_version']}" in requirements, "datasets pin differs from the evaluator contract")
     tasks=[{"question_id": f"task-{i:03d}"} for i in range(80)]
     first=LCB.select_tasks(tasks, seed=values["sampling_seed"], count=40); second=LCB.select_tasks(reversed(tasks), seed=values["sampling_seed"], count=40)
     first_ids=[LCB.task_id(task) for task in first]; need(first_ids == [LCB.task_id(task) for task in second] and len(set(first_ids)) == 40, "sample is not deterministic and distinct")

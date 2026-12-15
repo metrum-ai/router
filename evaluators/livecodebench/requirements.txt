@@ -1,7 +1,6 @@
 # The evaluator checkout is pinned by contract.json.  Install it with its
 # committed uv.lock (see docs/LIVECODEBENCH_EVALUATIONS.md), not editable main.
-# datasets 5.1.0 includes the GHSA-379c-qx7v-6h59 fix. fsspec 2026.6.0
-# fixes GHSA-27vj-qcqg-25rc, and is compatible with the datasets 5.1.0
-# upper bound (<=2026.7.0). contract.json datasets_version tracks this pin.
-datasets==5.1.0
+# Keep the datasets pin aligned with datasets_version in contract.json.
+# Keep fsspec at or above the GHSA-27vj-qcqg-25rc fix.
+datasets==5.2.0
 fsspec>=2026.6.0
