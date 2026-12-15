@@ -67,7 +67,7 @@ func streamingServerService(t *testing.T, upstream http.Handler, streamIdleMS in
 	return svc
 }
 
-func postStream(t *testing.T, baseURL string, timeout time.Duration) (int, string, error, time.Duration) {
+func postStream(t *testing.T, baseURL string, timeout time.Duration) (int, string, time.Duration, error) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
@@ -81,11 +81,11 @@ func postStream(t *testing.T, baseURL string, timeout time.Duration) (int, strin
 	started := time.Now()
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return 0, "", err, time.Since(started)
+		return 0, "", time.Since(started), err
 	}
 	defer resp.Body.Close()
 	raw, readErr := io.ReadAll(resp.Body)
-	return resp.StatusCode, string(raw), readErr, time.Since(started)
+	return resp.StatusCode, string(raw), time.Since(started), readErr
 }
 
 // TestLongStreamedResponseSurvivesAbsoluteWriteTimeout is the #759 failure: the
@@ -113,7 +113,7 @@ func TestLongStreamedResponseSurvivesAbsoluteWriteTimeout(t *testing.T) {
 	svc := streamingServerService(t, upstream, 5000)
 	baseURL := startRouterServer(t, svc, 500*time.Millisecond)
 
-	status, body, err, elapsed := postStream(t, baseURL, 10*time.Second)
+	status, body, elapsed, err := postStream(t, baseURL, 10*time.Second)
 	if err != nil {
 		t.Fatalf("a stream that keeps producing data must not be cut by the absolute write timeout: %v after %s (chunks sent=%d)", err, elapsed, chunks.Load())
 	}
@@ -160,7 +160,7 @@ func TestSlowFirstTokenSurvivesStreamIdleWindow(t *testing.T) {
 	svc := streamingServerService(t, upstream, 300)
 	baseURL := startRouterServer(t, svc, 30*time.Second)
 
-	status, body, err, elapsed := postStream(t, baseURL, 10*time.Second)
+	status, body, elapsed, err := postStream(t, baseURL, 10*time.Second)
 	if err != nil {
 		t.Fatalf("a slow first token must be bounded by the attempt/upstream timeout, not by the stream idle window: %v after %s", err, elapsed)
 	}
@@ -202,7 +202,7 @@ func TestStalledStreamEndsAtProgressDeadline(t *testing.T) {
 	// end this stream.
 	baseURL := startRouterServer(t, svc, 30*time.Second)
 
-	_, body, err, elapsed := postStream(t, baseURL, 5*time.Second)
+	_, body, elapsed, err := postStream(t, baseURL, 5*time.Second)
 	if strings.Contains(body, "[DONE]") {
 		t.Fatalf("a stalled stream must be ended by the progress deadline, got the whole stream after %s: %q", elapsed, body)
 	}
@@ -341,7 +341,7 @@ func TestNativeStreamThroughProgressDeadline(t *testing.T) {
 	t.Cleanup(svc.Close)
 	baseURL := startRouterServer(t, svc, 5*time.Second)
 
-	status, body, err, _ := postStream(t, baseURL, 10*time.Second)
+	status, body, _, err := postStream(t, baseURL, 10*time.Second)
 	if err != nil || status != http.StatusOK {
 		t.Fatalf("native stream status=%d err=%v", status, err)
 	}

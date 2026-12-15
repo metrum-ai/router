@@ -5,9 +5,10 @@ package detect
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/binary"
 	"errors"
 	"math"
-	"math/rand"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -24,7 +25,6 @@ type Dispatcher struct {
 	ctx      context.Context
 	cancel   context.CancelFunc
 	once     sync.Once
-	randMu   sync.Mutex
 	submitMu sync.RWMutex
 }
 
@@ -89,7 +89,7 @@ func (d *Dispatcher) Submit(detectorID, callerID string, implementation detector
 		return false
 	}
 	rate := policy.SampleRate
-	if rate <= 0 || rate < 1 && !d.sample(rate) {
+	if rate <= 0 || rate < 1 && !sample(rate) {
 		return false
 	}
 	select {
@@ -117,10 +117,12 @@ func (p Policy) Validate() error {
 	return nil
 }
 
-func (d *Dispatcher) sample(rate float64) bool {
-	d.randMu.Lock()
-	defer d.randMu.Unlock()
-	return rand.Float64() < rate
+func sample(rate float64) bool {
+	var draw [8]byte
+	_, _ = rand.Read(draw[:]) // crypto/rand.Read always fills the buffer.
+	// A float64 represents every integer in this 53-bit range exactly.
+	unit := float64(binary.BigEndian.Uint64(draw[:])>>11) / (1 << 53)
+	return unit < rate
 }
 
 func (d *Dispatcher) Dropped() uint64 { return d.drops.Load() }

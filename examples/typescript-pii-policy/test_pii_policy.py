@@ -83,6 +83,8 @@ class PIIPolicyTest(unittest.TestCase):
             method="POST",
         )
         with self.assertRaises(HTTPError) as raised:
+            # This fixture requests its own HTTP server on the literal loopback address.
+            # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
             urlopen(request, timeout=2)
         self.assertEqual(raised.exception.code, 422)
         body = raised.exception.read()
@@ -97,6 +99,8 @@ class PIIPolicyTest(unittest.TestCase):
         self.addCleanup(server.shutdown)
         request = Request(f"http://127.0.0.1:{server.server_port}/route", data=b"[]", method="POST")
         with self.assertRaises(HTTPError) as raised:
+            # This fixture requests its own HTTP server on the literal loopback address.
+            # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
             urlopen(request, timeout=2)
         self.assertEqual(raised.exception.code, 400)
 

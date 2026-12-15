@@ -62,6 +62,8 @@ class Integration(unittest.TestCase):
                     try:
                         for _ in range(120):
                             if process.poll() is not None:self.fail('router failed to start')
+                            # This fixture requests its own HTTP server on the literal loopback address.
+                            # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected, python.lang.security.audit.insecure-transport.urllib.insecure-urlopen.insecure-urlopen
                             try:urlopen('http://127.0.0.1:18426/healthz',timeout=1).close();break
                             except OSError:time.sleep(.25)
                         else:self.fail('router startup timed out')

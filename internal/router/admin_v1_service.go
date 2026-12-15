@@ -347,25 +347,6 @@ func (c *securityResponseCapture) Write(body []byte) (int, error) {
 	return c.body.Write(body)
 }
 
-// adminV1Authorize answers a handler's secondary check through the single
-// authorization seam the listener supplied.
-func (s *Service) adminV1Authorize(subject adminAuthSubject, permission string) bool {
-	if s == nil || subject.principal == nil {
-		return false
-	}
-	object, action, ok := adminPermissionObjectAction(permission)
-	if !ok {
-		return false
-	}
-	// The mount already recorded the decisions it took; a new decision needs the
-	// listener's authorizer, which is installed on the request context's principal
-	// path only. Without it the check fails closed.
-	if s.adminAuthorizeFn == nil {
-		return false
-	}
-	return s.adminAuthorizeFn(context.Background(), *subject.principal, subject.domain, object, action) == nil
-}
-
 // adminDenialSink records refusals in the existing security access log, synchronously
 // so a refusal that cannot be recorded fails closed.
 func (s *Service) adminDenialSink() AdminDenialSink {
@@ -438,19 +419,6 @@ func (s *Service) adminCredentialEventSink() AdminCredentialEventSink {
 		}
 		return s.writeAdminCredentialEvent(ctx, event)
 	})
-}
-
-func (s *Service) checkAdminCredentialAuditStore(ctx context.Context) error {
-	if s == nil {
-		return errors.New("service is nil")
-	}
-	if s.configControlPlane != nil {
-		return s.configControlPlane.WithContext(ctx).Exec("SELECT 1").Error
-	}
-	if s.usage == nil || s.usage.db == nil {
-		return errors.New("no database is available for credential events")
-	}
-	return s.usage.db.WithContext(ctx).Exec("SELECT 1").Error
 }
 
 func (s *Service) writeAdminCredentialEvent(ctx context.Context, event AdminCredentialEvent) error {

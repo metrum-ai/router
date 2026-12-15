@@ -176,6 +176,8 @@ def main() -> int:
     work_ctx = tempfile.TemporaryDirectory(prefix="router-v5-439-case-")
     try:
         state = Path(work_ctx.name)
+        # The temporary state directory grants access only to its owner.
+        # nosemgrep: python.lang.security.audit.insecure-file-permissions.insecure-file-permissions
         os.chmod(state, 0o700)
         token_path = state / "caller.token"
         generated = subprocess.run(

@@ -612,3 +612,26 @@ func TestLegacyACMECacheFindings(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestDoctorDeprecatedBridgeSessions(t *testing.T) {
+	for _, legacy := range []bool{false, true} {
+		var session router.BridgeStatefulSessionsConfig
+		if legacy {
+			session.Backend = "redis"
+		}
+		target := router.Target{Provider: "p", Model: "m", Bridges: router.BridgeSupport{ChatToResponses: router.DialectBridgeSupport{StatefulSessions: session}}}
+		cfg := &router.Config{Provider: map[string]router.ProviderConfig{"p": {}}, Models: map[string]router.ModelGroup{"m": {Targets: []router.Target{target}}}}
+		found := false
+		for _, finding := range securityDoctorConfigFindings(cfg) {
+			if finding.Check == "deprecated-bridge-sessions" {
+				if finding.Severity != "info" || found {
+					t.Fatalf("unexpected Redis finding: %+v", finding)
+				}
+				found = true
+			}
+		}
+		if found != legacy {
+			t.Fatalf("legacy=%t: found=%t", legacy, found)
+		}
+	}
+}

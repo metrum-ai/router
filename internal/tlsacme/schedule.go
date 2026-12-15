@@ -4,6 +4,8 @@
 package tlsacme
 
 import (
+	// This value adds jitter to a renewal deadline or retry delay.
+	// nosemgrep: go.lang.security.audit.crypto.math_random.math-random-used
 	"math/rand"
 	"time"
 )
@@ -52,6 +54,7 @@ func randomRoll(n int64) int64 {
 	if n <= 0 {
 		return 0
 	}
+	// #nosec G404 -- The value jitters the renewal schedule.
 	return rand.Int63n(n) //nolint:gosec // jitter, not a cryptographic decision
 }
 
