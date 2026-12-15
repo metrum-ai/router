@@ -50,7 +50,7 @@ func validate(c *router.Config) error {
 		return errors.New("state path must be absolute")
 	}
 	for _, p := range []string{db.Path, db.Path + "-wal", db.Path + "-shm", c.StatePath, c.StatePath + ".bak"} {
-		if _, err := os.Lstat(p); err == nil || !os.IsNotExist(err) {
+		if _, err := os.Lstat(p); err == nil || !os.IsNotExist(err) { // #nosec G703 -- This guard checks only whether the configured local state and database paths already exist.
 			return errors.New("usage database and quota state must not already exist")
 		}
 	}

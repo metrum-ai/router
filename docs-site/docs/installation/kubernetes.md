@@ -18,6 +18,14 @@ resource sizing, and caller policy. A managed deployment can maintain a private
 environment-specific overlay, but those values are not product defaults and do
 not belong in public manifests or package documentation.
 
+## Red Hat OpenShift validation
+
+Metrum's support scope for Router 5.3.0 includes Red Hat OpenShift Container Platform 4.22 and Red Hat Enterprise Linux 10.3.
+
+In an OpenShift Developer Sandbox on OpenShift 4.22.25, the official v5.3.0 Linux amd64 binary was checksum-verified and started with a development configuration in a UBI 10 pod reporting RHEL 10.3. The loopback /readyz endpoint returned HTTP 200.
+
+This was a startup and readiness smoke test, not a full functional or production deployment validation. It did not test upstream inference, Helm, platform upgrades, or OpenShift 5.0. Red Hat partner validation is in preparation; the product is not yet Red Hat validated or certified. For each deployment, run the checks in [Package Validation and Security Checks](./package-validation).
+
 ## Prerequisites
 
 - A Kubernetes cluster with an ingress controller and TLS automation or a separate TLS termination plan.

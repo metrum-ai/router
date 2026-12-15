@@ -28,7 +28,7 @@ import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from caller_token import verifier
+from caller_token import generate_token, verifier
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -207,7 +207,7 @@ def main() -> int:
         print("FAIL no usable fallback provider after direct smokes")
         return 1
 
-    token = "rtr_metrum_live_attr_local_k1_attributionsecret"
+    token = generate_token("rtr_metrum_live_attr_local_k1")
     caller_hash, caller_token_id = verifier(token)
     router_port = free_port()
     primary = ThreadingHTTPServer(("127.0.0.1", 0), FlakyPrimaryHandler)
@@ -329,6 +329,8 @@ def main() -> int:
                     "status": "active",
                     "token_hash": caller_hash,
                     "token_id": caller_token_id,
+                    "token_format_version": 2,
+                    "token_entropy_bits": 256,
                     "allow": ["attr-failover"],
                     "rate": {"rpm": 60, "tpm": 200000, "concurrent": 4},
                     "quota": {

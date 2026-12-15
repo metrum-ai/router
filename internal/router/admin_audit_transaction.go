@@ -8,6 +8,8 @@ import (
 	"database/sql"
 	"database/sql/driver"
 	"errors"
+	// This value adds jitter to a renewal deadline or retry delay.
+	// nosemgrep: go.lang.security.audit.crypto.math_random.math-random-used
 	"math/rand/v2"
 	"strconv"
 	"strings"
@@ -92,7 +94,7 @@ func retrySQLiteAuditWrite(db *gorm.DB, wait context.Context, mutate func(*gorm.
 		select {
 		case <-wait.Done():
 			return err
-		case <-time.After(backoff + rand.N(backoff)):
+		case <-time.After(backoff + rand.N(backoff)): // #nosec G404 -- This draw adds jitter to SQLite lock retries.
 		}
 	}
 }

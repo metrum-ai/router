@@ -39,21 +39,6 @@ func (q *quotaStore) lookupCaller(id string) *callerRuntime {
 	return q.callers[id]
 }
 
-// rebuildCallers replaces the in-memory caller runtime map with runtimes built
-// from cfg.Callers. Existing caller state (day/month/lifetime counters) is
-// preserved for caller IDs that still exist in the new configuration. New
-// callers get fresh state. The caller's allow map and status are rebuilt from
-// the new configuration. This is used by the DB-mode reload path to swap in
-// updated caller definitions without losing quota history.
-func (q *quotaStore) rebuildCallers(cfg *Config) error {
-	callers, err := prepareQuotaCallers(cfg)
-	if err != nil {
-		return err
-	}
-	q.installPreparedCallers(callers)
-	return nil
-}
-
 // Preparation is detached: rejecting later authn/authz preparation must not
 // change the live caller directory or persistent accounting state.
 func prepareQuotaCallers(cfg *Config) (map[string]*callerRuntime, error) {

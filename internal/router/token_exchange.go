@@ -25,10 +25,10 @@ import (
 )
 
 const (
-	tokenExchangeGrantType = "urn:ietf:params:oauth:grant-type:token-exchange"
-	jwtSubjectTokenType    = "urn:ietf:params:oauth:token-type:jwt"
-	missionTokenIssuer     = "metrum-ai-router"
-	missionTokenAudience   = "metrum-ai-router"
+	tokenExchangeGrantType = "urn:ietf:params:oauth:grant-type:token-exchange" // #nosec G101 -- This literal names an OAuth protocol field or identifier.
+	jwtSubjectTokenType    = "urn:ietf:params:oauth:token-type:jwt"            // #nosec G101 -- This literal names an OAuth protocol field or identifier.
+	missionTokenIssuer     = "metrum-ai-router"                                // #nosec G101 -- This literal names an OAuth protocol field or identifier.
+	missionTokenAudience   = "metrum-ai-router"                                // #nosec G101 -- This literal names an OAuth protocol field or identifier.
 	maxTaskIDBytes         = 128
 	maxTokenExchangeGrants = 4096
 	tokenExchangeRPM       = 30
@@ -546,8 +546,9 @@ func validMissionTaskID(value string) bool {
 	if len(value) == 0 || len(value) > maxTaskIDBytes || !isMissionTaskAlnum(value[0]) {
 		return false
 	}
-	for _, ch := range value[1:] {
-		if isMissionTaskAlnum(byte(ch)) || ch == '-' || ch == '_' || ch == '.' || ch == ':' {
+	for i := 1; i < len(value); i++ {
+		ch := value[i]
+		if isMissionTaskAlnum(ch) || ch == '-' || ch == '_' || ch == '.' || ch == ':' {
 			continue
 		}
 		return false
@@ -750,7 +751,7 @@ func (s *Service) handleTokenExchange(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Pragma", "no-cache")
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]any{"access_token": token, "issued_token_type": "urn:ietf:params:oauth:token-type:access_token", "token_type": "Bearer", "expires_in": expires, "scope": strings.Join(input.Scope, " ")})
+	_ = json.NewEncoder(w).Encode(map[string]any{"access_token": token, "issued_token_type": "urn:ietf:params:oauth:token-type:access_token", "token_type": "Bearer", "expires_in": expires, "scope": strings.Join(input.Scope, " ")}) // #nosec G101 -- This literal names an OAuth protocol field or identifier.
 }
 
 func (s *Service) recordTokenExchangeEvent(r *http.Request, status int, reason, eventType, callerID, grantID string) {

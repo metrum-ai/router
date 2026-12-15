@@ -414,12 +414,3 @@ func (s *Service) adminMetrics() *adminMetricsStore {
 	})
 	return s.adminMetricsStore
 }
-
-// adminAuditRetentionCutoff returns the cutoff before which admin audit rows may be purged.
-func (s *Service) adminAuditRetentionCutoff(now time.Time) time.Time {
-	days := s.adminAPISettings().auditRetentionDays
-	if days <= 0 {
-		days = 90
-	}
-	return now.Add(-time.Duration(days) * 24 * time.Hour)
-}
