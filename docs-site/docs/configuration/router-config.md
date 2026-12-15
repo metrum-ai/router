@@ -13,6 +13,21 @@ Model group names are deployment-defined. Names such as `default`, `fast`, `smal
 
 For admin authentication, admin authorization, and PII filtering, see the canonical Security And Governance pages: [Admin Authentication](./admin-authentication), [Admin Authorization](./admin-authorization), and [PII Filtering](./pii-filtering).
 
+## Project budget alerts
+
+Set `projects[].budget.alert_thresholds` to a list of distinct integer percentages from 1 through 100. The default is an empty list. Omitting the field or setting it to `[]` disables threshold alerts. Configured spending ceilings still apply.
+
+Each router process tracks completed spend against each positive daily or monthly USD ceiling. It logs a threshold event the first time spend reaches or exceeds each percentage in that UTC window. For example, this project alerts at $8 and $10 of daily spend and at $80 and $100 of monthly spend.
+
+```yaml
+projects:
+  - id: search
+    budget:
+      daily_usd: 10
+      monthly_usd: 100
+      alert_thresholds: [80, 100]
+```
+
 ## Lifetime token quota
 
 Set `quota_defaults.lifetime_tokens` to a positive integer to cap each caller's cumulative token usage. The limit spans daily and monthly windows. Choose the scope that supplies the default:
