@@ -299,6 +299,7 @@ sandbox_compile_and_run() {
     return 2
   fi
 
+  # shellcheck disable=SC2016 # The container shell expands its own positional argument.
   local docker_cmd=(
     docker run --rm
     --network none
@@ -308,7 +309,7 @@ sandbox_compile_and_run() {
     --read-only
     --cap-drop ALL
     --security-opt no-new-privileges
-    --tmpfs /tmp:rw,nosuid,nodev,size=32m
+    --tmpfs "/tmp:rw,nosuid,nodev,size=32m"
     --mount "type=bind,source=${candidate_dir},target=/work,readonly"
     -w /work
     "$C_SANDBOX_IMAGE"
@@ -389,10 +390,9 @@ for case_line in "${CASES[@]}"; do
       continue
     fi
   fi
-  if ! run_case $case_line; then
-    # shellcheck disable=SC2086
-    set -- $case_line
-    FAILURES+=("$1")
+  read -r -a case_args <<<"$case_line"
+  if ! run_case "${case_args[@]}"; then
+    FAILURES+=("${case_args[0]}")
     if [[ "$CONTINUE_ON_ERROR" != "1" ]]; then
       break
     fi

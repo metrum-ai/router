@@ -88,7 +88,7 @@ func runGovernanceLoadAuditExport(t *testing.T, usageCfg *UsageDBConfig) {
 		}
 		if body["model"] == "primary-model" {
 			primaryCalls.Add(1)
-			http.Error(w, "synthetic failure", 503)
+			http.Error(w, "synthetic failure", http.StatusServiceUnavailable)
 			return
 		}
 		if body["model"] != "fallback-model" {

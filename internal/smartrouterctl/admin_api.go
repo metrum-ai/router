@@ -51,7 +51,7 @@ func adminAPIRequestTimeout() time.Duration {
 // is never taken from a plain flag value.
 func ResolveAdminCredential(fileFlag string) (string, error) {
 	if strings.TrimSpace(fileFlag) != "" {
-		raw, err := os.ReadFile(strings.TrimSpace(fileFlag))
+		raw, err := os.ReadFile(strings.TrimSpace(fileFlag)) // #nosec G703 -- The local administrator selects the credential file with a CLI flag.
 		if err != nil {
 			return "", fmt.Errorf("read admin key file: %w", err)
 		}

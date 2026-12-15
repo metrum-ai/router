@@ -66,7 +66,7 @@ func (s *AdminClientCAStore) Reload() error {
 	count := 0
 	totalBytes := 0
 	for _, path := range s.files {
-		f, err := os.Open(path)
+		f, err := os.Open(path) // #nosec G304 -- The local admin trust configuration supplies the CA bundle path.
 		if err != nil {
 			return errors.New("admin client CA file unavailable")
 		}

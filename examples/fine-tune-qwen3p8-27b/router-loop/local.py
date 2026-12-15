@@ -41,7 +41,7 @@ def config(out, env):
         derived = hashlib.pbkdf2_hmac('sha3_512', env[variable].encode(), salt, 20000, 64)
         encode = lambda value: base64.urlsafe_b64encode(value).decode().rstrip('=')
         token_hash = f"pbkdf2-sha3-512:i=20000:{encode(salt)}:{encode(derived)}"
-        users.append({'id': project, 'type': 'service_account', 'status': 'active'})
+        users.append({'id': project, 'type': 'service_account', 'status': 'active'})  # Router user type enum.  # nosemgrep: generic.secrets.security.detected-google-gcm-service-account.detected-google-gcm-service-account
         projects.append({'id': project, 'status': 'active'})
         memberships.append({'user_id': project, 'project': project, 'role': 'developer', 'status': 'active'})
         caller = {'id': project + '-prod', 'owner_user': project, 'project': project, 'environment': 'test',

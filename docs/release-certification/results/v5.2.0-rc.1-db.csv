@@ -1,0 +1,3 @@
+id,status,version,commit,target_digest,run_id,command,observed,evidence
+RT-DB-001,NOT-SELECTED,v5.2.0-rc.1,6cc51618ae5b14ce6057957ff93adcba4970f262,,48808161018,No case execution,Certification stopped before case execution. The required review gate blocked publication of the candidate.,https://github.com/metrum-ai/router/issues/1473
+RT-DB-002,NOT-SELECTED,v5.2.0-rc.1,6cc51618ae5b14ce6057957ff93adcba4970f262,,48808161018,No case execution,Certification stopped before case execution. The required review gate blocked publication of the candidate.,https://github.com/metrum-ai/router/issues/1473

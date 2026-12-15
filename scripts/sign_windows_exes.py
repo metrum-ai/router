@@ -69,7 +69,7 @@ REQUIRED_SECRETS = (
     "TRUSTED_SIGNING_CERT_PROFILE",
 )
 
-TOKEN_SCOPE = "https://codesigning.azure.net/.default"
+TOKEN_SCOPE = "https://codesigning.azure.net/.default"  # noqa: S105  # nosec B105  # Azure requests this public OAuth scope identifier.
 TSA_URL = "http://timestamp.acs.microsoft.com"
 
 

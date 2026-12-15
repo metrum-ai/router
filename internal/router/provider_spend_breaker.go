@@ -90,7 +90,7 @@ func (b *providerSpendBreaker) windowLocked(windows map[string]providerSpendWind
 }
 
 func (b *providerSpendBreaker) event(provider, action, window string, ceiling float64) {
-	log.Printf("event=provider_spend_breaker action=%s provider=%q window=%s ceiling_usd=%.6f", action, provider, window, ceiling)
+	log.Printf("event=provider_spend_breaker action=%s provider=%q window=%s ceiling_usd=%.6f", action, provider, window, ceiling) // #nosec G706 -- The provider is quoted and internal callers supply literal trip/reset and hour/day values.
 	if b.emit != nil {
 		b.emit(provider, action, window, ceiling)
 	}
