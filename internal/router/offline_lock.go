@@ -289,10 +289,10 @@ func AcquireUsageRuntimeLock(path string, exclusive bool) (*os.File, error) {
 		return nil, fmt.Errorf("resolve runtime database path: %w", err)
 	}
 	lockPath := resolved + ".router-online.lock"
-	if err := os.MkdirAll(filepath.Dir(lockPath), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(lockPath), 0o700); err != nil {
 		return nil, err
 	}
-	f, err := os.OpenFile(lockPath, os.O_CREATE|os.O_RDWR, 0o600)
+	f, err := os.OpenFile(lockPath, os.O_CREATE|os.O_RDWR, 0o600) // #nosec G304 -- The local database configuration determines the runtime lock path.
 	if err != nil {
 		return nil, err
 	}

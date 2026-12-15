@@ -141,7 +141,7 @@ jobs:
         run: cosign version
       - name: Install pinned Syft
         id: syft
-        uses: anchore/sbom-action/download-syft@d8a2c0130026bf585de5c176ab8f7ce62d75bf04 # v0.20.7
+        uses: anchore/sbom-action/download-syft@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with:
           syft-version: v1.57.1
       - name: Set up pinned Java for jsign

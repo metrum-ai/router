@@ -44,7 +44,7 @@ def violations(paths):
 
 
 if __name__ == "__main__":
-    names = subprocess.check_output(["git", "ls-files", "-z", "--", "cmd", "internal", "pkg", "agent", "services"], cwd=ROOT)
+    names = subprocess.check_output(["git", "ls-files", "-z", "--", "cmd", "internal", "pkg", "agent", "services"], cwd=ROOT)  # noqa: S607  # nosec B603, B607  # The repository tool invokes git from the toolchain PATH with fixed arguments.
     failures = list(violations(Path(name.decode()) for name in names.split(b"\0") if name))
     for failure in failures:
         print(failure, file=sys.stderr)

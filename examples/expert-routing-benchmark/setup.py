@@ -20,7 +20,7 @@ def build(state, tokens, policy_url='http://127.0.0.1:18427/route'):
     users=[];projects=[];memberships=[];callers=[];ctl=secure.prepare(ROOT)
     for persona in PERSONAS:
         owner='bench-'+persona;project=owner
-        users.append({'id':owner,'type':'service_account','status':'active'})
+        users.append({'id':owner,'type':'service_account','status':'active'})  # Router user type enum.  # nosemgrep: generic.secrets.security.detected-google-gcm-service-account.detected-google-gcm-service-account
         projects.append({'id':project,'status':'active'})
         memberships.append({'user_id':owner,'project':project,'role':'developer','status':'active'})
         token=f'rtr_metrum_{owner}_{project}_test_k426_{secrets.token_urlsafe(32)}'

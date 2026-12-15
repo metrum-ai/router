@@ -26,7 +26,8 @@ from urllib.request import HTTPSHandler, Request, build_opener
 
 def identity(name):
     account = pwd.getpwnam(name)
-    assert account.pw_uid != 0
+    if account.pw_uid == 0:
+        raise ValueError("fixture accounts must be unprivileged")
     return dict(user=account.pw_uid, group=account.pw_gid, extra_groups=[])
 
 
@@ -192,8 +193,10 @@ with socket.socket(socket.AF_UNIX) as sock:
 
 
 def main(binary, left, right, mode="relative"):
-    assert mode in ("absolute", "relative")
-    assert os.geteuid() == 0 and identity(left)["user"] != identity(right)["user"]
+    if mode not in ("absolute", "relative"):
+        raise ValueError("fixture mode must be absolute or relative")
+    if os.geteuid() != 0 or identity(left)["user"] == identity(right)["user"]:
+        raise ValueError("the fixture requires root and two distinct unprivileged accounts")
     with tempfile.TemporaryDirectory(prefix="mi-") as temporary, ExitStack() as stack:
         parent = Path(temporary)
         parent.chmod(0o755)

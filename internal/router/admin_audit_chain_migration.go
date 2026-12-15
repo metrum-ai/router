@@ -28,6 +28,8 @@ func applyAdminAuditChainUsage(db *gorm.DB) error {
 	}
 	for _, column := range []string{"previous_hash", "row_hash"} {
 		if !db.Migrator().HasColumn(usageAdminAuditTable, column) {
+			// The migration definition supplies the table and column or index names from fixed schema lists.
+			// nosemgrep: go.lang.security.audit.database.string-formatted-query.string-formatted-query
 			if err := db.Exec(`ALTER TABLE router_admin_audit_events ADD COLUMN ` + column + ` TEXT NOT NULL DEFAULT ''`).Error; err != nil {
 				return err
 			}
@@ -110,6 +112,8 @@ func applyAdminAuditChainControl(db *gorm.DB) error {
 			continue
 		}
 		if !db.Migrator().HasColumn(column.table, column.name) {
+			// The migration definition supplies the table and column or index names from fixed schema lists.
+			// nosemgrep: go.lang.security.audit.database.string-formatted-query.string-formatted-query
 			if err := db.Exec(`ALTER TABLE ` + column.table + ` ADD COLUMN ` + column.name + ` TEXT NOT NULL DEFAULT ''`).Error; err != nil {
 				return err
 			}

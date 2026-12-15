@@ -879,24 +879,6 @@ func adminOperationPublishesRevisionETag(op Operation) bool {
 	return false
 }
 
-// adminClaimedKind names the credential class a request presents, for the
-// failure record only.
-func adminClaimedKind(r *http.Request) string {
-	if r == nil {
-		return "unknown"
-	}
-	if strings.HasPrefix(bearerTokenFromRequest(r), adminAPIKeyPrefix+"_") {
-		return "adminkey"
-	}
-	if bearerTokenFromRequest(r) != "" {
-		return "bearer"
-	}
-	if r.TLS != nil && len(r.TLS.PeerCertificates) > 0 {
-		return "mtls"
-	}
-	return "none"
-}
-
 // adminClaimedCredential returns the credential identifier a request claims, used
 // only as a throttle key. It is never used for a decision.
 func adminClaimedCredential(r *http.Request) string {
@@ -1140,9 +1122,6 @@ func adminSetETagHeader(w http.ResponseWriter, etag string) {
 	}
 }
 
-// adminContentLengthOf is a small helper used by the idempotency tests.
-func adminContentLengthOf(body string) string { return strconv.Itoa(len(body)) }
-
 // adminRewriteHandlerProblem renders a handler's legacy error envelope as an RFC 9457
 // problem document. The v1 surface has one error format; the legacy surface keeps
 // its own. A handler-specific code is registered lazily with the status the handler
@@ -1210,12 +1189,6 @@ func (m *adminV1Mount) recordCredentialEvent(ctx context.Context, event AdminCre
 	}
 	event.At = m.deps.now()
 	return m.deps.CredentialEvents.RecordCredentialEvent(ctx, event) == nil
-}
-
-// adminAuthProblemCode returns the problem code of an authentication error.
-func adminAuthProblemCode(err error) string {
-	_, code := adminAuthProblem(err)
-	return code
 }
 
 // adminTicketFrom reads the operator-supplied incident reference, bounded and redacted.

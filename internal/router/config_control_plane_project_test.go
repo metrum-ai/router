@@ -95,6 +95,29 @@ func minimalProjectionConfig() *Config {
 	}
 }
 
+func TestProjectConfigOmitsLegacyBridgeSettings(t *testing.T) {
+	r, closeDB := newRelationalProjectionTestDB(t, "set-1")
+	defer closeDB()
+	cfg := minimalProjectionConfig()
+	model := cfg.Provider["mock"].Models["small"]
+	model.Bridges.ChatToResponses = DialectBridgeSupport{Enabled: true, StatefulSessions: BridgeStatefulSessionsConfig{Enabled: true, Backend: "redis"}}
+	cfg.Provider["mock"].Models["small"] = model
+	if err := ProjectConfigToRelational(r.db, "set-1", cfg); err != nil {
+		t.Fatal(err)
+	}
+	var row struct {
+		Enabled                 bool
+		StatefulSessionsEnabled bool
+		StatefulSessionsBackend string
+	}
+	if err := r.db.Table("router_config_provider_model_bridges").Where("direction = ?", "chat_to_responses").Take(&row).Error; err != nil {
+		t.Fatal(err)
+	}
+	if !row.Enabled || row.StatefulSessionsEnabled || row.StatefulSessionsBackend != "" {
+		t.Fatalf("unexpected projected bridge: %+v", row)
+	}
+}
+
 func TestProjectConfigToRelationalWritesServerProviderGroupAndCallerRows(t *testing.T) {
 	r, closeDB := newRelationalProjectionTestDB(t, "set-1")
 	defer func() { _ = closeDB() }()

@@ -1,0 +1,9 @@
+{
+  "_copyright": "Copyright 2026 Metrum AI",
+  "_license": "SPDX-License-Identifier: Apache-2.0",
+  "_policy": "Every suppression must identify the reviewed rule and explain why it does not apply at that site.",
+  "global": {
+    "nosec-require-rules": "enabled",
+    "nosec-require-justification": "enabled"
+  }
+}

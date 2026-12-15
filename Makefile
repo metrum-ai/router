@@ -104,6 +104,7 @@ LOCAL_ROUTER_MODEL_IDENTITY ?= requested_group
 help:
 	@echo "Metrum AI Router make targets."
 	@echo "  test                   run full credential-free suite"
+	@echo "  scan-semgrep-weekly    report weekly Semgrep findings by rule and source location"
 	@echo "  test-fast              pull-request checks without uv suites"
 	@echo "  test-full              same contract as test, for the merge queue"
 	@echo "  local-router           create/start weighted local coding router (0.0.0.0:18081)"
@@ -115,11 +116,15 @@ help:
 	@echo "  docs-build             build embedded public docs"
 	@echo "  sse-capture            generate synthetic SSE fixtures and replay goldens"
 
+.PHONY: scan-semgrep-weekly
+scan-semgrep-weekly:
+	$(PYTHON) scripts/scan_weekly_semgrep.py
+
 # Weighted local coding-agent instance: upstream keys from repo env.json,
 # reusable METRUM_API_KEY, listen 0.0.0.0:18081, only group big-coder
 # (deepseek-v4p1-flash-1017 70 / gpt-6-luna 30).
 local-router-setup:
-	uv run --with pyyaml python scripts/local_pi_instance.py \
+	uv run --with pyyaml --with bcrypt python scripts/local_pi_instance.py \
 		--out-dir "$(LOCAL_ROUTER_OUT)" \
 		--listen "$(LOCAL_ROUTER_LISTEN)" \
 		$(LOCAL_ROUTER_EXTRA_ARGS)
@@ -152,7 +157,7 @@ local-router-once: local-router-setup local-router-build
 	"$(LOCAL_ROUTER_OUT)/metrum-ai-router" --config "$(LOCAL_ROUTER_OUT)/config.yaml"
 
 local-router-configure-pi:
-	uv run --with pyyaml python scripts/local_pi_instance.py \
+	uv run --with pyyaml --with bcrypt python scripts/local_pi_instance.py \
 		--out-dir "$(LOCAL_ROUTER_OUT)" \
 		--listen "$(LOCAL_ROUTER_LISTEN)" \
 		--configure-pi
@@ -456,6 +461,7 @@ ci-python: secret-contract capability-smoke-contracts
 	python3 scripts/harbor_promotion_test.py
 	python3 scripts/harbor_nightly_budget_test.py
 	python3 scripts/harbor_e2e/prepare_catalog_tasks_test.py
+	python3 scripts/harbor_e2e/guarded_relay_test.py
 	python3 scripts/harbor_e2e/mock_messages_test.py
 	uv run --with pyyaml python scripts/eval_infra_test.py
 	uv run --with pyyaml python scripts/direct_provider_canary_test.py
@@ -667,7 +673,7 @@ d3-policy-test:
 	python3 scripts/d3_policy_test.py
 	python3 scripts/d3_demo_panel_test.py
 	python3 scripts/d3_live_eval_test.py
-	uv run --with pyyaml python scripts/local_pi_instance_test.py
+	uv run --with pyyaml --with bcrypt python scripts/local_pi_instance_test.py
 
 d3-policy-e2e:
 	python3 scripts/run_d3_policy_e2e.py
@@ -693,7 +699,7 @@ secret-contract:
 
 secret-check: secret-contract
 	python3 scripts/local_dev_bootstrap_test.py
-	uv run --with pyyaml python scripts/local_pi_instance_test.py
+	uv run --with pyyaml --with bcrypt python scripts/local_pi_instance_test.py
 	python3 scripts/pi_tool_continuation_smoke_test.py
 	python3 scripts/validate_production_bundle_config_test.py
 

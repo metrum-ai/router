@@ -140,10 +140,16 @@ func (w *usageWriter) flush(ctx context.Context) error {
 	}
 	select {
 	case <-barrier.done:
+		// Barrier enqueue released the read lock before this wait.
+		// nosemgrep: trailofbits.go.missing-runlock-on-rwmutex.missing-runlock-on-rwmutex
 		return nil
 	case <-w.done:
+		// Barrier enqueue released the read lock before this wait.
+		// nosemgrep: trailofbits.go.missing-runlock-on-rwmutex.missing-runlock-on-rwmutex
 		return errors.New("usage writer stopped before flush")
 	case <-ctx.Done():
+		// Barrier enqueue released the read lock before this wait.
+		// nosemgrep: trailofbits.go.missing-runlock-on-rwmutex.missing-runlock-on-rwmutex
 		return ctx.Err()
 	}
 }

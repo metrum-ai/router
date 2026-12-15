@@ -74,6 +74,7 @@ require_env VALUE
 TYPE="${TYPE:-A}"
 TTL="${TTL:-300}"
 OWNER="${OWNER:-$(hostname)}"
+# shellcheck disable=SC2153 # require_env validates the exported NAME through indirect expansion.
 MARKER_NAME="_metrum-router.${NAME}"
 MARKER_VALUE="metrum-ai-router-managed=1;owner=${OWNER};name=${NAME};type=${TYPE}"
 
@@ -113,7 +114,7 @@ name_relative() {
 		printf '@'
 		return
 	fi
-	printf '%s' "${name%.$ZONE}"
+	printf '%s' "${name%."$ZONE"}"
 }
 
 # name_absolute is the inverse of name_relative.
@@ -253,6 +254,7 @@ fi
 
 record_id="$existing_id"
 if [ -z "$existing_id" ]; then
+	# shellcheck disable=SC2153 # require_env validates the exported VALUE through indirect expansion.
 	record_id="$(create_record "$TYPE" "$NAME" "$VALUE" "$TTL")"
 	if [ -z "$record_id" ]; then
 		echo "could not create ${TYPE} ${NAME}" >&2
