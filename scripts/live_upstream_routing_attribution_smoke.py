@@ -28,7 +28,7 @@ import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from caller_token import verifier
+from caller_token import generate_token, verifier
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -207,7 +207,7 @@ def main() -> int:
         print("FAIL no usable fallback provider after direct smokes")
         return 1
 
-    token = "rtr_metrum_live_attr_local_k1_attributionsecret"
+    token = generate_token("rtr_metrum_live_attr_local_k1")
     caller_hash, caller_token_id = verifier(token)
     router_port = free_port()
     primary = ThreadingHTTPServer(("127.0.0.1", 0), FlakyPrimaryHandler)
@@ -302,7 +302,6 @@ def main() -> int:
             "server": {
                 "listen": f"127.0.0.1:{router_port}",
                 "default_model_group": "attr-failover",
-                "license": {"enabled": False, "recheck_interval": "1h"},
                 "cache": {"enabled": True, "max_bytes": 1048576, "default_ttl": "5m"},
                 "diagnostics": {"enabled": True},
                 "logging": {"path": str(temp / "requests.jsonl")},
@@ -330,6 +329,8 @@ def main() -> int:
                     "status": "active",
                     "token_hash": caller_hash,
                     "token_id": caller_token_id,
+                    "token_format_version": 2,
+                    "token_entropy_bits": 256,
                     "allow": ["attr-failover"],
                     "rate": {"rpm": 60, "tpm": 200000, "concurrent": 4},
                     "quota": {
@@ -347,14 +348,12 @@ def main() -> int:
         config_path.write_text(yaml.safe_dump(config, sort_keys=False), encoding="utf-8")
 
         stderr_path = temp / "router.stderr"
-        # Normal release builds require a license; this smoke uses the internal
-        # dev_no_license tag only for local evidence, matching api-compat tests.
         if args.router_bin:
             cmd = [str(args.router_bin.resolve()), "--config", str(config_path)]
         else:
             bin_path = temp / "router-dev"
             build = subprocess.run(
-                ["go", "build", "-tags", "dev_no_license", "-o", str(bin_path), "./cmd/metrum-ai-router"],
+                ["go", "build", "-o", str(bin_path), "./cmd/metrum-ai-router"],
                 cwd=str(ROOT),
                 capture_output=True,
                 text=True,

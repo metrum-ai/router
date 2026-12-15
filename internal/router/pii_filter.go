@@ -35,7 +35,6 @@ type compiledPIIRule struct {
 	name     string
 	prefix   string
 	re       *regexp.Regexp
-	entropy  bool
 	pemBlock bool
 }
 
@@ -759,17 +758,6 @@ func restorePIIRaw(v any, placeholders []piiPlaceholder) any {
 
 func piiRuleCount(result piiFilterResult) int {
 	return len(result.RuleCounts)
-}
-
-func piiRuleNames(result piiFilterResult) []string {
-	names := make([]string, 0, len(result.RuleCounts))
-	for name, count := range result.RuleCounts {
-		if count > 0 {
-			names = append(names, name)
-		}
-	}
-	sort.Strings(names)
-	return names
 }
 
 type piiFilterBlockedError struct{}

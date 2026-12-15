@@ -164,12 +164,11 @@ func (s *Service) handleAdminSecurityPostureReport(w http.ResponseWriter, r *htt
 			}
 		}
 		if report != nil {
-			// Ignore a submitted quota conclusion; this check comes from live
-			// keys authorized for this reader, even after a config refresh.
+			// Derive quota findings from the current configuration.
 			kept := report.Findings[:0]
 			report.Outcome = "pass"
 			for _, finding := range report.Findings {
-				if finding.Check != "explicitly-unlimited-callers" {
+				if finding.Check != "explicitly-unlimited-callers" && finding.Check != "redis-tls-verification-disabled" {
 					kept = append(kept, finding)
 					if finding.Status == "fail" || (finding.Status == "warn" && report.Outcome == "pass") {
 						report.Outcome = finding.Status

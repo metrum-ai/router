@@ -5,6 +5,18 @@ doc_type: reference
 
 # Upgrade Guide
 
+## Restore both stores before rollback
+
+Database-backed startup, configuration validation, import and migration status refuse a configuration database migrated beyond the supported schema. Restore both the configuration and usage databases from their matching pre-upgrade backups before restarting the older binary.
+
+## MCP audit retention
+
+After upgrading, rerun any retention job that failed on a missing request ID column for MCP tool audit events. The fix requires no schema migration.
+
+## Remove legacy bridge session configuration
+
+Remove `stateful_sessions` from provider models and routing targets. Older configurations load with one startup warning and an informational security doctor finding. After every replica has upgraded, retire any Redis credentials and infrastructure dedicated to this bridge. Chat callers continue to supply full history. Native Responses continuation uses the usage database. The control plane reads existing `stateful_sessions_*` columns for compatibility and omits them from new writes. The columns remain available until a future schema migration.
+
 ## Set caller quotas before upgrading
 
 Check the active configuration for every caller, including suspended and expired callers. Set a finite global, project, environment, or caller quota, or explicitly declare an unlimited policy. Use the installation's required limits. For example, `server.quota_defaults.month.tokens: 2000000` caps each inheriting caller at two million tokens per month. Stage and validate a copy of the configuration before activation. Retain the previous configuration for rollback.
@@ -634,10 +646,10 @@ deliberate direct database operations while the router is stopped.
 
 ## Pre-Upgrade Checklist
 
-1. Read the release notes for operator impact, database changes, license changes, and caller-visible behavior.
+1. Read the release notes for operator impact, database changes, and caller-visible behavior.
 2. Confirm the page banner and `/version` identify the expected router version and build timestamp.
 3. Confirm the package architecture matches the host.
-4. Back up runtime config, provider env file, license file, license state, and usage database; verify the backup can be restored within the planned window and has sufficient free space.
+4. Back up runtime config, provider env file, and usage database; verify the backup can be restored within the planned window and has sufficient free space.
 5. Record the current router version and build timestamp from `/version`.
 6. Confirm `/readyz`, `/v1/models`, metrics, and admin reports are healthy before the change.
 7. Prepare a rollback package and the previous reviewed config.

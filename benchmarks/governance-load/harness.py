@@ -474,7 +474,7 @@ models:
 users:
   - id: harness-owner
     name: Harness Owner
-    type: service_account
+    type: service_account  # Router user type enum.  # nosemgrep: generic.secrets.security.detected-google-gcm-service-account.detected-google-gcm-service-account
     status: active
 
 projects:
@@ -722,7 +722,7 @@ class Store:
         if not caller_id.replace("-", "").isalnum():
             raise ValueError("caller id must be a harness slug")
         sql = (
-            "SELECT request_id, caller_id, token_id, status, stream, total_tokens, input_tokens, output_tokens, "
+            "SELECT request_id, caller_id, token_id, status, stream, total_tokens, input_tokens, output_tokens, "  # noqa: S608  # nosec B608
             "coalesce(error,'') AS error, coalesce(usage_source,'') AS usage_source, pii_filter_applied, "
             "pii_filter_replacements, cache, "
             "attempts, fallback_used, target_provider FROM request_usage "
@@ -1724,8 +1724,8 @@ def main() -> int:
         # Fail closed on a DSN that would put credentials on a command line.
         parse_dsn(os.environ[args.dsn_env])
     work = new_workdir(args.name)
-    commit = os.environ.get("GOVLOAD_ROUTER_COMMIT", "") or subprocess.run(
-        ["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True
+    commit = os.environ.get("GOVLOAD_ROUTER_COMMIT", "") or subprocess.run(  # nosec B603, B607  # The repository tool invokes git from the toolchain PATH with fixed arguments.
+        ["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True  # noqa: S607  # The repository tool invokes git from the toolchain PATH with fixed arguments.
     ).stdout.strip() or "unknown"
     child_env = dict(os.environ)
     child_env.pop("OPENAI_API_KEY", None)

@@ -28,12 +28,6 @@ For source-browser readers, the current repository copy is
 That link is not a substitute for the four legal files shipped with the exact
 release artifact.
 
-## Runtime `license.json` (Removed)
-
-Runtime licensing was removed in 3.0.0. Any leftover `license.json` file is
-inert (never read). Legacy `server.license` config is accepted with one startup
-warning in 3.0.0 and rejected in 4.0.0. Neither is a copyright license, a
-deployment prerequisite, or a substitute for the artifact-root legal files.
 
 ## Operator Review
 

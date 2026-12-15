@@ -18,7 +18,7 @@ from urllib.request import urlopen
 from test_load import Upstream
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-TOKEN_ID = "rtr_overhead_load_smoke"
+TOKEN_ID = "rtr_overhead_load_smoke"  # noqa: S105  # nosec B105  # Public caller lookup ID; authentication uses the separate token verifier.
 TOKEN = TOKEN_ID + "_secret"
 _SALT = b"overhead-smoke-salt16"
 _KEY = hashlib.pbkdf2_hmac("sha3_512", TOKEN.encode(), _SALT, 10000, 64)
@@ -48,7 +48,7 @@ def main():
             binary = work / "router"
             env = os.environ.copy()
             env["OVERHEAD_SMOKE_TOKEN"] = TOKEN
-            subprocess.run(["go", "build", "-tags", "dev_no_license", "-o", str(binary), "./cmd/metrum-ai-router"], cwd=ROOT, env=env, check=True, timeout=300)
+            subprocess.run(["go", "build", "-o", str(binary), "./cmd/metrum-ai-router"], cwd=ROOT, env=env, check=True, timeout=300)
             port = free_port()
             (work / "config.yaml").write_text(f'''server:
   listen: "127.0.0.1:{port}"
@@ -80,6 +80,8 @@ callers:
                         if proc.poll() is not None:
                             raise RuntimeError("router exited before readiness")
                         try:
+                            # This fixture requests its own HTTP server on the literal loopback address.
+                            # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
                             if urlopen(f"http://127.0.0.1:{port}/readyz", timeout=1).status == 200:
                                 break
                         except OSError:

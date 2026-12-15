@@ -13,6 +13,47 @@ Model group names are deployment-defined. Names such as `default`, `fast`, `smal
 
 For admin authentication, admin authorization, and PII filtering, see the canonical Security And Governance pages: [Admin Authentication](./admin-authentication), [Admin Authorization](./admin-authorization), and [PII Filtering](./pii-filtering).
 
+## Project budget alerts
+
+Set `projects[].budget.alert_thresholds` to a list of distinct integer percentages from 1 through 100. The default is an empty list. Omitting the field or setting it to `[]` disables threshold alerts. Configured spending ceilings still apply.
+
+Each router process tracks completed spend against each positive daily or monthly USD ceiling. It logs a threshold event the first time spend reaches or exceeds each percentage in that UTC window. For example, this project alerts at $8 and $10 of daily spend and at $80 and $100 of monthly spend.
+
+```yaml
+projects:
+  - id: search
+    budget:
+      daily_usd: 10
+      monthly_usd: 100
+      alert_thresholds: [80, 100]
+```
+
+## Lifetime token quota
+
+Set `quota_defaults.lifetime_tokens` to a positive integer to cap each caller's cumulative token usage. The limit spans daily and monthly windows. Choose the scope that supplies the default:
+
+| Scope | Lifetime token limit | Lifetime soft threshold (%) |
+|---|---|---|
+| All callers | `server.quota_defaults.lifetime_tokens` | `server.quota_defaults.key_soft_pct` |
+| One project | `projects[].quota_defaults.lifetime_tokens` | `projects[].quota_defaults.key_soft_pct` |
+| One environment in a project | `projects[].environments[].quota_defaults.lifetime_tokens` | `projects[].environments[].quota_defaults.key_soft_pct` |
+
+Set `key_soft_pct` to 1–100 to choose the lifetime soft threshold. Omit it or set it to zero to inherit. The effective default is 90%. The separate `soft_pct` field controls daily and monthly thresholds.
+
+A more specific positive lifetime limit overrides the inherited lifetime limit. Other dimensions, such as monthly requests, retain their own limits. For example, this fragment sets a lifetime default of five million tokens per caller in the staging environment of the search project.
+
+```yaml
+projects:
+  - id: search
+    environments:
+      - id: staging
+        quota_defaults:
+          lifetime_tokens: 5000000
+          key_soft_pct: 85
+```
+
+To add a global default to an existing deployment, see the [quota migration command](../reference/routerctl-quota-migration).
+
 ## Request trace correlation
 
 Router chains accept W3C `traceparent` only from a trusted immediate parent.
@@ -56,7 +97,7 @@ ID and should be limited to router-to-router paths.
 The top-level config shape is:
 
 - `admin`: the admin control-plane listener (`/admin/v1`), enabled by default at `127.0.0.1:8081`, its TLS and client-certificate material, hardening limits, and `/metrics` placement. See [Admin Listener](./admin-listener). The v4 `legacy_routes_on_serving_port` and `legacy_sunset` keys were removed in v5.0.0.
-- `server`: listener, default model group, cache, logging, usage persistence, license enforcement, decision telemetry, upstream timeouts, diagnostics, traffic shaping, admin auth, content capture, retention, and admin reports.
+- `server`: listener, default model group, cache, logging, usage persistence, decision telemetry, upstream timeouts, diagnostics, traffic shaping, admin auth, content capture, retention, and admin reports.
 - `state_path`: local router state path.
 - `providers`: upstream provider skins, credentials, model catalog metadata, capability metadata, pricing metadata, and shared provider traffic shaping.
 - `models`: deployment-defined caller-facing model groups and target selection strategy.
@@ -71,7 +112,6 @@ Use these pages as the canonical homes for each configuration area:
 
 | Topic | Canonical page |
 | --- | --- |
-| Runtime licensing | Removed in 3.0.0. See [Software Licenses](../legal/software-licenses) |
 | Provider skins, model catalog metadata, modalities, tools, pricing fields | [Provider Catalog](./provider-catalog) |
 | Shared provider/model/target capacity controls | [Provider Traffic Shaping](./provider-traffic-shaping) |
 | Model groups and weighted routing | [Model Groups](./model-groups) |
@@ -188,3 +228,10 @@ rewritten. Operators keep the upstream identity in both modes:
 `model`, request logs, admin reports and Prometheus labels. Cache keys stay
 target-specific. The setting is read at startup, so restart the router after
 changing it. The local `make local-router` instance sets `requested_group`.
+
+### TLS key exchange policy
+
+Each of `server.tls.post_quantum`, `admin.tls.post_quantum` and
+`server.upstream.tls.post_quantum` accepts `preferred` (default) or
+`required`. See [Post-quantum TLS](tls.md#post-quantum-tls) for compatibility,
+metrics and restart behavior.

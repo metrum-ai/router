@@ -85,16 +85,9 @@ def test_stubbed_ctl_writes_safe_summary() -> None:
             raise AssertionError("bootstrap printed secret material")
         if summary.get("token_id") != "rtr_metrum_local-dev_example-project_dev_kdemo":
             raise AssertionError(summary)
-        if "license" in summary:
-            raise AssertionError("bootstrap must not emit license paths")
-        cfg = (out / "config.yaml").read_text(encoding="utf-8")
-        if re.search(r"(?m)^[ \t]*license:", cfg):
-            raise AssertionError("generated config must omit server.license")
         commands = log.read_text(encoding="utf-8")
         if "callers generate" not in commands:
             raise AssertionError(commands)
-        if "license" in commands:
-            raise AssertionError("bootstrap must not invoke a license CLI")
 
 
 def test_go_ctl_issues_caller() -> None:
@@ -131,11 +124,7 @@ def test_go_ctl_issues_caller() -> None:
             raise AssertionError(result.stderr + result.stdout)
         if "SECRET" in result.stdout:
             raise AssertionError(result.stdout)
-        if (out / "license.json").exists():
-            raise AssertionError("bootstrap must not issue license.json")
         cfg = (out / "config.yaml").read_text(encoding="utf-8")
-        if re.search(r"(?m)^[ \t]*license:", cfg):
-            raise AssertionError("generated config must omit server.license")
         if cfg.count("base_url: http://127.0.0.1:18080/v1") != 2 or "dialect: openai-responses" not in cfg:
             raise AssertionError("both upstreams must use the overridden URL")
         if cfg.count("structured_output: true") != 2:

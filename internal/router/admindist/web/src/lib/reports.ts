@@ -69,6 +69,7 @@ export type ReportChart = {
 };
 
 export type ReportResponse = {
+  tlsGroups?: Record<string, string>;
   period?: ReportPeriod;
   report?: string;
   summary?: ReportSummary;
@@ -105,7 +106,6 @@ export type VersionResponse = {
   go_version?: string;
   goos?: string;
   goarch?: string;
-  license_compile_mode?: string;
 };
 
 export type ReportColumn = {

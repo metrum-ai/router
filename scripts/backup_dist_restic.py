@@ -22,8 +22,7 @@ snapshots always replace the same paths:
   metrum-ai-router-windows-amd64.zip
   metrum-ai-router-windows-arm64.zip
 
-Version identity is recorded in restic tags (version:<id>). Customer license
-payloads are never packaged and are not included in this backup.
+Version identity is recorded in restic tags (version:<id>).
 """
 
 from __future__ import annotations

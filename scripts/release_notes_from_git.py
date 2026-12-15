@@ -24,7 +24,7 @@ MIGRATION_CONTRACT = (
 
 FORBIDDEN_PATTERNS = [
     re.compile(r"(?i)(api[_-]?key|bearer\s+[A-Za-z0-9._~+/=-]{16,}|router[_-]?token|token[_-]?hash)"),
-    re.compile(r"(?i)(private[_-]?key|license payload|signing-service credentials)"),
+    re.compile(r"(?i)(private[_-]?key|signing-service credentials)"),
     re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b"),
     re.compile(r"~/.ssh/[^\s'\"`]+"),
     re.compile(r"/opt/smart-llmrouter/compose/[^\s'\"`]+"),
@@ -101,7 +101,6 @@ def entry(release: Release) -> str:
 
 - Config: review package notes for config changes before deployment.
 - Database: verify release validation notes and migration guidance before deployment.
-- License: verify entitlement, renewal, and validation guidance before deployment.
 - Metrics and reports: review changed operational surfaces before rollout.
 
 ### Migration Contract
@@ -128,7 +127,7 @@ def entry(release: Release) -> str:
 ### Rollback
 
 - Restore the previous router package.
-- Restore the previous reviewed config and license file if they changed.
+- Restore the previous reviewed config if it changed.
 - Never run a reverse migration. Restore the approved pre-migration database backup before deploying an earlier package whenever the release contract is `restore-required`; otherwise preserve the usage database.
 """
 

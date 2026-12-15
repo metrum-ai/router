@@ -5,7 +5,7 @@ doc_type: explanation
 
 # Security And Governance
 
-Metrum AI Router centralizes caller access, provider credentials, admin access, telemetry boundaries, license enforcement, and optional content governance so applications and agent clients do not handle provider keys directly.
+Metrum AI Router centralizes caller access, provider credentials, admin access, telemetry boundaries, and optional content governance so applications and agent clients do not handle provider keys directly.
 
 ## Governance Layers
 
@@ -18,7 +18,6 @@ Metrum AI Router centralizes caller access, provider credentials, admin access, 
 | Policy-based authorization | Authorize admin/report/security/content actions by subject, object, and action. |
 | Metrics isolation | Keep `/metrics` restricted to metrics-admin callers. |
 | PII filtering | Redact configured text before target selection, cache-key generation, policy inputs, and upstream calls. |
-| License enforcement | Gate licensed capabilities with safe status surfaces and caller-visible `license-*` errors. |
 
 ## Data Handling Boundaries
 

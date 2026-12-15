@@ -33,12 +33,12 @@ those decisions enforceable and auditable.
   request-time cost evidence for operations.
 - Combine private OpenAI-compatible servers (vLLM, SGLang, on-prem GPUs)
   with commercial and frontier APIs behind one caller token, model-group
-  contract, runtime license, and usage database.
+  contract and usage database.
 
 ## Where It Runs
 
 Operators run the router on-prem, in a customer cloud or VPC, or hybrid. The
-product is self-managed: you keep keys, licenses, and traces. Applications
+product is self-managed: you keep keys and traces. Applications
 do not call providers directly.
 
 ```mermaid
@@ -77,15 +77,14 @@ Limitations](/docs/reference/architecture-limitations).
 ## Start Here
 
 1. Follow the [Local Quickstart](/docs/getting-started/local-quickstart) for a
-   ten-minute laptop path (bootstrap, license, caller, one Chat request).
+   ten-minute laptop path (bootstrap, caller, one Chat request).
 2. Choose [binary or Kubernetes](/docs/installation/) for a
    durable deployment.
-3. Generate or renew the self-managed runtime-policy license as in
-4. Discover allowed groups with [`/v1/models`](/docs/getting-started/available-models).
-5. Use the [API Quickstart](/docs/getting-started/hosted-quickstart) against the
+3. Discover allowed groups with [`/v1/models`](/docs/getting-started/available-models).
+4. Use the [API Quickstart](/docs/getting-started/hosted-quickstart) against the
    running endpoint, then the exact Chat, Responses, Messages, tool, image,
    or streaming shapes your clients use.
-6. Review [security boundaries](/docs/security-governance/overview),
+5. Review [security boundaries](/docs/security-governance/overview),
    [observability](/docs/operations/observability), and the [upgrade
    guide](/docs/release-notes/upgrade-guide) before production traffic.
 

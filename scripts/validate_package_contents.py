@@ -53,9 +53,6 @@ FORBIDDEN_NAME_RE = re.compile(
     r"config\.production\.yaml|"
     r"env\.json|"
     r"ROUTER_TOKENS?[^/]*\.txt|"
-    r"license\.json|"
-    r".*license-state.*\.json|"
-    r".*license-private.*\.json|"
     r".*signing.*\.(?:json|key)|"
     r".*private-key.*\.pem|"
     r".*\.sqlite3?|"
@@ -79,7 +76,6 @@ FORBIDDEN_TEXT_PATTERNS = [
         ),
     ),
     ("private AWS account", re.compile(r"\b121701826775\b")),
-    ("stale Metrum-issued license wording", re.compile(r"Metrum-issued")),
     ("private personal Caddy email default", re.compile(r"CADDY_EMAIL:chetan@metrum\.ai|chetan@metrum\.ai\}")),
     (
         "private SSH user or key path",

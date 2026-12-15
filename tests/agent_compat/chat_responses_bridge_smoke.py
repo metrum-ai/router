@@ -44,7 +44,7 @@ def main():
             work = Path(tmp)
             env = runtime_environment()
             binary = work / "router"
-            subprocess.run(["go", "build", "-tags", "dev_no_license", "-o", str(binary), "./cmd/metrum-ai-router"], cwd=ROOT, env=env, check=True)
+            subprocess.run(["go", "build", "-o", str(binary), "./cmd/metrum-ai-router"], cwd=ROOT, env=env, check=True)
             port = free_port()
             config = f'''server:
   listen: "127.0.0.1:{port}"

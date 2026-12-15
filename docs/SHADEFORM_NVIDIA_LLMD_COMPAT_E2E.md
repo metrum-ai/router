@@ -15,7 +15,7 @@ This document only covers the llm-d delta.
 ## Preconditions
 
 Same as the vLLM local-serving runbook: `SHADEFORM_API_KEY` from `ops.env.json`,
-`LICENSE_SIGNING_KEY_FILE`, `k3sup`, `kubectl`, `helm`, and a router image with an
+`k3sup`, `kubectl`, `helm`, and a router image with an
 immutable tag.
 
 **GPU budget:** at least **two** schedulable NVIDIA GPUs on the node — one for the

@@ -73,8 +73,8 @@ def assert_make_renders_both_policies() -> None:
             "EKS_INGRESS_NETWORK_POLICY_OUTPUT": str(ingress_policy),
             "EKS_LINKERD_POLICY_OUTPUT": str(linkerd_policy),
         }
-        completed = subprocess.run(
-            ["make", "eks-render-linkerd-policy"],
+        completed = subprocess.run(  # nosec B603, B607  # The repository tool invokes make from the toolchain PATH with fixed arguments.
+            ["make", "eks-render-linkerd-policy"],  # noqa: S607  # The repository tool invokes make from the toolchain PATH with fixed arguments.
             cwd=ROOT,
             env=environment,
             text=True,
@@ -87,8 +87,8 @@ def assert_make_renders_both_policies() -> None:
         if not ingress_policy.exists() or not linkerd_policy.exists():
             raise AssertionError("Make did not produce both required policy artifacts")
         environment.pop("EKS_INGRESS_NETWORK_POLICY_OUTPUT", None)
-        failed = subprocess.run(
-            ["make", "eks-render-linkerd-policy"],
+        failed = subprocess.run(  # nosec B603, B607  # The repository tool invokes make from the toolchain PATH with fixed arguments.
+            ["make", "eks-render-linkerd-policy"],  # noqa: S607  # The repository tool invokes make from the toolchain PATH with fixed arguments.
             cwd=ROOT,
             env=environment,
             text=True,
@@ -107,8 +107,8 @@ def assert_make_renders_non_linkerd_ingress_policy() -> None:
         discovery_report = root / "eks-discovery.json"
         ingress_policy = root / "tenant-ingress-network-policy.yaml"
         discovery_report.write_text(json.dumps(report), encoding="utf-8")
-        completed = subprocess.run(
-            ["make", "eks-render-ingress-network-policy"],
+        completed = subprocess.run(  # nosec B603, B607  # The repository tool invokes make from the toolchain PATH with fixed arguments.
+            ["make", "eks-render-ingress-network-policy"],  # noqa: S607  # The repository tool invokes make from the toolchain PATH with fixed arguments.
             cwd=ROOT,
             env={
                 **os.environ,

@@ -270,16 +270,6 @@ func TestMetricsRetainsAuthorizedGlobalFamiliesWhenMigrationStatusUnavailable(t 
 			t.Fatalf("metrics missing %q:\n%s", want, body)
 		}
 	}
-	for _, removed := range []string{
-		"metrum_ai_router_license_valid",
-		"metrum_ai_router_license_seconds_until_expiry",
-		"metrum_ai_router_license_grace_active",
-		"metrum_ai_router_license_validation_failures_total",
-	} {
-		if strings.Contains(body, removed) {
-			t.Fatalf("removed license metric %q still present:\n%s", removed, body)
-		}
-	}
 	for _, forbidden := range []string{"postgres://", "private-host", "migration ledger read failed"} {
 		if strings.Contains(body, forbidden) {
 			t.Fatalf("metrics leaked %q: %s", forbidden, body)

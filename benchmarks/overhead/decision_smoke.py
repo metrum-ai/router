@@ -75,7 +75,7 @@ def main():
             binary = root / "router"
             env = os.environ.copy()
             env.update(OVERHEAD_SMOKE_TOKEN=TOKEN, OVERHEAD_D3_KEY=D3_KEY)
-            subprocess.run(["go", "build", "-tags", "dev_no_license", "-o", str(binary), "./cmd/metrum-ai-router"], cwd=ROOT, env=env, check=True, timeout=300)
+            subprocess.run(["go", "build", "-o", str(binary), "./cmd/metrum-ai-router"], cwd=ROOT, env=env, check=True, timeout=300)
             adapter_port = free_port()
             with (root / "adapter.log").open("w", encoding="utf-8") as adapter_log:
                 adapter = subprocess.Popen([sys.executable, str(ROOT / "examples/external-routing-policy/d3_policy.py"),

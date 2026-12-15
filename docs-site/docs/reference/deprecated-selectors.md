@@ -8,7 +8,7 @@ doc_type: reference
 Legacy selectors named `latency`, `cost`, and `semantic` remain for
 compatibility only (configured RPM/cost ranks and stub keyword
 classification); they are not observed-signal routers. `strategy: intelligent`
-is a licensed baseline-only config contract, not an active decision-model
+is a baseline-only config contract, not an active decision-model
 picker.
 
 Prefer `dynamic_score` for config-only observed-signal scoring, or

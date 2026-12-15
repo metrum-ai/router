@@ -83,6 +83,7 @@ const sidebars = {
         "reference/architecture-limitations",
         "reference/deprecated-selectors",
         "reference/admin-config-api",
+        "reference/routerctl-quota-migration",
         "configuration/router-config",
         "configuration/provider-catalog",
         "configuration/provider-traffic-shaping",

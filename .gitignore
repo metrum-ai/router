@@ -25,18 +25,8 @@ ROUTER_TOKENS_*.txt
 ROUTER_TOKEN*.txt
 OPS_HOME.txt
 CHETAN_ROUTERKEY.env
-license.json
-**/license.json
-license.key
-**/license.key
-license.pub
-**/license.pub
 router.token
 **/router.token
-license-state.json
-**/license-state.json
-*license-state*.json
-*license-private*.json
 *signing*.json
 *signing*.key
 *private-key*.pem
@@ -54,7 +44,6 @@ smart-llmrouter
 /router-usage-report
 /router-migrate
 /smartrouterctl
-/router-license
 usage.sqlite
 examples/cli-e2e-c/cli-e2e
 dist/

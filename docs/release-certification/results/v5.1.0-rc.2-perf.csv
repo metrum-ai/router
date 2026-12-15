@@ -1,0 +1,14 @@
+id,status,version,commit,target_digest,run_id,command,observed,evidence
+RT-PERF-001,NOT-SELECTED,v5.1.0-rc.2,f34d54b91684ded55e9410d89d504161c6c4d8ba,,,,Concurrent memory load instrumentation deferred.,
+RT-PERF-002,NOT-SELECTED,v5.1.0-rc.2,f34d54b91684ded55e9410d89d504161c6c4d8ba,,,,No GPU spend this release.,
+RT-PERF-003,NOT-SELECTED,v5.1.0-rc.2,f34d54b91684ded55e9410d89d504161c6c4d8ba,,,,No GPU spend this release.,
+RT-PERF-004,NOT-SELECTED,v5.1.0-rc.2,f34d54b91684ded55e9410d89d504161c6c4d8ba,,,,No GPU spend this release.,
+RT-PERF-005,NOT-SELECTED,v5.1.0-rc.2,f34d54b91684ded55e9410d89d504161c6c4d8ba,,,,Requires published nightly aggregates.,
+RT-PERF-006,NOT-SELECTED,v5.1.0-rc.2,f34d54b91684ded55e9410d89d504161c6c4d8ba,,,,Requires measured CPU case study.,
+RT-PERF-007,PASS,v5.1.0-rc.2,f34d54b91684ded55e9410d89d504161c6c4d8ba,git:8dd8b7f149a749a505067a8417ed17a5096fffb6,v5.1.0-rc.1-rt-perf-007,Inspect deploy/reference/hierarchy/CPU-SIZING.md,"Sizing table gives throughput and p50 and p95 latency for 1, 2, 4, 8 and 16 concurrent agents. Carried from rc.1; only an unrelated release-review JSON was added.",internal-evidence
+RT-PERF-008,NOT-SELECTED,v5.1.0-rc.2,f34d54b91684ded55e9410d89d504161c6c4d8ba,,,,Metering and report fixture deferred.,
+RT-PERF-009,NOT-SELECTED,v5.1.0-rc.2,f34d54b91684ded55e9410d89d504161c6c4d8ba,,,,Requires before-and-after workload measurements.,
+RT-PERF-010,NOT-SELECTED,v5.1.0-rc.2,f34d54b91684ded55e9410d89d504161c6c4d8ba,,,,Requires upstream certification case evidence.,
+RT-PERF-011,NOT-SELECTED,v5.1.0-rc.2,f34d54b91684ded55e9410d89d504161c6c4d8ba,,,,Requires change-specific continuation evidence.,
+RT-PERF-012,NOT-SELECTED,v5.1.0-rc.2,f34d54b91684ded55e9410d89d504161c6c4d8ba,,,,Requires published savings measurements.,
+RT-PERF-013,FAIL,v5.1.0-rc.2,f34d54b91684ded55e9410d89d504161c6c4d8ba,sha256:57f60885c4a30a786202c9879a83ccb4adc11fe04483af4be02d88a95e82c758,rt-perf-013-v510rc2-paired / rt-perf-013-v510rc2-abba2,"Replay the v5.0.0 paired and ABBA/ABBA gate unchanged, comparing the published v5.0.0 and v5.1.0-rc.2 archives on one GPU.","NVIDIA A100-SXM4-80GB, driver 595.91.07, same GPU model as the historical gate. Baseline completed 32,448 paired and 129,792 replicated timed samples with zero router errors. Candidate rejected both frozen configurations before readiness: no finite or explicitly unlimited quota. Candidate timed samples: 0 in both runs. All 32 latency cells unmeasured in each run; workload completion failed. The archived median analyzer required a missing candidate manifest; phase logs and counts confirm all eight replicated candidate startup failures. No comparable latency data for #1193.",https://github.com/metrum-ai/router/issues/1437

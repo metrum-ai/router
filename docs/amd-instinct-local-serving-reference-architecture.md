@@ -14,7 +14,7 @@ primary source names Metrum AI Router. Placing Metrum AI Router as the
 governed northbound OpenAI-compatible proxy is this repository’s proposed
 integration, not a vendor-mandated RA requirement.
 
-Do not put caller tokens, provider keys, token hashes, licenses, full
+Do not put caller tokens, provider keys, token hashes, full
 configs, private hostnames, or SSH details in tickets, PRs, or diagrams.
 
 ---
@@ -32,7 +32,7 @@ configs, private hostnames, or SSH details in tickets, PRs, or diagrams.
 
 | Component / claim | Status | Notes |
 |---|---|---|
-| On-prem k3s + Metrum AI Router Helm | Validated (PR #954) | Manual overlay; NVIDIA blueprint used only as config/chart factory. License-wrapper install path removed in 3.0.0 — no longer a validated claim. |
+| On-prem k3s + Metrum AI Router Helm | Validated (PR #954) | Manual overlay; NVIDIA blueprint used only as config/chart factory. |
 | Instinct MI355X × 8, allocatable `amd.com/gpu=8` | Validated (PR #954) | Safe-scalar live note in the AMD E2E runbook |
 | AMD GPU Operator `v1.5.1`, device-plugin mode, host-owned driver | Validated (PR #954) | `driver.enable: false`; DRA disabled |
 | Metrics exporter / test runner / DCM / remediation | Proposed | Explicitly **disabled** in checked-in `gpu-operator-values.yaml` |
@@ -423,7 +423,7 @@ names such as `default` / `fast` / `big-coder` as product constants.
 |---|---|---|
 | Router caller token | Clients | Downstream auth; SHA-256 stored in `callers[]` |
 | `LOCAL_VLLM_API_KEY` | Router → vLLM | Upstream placeholder; overlay vLLM may not require `--api-key` |
-| Runtime Secret | Router Pod | `config.yaml`, `env.json` (leftover `license.json` mounts are unused in 3.0.0) |
+| Runtime Secret | Router Pod | `config.yaml`, `env.json` |
 
 ### NetworkPolicy (manifests validated; enforcement CNI-dependent)
 
@@ -568,7 +568,6 @@ receivers:
 | Saturation | vLLM `num_requests_waiting` > 0 sustained; KV cache > 0.9 |
 | Reliability | Fallback rate above baseline; upstream 429/5xx |
 | GPU health | Exporter thresholds / NPD when exporter enabled |
-| License | Grace / invalid / expiry gauges |
 | Metrics pipeline | Scrape failures for metrics-admin job |
 
 ---

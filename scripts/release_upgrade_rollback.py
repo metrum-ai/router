@@ -18,7 +18,7 @@ import tempfile
 import time
 from pathlib import Path
 
-ROUTER_CONFIG_SCHEMA_VERSION = 22
+ROUTER_CONFIG_SCHEMA_VERSION = 23
 
 
 def run(command: list[str], *, timeout: int, check: bool = True) -> subprocess.CompletedProcess[str]:
@@ -32,6 +32,8 @@ def run(command: list[str], *, timeout: int, check: bool = True) -> subprocess.C
 
 def unpack(archive: Path, destination: Path) -> Path:
     destination.mkdir(parents=True)
+    # The loop checks each destination and extraction uses the standard data filter.
+    # nosemgrep: trailofbits.python.tarfile-extractall-traversal.tarfile-extractall-traversal
     with tarfile.open(archive, "r:gz") as bundle:
         root = destination.resolve()
         for member in bundle.getmembers():
