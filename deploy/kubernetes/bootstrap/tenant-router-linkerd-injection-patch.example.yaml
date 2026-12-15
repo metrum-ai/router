@@ -11,3 +11,6 @@ spec:
     metadata:
       annotations:
         linkerd.io/inject: enabled
+    spec:
+      securityContext:
+        runAsNonRoot: true

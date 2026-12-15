@@ -1,0 +1,67 @@
+# Copyright 2026 Metrum AI
+# SPDX-License-Identifier: Apache-2.0
+misconfigurations:
+  - id: AVD-KSV-0011
+    paths:
+      - deploy/kubernetes/overlays/admin-plane/patch-deployment.yaml
+      - deploy/kubernetes/overlays/example/patch-image.yaml
+      - deploy/kubernetes/overlays/nvidia-local-serving/patch-image.yaml
+    statement: These files are strategic merge patches. The rendered Kubernetes security job checks this rule on the complete manifests.
+  - id: AVD-KSV-0015
+    paths:
+      - deploy/kubernetes/overlays/admin-plane/patch-deployment.yaml
+      - deploy/kubernetes/overlays/example/patch-image.yaml
+      - deploy/kubernetes/overlays/nvidia-local-serving/patch-image.yaml
+    statement: These files are strategic merge patches. The rendered Kubernetes security job checks this rule on the complete manifests.
+  - id: AVD-KSV-0016
+    paths:
+      - deploy/kubernetes/overlays/admin-plane/patch-deployment.yaml
+      - deploy/kubernetes/overlays/example/patch-image.yaml
+      - deploy/kubernetes/overlays/nvidia-local-serving/patch-image.yaml
+    statement: These files are strategic merge patches. The rendered Kubernetes security job checks this rule on the complete manifests.
+  - id: AVD-KSV-0018
+    paths:
+      - deploy/kubernetes/overlays/admin-plane/patch-deployment.yaml
+      - deploy/kubernetes/overlays/example/patch-image.yaml
+      - deploy/kubernetes/overlays/nvidia-local-serving/patch-image.yaml
+    statement: These files are strategic merge patches. The rendered Kubernetes security job checks this rule on the complete manifests.
+  - id: AVD-KSV-0039
+    paths:
+      - deploy/kubernetes/bootstrap/tenant-router-linkerd-injection-patch.example.yaml
+      - deploy/kubernetes/overlays/admin-plane/patch-deployment.yaml
+      - deploy/kubernetes/overlays/example/patch-image.yaml
+      - deploy/kubernetes/overlays/example/patch-ingress.yaml
+      - deploy/kubernetes/overlays/nvidia-local-serving/networkpolicy-patch.yaml
+      - deploy/kubernetes/overlays/nvidia-local-serving/patch-image.yaml
+    statement: These files are strategic merge patches. The rendered Kubernetes security job checks this rule on the complete manifests.
+  - id: AVD-KSV-0040
+    paths:
+      - deploy/kubernetes/bootstrap/tenant-router-linkerd-injection-patch.example.yaml
+      - deploy/kubernetes/overlays/admin-plane/patch-deployment.yaml
+      - deploy/kubernetes/overlays/example/patch-image.yaml
+      - deploy/kubernetes/overlays/example/patch-ingress.yaml
+      - deploy/kubernetes/overlays/nvidia-local-serving/networkpolicy-patch.yaml
+      - deploy/kubernetes/overlays/nvidia-local-serving/patch-image.yaml
+    statement: These files are strategic merge patches. The rendered Kubernetes security job checks this rule on the complete manifests.
+  - id: AVD-KSV-0110
+    paths:
+      - deploy/kubernetes/bootstrap/tenant-router-linkerd-injection-patch.example.yaml
+      - deploy/kubernetes/overlays/admin-plane/patch-deployment.yaml
+      - deploy/kubernetes/overlays/example/patch-image.yaml
+      - deploy/kubernetes/overlays/nvidia-local-serving/patch-image.yaml
+      - deploy/kubernetes/overlays/sqlite-bootstrap/delete-deployment.yaml
+    statement: These files are strategic merge patches. The rendered Kubernetes security job checks this rule on the complete manifests.
+  - id: AVD-KSV-0125
+    paths:
+      - deploy/kubernetes/base/deployment.yaml
+      - deploy/kubernetes/examples/postgres-migration-plan-job.yaml
+      - deploy/kubernetes/overlays/example/patch-image.yaml
+      - deploy/kubernetes/overlays/k3s-amd-instinct-local-serving/serving/vllm-chat-deployment.yaml
+      - deploy/kubernetes/overlays/k3s-amd-instinct-local-serving/serving/vllm-coder-deployment.yaml
+      - deploy/kubernetes/overlays/k3s-amd-instinct-local-serving/serving/vllm-tiny-deployment.yaml
+      - deploy/kubernetes/overlays/nvidia-local-serving/patch-image.yaml
+      - deploy/kubernetes/overlays/nvidia-local-serving/serving/vllm-chat-deployment.yaml
+      - deploy/kubernetes/overlays/nvidia-local-serving/serving/vllm-coder-deployment.yaml
+      - deploy/kubernetes/overlays/nvidia-local-serving/serving/vllm-tiny-deployment.yaml
+      - deploy/kubernetes/overlays/sqlite-bootstrap/job.yaml
+    statement: The router image is an operator-supplied digest placeholder. The example vLLM images use digest-pinned upstream releases. Registry trust is set by the deploying cluster.

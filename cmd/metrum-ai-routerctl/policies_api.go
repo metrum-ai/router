@@ -54,7 +54,7 @@ func runPoliciesCommand(args []string, out io.Writer) error {
 	if *file != "" {
 		var reader io.Reader = os.Stdin
 		if *file != "-" {
-			f, err := os.Open(*file)
+			f, err := os.Open(*file) // #nosec G703 -- The policy upload command reads its explicit local file argument.
 			if err != nil {
 				return fmt.Errorf("policy request file unavailable")
 			}

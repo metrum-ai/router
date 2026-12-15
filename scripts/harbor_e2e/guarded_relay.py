@@ -6,7 +6,32 @@
 Not an independently sufficient lease/run controller. A runner must assert the
 budget reservation, lifecycle, caller isolation, and watcher before use.
 """
+import ipaddress
 import http.server,json,os,pathlib,threading,urllib.error,urllib.parse,urllib.request
+
+class NoUpstreamRedirects(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        # The configured endpoint is the only recipient of provider credentials.
+        return None
+
+
+def checked_upstream_base(value):
+    if not value:
+        return ""
+    url = urllib.parse.urlsplit(value)
+    if not url.hostname or url.username is not None or url.password is not None or url.query or url.fragment:
+        raise ValueError("invalid relay upstream base")
+    if url.scheme == "http":
+        try:
+            loopback = ipaddress.ip_address(url.hostname).is_loopback
+        except ValueError:
+            loopback = False
+        if not loopback:
+            raise ValueError("HTTP relay overrides require a loopback IP address")
+    elif url.scheme != "https":
+        raise ValueError("unsupported relay upstream scheme")
+    return value.rstrip("/")
+
 
 class Budget:
  def __init__(self,max_calls=160,max_reserve=4.0):
@@ -17,6 +42,25 @@ class Budget:
   with self.lock:
    if self.calls>=self.max_calls or self.reserved+amount>self.max_reserve:return False
    self.calls+=1;self.reserved+=amount;return True
+
+def provider_outcomes(path, offset):
+    """Summarize completed attempts since the cell began, without exporting provider data."""
+    statuses = {}
+    with_usage = 0
+    if path.exists():
+        with path.open('rb') as records:
+            records.seek(offset)
+            for line in records:
+                row = json.loads(line)
+                status = row.get('status')
+                label = str(status) if type(status) is int and 100 <= status <= 599 else 'unknown'
+                statuses[label] = statuses.get(label, 0) + 1
+                usage = row.get('usage') or {}
+                token_fields = ('input_tokens', 'output_tokens', 'prompt_tokens', 'completion_tokens')
+                if any(type(usage.get(key)) is int and usage[key] > 0 for key in token_fields):
+                    with_usage += 1
+    return {'status_counts': statuses, 'responses_with_token_usage': with_usage}
+
 
 class Relay(http.server.BaseHTTPRequestHandler):
  protocol_version='HTTP/1.0'
@@ -33,7 +77,8 @@ class Relay(http.server.BaseHTTPRequestHandler):
    if not self.server.budget.take(length):self.send_error(429);return
   except (ValueError,TypeError,json.JSONDecodeError):self.send_error(400);return
   secrets=json.loads(pathlib.Path(self.server.secrets_path).read_text())
-  override=os.environ.get('RELAY_UPSTREAM_BASE','').rstrip('/')
+  try:override=checked_upstream_base(os.environ.get('RELAY_UPSTREAM_BASE',''))
+  except ValueError:self.send_error(500, 'invalid relay configuration');return
   if override:
    url=override+('/v1/responses' if provider=='openai' and parsed.path.endswith('/responses') else '/v1/chat/completions' if provider=='openai' else '/v1/messages')
   else:
@@ -45,7 +90,7 @@ class Relay(http.server.BaseHTTPRequestHandler):
    if self.headers.get('anthropic-beta'):headers['anthropic-beta']=self.headers['anthropic-beta']
   req=urllib.request.Request(url,data=raw,headers=headers,method='POST');status=None;usage={}
   try:
-   with urllib.request.urlopen(req,timeout=90) as response:
+   with urllib.request.build_opener(NoUpstreamRedirects()).open(req,timeout=90) as response:
     status=response.status;self.send_response(status);self.send_header('Content-Type',response.headers.get('Content-Type','text/event-stream'));self.end_headers()
     if not body['stream']:
      data=response.read(2_000_001)

@@ -95,11 +95,11 @@ cases:
     disposition: supported_translation
     assertions:
       - Chat→Responses requests across two processes and restarts omit previous_response_id and set store false even with legacy Redis sessions
-      - legacy bookkeeping uses hashed keys without the raw header value
+      - the router never connects to the configured Redis address
     evidence_paths:
       - tests/api_compat/tests/test_route_state.py
-      - internal/router/bridge_sessions.go
-    test_id: test_route_06_redis_continuation_across_two_processes_and_restart
+      - internal/router/chat_responses_bridge.go
+    test_id: test_route_06_legacy_redis_ignored_across_processes_and_restart
 
   - id: ROUTE-07
     priority: P1
@@ -112,11 +112,10 @@ cases:
     assertions:
       - provider stale-state errors are terminal without replay because the bridge never sends previous_response_id
       - unrelated 400s and upstream 401 never replay history statelessly (exactly one upstream attempt)
-      - the configured TTL is written with each Redis mapping; an expired mapping or a Redis outage continues stateless
     evidence_paths:
       - tests/api_compat/tests/test_route_state.py
-      - internal/router/bridge_sessions.go
-    test_id: test_route_07_stale_continuation_retries_once_stateless
+      - internal/router/chat_responses_bridge.go
+    test_id: test_route_07_stale_error_is_terminal
 
   - id: ROUTE-08
     priority: P1
@@ -131,7 +130,7 @@ cases:
       - concurrent and subsequent turns never send stored response ids upstream
     evidence_paths:
       - tests/api_compat/tests/test_route_state.py
-      - internal/router/bridge_sessions.go
+      - internal/router/chat_responses_bridge.go
     test_id: test_route_08_session_keys_isolated_by_caller_and_group
 
   - id: ROUTE-09
@@ -147,7 +146,7 @@ cases:
       - the new target remains stateless under the same session label
     evidence_paths:
       - tests/api_compat/tests/test_route_state.py
-      - internal/router/bridge_sessions.go
+      - internal/router/chat_responses_bridge.go
     test_id: test_route_09_target_reconfiguration_never_forwards_foreign_ids
 
   - id: ROUTE-10

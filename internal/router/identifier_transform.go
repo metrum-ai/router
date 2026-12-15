@@ -137,7 +137,7 @@ func (t *identifierTransform) Encode(id string) string {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	prefix := "mr_" + t.currentEpoch
-	return prefix + base64.RawURLEncoding.EncodeToString(t.current.Seal(nil, nil, []byte(id), []byte(prefix)))
+	return prefix + base64.RawURLEncoding.EncodeToString(t.current.Seal(nil, nil, []byte(id), []byte(prefix))) // #nosec G407 -- This deterministic AES-SIV construction uses a zero-length nonce and authenticates the epoch prefix.
 }
 func (t *identifierTransform) Decode(id string) (string, error) {
 	t.mu.Lock()

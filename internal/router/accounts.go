@@ -25,46 +25,6 @@ type accountDirectory struct {
 	memberships map[string]ProjectMembershipConfig
 }
 
-func (c *Config) normalizeAccountsForValidation() accountDirectory {
-	dir := accountDirectory{
-		users:       map[string]UserConfig{},
-		projects:    map[string]ProjectConfig{},
-		memberships: map[string]ProjectMembershipConfig{},
-	}
-	for _, user := range c.Users {
-		id := normalizeAccountID(user.ID)
-		if id == "" {
-			continue
-		}
-		user.ID = id
-		user.Status = normalizeStatusDefault(user.Status)
-		user.Type = normalizeUserTypeDefault(user.Type)
-		dir.users[id] = user
-	}
-	for _, project := range c.Projects {
-		id := normalizeAccountID(project.ID)
-		if id == "" {
-			continue
-		}
-		project.ID = id
-		project.Status = normalizeStatusDefault(project.Status)
-		dir.projects[id] = project
-	}
-	for _, membership := range c.ProjectMemberships {
-		userID := normalizeAccountID(membership.UserID)
-		projectID := normalizeAccountID(membership.Project)
-		if userID == "" || projectID == "" {
-			continue
-		}
-		membership.UserID = userID
-		membership.Project = projectID
-		membership.Status = normalizeStatusDefault(membership.Status)
-		membership.Role = normalizeRoleDefault(membership.Role)
-		dir.memberships[membershipKey(userID, projectID)] = membership
-	}
-	return dir
-}
-
 func (c *Config) validateAccounts() (accountDirectory, error) {
 	dir := accountDirectory{
 		users:       map[string]UserConfig{},

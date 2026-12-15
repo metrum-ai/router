@@ -472,12 +472,17 @@ type AdminSessionConfig struct {
 	SameSite      string        `yaml:"same_site" json:"sameSite"`
 }
 
+type UpstreamTLSConfig struct {
+	PostQuantum string `yaml:"post_quantum,omitempty" json:"postQuantum,omitempty"`
+}
+
 type UpstreamConfig struct {
-	MaxRouterHops           int  `yaml:"max_router_hops"`
-	TimeoutMS               int  `yaml:"timeout_ms"`
-	DefaultAttemptTimeoutMS int  `yaml:"default_attempt_timeout_ms"`
-	MaxResponseBytes        int  `yaml:"max_response_bytes"`
-	AllowPrivateImageURLs   bool `yaml:"allow_private_image_urls"`
+	TLS                     UpstreamTLSConfig `yaml:"tls,omitempty" json:"tls,omitempty"`
+	MaxRouterHops           int               `yaml:"max_router_hops"`
+	TimeoutMS               int               `yaml:"timeout_ms"`
+	DefaultAttemptTimeoutMS int               `yaml:"default_attempt_timeout_ms"`
+	MaxResponseBytes        int               `yaml:"max_response_bytes"`
+	AllowPrivateImageURLs   bool              `yaml:"allow_private_image_urls"`
 }
 
 type DiagnosticsConfig struct {
@@ -1346,16 +1351,62 @@ type DialectBridgeSupport struct {
 	Images            bool                         `yaml:"images" json:"images,omitempty"`
 	Reasoning         bool                         `yaml:"reasoning" json:"reasoning,omitempty"`
 	Streaming         bool                         `yaml:"streaming" json:"streaming,omitempty"`
-	StatefulSessions  BridgeStatefulSessionsConfig `yaml:"stateful_sessions" json:"statefulSessions,omitempty"`
+	StatefulSessions  BridgeStatefulSessionsConfig `yaml:"stateful_sessions,omitempty" json:"statefulSessions,omitempty"`
 }
 
+// The legacy fields remain in the schema for older control-plane rows.
 type BridgeStatefulSessionsConfig struct {
+	present       bool
 	Enabled       bool                              `yaml:"enabled" json:"enabled,omitempty"`
 	Backend       string                            `yaml:"backend" json:"backend,omitempty"`
 	SessionHeader string                            `yaml:"session_header" json:"sessionHeader,omitempty"`
 	TTLSeconds    int                               `yaml:"ttl_seconds" json:"ttlSeconds,omitempty"`
 	MaxEntries    int                               `yaml:"max_entries" json:"maxEntries,omitempty"`
 	Redis         BridgeStatefulSessionsRedisConfig `yaml:"redis" json:"redis,omitempty"`
+}
+
+// yaml.v3 skips field unmarshallers for null. Record explicit presence even
+// when an operator has already emptied the legacy setting.
+func (b *DialectBridgeSupport) UnmarshalYAML(node *yaml.Node) error {
+	type plain DialectBridgeSupport
+	if err := node.Decode((*plain)(b)); err != nil {
+		return err
+	}
+	for i := 0; i+1 < len(node.Content); i += 2 {
+		if node.Content[i].Value == "stateful_sessions" {
+			b.StatefulSessions.present = true
+		}
+	}
+	return nil
+}
+
+// Discard the entire legacy value, including obsolete credentials.
+func (s *BridgeStatefulSessionsConfig) UnmarshalYAML(_ *yaml.Node) error {
+	*s = BridgeStatefulSessionsConfig{present: true}
+	return nil
+}
+
+// HasLegacyBridgeSessions reports deprecated settings in model groups or the provider catalog.
+func (cfg *Config) HasLegacyBridgeSessions() bool {
+	configured := func(b BridgeSupport) bool {
+		return b.ChatToResponses.StatefulSessions != (BridgeStatefulSessionsConfig{}) ||
+			b.ResponsesToChat.StatefulSessions != (BridgeStatefulSessionsConfig{})
+	}
+	for _, provider := range cfg.Provider {
+		for _, model := range provider.Models {
+			if configured(model.Bridges) {
+				return true
+			}
+		}
+	}
+	for _, group := range cfg.Models {
+		for _, target := range group.Targets {
+			if configured(target.Bridges) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 type BridgeStatefulSessionsRedisConfig struct {
@@ -1596,7 +1647,7 @@ func loadConfigFile(path string, redactor *secretRedactor) (*Config, error) {
 	if err != nil {
 		return nil, err
 	}
-	raw, err := os.ReadFile(path)
+	raw, err := os.ReadFile(path) // #nosec G304 -- The loader reads the operator-selected configuration or environment mapping file.
 	if err != nil {
 		return nil, err
 	}
@@ -1651,6 +1702,9 @@ func applyV5AdminConfig(raw []byte, cfg *Config) error {
 func validateV5AdminConfig(raw []byte) (bool, error) {
 	var root map[string]any
 	if err := yaml.Unmarshal(raw, &root); err != nil {
+		return false, err
+	}
+	if err := validatePostQuantumKeys(root); err != nil {
 		return false, err
 	}
 	admin, ok := root["admin"].(map[string]any)
@@ -1855,7 +1909,7 @@ func loadEnvJSON(path string) error {
 // loadEnvJSONKeys applies env.json and returns its valid keys, which are
 // treated as secret references for error redaction.
 func loadEnvJSONKeys(path string) ([]string, error) {
-	raw, err := os.ReadFile(path)
+	raw, err := os.ReadFile(path) // #nosec G304,G703 -- The loader reads the operator-selected configuration or environment mapping file.
 	if err != nil {
 		if os.IsNotExist(err) {
 			return nil, nil
@@ -1876,8 +1930,15 @@ func loadEnvJSONKeys(path string) ([]string, error) {
 		if !validEnvName(k) {
 			return keys, fmt.Errorf("load %s: invalid env key %q", path, k)
 		}
+		if _, exists := os.LookupEnv(k); !exists && strings.IndexByte(v, 0) >= 0 {
+			return keys, fmt.Errorf("load %s: env key %q has a value containing NUL", path, k)
+		}
+	}
+	for k, v := range env {
 		if _, exists := os.LookupEnv(k); !exists {
-			os.Setenv(k, v)
+			if err := os.Setenv(k, v); err != nil {
+				return keys, fmt.Errorf("load %s: cannot set env key %q", path, k)
+			}
 		}
 	}
 	return keys, nil
@@ -2208,6 +2269,16 @@ func (c *Config) ValidateForImport() error {
 }
 
 func (c *Config) validate(requireAdminKeyEnv bool) error {
+	if err := validatePostQuantum(c.Server.Upstream.TLS.PostQuantum, "server.upstream.tls"); err != nil {
+		return err
+	}
+	if c.Server.Upstream.TLS.PostQuantum == "required" {
+		for name, provider := range c.Provider {
+			if strings.HasPrefix(strings.ToLower(strings.TrimSpace(provider.BaseURL)), "http://") {
+				return fmt.Errorf("providers.%s.base_url requires HTTPS with server.upstream.tls.post_quantum required", name)
+			}
+		}
+	}
 	if err := validateDetectorConfigs(c.Server.Detectors); err != nil {
 		return err
 	}
@@ -2486,9 +2557,6 @@ func (c *Config) validate(requireAdminKeyEnv bool) error {
 			if err := validateRequestShapeSupport(fmt.Sprintf("provider %s model %s", name, ref), model.RequestShapeSupport); err != nil {
 				return err
 			}
-			if err := validateBridgeSupport(fmt.Sprintf("provider %s model %s", name, ref), model.Bridges); err != nil {
-				return err
-			}
 			if err := validateResponsesToChatBridge(fmt.Sprintf("provider %s model %s", name, ref), model.ResponsesToChat); err != nil {
 				return err
 			}
@@ -2670,9 +2738,6 @@ func (c *Config) validate(requireAdminKeyEnv bool) error {
 				return err
 			}
 			if err := validateRequestShapeSupport(fmt.Sprintf("model group %s target %s", name, resolved.Model), resolved.RequestShapeSupport); err != nil {
-				return err
-			}
-			if err := validateBridgeSupport(fmt.Sprintf("model group %s target %s", name, resolved.Model), resolved.Bridges); err != nil {
 				return err
 			}
 			if err := validateResponsesToChatBridge(fmt.Sprintf("model group %s target %s", name, resolved.Model), resolved.ResponsesToChat); err != nil {
@@ -3190,10 +3255,6 @@ func trafficBackoffEnabled(cfg TrafficBackoffConfig) bool {
 	return trafficBackoffConfigured(cfg)
 }
 
-func validateAdminAuth(cfg AdminAuthConfig, usage UsageDBConfig) error {
-	return validateAdminAuthMode(cfg, usage, true)
-}
-
 func validateContainmentWebhook(cfg ContainmentWebhookConfig) error {
 	if !cfg.Enabled {
 		if strings.TrimSpace(cfg.SecretEnv) != "" || strings.TrimSpace(cfg.TimestampWindow) != "" {
@@ -3272,6 +3333,7 @@ func validateAdminAPIKeys(keys []AdminAPIKeyConfig, requireEnv bool) error {
 			subject = "adminkey:" + keyID
 		}
 		if !strings.HasPrefix(subject, "adminkey:") {
+			//lint:ignore ST1005 The trailing colon is part of the required subject prefix.
 			return fmt.Errorf("%s subject must start with adminkey:", label)
 		}
 		if strings.ContainsAny(subject, "\r\n") {
@@ -3372,6 +3434,7 @@ func validateAdminBasicAuth(basic AdminBasicAuthConfig) error {
 			subject = "basic:" + username
 		}
 		if !strings.HasPrefix(subject, "basic:") {
+			//lint:ignore ST1005 The trailing colon is part of the required subject prefix.
 			return fmt.Errorf("%s subject must start with basic:", label)
 		}
 		if strings.ContainsAny(subject, "\r\n") {
@@ -4437,70 +4500,8 @@ func mergeDialectBridgeSupport(base, override DialectBridgeSupport) DialectBridg
 	if override.Streaming {
 		out.Streaming = true
 	}
-	out.StatefulSessions = mergeBridgeStatefulSessions(base.StatefulSessions, override.StatefulSessions)
-	return out
-}
-
-func mergeBridgeStatefulSessions(base, override BridgeStatefulSessionsConfig) BridgeStatefulSessionsConfig {
-	out := base
-	if override.Enabled {
-		out.Enabled = true
-	}
-	if strings.TrimSpace(override.Backend) != "" {
-		out.Backend = override.Backend
-	}
-	if strings.TrimSpace(override.SessionHeader) != "" {
-		out.SessionHeader = override.SessionHeader
-	}
-	if override.TTLSeconds != 0 {
-		out.TTLSeconds = override.TTLSeconds
-	}
-	if override.MaxEntries != 0 {
-		out.MaxEntries = override.MaxEntries
-	}
-	if !bridgeStatefulSessionsRedisConfigEmpty(override.Redis) {
-		out.Redis = mergeBridgeStatefulSessionsRedis(base.Redis, override.Redis)
-	}
-	return out
-}
-
-func mergeBridgeStatefulSessionsRedis(base, override BridgeStatefulSessionsRedisConfig) BridgeStatefulSessionsRedisConfig {
-	out := base
-	if strings.TrimSpace(override.Address) != "" {
-		out.Address = override.Address
-	}
-	if strings.TrimSpace(override.Namespace) != "" {
-		out.Namespace = override.Namespace
-	}
-	if override.DB != 0 {
-		out.DB = override.DB
-	}
-	if strings.TrimSpace(override.UsernameEnv) != "" {
-		out.UsernameEnv = override.UsernameEnv
-	}
-	if strings.TrimSpace(override.PasswordEnv) != "" {
-		out.PasswordEnv = override.PasswordEnv
-	}
-	if strings.TrimSpace(override.Username) != "" {
-		out.Username = override.Username
-	}
-	if strings.TrimSpace(override.Password) != "" {
-		out.Password = override.Password
-	}
-	if override.TLS.Enabled || strings.TrimSpace(override.TLS.ServerName) != "" || override.TLS.InsecureSkipVerify {
-		out.TLS = override.TLS
-	}
-	if override.ConnectTimeoutMS != 0 {
-		out.ConnectTimeoutMS = override.ConnectTimeoutMS
-	}
-	if override.ReadTimeoutMS != 0 {
-		out.ReadTimeoutMS = override.ReadTimeoutMS
-	}
-	if override.WriteTimeoutMS != 0 {
-		out.WriteTimeoutMS = override.WriteTimeoutMS
-	}
-	if override.PoolSize != 0 {
-		out.PoolSize = override.PoolSize
+	if override.StatefulSessions != (BridgeStatefulSessionsConfig{}) {
+		out.StatefulSessions.present = true
 	}
 	return out
 }
@@ -4604,145 +4605,6 @@ func validateResponsesToChatBridge(prefix string, bridge ResponsesToChatBridge) 
 		return fmt.Errorf("%s responses_to_chat.tool_choice requires function_tools", prefix)
 	}
 	return nil
-}
-
-func validateBridgeSupport(prefix string, bridges BridgeSupport) error {
-	if err := validateDialectBridgeSupport(prefix+" bridges.chat_to_responses", bridges.ChatToResponses, true); err != nil {
-		return err
-	}
-	if err := validateDialectBridgeSupport(prefix+" bridges.responses_to_chat", bridges.ResponsesToChat, false); err != nil {
-		return err
-	}
-	return nil
-}
-
-func validateDialectBridgeSupport(prefix string, bridge DialectBridgeSupport, allowStatefulSessions bool) error {
-	cfg := bridge.StatefulSessions
-	if !cfg.Enabled && strings.TrimSpace(cfg.Backend) == "" && strings.TrimSpace(cfg.SessionHeader) == "" && cfg.TTLSeconds == 0 && cfg.MaxEntries == 0 {
-		return nil
-	}
-	if !bridge.Enabled {
-		return fmt.Errorf("%s stateful_sessions requires enabled bridge", prefix)
-	}
-	if cfg.Enabled && !allowStatefulSessions {
-		return fmt.Errorf("%s stateful_sessions is only supported for chat_to_responses", prefix)
-	}
-	backend := strings.ToLower(strings.TrimSpace(cfg.Backend))
-	if backend == "" {
-		backend = defaultBridgeStatefulSessionBackend
-	}
-	switch backend {
-	case "memory":
-		if !bridgeStatefulSessionsRedisConfigEmpty(cfg.Redis) {
-			return fmt.Errorf("%s stateful_sessions.redis requires backend redis", prefix)
-		}
-	case "redis":
-		if err := validateBridgeStatefulSessionsRedis(prefix+" stateful_sessions.redis", cfg.Redis); err != nil {
-			return err
-		}
-	default:
-		return fmt.Errorf("%s stateful_sessions backend must be memory or redis", prefix)
-	}
-	header := bridgeStatefulSessionHeader(cfg)
-	if header == "" {
-		return fmt.Errorf("%s stateful_sessions session_header cannot be empty", prefix)
-	}
-	if !validHTTPHeaderName(header) {
-		return fmt.Errorf("%s stateful_sessions session_header %q is invalid", prefix, cfg.SessionHeader)
-	}
-	if cfg.TTLSeconds < 0 {
-		return fmt.Errorf("%s stateful_sessions ttl_seconds cannot be negative", prefix)
-	}
-	if cfg.TTLSeconds > 0 && cfg.TTLSeconds < 10 {
-		return fmt.Errorf("%s stateful_sessions ttl_seconds must be at least 10 when set", prefix)
-	}
-	if cfg.MaxEntries < 0 {
-		return fmt.Errorf("%s stateful_sessions max_entries cannot be negative", prefix)
-	}
-	return nil
-}
-
-func validateBridgeStatefulSessionsRedis(prefix string, cfg BridgeStatefulSessionsRedisConfig) error {
-	cfg = bridgeStatefulSessionRedisConfig(cfg)
-	address := strings.TrimSpace(cfg.Address)
-	if address == "" {
-		return fmt.Errorf("%s address is required", prefix)
-	}
-	if strings.Contains(address, "://") || strings.Contains(address, "@") {
-		return fmt.Errorf("%s address must be host:port without URL scheme or credentials; use username_env/password_env for credentials", prefix)
-	}
-	if strings.TrimSpace(cfg.Username) != "" {
-		return fmt.Errorf("%s username must use username_env, not an inline value", prefix)
-	}
-	if strings.TrimSpace(cfg.Password) != "" {
-		return fmt.Errorf("%s password must use password_env, not an inline value", prefix)
-	}
-	if strings.TrimSpace(cfg.UsernameEnv) != "" && !validEnvName(cfg.UsernameEnv) {
-		return fmt.Errorf("%s username_env %q is invalid", prefix, cfg.UsernameEnv)
-	}
-	if strings.TrimSpace(cfg.PasswordEnv) != "" && !validEnvName(cfg.PasswordEnv) {
-		return fmt.Errorf("%s password_env %q is invalid", prefix, cfg.PasswordEnv)
-	}
-	if !validBridgeSessionRedisNamespace(cfg.Namespace) {
-		return fmt.Errorf("%s namespace %q is invalid", prefix, cfg.Namespace)
-	}
-	if cfg.DB < 0 {
-		return fmt.Errorf("%s db cannot be negative", prefix)
-	}
-	if !cfg.TLS.Enabled && strings.TrimSpace(cfg.TLS.ServerName) != "" {
-		return fmt.Errorf("%s tls.server_name requires tls.enabled", prefix)
-	}
-	if !cfg.TLS.Enabled && cfg.TLS.InsecureSkipVerify {
-		return fmt.Errorf("%s tls.insecure_skip_verify requires tls.enabled", prefix)
-	}
-	if cfg.ConnectTimeoutMS < 0 {
-		return fmt.Errorf("%s connect_timeout_ms cannot be negative", prefix)
-	}
-	if cfg.ReadTimeoutMS < 0 {
-		return fmt.Errorf("%s read_timeout_ms cannot be negative", prefix)
-	}
-	if cfg.WriteTimeoutMS < 0 {
-		return fmt.Errorf("%s write_timeout_ms cannot be negative", prefix)
-	}
-	if cfg.PoolSize < 0 {
-		return fmt.Errorf("%s pool_size cannot be negative", prefix)
-	}
-	return nil
-}
-
-func bridgeStatefulSessionsRedisConfigEmpty(cfg BridgeStatefulSessionsRedisConfig) bool {
-	return strings.TrimSpace(cfg.Address) == "" &&
-		strings.TrimSpace(cfg.Namespace) == "" &&
-		cfg.DB == 0 &&
-		strings.TrimSpace(cfg.UsernameEnv) == "" &&
-		strings.TrimSpace(cfg.PasswordEnv) == "" &&
-		strings.TrimSpace(cfg.Username) == "" &&
-		strings.TrimSpace(cfg.Password) == "" &&
-		!cfg.TLS.Enabled &&
-		strings.TrimSpace(cfg.TLS.ServerName) == "" &&
-		!cfg.TLS.InsecureSkipVerify &&
-		cfg.ConnectTimeoutMS == 0 &&
-		cfg.ReadTimeoutMS == 0 &&
-		cfg.WriteTimeoutMS == 0 &&
-		cfg.PoolSize == 0
-}
-
-func validBridgeSessionRedisNamespace(namespace string) bool {
-	namespace = strings.TrimSpace(namespace)
-	if namespace == "" || len(namespace) > 128 {
-		return false
-	}
-	for _, r := range namespace {
-		switch {
-		case r >= 'a' && r <= 'z':
-		case r >= 'A' && r <= 'Z':
-		case r >= '0' && r <= '9':
-		case r == '-' || r == '_' || r == '.' || r == ':':
-		default:
-			return false
-		}
-	}
-	return true
 }
 
 func validateRequestShapeSupport(prefix string, support RequestShapeSupport) error {

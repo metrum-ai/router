@@ -13,5 +13,7 @@ requires-python = ">=3.11"
 # Canary track is separately reported current-stable and never replaces required pins.
 dependencies = []
 
+# The lock contains only the local virtual project. A registry cooldown applies when dependencies are added.
+# nosemgrep: package_managers.uv.uv-missing-dependency-cooldown.uv-missing-dependency-cooldown
 [tool.uv]
 package = false
