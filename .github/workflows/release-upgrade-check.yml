@@ -86,7 +86,7 @@ jobs:
 
   published-upgrade:
     if: github.event_name == 'workflow_dispatch' && inputs.published_candidate != ''
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.ROUTER_HEAVY_RUNNER || 'router-arc' }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -111,8 +111,13 @@ jobs:
           done
           unset GH_TOKEN
           service=router-release-check
-          sudo useradd --system --home-dir /nonexistent --shell /usr/sbin/nologin "$service"
-          as_service=(sudo -u "$service" --)
+          as_service=()
+          if [ "$(id -u)" -eq 0 ]; then
+            useradd --system --home-dir /nonexistent --shell /usr/sbin/nologin "$service"
+            as_service=(runuser -u "$service" --)
+          else
+            service=$(id -un)
+          fi
           mkdir -p "$work/scripts" "$work/deploy/kubernetes/examples"
           cp scripts/{release_upgrade_rollback,release_upgrade_rollback_quota,local_launch_path_smoke}.py "$work/scripts/"
           cp deploy/kubernetes/examples/postgres-migration-plan-job.yaml "$work/deploy/kubernetes/examples/"
@@ -121,7 +126,7 @@ jobs:
           cd "$work"
           mkdir evidence
           "${as_service[@]}" id -u
-          sudo chown "$service" evidence
+          if [ "$(id -u)" -eq 0 ]; then chown "$service" evidence; fi
           "${as_service[@]}" python3 scripts/release_upgrade_rollback.py \
             --previous-archive "$work/v4.7.1/metrum-ai-router-v4.7.1-linux-amd64.tar.gz" \
             --candidate-archive "$candidate" --candidate-version "$CANDIDATE" \
