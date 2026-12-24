@@ -12,17 +12,23 @@ from pathlib import Path
 import re
 import signal
 import subprocess
+import sys
 import time
 import lease
 import watcher
 
+sys.path.insert(0,str(Path(__file__).resolve().parents[2]/'scripts'))
+import pqc_ssh
+
 
 def probe(state,host,port,key):
-    argv=['ssh','-T','-i',str(key),'-p',str(port),'-o','IdentitiesOnly=yes','-o','BatchMode=yes',
-          '-o','StrictHostKeyChecking=accept-new','-o',f'UserKnownHostsFile={state/"known_hosts"}',
-          '-o','ConnectTimeout=8',f'root@{host}','printf diagnostic-ok']
+    # The lease was just created and Vast does not publish its host key.
+    argv=['ssh','-T','-p',str(port),*pqc_ssh.options(state/'known_hosts',identity=key,connect_timeout=8,trust_first_use=True),
+          f'root@{host}','printf diagnostic-ok']
     env={'PATH':os.environ.get('PATH','/usr/bin:/bin'),'HOME':os.environ.get('HOME','/')}
-    result=subprocess.run(argv,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,env=env,timeout=15)
+    result=subprocess.run(argv,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.PIPE,env=env,timeout=15)
+    # Without this, a refused key exchange would be reported as a rejected key.
+    if b'no matching key exchange method' in result.stderr:raise pqc_ssh.SSHPolicyError(f'host does not offer {pqc_ssh.KEX_ALGORITHM}')
     return result.returncode==0 and result.stdout==b'diagnostic-ok'
 
 
@@ -35,6 +41,9 @@ def main():
         intent=json.loads((state/'intent.json').read_text());info=json.loads((state/'lease.json').read_text())
         if intent.get('profile')!='ssh-diagnostic':raise ValueError('diagnostic lease required')
         lease.assert_watcher(state,intent);result['instance_id']=int(info['id'])
+        try:pqc_ssh.require_openssh()
+        except pqc_ssh.SSHPolicyError as error:
+            result['stage']='ssh-client-unsupported';print(error,file=sys.stderr,flush=True);raise
         started=time.monotonic();host=None;port=None
         result['metadata_counts']={};result['host_category']='missing';result['port_valid']=False
         while time.monotonic()-started<300:

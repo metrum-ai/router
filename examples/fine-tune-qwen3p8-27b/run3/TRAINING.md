@@ -70,7 +70,8 @@ not newly unseen benchmarks. Licensed public inputs and verifiers are snapshot
 After training completes, run the frozen gate on the GPU host before adapter
 copying. Then `retrieve_adapter.py` compares host SHA-256 values, tries SCP
 three times with backoff, and uses a bounded read-only sudo fallback for
-inaccessible files. Retrieval errors do not request teardown. Retain the VM
+inaccessible files. Retrieval requires OpenSSH 9.9 or later on both ends for
+hybrid post-quantum key exchange. Retrieval errors do not request teardown. Retain the VM
 until gate results and verified retrieval or an independent watcher trigger.
 Before training, SSH, storage, preflight and smoke failures request immediate
 teardown. Deadline and budget/spend safeguards remain active at all times.

@@ -3,10 +3,14 @@
 """Stop only a labeled benchmark container and retain before/after evidence."""
 import json,os,subprocess,sys
 from pathlib import Path
+sys.path.insert(0,str(Path(__file__).resolve().parents[2]/'scripts'))
+import pqc_ssh
 names=('baseline','biomedical','finance','math','coding')
 if len(sys.argv)!=4 or sys.argv[3] not in names:raise SystemExit('usage: 426-stop-one.py STATE_DIR EVIDENCE_DIR NAME')
 s=Path(sys.argv[1]).resolve();e=Path(sys.argv[2]).resolve();name=sys.argv[3];c=json.loads((s/'connection.json').read_text());w=json.loads((s/'workspace.json').read_text());docker='sudo -n docker' if w['docker_sudo'] else 'docker';env={k:os.environ[k] for k in ('PATH','HOME') if k in os.environ};capture=str(Path(__file__).resolve().with_name('capture.py'))
-opts=['-i',str(s/'instance-key'),'-o','IdentitiesOnly=yes','-o','BatchMode=yes','-o','StrictHostKeyChecking=yes','-o',f'UserKnownHostsFile={s/"known_hosts"}','-o','ConnectTimeout=10']
+opts=pqc_ssh.options(s/'known_hosts',identity=s/'instance-key',connect_timeout=10)
+try:pqc_ssh.require_openssh(env=env)
+except pqc_ssh.SSHPolicyError as error:raise SystemExit(str(error))
 def snapshot():
     python_env=dict(env)
     if 'LD_LIBRARY_PATH' in os.environ:python_env['LD_LIBRARY_PATH']=os.environ['LD_LIBRARY_PATH']

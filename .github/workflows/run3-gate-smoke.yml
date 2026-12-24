@@ -7,6 +7,7 @@ on:
     paths:
       - 'examples/fine-tune-qwen3p8-27b/run3/**'
       - 'scripts/ci_changes.py'
+      - 'scripts/pqc_ssh.py'
       - '.github/workflows/run3-gate-smoke.yml'
   merge_group:
   workflow_dispatch:

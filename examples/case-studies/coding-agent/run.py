@@ -8,10 +8,14 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 import time
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlparse
 from urllib.request import HTTPRedirectHandler, Request, build_opener
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / 'scripts'))
+import pqc_ssh
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -48,9 +52,11 @@ def main():
     if not re.fullmatch(r'python:3\.13-slim@sha256:[0-9a-f]{64}', a.image): p.error('image must be an official pinned Python digest')
     token = a.token_file.read_text().strip()
     if not token: p.error('empty token')
+    try: pqc_ssh.require_openssh()
+    except pqc_ssh.SSHPolicyError as exc: p.error(str(exc))
     fd = os.open(a.output, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     opener = build_opener(NoRedirect())
-    ssh = ['ssh', '-i', str(a.ssh_key), '-o', 'IdentitiesOnly=yes', '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=yes', '-o', f'UserKnownHostsFile={a.known_hosts}', '-o', 'ConnectTimeout=10', 'root@'+a.ssh_host,
+    ssh = ['ssh', *pqc_ssh.options(a.known_hosts, identity=a.ssh_key), 'root@'+a.ssh_host,
            f'env CASE_STUDY_PYTHON_IMAGE={a.image} python3 -I /root/case423/judge.py']
     with os.fdopen(fd, 'w') as out:
         for arm in ('frontier', 'routed'):

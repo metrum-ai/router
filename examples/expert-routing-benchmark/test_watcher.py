@@ -63,7 +63,7 @@ class TestWatcher(unittest.TestCase):
             def api(*a,**k):return {'instances':{'actual_status':'running','ssh_host':'ssh6.vast.ai','ssh_port':11111}}
             def probe(state,host,port,key):return key.name in ('instance-key','diagnostic-rsa')
             def sleep(seconds):now[0]+=seconds
-            with patch.object(sys,'argv',['diagnose_ssh','--state-dir',str(state)]),patch.object(lease,'assert_watcher'),patch.object(lease,'attach_key'),patch.object(watcher.cloud,'request',side_effect=api),patch.object(diagnose_ssh,'probe',side_effect=probe),patch.object(diagnose_ssh.subprocess,'run',side_effect=keygen),patch.object(diagnose_ssh.time,'monotonic',side_effect=lambda:now[0]),patch.object(diagnose_ssh.time,'sleep',side_effect=sleep),patch.object(diagnose_ssh.signal,'signal'):
+            with patch.object(sys,'argv',['diagnose_ssh','--state-dir',str(state)]),patch.object(lease,'assert_watcher'),patch.object(diagnose_ssh.pqc_ssh,'require_openssh'),patch.object(lease,'attach_key'),patch.object(watcher.cloud,'request',side_effect=api),patch.object(diagnose_ssh,'probe',side_effect=probe),patch.object(diagnose_ssh.subprocess,'run',side_effect=keygen),patch.object(diagnose_ssh.time,'monotonic',side_effect=lambda:now[0]),patch.object(diagnose_ssh.time,'sleep',side_effect=sleep),patch.object(diagnose_ssh.signal,'signal'):
                 diagnose_ssh.main()
             result=json.loads((state/'diagnostic-result.json').read_text());self.assertTrue(result['initial_ed25519']);self.assertFalse(result['late_ed25519']);self.assertTrue(result['late_rsa'])
             self.assertEqual((state/'done.txt').read_text(),'GPU-DONE #426\n')
@@ -75,12 +75,32 @@ class TestWatcher(unittest.TestCase):
             (state/'intent.json').write_text(json.dumps({'profile':'ssh-diagnostic'}));(state/'lease.json').write_text(json.dumps({'id':42}))
             def api(*a,**k):return {'instances':{'actual_status':'loading','ssh_host':'untrusted.host','ssh_port':'bad'}}
             def sleep(seconds):now[0]+=seconds
-            with patch.object(sys,'argv',['diagnose_ssh','--state-dir',str(state)]),patch.object(lease,'assert_watcher'),patch.object(watcher.cloud,'request',side_effect=api),patch.object(diagnose_ssh.time,'monotonic',side_effect=lambda:now[0]),patch.object(diagnose_ssh.time,'sleep',side_effect=sleep),patch.object(diagnose_ssh.signal,'signal'):
+            with patch.object(sys,'argv',['diagnose_ssh','--state-dir',str(state)]),patch.object(lease,'assert_watcher'),patch.object(diagnose_ssh.pqc_ssh,'require_openssh'),patch.object(watcher.cloud,'request',side_effect=api),patch.object(diagnose_ssh.time,'monotonic',side_effect=lambda:now[0]),patch.object(diagnose_ssh.time,'sleep',side_effect=sleep),patch.object(diagnose_ssh.signal,'signal'):
                 diagnose_ssh.main()
             result=json.loads((state/'diagnostic-result.json').read_text())
             self.assertEqual(result['stage'],'ssh-metadata-timeout');self.assertEqual(result['metadata_counts'],{'loading':30})
             self.assertEqual(result['host_category'],'other');self.assertFalse(result['port_valid']);self.assertNotIn('untrusted.host',json.dumps(result))
             self.assertTrue((state/'done.txt').exists())
+
+    def test_diagnostic_old_client_requests_teardown_without_connecting(self):
+        import contextlib,io,sys
+        with tempfile.TemporaryDirectory() as directory:
+            state=Path(directory);errors=io.StringIO()
+            (state/'intent.json').write_text(json.dumps({'profile':'ssh-diagnostic'}));(state/'lease.json').write_text(json.dumps({'id':42}))
+            refusal=diagnose_ssh.pqc_ssh.SSHPolicyError('OpenSSH 9.9 or later is required')
+            with patch.object(sys,'argv',['diagnose_ssh','--state-dir',str(state)]),patch.object(lease,'assert_watcher'),patch.object(diagnose_ssh.pqc_ssh,'require_openssh',side_effect=refusal),patch.object(watcher.cloud,'request') as api,patch.object(diagnose_ssh,'probe') as probe,patch.object(diagnose_ssh.signal,'signal'),contextlib.redirect_stderr(errors):
+                diagnose_ssh.main()
+            api.assert_not_called();probe.assert_not_called();self.assertIn('OpenSSH 9.9',errors.getvalue())
+            self.assertEqual(json.loads((state/'diagnostic-result.json').read_text())['stage'],'ssh-client-unsupported')
+            self.assertTrue((state/'done.txt').exists())
+
+    def test_probe_separates_key_exchange_refusal_from_key_rejection(self):
+        import subprocess
+        for stderr,refused in ((b'Permission denied (publickey).',False),(b'no matching key exchange method found.',True)):
+            with patch.object(diagnose_ssh.subprocess,'run',return_value=subprocess.CompletedProcess([],255,b'',stderr)):
+                if refused:
+                    with self.assertRaises(diagnose_ssh.pqc_ssh.SSHPolicyError):diagnose_ssh.probe(Path('/state'),'host',22,'key')
+                else:self.assertFalse(diagnose_ssh.probe(Path('/state'),'host',22,'key'))
 
     def test_billing_filters_instance_and_missing_is_unknown(self):
         def fake(cloud,path):

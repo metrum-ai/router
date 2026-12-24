@@ -10,6 +10,7 @@ class CaptureTests(unittest.TestCase):
             root=Path(temp);state=root/'state';state.mkdir();evidence=root/'evidence';binpath=root/'bin';binpath.mkdir()
             for name,data in {'workspace':{'docker_sudo':False,'root':'/tmp/proof426-test'},'connection':{'user':'test','ip':'127.0.0.1','port':22},'lease':{'id':'test-id'},'ssh-proof':{'success':True,'instance_id':'test-id'}}.items():(state/(name+'.json')).write_text(json.dumps(data))
             ssh=binpath/'ssh';ssh.write_text('''#!/usr/bin/env bash
+if [[ "$1" == -V ]]; then echo "OpenSSH_10.6p2, test" >&2; exit 0; fi
 if [[ "$*" == *"docker inspect"* ]]; then
  printf '%s\\n' '[{"Name":"/proof426-baseline","Config":{"Labels":{"metrum.task":"issue-426"},"Env":["HF_TOKEN=private-placeholder"]},"State":{"Running":false,"ExitCode":1}}]'
 elif [[ "$*" == *"docker logs"* ]]; then
@@ -32,6 +33,7 @@ else exit 1; fi
             root=Path(temp);state=root/'state';state.mkdir();evidence=root/'evidence';binpath=root/'bin';binpath.mkdir()
             for name,data in {'workspace':{'docker_sudo':False,'root':'/tmp/proof426-test'},'connection':{'user':'test','ip':'127.0.0.1','port':22},'lease':{'id':'test-id'},'ssh-proof':{'success':True,'instance_id':'test-id'}}.items():(state/(name+'.json')).write_text(json.dumps(data))
             ssh=binpath/'ssh';ssh.write_text('''#!/usr/bin/env bash
+if [[ "$1" == -V ]]; then echo "OpenSSH_10.6p2, test" >&2; exit 0; fi
 if [[ "$*" == *"docker inspect"* ]]; then echo '[{"Name":"/proof426-baseline","Config":{"Labels":{"metrum.task":"issue-426"}},"State":{"Running":false}}]'
 elif [[ "$*" == *"docker logs"* ]]; then echo saved-log
 else exit 1; fi
@@ -46,6 +48,7 @@ else exit 1; fi
             root=Path(temp);state=root/'state';state.mkdir();evidence=root/'evidence';binpath=root/'bin';binpath.mkdir();trace=root/'ssh-calls'
             for name,data in {'workspace':{'docker_sudo':False,'root':'/tmp/proof426-test'},'connection':{'user':'test','ip':'127.0.0.1','port':22},'lease':{'id':'test-id'},'ssh-proof':{'success':True,'instance_id':'test-id'}}.items():(state/(name+'.json')).write_text(json.dumps(data))
             ssh=binpath/'ssh';ssh.write_text('''#!/usr/bin/env bash
+if [[ "$1" == -V ]]; then echo "OpenSSH_10.6p2, test" >&2; exit 0; fi
 printf '%s\\n' "$*" >> "TRACE_PLACEHOLDER"
 if [[ "$*" == *"docker inspect proof426-baseline"* ]]; then
  printf '%s\\n' '[{"Name":"/proof426-baseline","Config":{"Labels":{"metrum.task":"issue-426"}},"State":{"Running":false}}]'
@@ -61,5 +64,20 @@ else exit 1; fi
             self.assertIn('{{ index .Config.Labels "metrum.task" }}',commands)
             self.assertIn('docker stop proof426-baseline',commands);self.assertNotIn('docker rm',commands)
             self.assertEqual((evidence/'baseline.log').read_text().strip(),'saved-log')
+
+    def test_old_client_is_refused_before_connecting(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp);state=root/'state';state.mkdir();evidence=root/'evidence';binpath=root/'bin';binpath.mkdir();trace=root/'ssh-calls'
+            for name,data in {'workspace':{'docker_sudo':False,'root':'/tmp/proof426-test'},'connection':{'user':'test','ip':'127.0.0.1','port':22},'lease':{'id':'test-id'},'ssh-proof':{'success':True,'instance_id':'test-id'}}.items():(state/(name+'.json')).write_text(json.dumps(data))
+            ssh=binpath/'ssh';ssh.write_text(f'''#!/usr/bin/env bash
+if [[ "$1" == -V ]]; then echo "OpenSSH_9.6p1 Ubuntu" >&2; exit 0; fi
+echo "$*" >> "{trace}"
+''');ssh.chmod(0o755)
+            env={'PATH':str(binpath)+':'+os.environ['PATH'],'HOME':str(root)}
+            if 'LD_LIBRARY_PATH' in os.environ:env['LD_LIBRARY_PATH']=os.environ['LD_LIBRARY_PATH']
+            for argv in (['capture.py',str(state),str(evidence),'loop'],['stop_one.py',str(state),str(evidence),'baseline']):
+                result=subprocess.run([sys.executable,str(HERE/argv[0]),*argv[1:]],env=env,capture_output=True,text=True,timeout=30)
+                self.assertNotEqual(result.returncode,0);self.assertIn('OpenSSH 9.9 or later is required',result.stderr)
+            self.assertFalse(trace.exists());self.assertFalse((state/'capture-ready').exists())
 
 if __name__=='__main__':unittest.main()

@@ -51,6 +51,7 @@ at most four cells). It needs a container runtime:
 
 ```bash
 export RELEASE_GATE_HARBOR_HOST=root@203.0.113.10   # a Docker host with ~/router checked out
+export RELEASE_GATE_HARBOR_KNOWN_HOSTS=/path/to/known_hosts   # pinned host key, see below
 make release-gate
 ```
 
@@ -78,12 +79,33 @@ tmpfs, then runs the matrix and copies the result back.
 ```bash
 export RELEASE_GATE_HARBOR_HOST=root@203.0.113.10
 export RELEASE_GATE_HARBOR_KEY=~/.ssh/gate-key
+export RELEASE_GATE_HARBOR_KNOWN_HOSTS=~/.ssh/gate-known-hosts
 export RELEASE_GATE_HARBOR_VERSION=0.25.0   # default: the CLI the v4.5 matrix ran 5/5 against
 make release-gate
 ```
 
 Without `RELEASE_GATE_HARBOR_HOST` the stage reports `skipped` with the reason. A
 Harbor matrix is bounded evidence, never a certification.
+
+### SSH requirements
+
+- **OpenSSH 9.9 or later on both ends.** The gate offers only the hybrid
+  `mlkem768x25519-sha256` key exchange, with no classical fallback. Ubuntu 24.04
+  ships 9.6 and Debian 12 ships 9.2, so use a newer host image or upgrade
+  OpenSSH on the host. An old local client stops the gate; an old host is
+  reported as `blocked`, with the SSH error in `harbor.log`.
+- **A pinned host key.** `RELEASE_GATE_HARBOR_KNOWN_HOSTS` is required with
+  `RELEASE_GATE_HARBOR_HOST`. The gate never accepts an unknown key and does not
+  read `~/.ssh/known_hosts` or the system file.
+
+To create the file, collect the key and compare its fingerprint with the one shown
+on the host's own console (`ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`)
+before using it. `ssh-keyscan` alone does not prove the host's identity.
+
+```bash
+ssh-keyscan -t ed25519 203.0.113.10 > ~/.ssh/gate-known-hosts
+ssh-keygen -lf ~/.ssh/gate-known-hosts
+```
 
 Compose **v2** is required: Harbor invokes `docker compose` directly, and a host
 with only the legacy `docker-compose` fails with `unknown flag: --project-name`.

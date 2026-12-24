@@ -16,6 +16,9 @@ import subprocess
 import sys
 import time
 
+sys.path.insert(0,str(Path(__file__).resolve().parents[3]/'scripts'))
+import pqc_ssh
+
 FILES=('adapter_config.json','adapter_model.safetensors')
 
 
@@ -40,8 +43,9 @@ def retrieve(host,port,identity,known_hosts,remote_root,out,runner=subprocess.ru
     if out.is_symlink():raise ValueError('output directory cannot be a symlink')
     out.mkdir(mode=0o700,parents=True,exist_ok=True)
     if out.stat().st_mode & 0o077:raise ValueError('output directory must be private')
-    ssh_opts=['-i',str(identity),'-o','IdentitiesOnly=yes','-o','BatchMode=yes','-o','StrictHostKeyChecking=yes','-o',f'UserKnownHostsFile={known_hosts}','-o','ConnectTimeout=10']
+    ssh_opts=pqc_ssh.options(known_hosts,identity=identity)
     env={k:os.environ[k] for k in ('PATH','HOME') if k in os.environ};manifest={}
+    pqc_ssh.require_openssh(env=env)
     for name in FILES:
         remote=f'{remote_root}/adapter/{name}';final=out/name;partial=out/(name+'.partial')
         if final.is_symlink() or partial.is_symlink():raise ValueError('adapter output cannot be a symlink')

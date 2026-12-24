@@ -6,6 +6,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+- Repository scripts that use SSH or SCP now require the hybrid `mlkem768x25519-sha256` key exchange and OpenSSH 9.9 or later on both ends. The release gate's Harbor stage also requires a pinned host key in `RELEASE_GATE_HARBOR_KNOWN_HOSTS`. The legacy runner image builds OpenSSH 10.6p2.
+
 ## v5.3.0
 
 Back up the configuration and usage stores together before replacing v5.2.0. Follow the [upgrade and rollback guide](https://github.com/metrum-ai/router/blob/v5.3.0/docs/UPGRADE-v5.3.0.md).
