@@ -5,6 +5,8 @@ FROM myoung34/github-runner:ubuntu-noble AS openssh
 USER 0:0
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
+WORKDIR /tmp/openssh
+
 # Ubuntu 24.04 ships OpenSSH 9.6, which lacks mlkem768x25519-sha256 (9.9) and
 # ssh-mldsa44-ed25519 keys (10.6). The digest was recorded after verifying the
 # release signature by 7168B983815A5EEF59A4ADFD2A3F414E736060BA.
@@ -16,9 +18,7 @@ RUN apt-get update \
   && curl -fsSL -o /tmp/openssh.tar.gz \
     "https://cdn.openbsd.org/pub/OpenBSD/OpenSSH/portable/openssh-${OPENSSH_VERSION}.tar.gz" \
   && echo "${OPENSSH_SHA256}  /tmp/openssh.tar.gz" | sha256sum -c - \
-  && mkdir /tmp/openssh \
-  && tar -xzf /tmp/openssh.tar.gz -C /tmp/openssh --strip-components=1 \
-  && cd /tmp/openssh \
+  && tar -xzf /tmp/openssh.tar.gz --strip-components=1 \
   && ./configure --prefix=/usr/local --sysconfdir=/usr/local/etc/ssh --with-privsep-path=/run/sshd \
   && make -j"$(nproc)" \
   && make install-nokeys DESTDIR=/out \
