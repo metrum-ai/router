@@ -37,14 +37,14 @@ def seed_cache(base):
     domain = "localhost.test"
     cert, key = base / "cert.pem", base / "key.pem"
     subprocess.run(["openssl", "req", "-new", "-x509", "-newkey", "ec", "-pkeyopt",
-                    "ec_paramgen_curve:P-256", "-nodes", "-subj", "/CN=" + domain,
+                    "ec_paramgen_curve:P-384", "-nodes", "-subj", "/CN=" + domain,
                     "-addext", "subjectAltName=DNS:" + domain + ",IP:127.0.0.1",
                     "-days", "90", "-keyout", key, "-out", cert], check=True, stderr=subprocess.DEVNULL)
     now = datetime.now(timezone.utc)
     record = dict(domains=[domain], certificate_pem=base64.b64encode(cert.read_bytes()).decode(),
                   private_key_pem=base64.b64encode(key.read_bytes()).decode(), issuer="fixture",
                   not_before=now.isoformat(), not_after=(now+timedelta(days=90)).isoformat(),
-                  issued_at=now.isoformat(), key_type="ecdsa_p256")
+                  issued_at=now.isoformat(), key_type="ecdsa_p384")
     key.unlink()
     record_path = cache / (hashlib.sha256(domain.encode()).hexdigest()[:16] + ".json")
     record_path.write_text(json.dumps(record))

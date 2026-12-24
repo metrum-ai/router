@@ -43,6 +43,10 @@ type AccountRecord struct {
 	PrivateKeyPEM []byte   `json:"private_key_pem"`
 	URL           string   `json:"url"`
 	Contact       []string `json:"contact,omitempty"`
+	// PendingPrivateKeyPEM is a replacement account key whose rollover has not
+	// been confirmed. The CA may already accept only this key, so it must not be
+	// dropped until the CA has been asked.
+	PendingPrivateKeyPEM []byte `json:"pending_private_key_pem,omitempty"`
 }
 
 // Store keeps certificates and the ACME account on the local filesystem with

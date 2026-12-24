@@ -5,8 +5,6 @@ package tlsacme
 
 import (
 	"context"
-	"crypto/ecdsa"
-	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/x509"
 	"crypto/x509/pkix"
@@ -30,7 +28,12 @@ type testCertificate struct {
 // makeTestCertificate builds a self-signed certificate for domains.
 func makeTestCertificate(t *testing.T, domains []string, notBefore, notAfter time.Time) testCertificate {
 	t.Helper()
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	return makeTestCertificateWithKey(t, KeyTypeECDSAP384, domains, notBefore, notAfter)
+}
+
+func makeTestCertificateWithKey(t *testing.T, keyType string, domains []string, notBefore, notAfter time.Time) testCertificate {
+	t.Helper()
+	key, keyPEM, err := generateKey(keyType)
 	if err != nil {
 		t.Fatalf("generate key: %v", err)
 	}
@@ -51,17 +54,13 @@ func makeTestCertificate(t *testing.T, domains []string, notBefore, notAfter tim
 		SubjectKeyId:          []byte{0x69, 0x88, 0x76, 0x55},
 		AuthorityKeyId:        []byte{0x69, 0x88, 0x76, 0x55},
 	}
-	der, err := x509.CreateCertificate(rand.Reader, template, template, &key.PublicKey, key)
+	der, err := x509.CreateCertificate(rand.Reader, template, template, key.Public(), key)
 	if err != nil {
 		t.Fatalf("create certificate: %v", err)
 	}
-	keyDER, err := x509.MarshalPKCS8PrivateKey(key)
-	if err != nil {
-		t.Fatalf("marshal key: %v", err)
-	}
 	return testCertificate{
 		CertificatePEM: pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}),
-		PrivateKeyPEM:  pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: keyDER}),
+		PrivateKeyPEM:  keyPEM,
 		NotBefore:      notBefore,
 		NotAfter:       notAfter,
 	}

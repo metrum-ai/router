@@ -13,6 +13,7 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -55,6 +56,7 @@ type acmeCertifier struct {
 	eabKID       string
 	eabHMACKey   string
 	now          func() time.Time
+	logf         func(format string, args ...any)
 }
 
 // Issue runs one order: register the account on first use, authorize every
@@ -184,15 +186,13 @@ func (a *acmeCertifier) account(ctx context.Context) (*AccountRecord, crypto.Sig
 		}
 		key = parsed
 	}
-	if key == nil {
-		generated, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-		if err != nil {
-			return nil, nil, fmt.Errorf("acme: generate account key: %w", err)
-		}
-		key = generated
+	if key != nil && record.URL != "" {
+		return a.upgradeAccountKey(ctx, record, key)
 	}
-	if record != nil && record.URL != "" {
-		return record, key, nil
+	if key == nil {
+		if key, _, err = generateKey(accountKeyType); err != nil {
+			return nil, nil, err
+		}
 	}
 	client := &acme.Client{Key: key, DirectoryURL: a.directoryURL, HTTPClient: a.httpClient}
 	account := &acme.Account{}
@@ -232,24 +232,152 @@ func (a *acmeCertifier) account(ctx context.Context) (*AccountRecord, crypto.Sig
 	return &saved, key, nil
 }
 
-// generateKey returns a new certificate key and its PKCS#8 PEM encoding.
+// accountKeyType is the key type of every ACME account. It does not follow
+// key_type, which only selects the certificate key.
+const accountKeyType = KeyTypeECDSAP384
+
+// accountRolloverTimeout bounds each rollover exchange. The ACME client retries
+// server errors until its context ends, and a CA with a broken key-change
+// endpoint must not hold up a renewal.
+const accountRolloverTimeout = 30 * time.Second
+
+// upgradeAccountKey moves a registered account to accountKeyType. The new key is
+// stored as pending before the CA sees it, so whichever key the CA accepts after
+// a crash or a lost response is on disk. The caller holds the issuer lock.
+//
+// A CA that refuses the change keeps the old key, and issuance continues with it.
+func (a *acmeCertifier) upgradeAccountKey(ctx context.Context, record *AccountRecord, key crypto.Signer) (*AccountRecord, crypto.Signer, error) {
+	var pending crypto.Signer
+	if len(record.PendingPrivateKeyPEM) > 0 {
+		parsed, err := parsePrivateKey(record.PendingPrivateKeyPEM)
+		if err != nil {
+			return nil, nil, fmt.Errorf("acme: load pending account key: %w", err)
+		}
+		active, err := a.accountKeyActive(ctx, parsed)
+		if err != nil {
+			return nil, nil, err
+		}
+		if active {
+			return a.adoptPendingAccountKey(record, parsed)
+		}
+		pending = parsed
+	}
+	if publicKeyType(key.Public()) == accountKeyType {
+		return record, key, nil
+	}
+	client := &acme.Client{
+		Key:          key,
+		DirectoryURL: a.directoryURL,
+		HTTPClient:   a.httpClient,
+		KID:          acme.KeyID(record.URL),
+	}
+	directory, err := client.Discover(ctx)
+	if err != nil {
+		return nil, nil, fmt.Errorf("acme: read directory: %w", err)
+	}
+	if directory.KeyChangeURL == "" {
+		a.log("the CA does not support account key rollover; keeping the %s account key", publicKeyType(key.Public()))
+		return record, key, nil
+	}
+	if pending == nil {
+		generated, pendingPEM, err := generateKey(accountKeyType)
+		if err != nil {
+			return nil, nil, err
+		}
+		updated := *record
+		updated.PendingPrivateKeyPEM = pendingPEM
+		if err := a.store.SaveAccount(updated); err != nil {
+			return nil, nil, err
+		}
+		record, pending = &updated, generated
+	}
+	rolloverCtx, cancel := context.WithTimeout(ctx, accountRolloverTimeout)
+	defer cancel()
+	if rolloverErr := client.AccountKeyRollover(rolloverCtx, pending); rolloverErr != nil {
+		// An error does not prove the CA kept the old key: the response may have
+		// been lost after the switch.
+		active, err := a.accountKeyActive(ctx, pending)
+		if err != nil {
+			return nil, nil, fmt.Errorf("acme: account key rollover: %w (%w)", rolloverErr, err)
+		}
+		if !active {
+			a.log("account key rollover failed; keeping the %s account key until the next issuance: %v", publicKeyType(key.Public()), rolloverErr)
+			return record, key, nil
+		}
+	}
+	return a.adoptPendingAccountKey(record, pending)
+}
+
+// accountKeyActive asks the CA whether key belongs to a registered account. The
+// request never creates one.
+func (a *acmeCertifier) accountKeyActive(ctx context.Context, key crypto.Signer) (bool, error) {
+	ctx, cancel := context.WithTimeout(ctx, accountRolloverTimeout)
+	defer cancel()
+	client := &acme.Client{Key: key, DirectoryURL: a.directoryURL, HTTPClient: a.httpClient}
+	_, err := client.GetReg(ctx, "")
+	if errors.Is(err, acme.ErrNoAccount) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("acme: check pending account key: %w", err)
+	}
+	return true, nil
+}
+
+// adoptPendingAccountKey makes the pending key the account key on disk.
+func (a *acmeCertifier) adoptPendingAccountKey(record *AccountRecord, pending crypto.Signer) (*AccountRecord, crypto.Signer, error) {
+	updated := *record
+	updated.PrivateKeyPEM = record.PendingPrivateKeyPEM
+	updated.PendingPrivateKeyPEM = nil
+	if err := a.store.SaveAccount(updated); err != nil {
+		return nil, nil, err
+	}
+	a.log("ACME account key moved to %s", publicKeyType(pending.Public()))
+	return &updated, pending, nil
+}
+
+func (a *acmeCertifier) log(format string, args ...any) {
+	if a.logf != nil {
+		a.logf(format, args...)
+	}
+}
+
+// publicKeyType names a public key in the key_type vocabulary. Keys outside it
+// get a name that matches no configurable type.
+func publicKeyType(pub crypto.PublicKey) string {
+	switch key := pub.(type) {
+	case *ecdsa.PublicKey:
+		return fmt.Sprintf("ecdsa_p%d", key.Curve.Params().BitSize)
+	case *rsa.PublicKey:
+		return fmt.Sprintf("rsa_%d", key.N.BitLen())
+	}
+	return fmt.Sprintf("%T", pub)
+}
+
+// generateKey returns a new key and its PKCS#8 PEM encoding.
 func generateKey(keyType string) (crypto.Signer, []byte, error) {
 	var key crypto.Signer
 	var err error
 	switch keyType {
+	case KeyTypeECDSAP384:
+		key, err = ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
+	case KeyTypeRSA3072:
+		key, err = rsa.GenerateKey(rand.Reader, 3072)
+	case KeyTypeECDSAP256:
+		key, err = ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	case KeyTypeRSA2048:
-		// The explicit rsa_2048 compatibility setting requests this size. New configurations default to ECDSA P-256.
+		// The explicit rsa_2048 compatibility setting requests this size. New configurations default to ECDSA P-384.
 		// nosemgrep: go.lang.security.audit.crypto.use_of_weak_rsa_key.use-of-weak-rsa-key
 		key, err = rsa.GenerateKey(rand.Reader, 2048)
 	default:
-		key, err = ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+		return nil, nil, fmt.Errorf("acme: unsupported key type %q", keyType)
 	}
 	if err != nil {
-		return nil, nil, fmt.Errorf("acme: generate certificate key: %w", err)
+		return nil, nil, fmt.Errorf("acme: generate %s key: %w", keyType, err)
 	}
 	der, err := x509.MarshalPKCS8PrivateKey(key)
 	if err != nil {
-		return nil, nil, fmt.Errorf("acme: encode certificate key: %w", err)
+		return nil, nil, fmt.Errorf("acme: encode %s key: %w", keyType, err)
 	}
 	return key, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}), nil
 }

@@ -33,6 +33,18 @@ On startup and config refresh, the router resolves relative state, SQLite, reque
 
 Before upgrading an installation that launched from another working directory, locate its existing databases, logs and state. Set the data directory to their existing base, or use their existing absolute paths, so the router reopens them after restart. Keep the configured files in place for rollback.
 
+## ACME keys move to P-384
+
+`server.tls.acme.key_type` and `admin.tls.acme.key_type` now default to `ecdsa_p384`, and `rsa_3072` is available. `ecdsa_p256` and `rsa_2048` still work and log a deprecation warning.
+
+If `key_type` is unset, the first start after upgrading serves the cached P-256 certificate and replaces it with a P-384 one in the background. To postpone the change, set `key_type: ecdsa_p256` before upgrading. Instances that each hold their own cache for the same name each place an order, so stagger their restarts to stay within the CA's rate limits.
+
+The ACME account key also moves to P-384 at the next issuance, whatever `key_type` is set to. The CA then rejects the previous account key:
+
+- Do not restore an older copy of the `account` directory under `cache_dir`, and do not run a second instance from a copy of the cache. If an instance is left with a rejected key, stop it, remove its file from the `account` directory and restart. The router registers a new account.
+- To roll back the router, keep the current `cache_dir`. Earlier releases can load and use P-384 certificates and account keys. If the account file contains `pending_private_key_pem`, an account key change was interrupted. Let this release complete an issuance before rolling back, because earlier releases ignore that field.
+- To return to a P-256 certificate, set `key_type: ecdsa_p256` and restart this release.
+
 ## Existing ACME caches
 
 The serving and admin ACME listeners now default to the `tls` subdirectory of the instance base (the configuration file’s directory, or its `server.data_dir` override). Relative `cache_dir` values also resolve from the instance base. Before restarting an instance that used the former default, set `server.tls.acme.cache_dir` or `admin.tls.acme.cache_dir` explicitly to `/var/lib/metrum-ai-router/tls` to reuse its account key and certificates. For a previously relative setting, use the absolute path to the existing cache. Run `metrum-ai-routerctl doctor --security --config <file>` to check for the former default directory. The router does not move existing keys or certificates.

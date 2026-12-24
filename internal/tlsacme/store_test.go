@@ -21,7 +21,7 @@ func testRecord(domains []string) CertificateRecord {
 		NotBefore:      time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC),
 		NotAfter:       time.Date(2027, 1, 30, 0, 0, 0, 0, time.UTC),
 		IssuedAt:       time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC),
-		KeyType:        KeyTypeECDSAP256,
+		KeyType:        KeyTypeECDSAP384,
 	}
 }
 

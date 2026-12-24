@@ -39,6 +39,7 @@ admin:
     #   directory_url: https://acme-staging-v02.api.letsencrypt.org/directory
     #   accept_tos: true
     #   cache_dir: /var/lib/router/acme
+    #   key_type: ecdsa_p384  # or rsa_3072; ecdsa_p256 and rsa_2048 are deprecated
     min_version: "1.2"
     client_ca_file: ""        # mTLS client CA bundle
     client_auth: none         # none | optional | require
@@ -109,7 +110,8 @@ server:
   # router serves plaintext exactly as in v4.7. In router mode the certificate
   # comes from `certificate_source: files` (cert_file/key_file), or is obtained
   # and renewed over ACME DNS-01, which needs no inbound port and works for
-  # private hosts. See docs-site/docs/configuration/tls.md for the full block.
+  # private hosts. ACME keys default to P-384 (`acme.key_type`).
+  # See docs-site/docs/configuration/tls.md for the full block.
   tls:
     # post_quantum: preferred  # required needs router TLS and TLS 1.3
     mode: off

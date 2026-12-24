@@ -1399,6 +1399,7 @@ func TestAdminManagedCertificateServedAndRenewed(t *testing.T) {
 		AcceptTOS:              true,
 		AllowInsecureDirectory: true,
 		CacheDir:               cacheDir,
+		KeyType:                tlsacme.KeyTypeECDSAP256, // matches the admin test CA
 		StartupTimeout:         10 * time.Second,
 		ReloadInterval:         time.Second,
 		DNS: tlsacme.DNSConfig{

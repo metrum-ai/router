@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"log"
@@ -154,6 +155,9 @@ func New(cfg Config, opts ...Option) (*Manager, error) {
 		return m, nil
 	}
 
+	if deprecatedKeyType(normalized.KeyType) {
+		m.logf("%s: key_type %s is deprecated and will be removed; use %s or %s", normalized.prefix(), normalized.KeyType, KeyTypeECDSAP384, KeyTypeRSA3072)
+	}
 	m.store = options.store
 	if m.store == nil {
 		store, err := OpenStore(normalized.CacheDir)
@@ -197,6 +201,7 @@ func New(cfg Config, opts ...Option) (*Manager, error) {
 			eabKID:       normalized.EAB.KID,
 			eabHMACKey:   eabHMACKey,
 			now:          options.now,
+			logf:         m.logf,
 		}
 	}
 	return m, nil
@@ -443,7 +448,9 @@ func (m *Manager) EnsureCertificate(ctx context.Context) error {
 		if err := m.install(record, "store", true); err != nil {
 			return err
 		}
-		if m.due(now) {
+		if served := m.servedKeyType(); served != m.cfg.KeyType {
+			m.logf("certificate for %s uses key type %s but %s is configured; serving it while a replacement is issued in the background", strings.Join(m.cfg.Domains, ","), served, m.cfg.KeyType)
+		} else if m.due(now) {
 			m.logf("certificate for %s is due for renewal; renewing in the background", strings.Join(m.cfg.Domains, ","))
 		}
 		m.reconcileManagedRecord(ctx)
@@ -565,13 +572,7 @@ func (m *Manager) issue(ctx context.Context) error {
 	if stored, err := m.store.LoadCertificate(m.cfg.Domains); err != nil {
 		return err
 	} else if stored != nil {
-		m.mu.RLock()
-		currentExpiry := time.Time{}
-		if m.record != nil {
-			currentExpiry = m.record.NotAfter
-		}
-		m.mu.RUnlock()
-		if stored.NotAfter.After(currentExpiry) && m.opt.now().Before(stored.NotAfter) {
+		if m.prefersStored(stored) {
 			if err := m.install(stored, "store", true); err != nil {
 				return err
 			}
@@ -756,7 +757,10 @@ func (m *Manager) install(record *CertificateRecord, source string, refineDeadli
 	}
 	now := m.opt.now()
 	deadline := renewalDeadline(leaf.NotBefore, leaf.NotAfter, m.cfg.Renewal, m.opt.roll)
-	if refineDeadline && m.cfg.Renewal.ariEnabled() {
+	if publicKeyType(leaf.PublicKey) != m.cfg.KeyType {
+		// A configuration change replaces the key now rather than at expiry.
+		deadline = now
+	} else if refineDeadline && m.cfg.Renewal.ariEnabled() {
 		deadline = m.applyARIRefined(deadline, leaf)
 	}
 	m.mu.Lock()
@@ -838,6 +842,53 @@ func (m *Manager) due(now time.Time) bool {
 	return renewalDueOrExpired(m.deadline, now)
 }
 
+// servedKeyType names the key type of the served certificate, or "" when none is
+// loaded. It reads the certificate itself, not the label in the stored record.
+func (m *Manager) servedKeyType() string {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	if m.cert == nil || m.cert.Leaf == nil {
+		return ""
+	}
+	return publicKeyType(m.cert.Leaf.PublicKey)
+}
+
+// prefersStored reports whether a stored certificate should replace the served
+// one. The configured key type outranks a later expiry: a replacement may be
+// shorter-lived than the certificate it replaces, and a replica that still runs
+// the previous key_type may write to the same store.
+func (m *Manager) prefersStored(stored *CertificateRecord) bool {
+	now := m.opt.now()
+	if !now.Before(stored.NotAfter) {
+		return false
+	}
+	m.mu.RLock()
+	current := m.record
+	m.mu.RUnlock()
+	if current == nil || !now.Before(current.NotAfter) {
+		return true
+	}
+	storedMatches := certificateKeyType(stored.CertificatePEM) == m.cfg.KeyType
+	if servedMatches := m.servedKeyType() == m.cfg.KeyType; storedMatches != servedMatches {
+		return storedMatches
+	}
+	return stored.NotAfter.After(current.NotAfter)
+}
+
+// certificateKeyType names the key type of the first certificate in certPEM, or
+// "" when it cannot be parsed.
+func certificateKeyType(certPEM []byte) string {
+	block, _ := pem.Decode(certPEM)
+	if block == nil {
+		return ""
+	}
+	leaf, err := x509.ParseCertificate(block.Bytes)
+	if err != nil {
+		return ""
+	}
+	return publicKeyType(leaf.PublicKey)
+}
+
 // maybeReload picks up a certificate another replica wrote. refineDeadline
 // enables the CA renewal-information lookup and is false on the handshake path.
 func (m *Manager) maybeReload(refineDeadline bool) {
@@ -855,10 +906,6 @@ func (m *Manager) maybeReload(refineDeadline bool) {
 	modified := m.store.CertificatesModified()
 	m.mu.RLock()
 	loaded := m.loadedMod
-	currentNotAfter := time.Time{}
-	if m.record != nil {
-		currentNotAfter = m.record.NotAfter
-	}
 	m.mu.RUnlock()
 	if modified.IsZero() || !modified.After(loaded) {
 		return
@@ -868,7 +915,7 @@ func (m *Manager) maybeReload(refineDeadline bool) {
 		m.logf("reload certificate: %s", err.Error())
 		return
 	}
-	if record == nil || !record.NotAfter.After(currentNotAfter) {
+	if record == nil || !m.prefersStored(record) {
 		m.mu.Lock()
 		m.loadedMod = modified
 		m.mu.Unlock()
@@ -922,7 +969,7 @@ func (m *Manager) loadFiles() error {
 		NotBefore:      leaf.NotBefore,
 		NotAfter:       leaf.NotAfter,
 		IssuedAt:       leaf.NotBefore,
-		KeyType:        m.cfg.KeyType,
+		KeyType:        publicKeyType(leaf.PublicKey),
 	}
 	m.deadline = deadline
 	m.source = "files"

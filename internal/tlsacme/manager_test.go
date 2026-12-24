@@ -272,7 +272,7 @@ func TestManagerPicksUpCertificateRenewedByAnotherReplica(t *testing.T) {
 		NotBefore:      renewed.NotBefore,
 		NotAfter:       renewed.NotAfter,
 		IssuedAt:       now,
-		KeyType:        KeyTypeECDSAP256,
+		KeyType:        KeyTypeECDSAP384,
 	}); err != nil {
 		t.Fatalf("save renewed record: %v", err)
 	}

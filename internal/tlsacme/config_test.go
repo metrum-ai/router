@@ -43,7 +43,7 @@ func TestConfigDefaults(t *testing.T) {
 	if cfg.CacheDir != DefaultCacheDir {
 		t.Fatalf("cache dir = %q", cfg.CacheDir)
 	}
-	if cfg.KeyType != KeyTypeECDSAP256 || cfg.MinVersion != "1.2" {
+	if cfg.KeyType != KeyTypeECDSAP384 || cfg.MinVersion != "1.2" {
 		t.Fatalf("key/min = %q/%q", cfg.KeyType, cfg.MinVersion)
 	}
 	if cfg.Renewal.WindowRatio != 2.0/3.0 {

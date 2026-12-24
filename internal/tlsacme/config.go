@@ -55,9 +55,17 @@ const DefaultCacheDir = "tls"
 
 // Key types accepted by Config.KeyType.
 const (
+	KeyTypeECDSAP384 = "ecdsa_p384"
+	KeyTypeRSA3072   = "rsa_3072"
+	// Deprecated: accepted with a warning while deployments move to P-384.
 	KeyTypeECDSAP256 = "ecdsa_p256"
-	KeyTypeRSA2048   = "rsa_2048"
+	// Deprecated: accepted with a warning while deployments move to RSA-3072.
+	KeyTypeRSA2048 = "rsa_2048"
 )
+
+func deprecatedKeyType(keyType string) bool {
+	return keyType == KeyTypeECDSAP256 || keyType == KeyTypeRSA2048
+}
 
 // Config is the resolved TLS configuration of one listener. internal/router
 // builds it from YAML and validates it again with Validate.
@@ -91,7 +99,8 @@ type Config struct {
 
 	// CacheDir holds certificates, the account key and the issuer lock.
 	CacheDir string
-	// KeyType is ecdsa_p256 (default) or rsa_2048.
+	// KeyType is ecdsa_p384 (default) or rsa_3072. The deprecated ecdsa_p256
+	// and rsa_2048 still work.
 	KeyType string
 	// MinVersion is the minimum TLS version: 1.2 (default) or 1.3.
 	MinVersion         string
@@ -209,7 +218,7 @@ func (c Config) cloneNormalized() Config {
 	}
 	out.KeyType = strings.ToLower(strings.TrimSpace(out.KeyType))
 	if out.KeyType == "" {
-		out.KeyType = KeyTypeECDSAP256
+		out.KeyType = KeyTypeECDSAP384
 	}
 	out.MinVersion = strings.TrimSpace(out.MinVersion)
 	if out.MinVersion == "" {
@@ -303,9 +312,9 @@ func (c Config) Validate() error {
 		return fmt.Errorf("%s: email %q is not a valid address", c.prefix(), c.Email)
 	}
 	switch c.KeyType {
-	case KeyTypeECDSAP256, KeyTypeRSA2048:
+	case KeyTypeECDSAP384, KeyTypeRSA3072, KeyTypeECDSAP256, KeyTypeRSA2048:
 	default:
-		return fmt.Errorf("%s: key_type must be one of %s, %s", c.prefix(), KeyTypeECDSAP256, KeyTypeRSA2048)
+		return fmt.Errorf("%s: key_type must be one of %s, %s (or the deprecated %s, %s)", c.prefix(), KeyTypeECDSAP384, KeyTypeRSA3072, KeyTypeECDSAP256, KeyTypeRSA2048)
 	}
 	switch c.MinVersion {
 	case "1.2", "1.3":
