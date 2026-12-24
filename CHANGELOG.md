@@ -6,6 +6,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+- ACME certificates default to P-384 keys, and `key_type` accepts `rsa_3072`. `ecdsa_p256` and `rsa_2048` still work and log a deprecation warning. A cached certificate whose key type differs from the configuration stays in service while a replacement is issued. Installations that leave `key_type` unset therefore place one certificate order after upgrading.
+- ACME account keys move to P-384 through account key rollover at the next issuance. The new key is saved before the CA switches, so an interrupted change is completed at the next issuance. Read the [upgrade guide](docs-site/docs/release-notes/upgrade-guide.md) before restoring or copying an ACME cache.
+
 ## v5.3.0
 
 Back up the configuration and usage stores together before replacing v5.2.0. Follow the [upgrade and rollback guide](https://github.com/metrum-ai/router/blob/v5.3.0/docs/UPGRADE-v5.3.0.md).

@@ -97,7 +97,7 @@ Optional settings and their defaults:
 server:
   tls:
     acme:
-      key_type: ecdsa_p256 # or rsa_2048
+      key_type: ecdsa_p384 # or rsa_3072
       startup_timeout_seconds: 120 # bound on the first issuance
       reload_interval_seconds: 30 # shared-store polling on replicas
       renewal:
@@ -113,6 +113,29 @@ certificate in service, raises a metric and retries with exponential backoff
 from 30 seconds to `retry_max_seconds`. When the CA advertises renewal
 information (ARI), the CA's suggested window replaces the ratio; any ARI error
 falls back to the ratio.
+
+### Key types
+
+| `key_type` | status |
+| --- | --- |
+| `ecdsa_p384` | Default. |
+| `rsa_3072` | For clients that cannot verify ECDSA certificates. |
+| `ecdsa_p256`, `rsa_2048` | Deprecated. Still accepted, with a warning at startup. |
+
+When the cached certificate uses a different key type from `key_type`, the
+router keeps serving it and requests a replacement in the background within
+seconds of starting. A failed request keeps the old certificate, raises the
+renewal failure metric and retries with the usual backoff. Each change of
+`key_type` costs one certificate order, which counts toward the CA's rate
+limits. Listeners that share a `cache_dir` and the same domains should use the
+same `key_type`; otherwise each replaces the other's cached certificate when it
+issues.
+
+The ACME account key is always P-384 and does not follow `key_type`. An account
+with another key is moved to P-384 at the next issuance and keeps its account
+URL. The new key is saved in `cache_dir` before the CA is asked to switch, so an
+interrupted change is completed at the next issuance. If the CA refuses or does
+not support the change, the router logs it and continues with the existing key.
 
 ## DNS providers
 

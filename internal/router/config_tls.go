@@ -127,7 +127,8 @@ type TLSACMEServerConfig struct {
 	AllowInsecureDirectory bool `yaml:"allow_insecure_directory,omitempty"`
 	// CacheDir holds certificate and account material, mode 0700.
 	CacheDir string `yaml:"cache_dir,omitempty"`
-	// KeyType is ecdsa_p256 (default) or rsa_2048.
+	// KeyType is ecdsa_p384 (default) or rsa_3072. The deprecated ecdsa_p256
+	// and rsa_2048 still work.
 	KeyType string `yaml:"key_type,omitempty"`
 	// StartupTimeoutSeconds bounds the first issuance when nothing is cached.
 	StartupTimeoutSeconds int `yaml:"startup_timeout_seconds,omitempty"`

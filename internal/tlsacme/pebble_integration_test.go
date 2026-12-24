@@ -46,69 +46,12 @@ import (
 //   - a failing provider raises the renewal failure metric while the previous
 //     certificate keeps being served.
 func TestPebbleDNS01IssuanceAndRenewal(t *testing.T) {
-	pebbleBin := lookPathOrSkip(t, "pebble")
-	challBin := lookPathOrSkip(t, "pebble-challtestsrv")
-
 	dir := t.TempDir()
-	certPath, certPEM := writePebbleCertificate(t, dir)
-
-	dnsPort := freeUDPPort(t)
-	mgmtPort := freePort(t)
-	acmePort := freePort(t)
-	pebbleMgmtPort := freePort(t)
-
-	chall := startProcess(t, challBin,
-		"-dnsserver", fmt.Sprintf("127.0.0.1:%d", dnsPort),
-		"-management", fmt.Sprintf("127.0.0.1:%d", mgmtPort),
-		"-http01", "",
-		"-https01", "",
-		"-doh", "",
-		"-tlsalpn01", "",
-		"-defaultIPv4", "127.0.0.1",
-	)
-	waitForPort(t, fmt.Sprintf("127.0.0.1:%d", mgmtPort), 15*time.Second, chall)
-
-	// A 180 second certificate makes the two-thirds deadline (about 120s after
-	// issuance) reachable inside one test.
-	configPath := filepath.Join(dir, "pebble-config.json")
-	config := fmt.Sprintf(`{
-  "pebble": {
-    "listenAddress": "127.0.0.1:%d",
-    "managementListenAddress": "127.0.0.1:%d",
-    "certificate": %q,
-    "privateKey": %q,
-    "httpPort": %d,
-    "tlsPort": %d,
-    "ocspResponderURL": "",
-    "externalAccountBindingRequired": false,
-    "retryAfter": {"authz": 1, "order": 1},
-    "profiles": {
-      "default": {"description": "router test profile", "validityPeriod": 180}
-    }
-  }
-}`, acmePort, pebbleMgmtPort, certPath, filepath.Join(dir, "localhost.key"), freePort(t), freePort(t))
-	if err := os.WriteFile(configPath, []byte(config), 0o600); err != nil {
-		t.Fatalf("write pebble config: %v", err)
-	}
-	pebble := startProcessEnv(t, pebbleBin,
-		[]string{"-config", configPath, "-dnsserver", fmt.Sprintf("127.0.0.1:%d", dnsPort)},
-		// Ask Pebble to require a fresh DNS-01 challenge for each order.
-		append(os.Environ(), "PEBBLE_VA_NOSLEEP=1", "PEBBLE_WFE_NONCEREJECT=0", "PEBBLE_AUTHZREUSE=0"),
-	)
-
-	directoryURL := fmt.Sprintf("https://127.0.0.1:%d/dir", acmePort)
-	roots := x509.NewCertPool()
-	if !roots.AppendCertsFromPEM(certPEM) {
-		t.Fatal("could not trust the Pebble endpoint certificate")
-	}
-	httpClient := &http.Client{
-		Timeout:   30 * time.Second,
-		Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots, CurvePreferences: []tls.CurveID{tls.X25519}}},
-	}
-	waitForDirectory(t, httpClient, directoryURL, 30*time.Second, pebble)
+	env := startPebble(t, dir)
+	directoryURL, httpClient, dnsPort := env.directoryURL, env.client, env.dnsPort
 
 	t.Setenv("CF_DNS_API_TOKEN", "unused-test-value")
-	provider := newChallengeSrvProvider(fmt.Sprintf("http://127.0.0.1:%d", mgmtPort), httpClient)
+	provider := env.provider
 	now := time.Now()
 	clock := func() time.Time { return now }
 
@@ -240,6 +183,84 @@ func TestPebbleDNS01IssuanceAndRenewal(t *testing.T) {
 	}
 	if !strings.Contains(manager.Prometheus(), metricRenewalFailures) {
 		t.Fatal("the renewal failure metric is not exported")
+	}
+}
+
+// pebbleEnv is a running Pebble CA and the DNS server it validates against.
+type pebbleEnv struct {
+	directoryURL string
+	client       *http.Client
+	dnsPort      int
+	provider     *challengeSrvProvider
+}
+
+// startPebble runs Pebble and pebble-challtestsrv for one test, or skips it.
+func startPebble(t *testing.T, dir string) pebbleEnv {
+	t.Helper()
+	pebbleBin := lookPathOrSkip(t, "pebble")
+	challBin := lookPathOrSkip(t, "pebble-challtestsrv")
+
+	certPath, certPEM := writePebbleCertificate(t, dir)
+
+	dnsPort := freeUDPPort(t)
+	mgmtPort := freePort(t)
+	acmePort := freePort(t)
+	pebbleMgmtPort := freePort(t)
+
+	chall := startProcess(t, challBin,
+		"-dnsserver", fmt.Sprintf("127.0.0.1:%d", dnsPort),
+		"-management", fmt.Sprintf("127.0.0.1:%d", mgmtPort),
+		"-http01", "",
+		"-https01", "",
+		"-doh", "",
+		"-tlsalpn01", "",
+		"-defaultIPv4", "127.0.0.1",
+	)
+	waitForPort(t, fmt.Sprintf("127.0.0.1:%d", mgmtPort), 15*time.Second, chall)
+
+	// A 180 second certificate makes the two-thirds deadline (about 120s after
+	// issuance) reachable inside one test.
+	configPath := filepath.Join(dir, "pebble-config.json")
+	config := fmt.Sprintf(`{
+  "pebble": {
+    "listenAddress": "127.0.0.1:%d",
+    "managementListenAddress": "127.0.0.1:%d",
+    "certificate": %q,
+    "privateKey": %q,
+    "httpPort": %d,
+    "tlsPort": %d,
+    "ocspResponderURL": "",
+    "externalAccountBindingRequired": false,
+    "retryAfter": {"authz": 1, "order": 1},
+    "profiles": {
+      "default": {"description": "router test profile", "validityPeriod": 180}
+    }
+  }
+}`, acmePort, pebbleMgmtPort, certPath, filepath.Join(dir, "localhost.key"), freePort(t), freePort(t))
+	if err := os.WriteFile(configPath, []byte(config), 0o600); err != nil {
+		t.Fatalf("write pebble config: %v", err)
+	}
+	pebble := startProcessEnv(t, pebbleBin,
+		[]string{"-config", configPath, "-dnsserver", fmt.Sprintf("127.0.0.1:%d", dnsPort)},
+		// Ask Pebble to require a fresh DNS-01 challenge for each order.
+		append(os.Environ(), "PEBBLE_VA_NOSLEEP=1", "PEBBLE_WFE_NONCEREJECT=0", "PEBBLE_AUTHZREUSE=0"),
+	)
+
+	directoryURL := fmt.Sprintf("https://127.0.0.1:%d/dir", acmePort)
+	roots := x509.NewCertPool()
+	if !roots.AppendCertsFromPEM(certPEM) {
+		t.Fatal("could not trust the Pebble endpoint certificate")
+	}
+	httpClient := &http.Client{
+		Timeout:   30 * time.Second,
+		Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots, CurvePreferences: []tls.CurveID{tls.X25519}}},
+	}
+	waitForDirectory(t, httpClient, directoryURL, 30*time.Second, pebble)
+	return pebbleEnv{
+		directoryURL: directoryURL,
+		client:       httpClient,
+		dnsPort:      dnsPort,
+		provider:     newChallengeSrvProvider(fmt.Sprintf("http://127.0.0.1:%d", mgmtPort), httpClient),
 	}
 }
 
