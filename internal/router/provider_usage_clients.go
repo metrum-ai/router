@@ -39,7 +39,7 @@ type providerUsageClient struct {
 	httpsOnly         bool
 }
 
-func newProviderUsageClient(cfg ProviderUsageReconciliationConfig, providers map[string]ProviderConfig, client *http.Client) *providerUsageClient {
+func newProviderUsageClient(cfg ProviderUsageReconciliationConfig, providers map[string]ProviderConfig, client *http.Client, policy outboundTLSPolicy) *providerUsageClient {
 	entries := make(map[string]ProviderUsageReconciliationEntry, len(cfg.Providers))
 	for _, entry := range cfg.Providers {
 		entries[strings.TrimSpace(entry.Provider)] = entry
@@ -54,10 +54,13 @@ func newProviderUsageClient(cfg ProviderUsageReconciliationConfig, providers map
 		if timeout == 0 {
 			timeout = 10000
 		}
-		client = newEgressHTTPClientWithOptions(egressHTTPClientOptions{Timeout: time.Duration(timeout) * time.Millisecond, AllowHosts: []string{"api.openai.com", "api.anthropic.com"}, Label: "provider usage", Proxy: func(*http.Request) (*url.URL, error) { return nil, nil }})
+		client = newEgressHTTPClientWithOptions(egressHTTPClientOptions{Timeout: time.Duration(timeout) * time.Millisecond, AllowHosts: []string{"api.openai.com", "api.anthropic.com"}, Label: "provider usage", TLS: policy, Proxy: func(*http.Request) (*url.URL, error) { return nil, nil }})
 		client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	}
-	return &providerUsageClient{entries: entries, providers: providers, maxPages: maxPages, httpClient: client, openAIEndpoint: openAIOrganizationCostsURL, anthropicEndpoint: anthropicAnalyticsCostsURL, cloudWatchFactory: newBedrockCloudWatchClient, httpsOnly: httpsOnly}
+	cloudWatch := func(ctx context.Context, entry ProviderUsageReconciliationEntry) (cloudWatchGetMetricDataAPI, error) {
+		return newBedrockCloudWatchClient(ctx, entry, policy)
+	}
+	return &providerUsageClient{entries: entries, providers: providers, maxPages: maxPages, httpClient: client, openAIEndpoint: openAIOrganizationCostsURL, anthropicEndpoint: anthropicAnalyticsCostsURL, cloudWatchFactory: cloudWatch, httpsOnly: httpsOnly}
 }
 
 type providerUsageWatermarkTransport struct {

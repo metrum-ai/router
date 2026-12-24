@@ -36,6 +36,7 @@ type egressHTTPClientOptions struct {
 	LookupIP    egressLookupIPFunc
 	DialContext func(ctx context.Context, network, address string) (net.Conn, error)
 	Proxy       func(*http.Request) (*url.URL, error)
+	TLS         outboundTLSPolicy
 }
 
 func validateEgressURL(u *url.URL, allowHosts []string, allowHTTP bool, label string) error {
@@ -103,12 +104,13 @@ func validateEgressPort(u *url.URL, label string) error {
 	return nil
 }
 
-func newEgressHTTPClient(timeout time.Duration, allowHosts []string, allowHTTP bool, label string) *http.Client {
+func newEgressHTTPClient(timeout time.Duration, allowHosts []string, allowHTTP bool, label string, policy outboundTLSPolicy) *http.Client {
 	return newEgressHTTPClientWithOptions(egressHTTPClientOptions{
 		Timeout:    timeout,
 		AllowHosts: allowHosts,
 		AllowHTTP:  allowHTTP,
 		Label:      label,
+		TLS:        policy,
 	})
 }
 
@@ -167,6 +169,7 @@ func newEgressHTTPClientWithOptions(opts egressHTTPClientOptions) *http.Client {
 		TLSHandshakeTimeout:   10 * time.Second,
 		ExpectContinueTimeout: 1 * time.Second,
 	}
+	opts.TLS.apply(transport)
 	return &http.Client{
 		Timeout:   opts.Timeout,
 		Transport: transport,

@@ -126,7 +126,7 @@ func TestEgressPT2RedirectToNonAllowlistedHostRejected(t *testing.T) {
 	t.Cleanup(policy.Close)
 
 	policyURL := mustLocalhostURL(t, policy.URL)
-	client := newEgressHTTPClient(time.Second, []string{"localhost"}, false, "router.fetchJSON")
+	client := newEgressHTTPClient(time.Second, []string{"localhost"}, false, "router.fetchJSON", outboundTLSPolicy{})
 	req, err := http.NewRequest(http.MethodGet, policyURL+"/route", nil)
 	if err != nil {
 		t.Fatal(err)
@@ -155,7 +155,7 @@ func TestEgressPT2RedirectDisallowedPortRejected(t *testing.T) {
 	t.Cleanup(policy.Close)
 
 	policyURL := mustLocalhostURL(t, policy.URL)
-	client := newEgressHTTPClient(time.Second, []string{"localhost", "routing-policy.internal.example"}, false, "router.fetchJSON")
+	client := newEgressHTTPClient(time.Second, []string{"localhost", "routing-policy.internal.example"}, false, "router.fetchJSON", outboundTLSPolicy{})
 	req, err := http.NewRequest(http.MethodGet, policyURL+"/route", nil)
 	if err != nil {
 		t.Fatal(err)
@@ -222,7 +222,7 @@ func TestEgressPT4HTTPSAllowlistedHostSucceeds(t *testing.T) {
 	t.Cleanup(srv.Close)
 
 	policyURL := mustLocalhostURL(t, srv.URL)
-	client := newEgressHTTPClient(time.Second, []string{"localhost"}, false, "router.fetchJSON")
+	client := newEgressHTTPClient(time.Second, []string{"localhost"}, false, "router.fetchJSON", outboundTLSPolicy{})
 	if transport, ok := client.Transport.(*http.Transport); ok {
 		transport.TLSClientConfig = &tls.Config{InsecureSkipVerify: true} //nolint:gosec // test-only httptest cert
 	}

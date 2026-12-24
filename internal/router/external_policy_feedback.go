@@ -273,7 +273,7 @@ func externalPolicyFeedbackFromLog(rec logRecord, conversationKey string) extern
 	return payload
 }
 
-func newExternalPolicyFeedbackClient(cfg ExternalPolicyConfig) *http.Client {
+func newExternalPolicyFeedbackClient(cfg ExternalPolicyConfig, policy outboundTLSPolicy) *http.Client {
 	timeoutMS := cfg.Feedback.TimeoutMS
 	if timeoutMS <= 0 {
 		timeoutMS = externalPolicyFeedbackDefaultTO
@@ -283,5 +283,5 @@ func newExternalPolicyFeedbackClient(cfg ExternalPolicyConfig) *http.Client {
 		allowHosts = cfg.AllowHosts
 	}
 	allowHTTP := cfg.Feedback.AllowHTTP || cfg.AllowHTTP
-	return newEgressHTTPClient(time.Duration(timeoutMS)*time.Millisecond, allowHosts, allowHTTP, "external policy feedback")
+	return newEgressHTTPClient(time.Duration(timeoutMS)*time.Millisecond, allowHosts, allowHTTP, "external policy feedback", policy)
 }

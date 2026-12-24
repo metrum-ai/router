@@ -328,7 +328,7 @@ func TestHierarchyPolicyRuntimeCacheTTLAndFailure(t *testing.T) {
 		_ = json.NewEncoder(w).Encode(HierarchyPolicy{Version: 1, ChildID: "team-a", OrganizationID: "org-a", TeamID: "team-a", AllowedGroups: []string{"default"}, ToolAllowList: []string{}})
 	}))
 	defer server.Close()
-	runtime, err := newHierarchyPolicyRuntime(HierarchyChildConfig{ID: "team-a", ParentURL: server.URL, CredentialEnv: "HIERARCHY_TEST_CREDENTIAL", CacheTTL: "30s"})
+	runtime, err := newHierarchyPolicyRuntime(HierarchyChildConfig{ID: "team-a", ParentURL: server.URL, CredentialEnv: "HIERARCHY_TEST_CREDENTIAL", CacheTTL: "30s"}, outboundTLSPolicy{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -373,7 +373,7 @@ func TestHierarchyPolicyRefreshUsesSingleflight(t *testing.T) {
 		_ = json.NewEncoder(w).Encode(HierarchyPolicy{Version: 1, ChildID: "team-a", OrganizationID: "org-a", TeamID: "team-a"})
 	}))
 	defer parent.Close()
-	runtime, err := newHierarchyPolicyRuntime(HierarchyChildConfig{ID: "team-a", ParentURL: parent.URL, CredentialEnv: "HIERARCHY_SINGLEFLIGHT_CREDENTIAL", CacheTTL: "30s"})
+	runtime, err := newHierarchyPolicyRuntime(HierarchyChildConfig{ID: "team-a", ParentURL: parent.URL, CredentialEnv: "HIERARCHY_SINGLEFLIGHT_CREDENTIAL", CacheTTL: "30s"}, outboundTLSPolicy{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -412,7 +412,7 @@ func TestHierarchyPolicyRefreshSurvivesCanceledFirstRequester(t *testing.T) {
 		_ = json.NewEncoder(w).Encode(HierarchyPolicy{Version: 1, ChildID: "team-a", OrganizationID: "org-a", TeamID: "team-a"})
 	}))
 	defer parent.Close()
-	runtime, err := newHierarchyPolicyRuntime(HierarchyChildConfig{ID: "team-a", ParentURL: parent.URL, CredentialEnv: "HIERARCHY_CANCEL_CREDENTIAL", CacheTTL: "30s"})
+	runtime, err := newHierarchyPolicyRuntime(HierarchyChildConfig{ID: "team-a", ParentURL: parent.URL, CredentialEnv: "HIERARCHY_CANCEL_CREDENTIAL", CacheTTL: "30s"}, outboundTLSPolicy{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -449,7 +449,7 @@ func TestHierarchyPolicyDepthRejectedBeforeRefresh(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 	}))
 	defer parent.Close()
-	runtime, err := newHierarchyPolicyRuntime(HierarchyChildConfig{ID: "team-a", ParentURL: parent.URL, CredentialEnv: "HIERARCHY_CANCEL_CREDENTIAL", CacheTTL: "30s"})
+	runtime, err := newHierarchyPolicyRuntime(HierarchyChildConfig{ID: "team-a", ParentURL: parent.URL, CredentialEnv: "HIERARCHY_CANCEL_CREDENTIAL", CacheTTL: "30s"}, outboundTLSPolicy{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -470,7 +470,7 @@ func TestHierarchyPolicyRuntimeTimeoutFailsClosed(t *testing.T) {
 		_ = json.NewEncoder(w).Encode(HierarchyPolicy{Version: 1, ChildID: "team-a", OrganizationID: "org-a", TeamID: "team-a"})
 	}))
 	defer parent.Close()
-	runtime, err := newHierarchyPolicyRuntime(HierarchyChildConfig{ID: "team-a", ParentURL: parent.URL, CredentialEnv: "HIERARCHY_TIMEOUT_CREDENTIAL", CacheTTL: "30s", TimeoutMS: 5})
+	runtime, err := newHierarchyPolicyRuntime(HierarchyChildConfig{ID: "team-a", ParentURL: parent.URL, CredentialEnv: "HIERARCHY_TIMEOUT_CREDENTIAL", CacheTTL: "30s", TimeoutMS: 5}, outboundTLSPolicy{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -671,7 +671,7 @@ func TestHierarchyPolicyRuntimeChangesThroughAtomicPublication(t *testing.T) {
 	if err != nil || first.ChildID != "team-a" {
 		t.Fatalf("initial hierarchy policy=%#v err=%v", first, err)
 	}
-	next, err := newHierarchyPolicyRuntime(HierarchyChildConfig{ID: "team-b", ParentURL: parentB.URL, CredentialEnv: "HIERARCHY_RELOAD_CREDENTIAL", CacheTTL: "1m"})
+	next, err := newHierarchyPolicyRuntime(HierarchyChildConfig{ID: "team-b", ParentURL: parentB.URL, CredentialEnv: "HIERARCHY_RELOAD_CREDENTIAL", CacheTTL: "1m"}, outboundTLSPolicy{})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -150,7 +150,7 @@ func TestPostQuantumPreservesVerification(t *testing.T) {
 	denied := errors.New("verification rejected peer")
 	cfg := &tls.Config{VerifyConnection: func(tls.ConnectionState) error { return denied }}
 	var h tlsHandshakes
-	observeUpstreamTLS(cfg, &h)
+	observeOutboundTLS(cfg, &h, tlsPathUpstream)
 	if !errors.Is(cfg.VerifyConnection(tls.ConnectionState{}), denied) || len(h.groups()) != 0 {
 		t.Fatal("verification failure lost")
 	}

@@ -139,6 +139,7 @@ type Service struct {
 	contentCaptureKeys     contentCaptureKeyResolver
 	reportCursor           [32]byte
 	tlsManager             *tlsacme.Manager
+	outboundTLS            outboundTLSPolicies
 	configControlPlane     *gorm.DB
 	configSnapshot         *ConfigSnapshot
 	configDBCloser         func() error
@@ -352,7 +353,9 @@ func newServiceWithUsageStore(cfg *Config, openUsageStore func(UsageDBConfig) (*
 	if err != nil {
 		return nil, fmt.Errorf("load compatibility tool reliability seed: %w", err)
 	}
-	tlsManager, err := NewListenerTLSManager(cfg.Server.TLS.ListenerTLSConfig, tlsacme.ListenerServing, "server.tls")
+	handshakes := &tlsHandshakes{}
+	outboundTLS := outboundTLSPolicies{cfg: cfg.Server.Outbound.TLS, handshakes: handshakes}
+	tlsManager, err := NewListenerTLSManager(cfg.Server.TLS.ListenerTLSConfig, tlsacme.ListenerServing, "server.tls", outboundTLS.managerOption())
 	if err != nil {
 		return nil, err
 	}
@@ -411,7 +414,6 @@ func newServiceWithUsageStore(cfg *Config, openUsageStore func(UsageDBConfig) (*
 		_ = usage.Close()
 		return nil, err
 	}
-	handshakes := &tlsHandshakes{}
 	httpClient := newUpstreamHTTPClient(cfg.Server.Upstream)
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	if transport.TLSClientConfig == nil {
@@ -420,10 +422,14 @@ func newServiceWithUsageStore(cfg *Config, openUsageStore func(UsageDBConfig) (*
 	if cfg.Server.Upstream.TLS.PostQuantum == "required" {
 		tlsacme.RequirePostQuantum(transport.TLSClientConfig)
 	}
-	observeUpstreamTLS(transport.TLSClientConfig, handshakes)
+	observeOutboundTLS(transport.TLSClientConfig, handshakes, tlsPathUpstream)
 	httpClient.Transport = &providerTLSTransport{Transport: transport, required: cfg.Server.Upstream.TLS.PostQuantum == "required"}
+	identityTLS := outboundTLS.forPath(tlsPathIdentity)
 	identityClient := newUpstreamHTTPClient(cfg.Server.Upstream)
-	tokenExchange, err := newTokenExchangeRuntime(cfg.Security.TokenExchange, nil, os.LookupEnv, identityClient)
+	identityClient.Transport = identityTLS.newTransport()
+	// Token exchange derives a guarded transport per issuer and applies the
+	// policy there, so its base client carries none.
+	tokenExchange, err := newTokenExchangeRuntime(cfg.Security.TokenExchange, nil, os.LookupEnv, newUpstreamHTTPClient(cfg.Server.Upstream), identityTLS)
 	if err != nil {
 		httpClient.CloseIdleConnections()
 		_ = quota.Close()
@@ -469,9 +475,10 @@ func newServiceWithUsageStore(cfg *Config, openUsageStore func(UsageDBConfig) (*
 		provenance:         provenance,
 		responsesAffinity:  responsesAffinity,
 		tlsManager:         tlsManager,
+		outboundTLS:        outboundTLS,
 	}
 	if !hierarchyChildConfigEmpty(cfg.Server.Hierarchy.Child) {
-		hierarchyPolicy, hierarchyErr := newHierarchyPolicyRuntime(cfg.Server.Hierarchy.Child)
+		hierarchyPolicy, hierarchyErr := newHierarchyPolicyRuntime(cfg.Server.Hierarchy.Child, outboundTLS.forPath(tlsPathHierarchy))
 		if hierarchyErr != nil {
 			_ = quota.Close()
 			_ = logger.Close()
@@ -601,7 +608,7 @@ func newServiceWithUsageStore(cfg *Config, openUsageStore func(UsageDBConfig) (*
 		return nil, err
 	}
 	if cfg.Server.Security.Events.Enabled {
-		stream, err := newSecurityEventStream(cfg.Server.Security.Events, os.Getenv)
+		stream, err := newSecurityEventStream(cfg.Server.Security.Events, os.Getenv, outboundTLS.forPath(tlsPathWebhook))
 		if err != nil {
 			s.Close()
 			return nil, err
@@ -903,7 +910,7 @@ func (s *Service) reloadActiveConfigFromDB() error {
 	newAdminKeys := buildAdminAPIKeyRuntimes(newCfg, os.LookupEnv)
 	var newHierarchyPolicy *hierarchyPolicyRuntime
 	if !hierarchyChildConfigEmpty(newCfg.Server.Hierarchy.Child) {
-		newHierarchyPolicy, err = newHierarchyPolicyRuntime(newCfg.Server.Hierarchy.Child)
+		newHierarchyPolicy, err = newHierarchyPolicyRuntime(newCfg.Server.Hierarchy.Child, s.outboundTLS.forPath(tlsPathHierarchy))
 		if err != nil {
 			return fmt.Errorf("reload active config: hierarchy policy: %w", err)
 		}
@@ -3799,7 +3806,7 @@ func (s *Service) tieredKVTargetUnhealthy(groupName string, target Target) bool 
 func (s *Service) loadExternalPolicies() {
 	for name, group := range s.cfg.Models {
 		if strings.EqualFold(group.Strategy, "external") {
-			s.externalPolicies[name] = newExternalPolicyStrategy(group.ExternalPolicy)
+			s.externalPolicies[name] = newExternalPolicyStrategy(group.ExternalPolicy, s.outboundTLS.forPath(tlsPathPolicy))
 		}
 	}
 }

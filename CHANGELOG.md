@@ -6,6 +6,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+- `server.outbound.tls.post_quantum` can require TLS 1.3 hybrid key exchange for identity, routing policy, detector, MCP, webhook, provider usage, parent router, ACME and DNS connections, with an override for each destination type. `required` also refuses plaintext HTTP. The default permits classical peers. `router_tls_handshakes_total` reports these connections.
+- The Route 53 client offers X25519MLKEM768 in Go FIPS mode. The AWS SDK default there was limited to classical curves.
+
 ## v5.3.0
 
 Back up the configuration and usage stores together before replacing v5.2.0. Follow the [upgrade and rollback guide](https://github.com/metrum-ai/router/blob/v5.3.0/docs/UPGRADE-v5.3.0.md).

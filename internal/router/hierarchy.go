@@ -234,7 +234,7 @@ type hierarchyPolicyRuntime struct {
 	refreshes  singleflight.Group
 }
 
-func newHierarchyPolicyRuntime(child HierarchyChildConfig) (*hierarchyPolicyRuntime, error) {
+func newHierarchyPolicyRuntime(child HierarchyChildConfig, policy outboundTLSPolicy) (*hierarchyPolicyRuntime, error) {
 	credential := os.Getenv(strings.TrimSpace(child.CredentialEnv))
 	if strings.TrimSpace(credential) == "" {
 		return nil, fmt.Errorf("hierarchy child credential is unavailable")
@@ -255,7 +255,7 @@ func newHierarchyPolicyRuntime(child HierarchyChildConfig) (*hierarchyPolicyRunt
 		child:      child,
 		credential: credential,
 		ttl:        ttl,
-		client: &http.Client{Timeout: timeout, CheckRedirect: func(*http.Request, []*http.Request) error {
+		client: &http.Client{Timeout: timeout, Transport: policy.newTransport(), CheckRedirect: func(*http.Request, []*http.Request) error {
 			return http.ErrUseLastResponse
 		}},
 	}, nil

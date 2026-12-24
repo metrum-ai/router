@@ -134,7 +134,7 @@ func TestBedrockUsageAndSTSClientsUseDirectAllowListedEgress(t *testing.T) {
 	t.Setenv("AWS_SECRET_ACCESS_KEY", "test-secret-key")
 	t.Setenv("AWS_EC2_METADATA_DISABLED", "true")
 	t.Setenv("HTTPS_PROXY", "http://proxy.invalid:8080")
-	cfg, err := loadProviderUsageAWSConfig(context.Background(), "us-east-1")
+	cfg, err := loadProviderUsageAWSConfig(context.Background(), "us-east-1", outboundTLSPolicy{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -229,7 +229,7 @@ func TestProviderUsageClientsFilterKeyAndBoundPagination(t *testing.T) {
 	client := newProviderUsageClient(ProviderUsageReconciliationConfig{
 		MaxPages:  2,
 		Providers: []ProviderUsageReconciliationEntry{{Provider: "openai", Kind: "openai", CredentialEnv: "ROUTER_PROVIDER_USAGE_TEST_TOKEN", ProviderKeyID: "key-123"}, {Provider: "anthropic", Kind: "anthropic", CredentialEnv: "ROUTER_PROVIDER_USAGE_TEST_TOKEN", ProviderKeyID: "key-123"}},
-	}, nil, server.Client())
+	}, nil, server.Client(), outboundTLSPolicy{})
 	endpoint, err := url.Parse(server.URL)
 	if err != nil {
 		t.Fatal(err)
@@ -257,7 +257,7 @@ func TestProviderUsageClientDoesNotExposeHTTPErrorBody(t *testing.T) {
 	from := time.Date(2026, 11, 15, 0, 0, 0, 0, time.UTC)
 	for _, code := range []int{http.StatusUnauthorized, http.StatusForbidden} {
 		status = code
-		client := newProviderUsageClient(ProviderUsageReconciliationConfig{Providers: []ProviderUsageReconciliationEntry{{Provider: "openai", Kind: "openai", CredentialEnv: "ROUTER_PROVIDER_USAGE_TEST_TOKEN", ProviderKeyID: "key-123"}}}, nil, server.Client())
+		client := newProviderUsageClient(ProviderUsageReconciliationConfig{Providers: []ProviderUsageReconciliationEntry{{Provider: "openai", Kind: "openai", CredentialEnv: "ROUTER_PROVIDER_USAGE_TEST_TOKEN", ProviderKeyID: "key-123"}}}, nil, server.Client(), outboundTLSPolicy{})
 		client.openAIEndpoint = server.URL
 		_, err := client.ProviderCost(context.Background(), "openai", from, from.Add(24*time.Hour))
 		if !errors.Is(err, errProviderUsageAuthFailed) || providerUsageAuthStatus(err) != code || strings.Contains(err.Error(), "admin-secret-token") || strings.Contains(err.Error(), "internal response details") {
@@ -272,7 +272,7 @@ func TestProviderUsageClientTimeoutDoesNotExposeCredential(t *testing.T) {
 		<-r.Context().Done()
 	}))
 	defer server.Close()
-	client := newProviderUsageClient(ProviderUsageReconciliationConfig{Providers: []ProviderUsageReconciliationEntry{{Provider: "openai", Kind: "openai", CredentialEnv: "ROUTER_PROVIDER_USAGE_TEST_TOKEN", ProviderKeyID: "key-123"}}}, nil, &http.Client{Timeout: 5 * time.Millisecond})
+	client := newProviderUsageClient(ProviderUsageReconciliationConfig{Providers: []ProviderUsageReconciliationEntry{{Provider: "openai", Kind: "openai", CredentialEnv: "ROUTER_PROVIDER_USAGE_TEST_TOKEN", ProviderKeyID: "key-123"}}}, nil, &http.Client{Timeout: 5 * time.Millisecond}, outboundTLSPolicy{})
 	client.openAIEndpoint = server.URL
 	from := time.Date(2026, 11, 15, 0, 0, 0, 0, time.UTC)
 	_, err := client.ProviderCost(context.Background(), "openai", from, from.Add(24*time.Hour))
@@ -309,7 +309,7 @@ func TestProviderUsageBedrockCloudWatchEstimatesAccountSpend(t *testing.T) {
 	to := from.Add(24 * time.Hour)
 	fake := &fakeBedrockCloudWatch{}
 	provider := ProviderConfig{Models: map[string]ProviderModel{"claude": {Model: "anthropic.claude-3", InputPricePerMillionUSD: 2, OutputPricePerMillionUSD: 4}}}
-	client := newProviderUsageClient(ProviderUsageReconciliationConfig{MaxPages: 2, Providers: []ProviderUsageReconciliationEntry{{Provider: "primary", Kind: "bedrock", AWSRegion: "us-east-1", AWSRoleARN: "arn:aws:iam::123456789012:role/reconciliation"}}}, map[string]ProviderConfig{"primary": provider}, nil)
+	client := newProviderUsageClient(ProviderUsageReconciliationConfig{MaxPages: 2, Providers: []ProviderUsageReconciliationEntry{{Provider: "primary", Kind: "bedrock", AWSRegion: "us-east-1", AWSRoleARN: "arn:aws:iam::123456789012:role/reconciliation"}}}, map[string]ProviderConfig{"primary": provider}, nil, outboundTLSPolicy{})
 	client.cloudWatchFactory = func(_ context.Context, entry ProviderUsageReconciliationEntry) (cloudWatchGetMetricDataAPI, error) {
 		if entry.AWSRegion != "us-east-1" || entry.AWSRoleARN == "" {
 			return nil, fmt.Errorf("Bedrock AWS identity missing")
@@ -333,7 +333,7 @@ func TestProviderUsageBedrockCloudWatchTimeoutIsSafe(t *testing.T) {
 	client := newProviderUsageClient(ProviderUsageReconciliationConfig{
 		MaxPages:  1,
 		Providers: []ProviderUsageReconciliationEntry{{Provider: "primary", Kind: "bedrock", AWSRegion: "us-east-1"}},
-	}, map[string]ProviderConfig{"primary": {Models: map[string]ProviderModel{"claude": {Model: "anthropic.claude-3", InputPricePerMillionUSD: 2, OutputPricePerMillionUSD: 4}}}}, nil)
+	}, map[string]ProviderConfig{"primary": {Models: map[string]ProviderModel{"claude": {Model: "anthropic.claude-3", InputPricePerMillionUSD: 2, OutputPricePerMillionUSD: 4}}}}, nil, outboundTLSPolicy{})
 	client.cloudWatchFactory = func(context.Context, ProviderUsageReconciliationEntry) (cloudWatchGetMetricDataAPI, error) {
 		return blockingBedrockCloudWatch{}, nil
 	}
@@ -465,7 +465,7 @@ func TestProviderUsageCredentialIsNotPersisted(t *testing.T) {
 	defer server.Close()
 	entry := ProviderUsageReconciliationEntry{Provider: "openai-primary", Kind: "openai", CredentialEnv: "ROUTER_PROVIDER_USAGE_ADMIN_TEST", ProviderKeyID: "key-123"}
 	reconciliation := ProviderUsageReconciliationConfig{Enabled: true, ThresholdUSD: 1, Providers: []ProviderUsageReconciliationEntry{entry}}
-	client := newProviderUsageClient(reconciliation, nil, server.Client())
+	client := newProviderUsageClient(reconciliation, nil, server.Client(), outboundTLSPolicy{})
 	client.openAIEndpoint = server.URL
 	store.Emit(logRecord{RequestID: "credential-redaction-router-row", TS: "2026-11-15T12:00:00Z", TargetProvider: entry.Provider, TotalCostUSD: 1, Status: 200})
 	svc := &Service{usage: store, cfg: &Config{Provider: map[string]ProviderConfig{}, Server: ServerConfig{ProviderUsageReconciliation: reconciliation}}}
@@ -684,7 +684,7 @@ func TestProviderUsageRetriesTransientFailuresWithBoundedAttempts(t *testing.T) 
 }
 
 func TestProviderUsageDefaultClientUsesAllowListedDirectEgress(t *testing.T) {
-	client := newProviderUsageClient(ProviderUsageReconciliationConfig{}, nil, nil)
+	client := newProviderUsageClient(ProviderUsageReconciliationConfig{}, nil, nil, outboundTLSPolicy{})
 	transport, ok := client.httpClient.Transport.(*http.Transport)
 	if !ok {
 		t.Fatalf("provider client transport=%T, want direct egress transport", client.httpClient.Transport)
@@ -714,7 +714,7 @@ func TestProviderUsageGapReachesSecurityEventStream(t *testing.T) {
 	}
 	defer store.Close()
 	path := filepath.Join(t.TempDir(), "security.jsonl")
-	stream, err := newSecurityEventStream(SecurityEventStreamConfig{Output: "file", Path: path}, os.Getenv)
+	stream, err := newSecurityEventStream(SecurityEventStreamConfig{Output: "file", Path: path}, os.Getenv, outboundTLSPolicy{})
 	if err != nil {
 		t.Fatal(err)
 	}

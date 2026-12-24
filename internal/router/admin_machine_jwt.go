@@ -25,6 +25,7 @@ type adminMachineJWTSubject struct{ Claim, Value, Subject string }
 type adminMachineJWTConfig struct {
 	// Test-only hook; not a configuration key. Runtime construction leaves false.
 	allowInsecureLoopback                                    bool
+	outboundTLS                                              outboundTLSPolicy
 	Issuer, Audience, Kind                                   string
 	Algorithms                                               []string
 	MaxLifetime, ClockSkew                                   time.Duration

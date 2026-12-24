@@ -28,7 +28,7 @@ type externalPolicyStrategy struct {
 	feedbackWG     sync.WaitGroup
 }
 
-func newExternalPolicyStrategy(cfg ExternalPolicyConfig) *externalPolicyStrategy {
+func newExternalPolicyStrategy(cfg ExternalPolicyConfig, policy outboundTLSPolicy) *externalPolicyStrategy {
 	timeout := time.Duration(cfg.TimeoutMS) * time.Millisecond
 	if timeout <= 0 {
 		timeout = externalPolicyDefaultTimeoutMS * time.Millisecond
@@ -36,12 +36,12 @@ func newExternalPolicyStrategy(cfg ExternalPolicyConfig) *externalPolicyStrategy
 	feedbackCtx, feedbackCancel := context.WithCancel(context.Background())
 	strat := &externalPolicyStrategy{
 		cfg:            cfg,
-		client:         newEgressHTTPClient(timeout, cfg.AllowHosts, cfg.AllowHTTP, "external policy"),
+		client:         newEgressHTTPClient(timeout, cfg.AllowHosts, cfg.AllowHTTP, "external policy", policy),
 		feedbackCtx:    feedbackCtx,
 		feedbackCancel: feedbackCancel,
 	}
 	if cfg.Feedback.Enabled {
-		strat.feedbackClient = newExternalPolicyFeedbackClient(cfg)
+		strat.feedbackClient = newExternalPolicyFeedbackClient(cfg, policy)
 	}
 	return strat
 }

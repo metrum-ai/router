@@ -17,7 +17,7 @@ import (
 func TestExternalDetectorContract(t *testing.T) {
 	server := httptest.NewServer(detector.Handler(contractDetector{}))
 	defer server.Close()
-	client, err := newExternalDetector(server.URL+"/v1/detect", []string{"127.0.0.1"}, false, time.Second)
+	client, err := newExternalDetector(server.URL+"/v1/detect", []string{"127.0.0.1"}, false, time.Second, outboundTLSPolicy{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -28,7 +28,7 @@ func TestExternalDetectorContract(t *testing.T) {
 }
 
 func TestExternalDetectorRejectsUnlistedHost(t *testing.T) {
-	_, err := newExternalDetector("https://detector.example/v1/detect", nil, false, time.Second)
+	_, err := newExternalDetector("https://detector.example/v1/detect", nil, false, time.Second, outboundTLSPolicy{})
 	if err == nil {
 		t.Fatal("unlisted detector host accepted")
 	}
@@ -41,7 +41,7 @@ func TestExternalDetectorHonorsTimeout(t *testing.T) {
 		_, _ = w.Write([]byte("[]"))
 	}))
 	defer server.Close()
-	client, err := newExternalDetector(server.URL+"/v1/detect", []string{"127.0.0.1"}, false, 10*time.Millisecond)
+	client, err := newExternalDetector(server.URL+"/v1/detect", []string{"127.0.0.1"}, false, 10*time.Millisecond, outboundTLSPolicy{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,7 +56,7 @@ func TestExternalDetectorRejectsOversizedResponse(t *testing.T) {
 		_, _ = w.Write([]byte(`[]` + strings.Repeat(" ", detector.MaxRequestBytes+1)))
 	}))
 	defer server.Close()
-	client, err := newExternalDetector(server.URL+"/v1/detect", []string{"127.0.0.1"}, false, time.Second)
+	client, err := newExternalDetector(server.URL+"/v1/detect", []string{"127.0.0.1"}, false, time.Second, outboundTLSPolicy{})
 	if err != nil {
 		t.Fatal(err)
 	}

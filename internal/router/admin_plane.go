@@ -523,10 +523,11 @@ type AdminPlane struct {
 	// acme is the #810 manager for admin.tls.certificate_source: acme. The
 	// listener obtains the certificate before it binds and renews it in the
 	// background for as long as it serves.
-	acme     *tlsacme.Manager
-	acmeMu   sync.Mutex
-	acmeStop context.CancelFunc
-	acmeWG   sync.WaitGroup
+	acme           *tlsacme.Manager
+	managerOptions []tlsacme.Option
+	acmeMu         sync.Mutex
+	acmeStop       context.CancelFunc
+	acmeWG         sync.WaitGroup
 }
 
 // adminCAReloader is the optional reload capability of an AdminClientCASource
@@ -609,7 +610,7 @@ func NewAdminPlane(cfg *AdminPlaneConfig, handler http.Handler, opts ...AdminPla
 		if strings.EqualFold(strings.TrimSpace(local.TLS.CertificateSource), adminCertificateSourceACME) && p.acme == nil {
 			// #810 owns issuance and renewal; the listener obtains the
 			// certificate before it binds and renews it while it serves.
-			manager, err := NewListenerTLSManager(local.TLS.ListenerTLSConfig, tlsacme.ListenerAdmin, "admin.tls")
+			manager, err := NewListenerTLSManager(local.TLS.ListenerTLSConfig, tlsacme.ListenerAdmin, "admin.tls", p.managerOptions...)
 			if err != nil {
 				return nil, err
 			}

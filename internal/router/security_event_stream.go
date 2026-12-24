@@ -49,13 +49,13 @@ type securityEventStreamOutput struct{ io.Writer }
 
 func (securityEventStreamOutput) Close() error { return nil }
 
-func newSecurityEventStream(cfg SecurityEventStreamConfig, getenv func(string) string) (*securityEventStream, error) {
-	return newSecurityEventStreamWithClient(cfg, getenv, nil)
+func newSecurityEventStream(cfg SecurityEventStreamConfig, getenv func(string) string, policy outboundTLSPolicy) (*securityEventStream, error) {
+	return newSecurityEventStreamWithClient(cfg, getenv, nil, policy)
 }
 
 // The optional client is a test seam. Production always constructs the
 // allow-listed egress client below.
-func newSecurityEventStreamWithClient(cfg SecurityEventStreamConfig, getenv func(string) string, client *http.Client) (*securityEventStream, error) {
+func newSecurityEventStreamWithClient(cfg SecurityEventStreamConfig, getenv func(string) string, client *http.Client, policy outboundTLSPolicy) (*securityEventStream, error) {
 	var output io.WriteCloser = securityEventStreamOutput{os.Stdout}
 	outputPath := ""
 	if strings.EqualFold(strings.TrimSpace(cfg.Output), "file") {
@@ -95,7 +95,7 @@ func newSecurityEventStreamWithClient(cfg SecurityEventStreamConfig, getenv func
 		s.url = u.String()
 		s.secret = []byte(secret)
 		if client == nil {
-			client = newEgressHTTPClient(2*time.Second, cfg.WebhookAllowHosts, false, "security event webhook")
+			client = newEgressHTTPClient(2*time.Second, cfg.WebhookAllowHosts, false, "security event webhook", policy)
 			client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 		}
 		s.client = client

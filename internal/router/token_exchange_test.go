@@ -75,7 +75,7 @@ func TestTokenExchangeUnreachableIssuerDoesNotBlockStartup(t *testing.T) {
 		IssuerURL: "https://issuer.example.invalid", Audience: "router-exchange", AllowedJWKSHosts: []string{"issuer.example.invalid"},
 		Subjects: []TokenExchangeSubjectGrant{{Claim: "sub", Value: "automation", CallerID: "caller-a", HumanOwner: "team", AllowedGroups: []string{"small"}, MaxSpendUSD: 1, MaxTokens: 100}},
 	}}}
-	rt, err := newTokenExchangeRuntime(cfg, map[string]*callerRuntime{"caller-a": caller}, func(string) (string, bool) { return strings.Repeat("k", 32), true }, &http.Client{Timeout: 30 * time.Millisecond})
+	rt, err := newTokenExchangeRuntime(cfg, map[string]*callerRuntime{"caller-a": caller}, func(string) (string, bool) { return strings.Repeat("k", 32), true }, &http.Client{Timeout: 30 * time.Millisecond}, outboundTLSPolicy{})
 	if err != nil {
 		t.Fatalf("unreachable discovery blocked data-plane startup: %v", err)
 	}
@@ -562,7 +562,7 @@ func configuredTokenExchangeHTTPFixture(t *testing.T) (*Service, *ecdsa.PrivateK
 			return strings.Repeat("k", 32), true
 		}
 		return "", false
-	}, issuerServer.Client())
+	}, issuerServer.Client(), outboundTLSPolicy{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -951,7 +951,7 @@ func verifiedGrantID(claims *missionTokenClaims) string {
 func TestTokenExchangeWritesSecurityEvents(t *testing.T) {
 	svc, key, issuer := configuredTokenExchangeHTTPFixture(t)
 	path := filepath.Join(t.TempDir(), "security-events.jsonl")
-	stream, err := newSecurityEventStream(SecurityEventStreamConfig{Output: "file", Path: path}, func(string) string { return "" })
+	stream, err := newSecurityEventStream(SecurityEventStreamConfig{Output: "file", Path: path}, func(string) string { return "" }, outboundTLSPolicy{})
 	if err != nil {
 		t.Fatal(err)
 	}

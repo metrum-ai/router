@@ -868,7 +868,7 @@ func TestStoredResponseOperationHonorsInheritedGroupNarrowing(t *testing.T) {
 	id := stringValue(decodeJSONBody(t, created.Body.String())["id"])
 	before := upstream.opCount()
 	t.Setenv("HIERARCHY_STORED_CREDENTIAL", "stored-policy-test-credential")
-	runtime, err := newHierarchyPolicyRuntime(HierarchyChildConfig{ID: "app", ParentURL: "https://parent.example.test", CredentialEnv: "HIERARCHY_STORED_CREDENTIAL", CacheTTL: "30s"})
+	runtime, err := newHierarchyPolicyRuntime(HierarchyChildConfig{ID: "app", ParentURL: "https://parent.example.test", CredentialEnv: "HIERARCHY_STORED_CREDENTIAL", CacheTTL: "30s"}, outboundTLSPolicy{})
 	if err != nil {
 		t.Fatal(err)
 	}

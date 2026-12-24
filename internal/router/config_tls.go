@@ -31,6 +31,9 @@ import (
 // original document before defaults erase the operator's explicit choices.
 func validatePostQuantumKeys(root map[string]any) error {
 	server, _ := root["server"].(map[string]any)
+	if err := validateOutboundTLSKeys(server); err != nil {
+		return err
+	}
 	upstream, _ := server["upstream"].(map[string]any)
 	admin, _ := root["admin"].(map[string]any)
 	for path, section := range map[string]map[string]any{"server.tls": server, "admin.tls": admin, "server.upstream.tls": upstream} {
@@ -338,12 +341,12 @@ func (c ListenerTLSConfig) validateDurations(errorPrefix string) error {
 
 // NewListenerTLSManager builds a listener's TLS manager, or nil when the
 // listener does not terminate TLS itself (mode off or proxy).
-func NewListenerTLSManager(cfg ListenerTLSConfig, listener, errorPrefix string) (*tlsacme.Manager, error) {
+func NewListenerTLSManager(cfg ListenerTLSConfig, listener, errorPrefix string, opts ...tlsacme.Option) (*tlsacme.Manager, error) {
 	mode := strings.ToLower(strings.TrimSpace(cfg.Mode))
 	if mode != tlsacme.ModeRouter {
 		return nil, nil
 	}
-	manager, err := tlsacme.New(cfg.managerConfig(listener, errorPrefix))
+	manager, err := tlsacme.New(cfg.managerConfig(listener, errorPrefix), opts...)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", errorPrefix, err)
 	}

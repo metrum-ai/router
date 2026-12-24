@@ -6,10 +6,13 @@ package dns
 import (
 	"context"
 	"fmt"
+	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
+	awshttp "github.com/aws/aws-sdk-go-v2/aws/transport/http"
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/route53"
@@ -38,7 +41,9 @@ type Route53 struct {
 // NewRoute53 builds the provider. The endpoint override exists for tests: the
 // AWS SDK signs a normal request and our test server asserts the exact XML.
 func NewRoute53(ctx context.Context, creds Route53Credentials, opts Options) (*Route53, error) {
-	var loadOptions []func(*awsconfig.LoadOptions) error
+	loadOptions := []func(*awsconfig.LoadOptions) error{
+		awsconfig.WithHTTPClient(route53HTTPClient(creds.UseAmbientCredentials, opts.ConfigureTransport)),
+	}
 	if !creds.UseAmbientCredentials {
 		if creds.AccessKeyID == "" || creds.SecretAccessKey == "" {
 			return nil, fmt.Errorf("dns: route53 needs an access key id and secret access key, or use_ambient_credentials")
@@ -64,6 +69,46 @@ func NewRoute53(ctx context.Context, creds Route53Credentials, opts Options) (*R
 		changePollInterval: 2 * time.Second,
 		changeTimeout:      60 * time.Second,
 	}, nil
+}
+
+// route53HTTPClient builds the client for Route 53 and for the credential
+// sources behind it. It stays an SDK BuildableClient so AWS_CA_BUNDLE and
+// AWS_DEFAULTS_MODE keep working.
+func route53HTTPClient(ambient bool, configure func(*http.Transport)) *awshttp.BuildableClient {
+	return awshttp.NewBuildableClient().WithTransportOptions(func(transport *http.Transport) {
+		// In Go FIPS mode the SDK lists only P-256, P-384 and P-521. Go's own
+		// defaults are already limited to approved groups there, and they
+		// include the ML-KEM hybrids.
+		transport.TLSClientConfig.CurvePreferences = nil
+		if configure == nil {
+			return
+		}
+		configure(transport)
+		if !ambient {
+			return
+		}
+		// Instance and container roles are read from link-local addresses that
+		// serve only HTTP. A policy that refuses plaintext must not block them,
+		// and they must not be sent through a proxy.
+		configured := transport.Proxy
+		transport.Proxy = func(req *http.Request) (*url.URL, error) {
+			proxy, err := configured(req)
+			if err != nil && awsMetadataHosts[req.URL.Host] {
+				return nil, nil
+			}
+			return proxy, err
+		}
+	})
+}
+
+// awsMetadataHosts are the fixed EC2, ECS and EKS credential endpoints. Only
+// the default port matches.
+var awsMetadataHosts = map[string]bool{
+	"169.254.169.254": true, // EC2 instance metadata
+	"[fd00:ec2::254]": true,
+	"169.254.170.2":   true, // ECS task role
+	"169.254.170.23":  true, // EKS Pod Identity
+	"[fd00:ec2::23]":  true,
 }
 
 // Name implements Provider.
