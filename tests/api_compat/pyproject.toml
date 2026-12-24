@@ -9,7 +9,7 @@ dependencies = [
   "pytest==9.2.0",
   "PyYAML==6.0.4",
   "openai==3.63.0",
-  "anthropic==2.17.0",
+  "anthropic==2.22.0",
 ]
 
 [tool.pytest.ini_options]
