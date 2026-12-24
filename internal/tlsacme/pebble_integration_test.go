@@ -202,7 +202,7 @@ func startPebble(t *testing.T, dir string) pebbleEnv {
 
 	certPath, certPEM := writePebbleCertificate(t, dir)
 
-	dnsPort := freeUDPPort(t)
+	dnsPort := freeDNSPort(t)
 	mgmtPort := freePort(t)
 	acmePort := freePort(t)
 	pebbleMgmtPort := freePort(t)
@@ -251,9 +251,18 @@ func startPebble(t *testing.T, dir string) pebbleEnv {
 	if !roots.AppendCertsFromPEM(certPEM) {
 		t.Fatal("could not trust the Pebble endpoint certificate")
 	}
+	transport := &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots, CurvePreferences: []tls.CurveID{tls.X25519}}}
 	httpClient := &http.Client{
-		Timeout:   30 * time.Second,
-		Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots, CurvePreferences: []tls.CurveID{tls.X25519}}},
+		Timeout: 30 * time.Second,
+		// Pebble v2.10.1 read-locks an order twice while rendering it and hangs
+		// if it finalizes the order in between. Polling after it has finished
+		// avoids that.
+		Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+			if strings.HasPrefix(req.URL.Path, "/my-order/") {
+				time.Sleep(100 * time.Millisecond)
+			}
+			return transport.RoundTrip(req)
+		}),
 	}
 	waitForDirectory(t, httpClient, directoryURL, 30*time.Second, pebble)
 	return pebbleEnv{
@@ -406,14 +415,20 @@ func freePort(t *testing.T) int {
 	return listener.Addr().(*net.TCPAddr).Port
 }
 
-func freeUDPPort(t *testing.T) int {
+// freeDNSPort finds a port that is free for both UDP and TCP, because the
+// challenge DNS server listens on both.
+func freeDNSPort(t *testing.T) int {
 	t.Helper()
-	conn, err := net.ListenUDP("udp", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
-	if err != nil {
-		t.Fatalf("find a free UDP port: %v", err)
+	for range 20 {
+		port := freePort(t)
+		conn, err := net.ListenUDP("udp", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: port})
+		if err == nil {
+			_ = conn.Close()
+			return port
+		}
 	}
-	defer func() { _ = conn.Close() }()
-	return conn.LocalAddr().(*net.UDPAddr).Port
+	t.Fatal("no port is free for both UDP and TCP")
+	return 0
 }
 
 // writePebbleCertificate creates the self-signed certificate the Pebble ACME
