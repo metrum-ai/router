@@ -56,6 +56,11 @@ Tokens expire in about an hour. If containers loop on registration errors, run `
   the `runner` user with `RUN_AS_ROOT=false`. Validate runner registration,
   work-volume ownership, and bubblewrap support in the target environment before
   rollout; these require a container runtime and cannot be proven by manifest scans.
+- The image builds OpenSSH 10.6p2 from the pinned upstream source into `/usr/local`
+  and removes Ubuntu's 9.6 client. `scripts/pqc_ssh.py` needs 9.9 or later. Ubuntu
+  security updates no longer cover SSH here: to upgrade, verify the new tarball's
+  signature, then change `OPENSSH_VERSION` and `OPENSSH_SHA256` together and rebuild.
+  Client configuration is in `/usr/local/etc/ssh`, not `/etc/ssh`.
 - **3 replicas** (`gha-router-1..3`) so concurrent CI jobs do not share one host `dpkg` lock.
 - **Privileged** containers so nested `bubblewrap` user namespaces work for LRP.
 - **AppArmor is not required**; LRP CI uses bubblewrap namespaces only.

@@ -46,6 +46,10 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+
+import pqc_ssh  # noqa: E402
+
 TASKS = ("file", "edit", "quote")
 # The v4.5 gate ran a Chat-dialect lane in both styles, and production serves Chat
 # through the chat_to_responses bridge, so the matrix keeps those lanes.
@@ -369,12 +373,26 @@ exit $rc
 """
 
 
+def harbor_known_hosts():
+    """Return the pinned known_hosts file; the gate never trusts a host on first use."""
+    raw = env("RELEASE_GATE_HARBOR_KNOWN_HOSTS")
+    if not raw:
+        raise GateError("RELEASE_GATE_HARBOR_KNOWN_HOSTS is required with RELEASE_GATE_HARBOR_HOST: "
+                        "a known_hosts file with the host key verified out of band")
+    path = Path(raw).expanduser().resolve()
+    if not path.is_file() or not path.stat().st_size:
+        raise GateError("RELEASE_GATE_HARBOR_KNOWN_HOSTS must name a non-empty known_hosts file")
+    return path
+
+
 def stage_harbor(outdir, host=None, sha=""):
     """Stage B: the Harbor matrix on a Docker host (Pi adapter, five tasks, four lanes).
 
-    Needs `RELEASE_GATE_HARBOR_HOST` (ssh target) and `RELEASE_GATE_HARBOR_KEY`.
-    Without them the stage reports `skipped` with the reason. A matrix that runs
-    reports its own verdict; the gate never upgrades it to a pass.
+    Needs `RELEASE_GATE_HARBOR_HOST` (ssh target) and
+    `RELEASE_GATE_HARBOR_KNOWN_HOSTS` (file with that host's pinned key);
+    `RELEASE_GATE_HARBOR_KEY` selects the login key. Without a host the stage
+    reports `skipped` with the reason. A matrix that runs reports its own
+    verdict; the gate never upgrades it to a pass.
     """
     target = outdir / "harbor"
     target.mkdir(parents=True, exist_ok=True)
@@ -390,13 +408,13 @@ def stage_harbor(outdir, host=None, sha=""):
     version = env("RELEASE_GATE_HARBOR_VERSION") or HARBOR_VERSION_DEFAULT
     if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
         raise GateError("RELEASE_GATE_HARBOR_VERSION must be a pinned x.y.z version")
-    ssh = ["ssh", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=accept-new"]
-    if identity:
-        ssh += ["-i", identity]
-    ssh += [host]
-    scp = ["scp", "-q", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=accept-new"]
-    if identity:
-        scp += ["-i", identity]
+    ssh_options = pqc_ssh.options(harbor_known_hosts(), identity=identity)
+    try:
+        pqc_ssh.require_openssh()
+    except pqc_ssh.SSHPolicyError as error:
+        raise GateError(str(error)) from error
+    ssh = ["ssh", *ssh_options, host]
+    scp = ["scp", "-q", *ssh_options]
     log_path = target / "harbor.log"
     with log_path.open("w") as logfile:
         def run(args, **kwargs):
@@ -406,8 +424,12 @@ def stage_harbor(outdir, host=None, sha=""):
         # A previous attempt can leave the matrix router and relay bound, which
         # holds the ports and locks the binary the next attempt uploads. Kill by
         # listening port: pattern-matching a process would also match this shell.
-        run(ssh + ["fuser -k 18080/tcp 18081/tcp 18082/tcp >/dev/null 2>&1 || true; sleep 1; "
-                   "rm -f /root/harbor-e2e/router; mkdir -p /root/harbor-e2e /run/harbor-e2e"])
+        first = run(ssh + ["fuser -k 18080/tcp 18081/tcp 18082/tcp >/dev/null 2>&1 || true; sleep 1; "
+                           "rm -f /root/harbor-e2e/router; mkdir -p /root/harbor-e2e /run/harbor-e2e"])
+        if first.returncode == 255:
+            return [{"stage": "B", "lane": "harbor direct/routed (both styles)", "task": "5 synthetic tasks",
+                     "result": "blocked",
+                     "note": "SSH connection refused by host, key pin or key exchange policy; see harbor.log"}]
         for name in HARBOR_FILES:
             run(scp + [str(HARBOR_BUNDLE / name), f"{host}:/root/harbor-e2e/{name}"])
         run(ssh + [f"HARBOR_VERSION={version} bash /root/harbor-e2e/setup_remote.sh"])

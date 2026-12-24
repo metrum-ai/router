@@ -23,6 +23,7 @@ class ChangesTest(unittest.TestCase):
     def test_mixed_and_ci_changes(self):
         self.assertEqual(select(['README.md', 'internal/router/route.go']), (True, False))
         self.assertEqual(select(['Makefile']), (True, True))
+        self.assertEqual(select(['scripts/pqc_ssh.py']), (True, True))
         self.assertEqual(select(['examples/case-studies/test_x.py']), (True, True))
         self.assertEqual(select(['docs-site/config.js']), (True, False))
         self.assertEqual(select(['internal/router/docsdist/embedded.md']), (True, False))

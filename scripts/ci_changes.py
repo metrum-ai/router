@@ -25,7 +25,7 @@ def select(paths):
         path.startswith(example_inputs)
         or path in ('Makefile', 'config.example.yaml', 'config.minimal.example.yaml',
                     'scripts/local_dev_bootstrap.py', 'scripts/ci_changes.py',
-                    'scripts/ci_changes_test.py', '.github/workflows/ci.yml')
+                    'scripts/ci_changes_test.py', 'scripts/pqc_ssh.py', '.github/workflows/ci.yml')
         for path in paths
     )
     return not docs_only, examples

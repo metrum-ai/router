@@ -54,7 +54,8 @@ See [`../common/README.md`](../common/README.md) to set up the local router.
 On a disposable sandbox, install Docker, pre-pull the official
 `python:3.13-slim` image, record its immutable `sha256` repo digest, and copy
 `judge.py` to `/root/case423/judge.py`. Verify the SSH host key out of band and
-create a private `known_hosts` file. Prepare an isolated SSH key, and arrange
+create a private `known_hosts` file. The runner requires OpenSSH 9.9 or later on
+both ends for hybrid post-quantum key exchange; Ubuntu 24.04 ships 9.6. Prepare an isolated SSH key, and arrange
 a watchdog that destroys the host even if the runner fails. Example below
 assumes those steps and uses a pinned digest, not a mutable image tag:
 

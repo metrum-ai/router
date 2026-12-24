@@ -161,7 +161,9 @@ attaches fresh instance-only Ed25519 and RSA keys after the host reports running
 It records key acceptance and timings only. The watcher deletes the intent
 instance and all local private key files; ambiguous instance creation never
 counts as verified cleanup without reconciliation. No model is downloaded or
-called; SSH host trust is first-use. This same-host comparison can distinguish
+called; SSH host trust is first-use. All SSH scripts here require OpenSSH 9.9 or
+later on both ends for hybrid post-quantum key exchange. A host that offers only
+classical key exchange stops the diagnostic with `SSHPolicyError`. This same-host comparison can distinguish
 some format or timing behaviors but cannot test account-wide key registration or
 prove the original four-GPU host's root cause. Reconcile charges and obtain
 review for any authentication flow changes before another four-GPU lease.

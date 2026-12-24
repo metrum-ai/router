@@ -60,7 +60,7 @@ class RunnerTests(unittest.TestCase):
                     passed = 20 if source else 0
                     return SimpleNamespace(returncode=0, stdout=json.dumps({'status':'ok','passed':passed,'total':20,'outcomes':[bool(passed)]*20}).encode())
                 out = io.StringIO()
-                with patch.object(sys, 'argv', argv), patch.object(run.subprocess, 'run', fake_ssh), contextlib.redirect_stdout(out):
+                with patch.object(sys, 'argv', argv), patch.object(run.pqc_ssh, 'require_openssh'), patch.object(run.subprocess, 'run', fake_ssh), contextlib.redirect_stdout(out):
                     run.main()
                 rows = [json.loads(line) for line in output.read_text().splitlines()]
                 self.assertEqual(len(rows), 6)
@@ -69,6 +69,18 @@ class RunnerTests(unittest.TestCase):
                 self.assertNotIn('test-only-token', output.read_text()+out.getvalue())
         finally:
             server.shutdown(); server.server_close(); thread.join()
+
+    def test_old_client_is_refused_before_any_request(self):
+        with tempfile.TemporaryDirectory() as d:
+            token, output = Path(d)/'caller', Path(d)/'results'
+            token.write_text('test-only-token')
+            argv = ['run.py', '--url', 'http://127.0.0.1:1', '--token-file', str(token), '--output', str(output), '--ssh-host', '127.0.0.1', '--ssh-key', 'unused', '--known-hosts', 'unused', '--image', 'python:3.13-slim@sha256:'+'a'*64]
+            refusal = run.pqc_ssh.SSHPolicyError('OpenSSH 9.9 or later is required')
+            err = io.StringIO()
+            with patch.object(sys, 'argv', argv), patch.object(run.pqc_ssh, 'require_openssh', side_effect=refusal), contextlib.redirect_stderr(err), self.assertRaises(SystemExit):
+                run.main()
+            self.assertIn('OpenSSH 9.9', err.getvalue())
+            self.assertFalse(output.exists())
 
 
 if __name__ == '__main__': unittest.main()

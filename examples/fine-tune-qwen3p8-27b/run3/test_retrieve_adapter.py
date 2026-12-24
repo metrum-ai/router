@@ -3,10 +3,20 @@
 """Offline failure-path tests; no SSH, GPU or provider calls."""
 import contextlib,hashlib,io,json,subprocess,tempfile,unittest
 from pathlib import Path
+from unittest.mock import patch
 import retrieve_adapter as retrieve
 import finish_run
 
 class RetrievalTests(unittest.TestCase):
+    def setUp(self):
+        check=patch.object(retrieve.pqc_ssh,'require_openssh');self.version_check=check.start();self.addCleanup(check.stop)
+
+    def test_old_client_is_refused_before_connecting(self):
+        self.version_check.side_effect=retrieve.pqc_ssh.SSHPolicyError('OpenSSH 9.9 or later is required');calls=[]
+        with tempfile.TemporaryDirectory() as tmp,self.assertRaisesRegex(RuntimeError,'OpenSSH 9.9'):
+            retrieve.retrieve('user@127.0.0.1',22,'key','known','/data',Path(tmp)/'out',runner=lambda *a,**k:calls.append(a))
+        self.assertEqual(calls,[])
+
     def test_failed_retrieval_retries_and_never_requests_teardown(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);out=root/'out';calls=[];sleeps=[];errors=io.StringIO();expected=hashlib.sha256(b'weights').hexdigest()

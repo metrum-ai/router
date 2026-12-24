@@ -455,6 +455,8 @@ ci-python: secret-contract capability-smoke-contracts
 	python3 scripts/test_sign_release_windows_packages.py
 	python3 scripts/check_release_dry_run_test.py
 	python3 scripts/hierarchy_release_gate_test.py
+	python3 scripts/release_gate_test.py
+	python3 scripts/pqc_ssh_test.py
 	uv run --with pyyaml python scripts/release_provenance_test.py
 	python3 scripts/ci_topology_test.py
 	uv run --with pyyaml python -m unittest scripts/engine_advisory_gate_test.py -q
@@ -504,6 +506,8 @@ test-fast: secret-contract capability-smoke-contracts
 	"$${MAKE:-make}" harbor-adapter-test
 	python3 scripts/validate_release_tag_test.py
 	python3 scripts/hierarchy_release_gate_test.py
+	python3 scripts/release_gate_test.py
+	python3 scripts/pqc_ssh_test.py
 	uv run --with pyyaml python scripts/release_provenance_test.py
 	python3 scripts/normalize_docs_404_test.py
 	python3 scripts/test_release_ai_review.py
