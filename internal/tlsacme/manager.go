@@ -36,6 +36,7 @@ type CertificateStatus struct {
 type managerOptions struct {
 	logger      *log.Logger
 	httpClient  *http.Client
+	transport   TransportPolicy
 	now         func() time.Time
 	roll        func(int64) int64
 	store       *Store
@@ -54,6 +55,36 @@ func WithLogger(logger *log.Logger) Option { return func(o *managerOptions) { o.
 // WithHTTPClient sets the client used for ACME and provider calls.
 func WithHTTPClient(client *http.Client) Option {
 	return func(o *managerOptions) { o.httpClient = client }
+}
+
+// Destination types passed to a TransportPolicy.
+const (
+	DestinationACME = "acme"
+	DestinationDNS  = "dns"
+)
+
+// TransportPolicy adjusts the transport of one destination type before use.
+type TransportPolicy func(destination string, transport *http.Transport)
+
+// WithTransportPolicy applies policy to the ACME client and to every DNS
+// provider client. WithHTTPClient replaces both HTTP clients, so the policy
+// then reaches the Route 53 client only.
+func WithTransportPolicy(policy TransportPolicy) Option {
+	return func(o *managerOptions) { o.transport = policy }
+}
+
+// client builds the HTTP client of one destination type.
+func (o managerOptions) client(destination string) *http.Client {
+	if o.httpClient != nil {
+		return o.httpClient
+	}
+	client := &http.Client{Timeout: 60 * time.Second}
+	if o.transport != nil {
+		transport := http.DefaultTransport.(*http.Transport).Clone()
+		o.transport(destination, transport)
+		client.Transport = transport
+	}
+	return client
 }
 
 // WithNow overrides the clock.
@@ -134,9 +165,6 @@ func New(cfg Config, opts ...Option) (*Manager, error) {
 	if options.logger == nil {
 		options.logger = log.New(os.Stderr, "tls: ", log.LstdFlags)
 	}
-	if options.httpClient == nil {
-		options.httpClient = &http.Client{Timeout: 60 * time.Second}
-	}
 	m := &Manager{
 		cfg:          normalized,
 		opt:          options,
@@ -162,7 +190,8 @@ func New(cfg Config, opts ...Option) (*Manager, error) {
 		}
 		m.store = store
 	}
-	m.ari = &ariClient{httpClient: options.httpClient}
+	acmeClient := options.client(DestinationACME)
+	m.ari = &ariClient{httpClient: acmeClient}
 	// Resolve the EAB key before the certifier is built: it is needed at
 	// account registration, not at provider construction.
 	eabHMACKey, err := m.resolveEABKey()
@@ -191,7 +220,7 @@ func New(cfg Config, opts ...Option) (*Manager, error) {
 			email:        normalized.Email,
 			acceptTOS:    normalized.AcceptTOS,
 			keyType:      normalized.KeyType,
-			httpClient:   options.httpClient,
+			httpClient:   acmeClient,
 			store:        m.store,
 			solver:       &lazySolver{manager: m},
 			eabKID:       normalized.EAB.KID,
@@ -246,17 +275,26 @@ func (m *Manager) resolveDNSCredentials() (dns.Credentials, error) {
 
 // newProvider builds the configured provider from the resolved credentials.
 func (m *Manager) newProvider(ctx context.Context, resolved dns.Credentials) (dns.Provider, error) {
-	return dns.New(ctx, m.cfg.DNS.Provider, resolved, dns.Options{
+	return dns.New(ctx, m.cfg.DNS.Provider, resolved, m.providerOptions())
+}
+
+func (m *Manager) providerOptions() dns.Options {
+	var configure func(*http.Transport)
+	if policy := m.opt.transport; policy != nil {
+		configure = func(transport *http.Transport) { policy(DestinationDNS, transport) }
+	}
+	return dns.Options{
 		Zone:                   m.cfg.DNS.Zone,
 		TTL:                    m.cfg.DNS.TTL,
 		PropagationTimeout:     m.cfg.DNS.PropagationTimeout,
 		PropagationNameservers: m.cfg.DNS.PropagationNameservers,
-		HTTPClient:             m.opt.httpClient,
+		HTTPClient:             m.opt.client(DestinationDNS),
+		ConfigureTransport:     configure,
 		Logger:                 m.opt.logger,
 		Instruments:            dnsInstruments{m},
 		Redact:                 m.secrets.redact,
 		Now:                    m.opt.now,
-	})
+	}
 }
 
 // dnsInstruments maps DNS provider events onto the TLS metrics.

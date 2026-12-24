@@ -838,7 +838,7 @@ callers:
 			return strings.Repeat("k", 32), true
 		}
 		return "", false
-	}, issuerServer.Client())
+	}, issuerServer.Client(), outboundTLSPolicy{})
 	if err != nil {
 		t.Fatal(err)
 	}

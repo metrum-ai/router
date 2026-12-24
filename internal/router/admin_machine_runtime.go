@@ -26,6 +26,7 @@ type adminMachineRuntime struct {
 	emergencySlots chan struct{}
 	lookup         func(string) (string, bool)
 	httpClient     *http.Client // private test dependency; production uses system trust
+	outboundTLS    outboundTLSPolicy
 	// Durable credential lifecycle events (#869). Nil on planes without a
 	// control-plane database; emergency enrollment then fails closed.
 	events     *adminMachineCredentialEventSink
@@ -45,7 +46,7 @@ func (s *Service) initAdminMachineRuntime() error {
 	if !s.cfg.Admin.Enabled {
 		return nil
 	}
-	runtime := &adminMachineRuntime{replay: newAdminDPoPReplayState(), emergencySlots: make(chan struct{}, 1), lookup: os.LookupEnv, replicas: 1, keys: s.adminKeys, clients: func() *adminClientStore { return s.adminClients }}
+	runtime := &adminMachineRuntime{replay: newAdminDPoPReplayState(), emergencySlots: make(chan struct{}, 1), lookup: os.LookupEnv, outboundTLS: s.outboundTLS.forPath(tlsPathIdentity), replicas: 1, keys: s.adminKeys, clients: func() *adminClientStore { return s.adminClients }}
 	if s.configControlPlane != nil && s.cfg.Admin.Enabled {
 		sink, err := newAdminMachineCredentialEventSink(s.adminCredentialEventSink())
 		if err != nil {
@@ -148,7 +149,9 @@ func (rt *adminMachineRuntime) prepare(cfg *Config, compatible *authorizer) (*ad
 		ctx, cancel := context.WithTimeout(context.Background(), adminMachineRequestTimeout)
 		defer cancel()
 		for _, issuer := range settings.issuers {
-			validator, err := newAdminMachineJWTAuthenticator(ctx, issuer.profile, rt.httpClient)
+			profile := issuer.profile
+			profile.outboundTLS = rt.outboundTLS
+			validator, err := newAdminMachineJWTAuthenticator(ctx, profile, rt.httpClient)
 			if err != nil {
 				return nil, err
 			}

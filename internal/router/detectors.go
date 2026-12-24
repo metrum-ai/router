@@ -25,7 +25,7 @@ func (s *Service) initDetectors() error {
 	if len(s.cfg.Server.Detectors) > 0 {
 		s.detectorMetricsEnabled.Store(true)
 	}
-	dispatcher, runtimes, err := buildDetectorRuntimes(s.cfg.Server.Detectors, s.handleDetectorResult, &s.detectorDropped)
+	dispatcher, runtimes, err := buildDetectorRuntimes(s.cfg.Server.Detectors, s.handleDetectorResult, &s.detectorDropped, s.outboundTLS.forPath(tlsPathDetector))
 	if err != nil {
 		return err
 	}
@@ -34,7 +34,7 @@ func (s *Service) initDetectors() error {
 	return nil
 }
 
-func buildDetectorRuntimes(configs []DetectorConfig, sink func(detect.Result), drops *atomic.Uint64) (*detect.Dispatcher, []detectorRuntime, error) {
+func buildDetectorRuntimes(configs []DetectorConfig, sink func(detect.Result), drops *atomic.Uint64, policy outboundTLSPolicy) (*detect.Dispatcher, []detectorRuntime, error) {
 	if len(configs) == 0 {
 		return nil, nil, nil
 	}
@@ -48,7 +48,7 @@ func buildDetectorRuntimes(configs []DetectorConfig, sink func(detect.Result), d
 		case "spend_breaker":
 			implementation = detect.SpendBreakerDetector{}
 		default:
-			external, err := newExternalDetector(cfg.URL, cfg.AllowHosts, cfg.AllowHTTP, time.Duration(cfg.TimeoutMS)*time.Millisecond)
+			external, err := newExternalDetector(cfg.URL, cfg.AllowHosts, cfg.AllowHTTP, time.Duration(cfg.TimeoutMS)*time.Millisecond, policy)
 			if err != nil {
 				dispatcher.Close()
 				return nil, nil, fmt.Errorf("initialize detector %s: %w", cfg.ID, err)
@@ -70,7 +70,7 @@ func (s *Service) replaceDetectorConfig(configs []DetectorConfig) error {
 	if len(configs) > 0 {
 		s.detectorMetricsEnabled.Store(true)
 	}
-	dispatcher, runtimes, err := buildDetectorRuntimes(configs, s.handleDetectorResult, &s.detectorDropped)
+	dispatcher, runtimes, err := buildDetectorRuntimes(configs, s.handleDetectorResult, &s.detectorDropped, s.outboundTLS.forPath(tlsPathDetector))
 	if err != nil {
 		return err
 	}

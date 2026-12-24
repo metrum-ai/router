@@ -742,7 +742,7 @@ func (s *Service) mcpPost(ctx context.Context, cfg *Config, server MCPServerConf
 	if timeout <= 0 {
 		timeout = 30000
 	}
-	client := newMCPHTTPClient(time.Duration(timeout)*time.Millisecond, server)
+	client := newMCPHTTPClient(time.Duration(timeout)*time.Millisecond, server, s.outboundTLS.forPath(tlsPathMCP))
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	defer client.CloseIdleConnections()
 	response, err := client.Do(req)
@@ -799,7 +799,7 @@ func (s *Service) mcpCloseSession(ctx context.Context, cfg *Config, server MCPSe
 	if timeout <= 0 {
 		timeout = 30000
 	}
-	client := newMCPHTTPClient(time.Duration(timeout)*time.Millisecond, server)
+	client := newMCPHTTPClient(time.Duration(timeout)*time.Millisecond, server, s.outboundTLS.forPath(tlsPathMCP))
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	defer client.CloseIdleConnections()
 	response, err := client.Do(req)
@@ -809,9 +809,9 @@ func (s *Service) mcpCloseSession(ctx context.Context, cfg *Config, server MCPSe
 	_ = response.Body.Close()
 }
 
-func newMCPHTTPClient(timeout time.Duration, server MCPServerConfig) *http.Client {
+func newMCPHTTPClient(timeout time.Duration, server MCPServerConfig, policy outboundTLSPolicy) *http.Client {
 	return newEgressHTTPClientWithOptions(egressHTTPClientOptions{
-		Timeout: timeout, AllowHosts: server.AllowHosts, AllowHTTP: server.AllowHTTP, Label: "MCP server " + server.Name,
+		Timeout: timeout, AllowHosts: server.AllowHosts, AllowHTTP: server.AllowHTTP, Label: "MCP server " + server.Name, TLS: policy,
 		// A proxy would see the Authorization header and bypass destination-IP
 		// checks for tunneled HTTPS requests. MCP credentials go directly to the
 		// allowlisted upstream host.

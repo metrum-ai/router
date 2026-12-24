@@ -227,7 +227,7 @@ type ocsfSchemaAttr struct {
 
 func TestSecurityAccessFailuresReachStreamWithoutSecurityReports(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "events.jsonl")
-	stream, err := newSecurityEventStream(SecurityEventStreamConfig{Output: "file", Path: path}, os.Getenv)
+	stream, err := newSecurityEventStream(SecurityEventStreamConfig{Output: "file", Path: path}, os.Getenv, outboundTLSPolicy{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -293,7 +293,7 @@ func TestAdminSecurityAccessDoesNotStoreOperationInModelColumns(t *testing.T) {
 
 func TestAdminAuthorizationRefusalReachesSecurityStream(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "events.jsonl")
-	stream, err := newSecurityEventStream(SecurityEventStreamConfig{Output: "file", Path: path}, os.Getenv)
+	stream, err := newSecurityEventStream(SecurityEventStreamConfig{Output: "file", Path: path}, os.Getenv, outboundTLSPolicy{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -322,7 +322,7 @@ func TestAdminV1DenialSinkStreamsPrincipalAndSourceIP(t *testing.T) {
 	}
 	defer svc.Close()
 	path := filepath.Join(dir, "events.jsonl")
-	stream, err := newSecurityEventStream(SecurityEventStreamConfig{Output: "file", Path: path}, os.Getenv)
+	stream, err := newSecurityEventStream(SecurityEventStreamConfig{Output: "file", Path: path}, os.Getenv, outboundTLSPolicy{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -347,7 +347,7 @@ func TestAdminV1DenialSinkStreamsPrincipalAndSourceIP(t *testing.T) {
 
 func TestRecordPIISecurityEventContainsNoPayload(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "events.jsonl")
-	stream, err := newSecurityEventStream(SecurityEventStreamConfig{Output: "file", Path: path}, os.Getenv)
+	stream, err := newSecurityEventStream(SecurityEventStreamConfig{Output: "file", Path: path}, os.Getenv, outboundTLSPolicy{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -365,7 +365,7 @@ func TestRecordPIISecurityEventContainsNoPayload(t *testing.T) {
 
 func TestContainmentHandlerEmitsSanitizedSuspensionEvent(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "events.jsonl")
-	stream, err := newSecurityEventStream(SecurityEventStreamConfig{Output: "file", Path: path}, os.Getenv)
+	stream, err := newSecurityEventStream(SecurityEventStreamConfig{Output: "file", Path: path}, os.Getenv, outboundTLSPolicy{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -459,7 +459,7 @@ func TestSecurityEventStreamWriteFailureAndQueueOverflow(t *testing.T) {
 
 func TestSecurityEventStreamDoesNotQueueOrdinaryAccessTraffic(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "events.jsonl")
-	stream, err := newSecurityEventStream(SecurityEventStreamConfig{Output: "file", Path: path}, os.Getenv)
+	stream, err := newSecurityEventStream(SecurityEventStreamConfig{Output: "file", Path: path}, os.Getenv, outboundTLSPolicy{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -481,7 +481,7 @@ func TestSecurityEventStreamDoesNotQueueOrdinaryAccessTraffic(t *testing.T) {
 
 func TestToolFirewallDecisionReachesOCSFStreamWithoutAdminReports(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "firewall-events.jsonl")
-	stream, err := newSecurityEventStream(SecurityEventStreamConfig{Output: "file", Path: path}, os.Getenv)
+	stream, err := newSecurityEventStream(SecurityEventStreamConfig{Output: "file", Path: path}, os.Getenv, outboundTLSPolicy{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -546,7 +546,7 @@ func TestSlowWebhookDoesNotDelayFileSink(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "events.jsonl")
 	stream, err := newSecurityEventStreamWithClient(SecurityEventStreamConfig{
 		Output: "file", Path: path, WebhookURL: server.URL, WebhookAllowHosts: []string{parsed.Hostname()}, WebhookSecretEnv: "SECURITY_EVENTS_TEST_KEY",
-	}, os.Getenv, server.Client())
+	}, os.Getenv, server.Client(), outboundTLSPolicy{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -575,7 +575,7 @@ func TestSlowWebhookDoesNotDelayFileSink(t *testing.T) {
 func TestSecurityEventFileReopensAfterLogrotateRename(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "events.jsonl")
-	stream, err := newSecurityEventStream(SecurityEventStreamConfig{Output: "file", Path: path}, os.Getenv)
+	stream, err := newSecurityEventStream(SecurityEventStreamConfig{Output: "file", Path: path}, os.Getenv, outboundTLSPolicy{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -674,7 +674,7 @@ func TestServiceWebhookReceivesSignedAuthenticationEvent(t *testing.T) {
 	stream, err := newSecurityEventStreamWithClient(SecurityEventStreamConfig{
 		Output: "file", Path: filepath.Join(dir, "events.jsonl"), WebhookURL: server.URL,
 		WebhookAllowHosts: []string{parsed.Hostname()}, WebhookSecretEnv: "SECURITY_EVENTS_WEBHOOK_TEST_KEY",
-	}, os.Getenv, server.Client())
+	}, os.Getenv, server.Client(), outboundTLSPolicy{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -698,7 +698,7 @@ func TestServiceWebhookReceivesSignedAuthenticationEvent(t *testing.T) {
 
 func TestProviderSpendBreakerEventsReachStreamWhenReportsAreOff(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "security.jsonl")
-	stream, err := newSecurityEventStream(SecurityEventStreamConfig{Output: "file", Path: path}, os.Getenv)
+	stream, err := newSecurityEventStream(SecurityEventStreamConfig{Output: "file", Path: path}, os.Getenv, outboundTLSPolicy{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -847,7 +847,7 @@ func sigmaConditionMatches(condition string, selections map[string]map[string]an
 
 func TestSecurityEventStreamWritesJSONLFile(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "events.jsonl")
-	s, err := newSecurityEventStream(SecurityEventStreamConfig{Output: "file", Path: path}, os.Getenv)
+	s, err := newSecurityEventStream(SecurityEventStreamConfig{Output: "file", Path: path}, os.Getenv, outboundTLSPolicy{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -881,7 +881,7 @@ func TestSecurityEventStreamWritesJSONLStdout(t *testing.T) {
 		_ = writer.Close()
 		_ = reader.Close()
 	})
-	stream, err := newSecurityEventStream(SecurityEventStreamConfig{Output: "stdout"}, os.Getenv)
+	stream, err := newSecurityEventStream(SecurityEventStreamConfig{Output: "stdout"}, os.Getenv, outboundTLSPolicy{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -944,7 +944,7 @@ func TestValidateSecurityEvents(t *testing.T) {
 	if err := validateSecurityEvents(SecurityEventStreamConfig{Enabled: true, Version: "1.4.0", Output: "stdout", WebhookURL: "https://example.test/events", WebhookAllowHosts: []string{"example.test"}, WebhookSecretEnv: "EVENTS_KEY"}); err != nil {
 		t.Fatalf("valid webhook config rejected: %v", err)
 	}
-	if _, err := newSecurityEventStream(SecurityEventStreamConfig{Enabled: true, Version: "1.4.0", Output: "stdout", WebhookURL: "https://example.test/events", WebhookSecretEnv: "EVENTS_KEY"}, func(string) string { return "short" }); err == nil {
+	if _, err := newSecurityEventStream(SecurityEventStreamConfig{Enabled: true, Version: "1.4.0", Output: "stdout", WebhookURL: "https://example.test/events", WebhookSecretEnv: "EVENTS_KEY"}, func(string) string { return "short" }, outboundTLSPolicy{}); err == nil {
 		t.Fatal("webhook secret shorter than 32 bytes was accepted")
 	}
 }
@@ -954,7 +954,7 @@ func TestSecurityEventWebhookUsesRestrictedEgressAndNoRedirects(t *testing.T) {
 	s, err := newSecurityEventStream(SecurityEventStreamConfig{
 		Enabled: true, Version: "1.4.0", Output: "stdout", WebhookURL: "https://siem.example/events",
 		WebhookAllowHosts: []string{"siem.example"}, WebhookSecretEnv: "EVENTS_KEY",
-	}, func(string) string { return secret })
+	}, func(string) string { return secret }, outboundTLSPolicy{})
 	if err != nil {
 		t.Fatal(err)
 	}

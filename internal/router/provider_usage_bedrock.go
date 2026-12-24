@@ -34,9 +34,9 @@ type bedrockMetricPrice struct {
 	price float64
 }
 
-func newBedrockCloudWatchClient(ctx context.Context, entry ProviderUsageReconciliationEntry) (cloudWatchGetMetricDataAPI, error) {
+func newBedrockCloudWatchClient(ctx context.Context, entry ProviderUsageReconciliationEntry, policy outboundTLSPolicy) (cloudWatchGetMetricDataAPI, error) {
 	region := strings.TrimSpace(entry.AWSRegion)
-	cfg, err := loadProviderUsageAWSConfig(ctx, region)
+	cfg, err := loadProviderUsageAWSConfig(ctx, region, policy)
 	if err != nil {
 		//lint:ignore ST1005 Bedrock is the provider name.
 		return nil, errors.New("Bedrock CloudWatch credentials are unavailable")
@@ -59,19 +59,19 @@ func providerUsageAWSHosts(region string) ([]string, error) {
 	return []string{"monitoring." + region + "." + suffix, "sts." + region + "." + suffix}, nil
 }
 
-func newProviderUsageAWSHTTPClient(region string) (*http.Client, error) {
+func newProviderUsageAWSHTTPClient(region string, policy outboundTLSPolicy) (*http.Client, error) {
 	hosts, err := providerUsageAWSHosts(region)
 	if err != nil {
 		return nil, err
 	}
 	return newEgressHTTPClientWithOptions(egressHTTPClientOptions{
-		Timeout: 10 * time.Second, AllowHosts: hosts, Label: "provider usage AWS",
+		Timeout: 10 * time.Second, AllowHosts: hosts, Label: "provider usage AWS", TLS: policy,
 		Proxy: func(*http.Request) (*url.URL, error) { return nil, nil },
 	}), nil
 }
 
-func loadProviderUsageAWSConfig(ctx context.Context, region string) (aws.Config, error) {
-	client, err := newProviderUsageAWSHTTPClient(region)
+func loadProviderUsageAWSConfig(ctx context.Context, region string, policy outboundTLSPolicy) (aws.Config, error) {
+	client, err := newProviderUsageAWSHTTPClient(region, policy)
 	if err != nil {
 		return aws.Config{}, err
 	}

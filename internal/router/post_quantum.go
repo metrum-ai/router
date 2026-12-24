@@ -20,6 +20,12 @@ type tlsHandshakes struct {
 }
 
 func (h *tlsHandshakes) observe(path string, state tls.ConnectionState) {
+	if h == nil {
+		return
+	}
+	if !knownTLSPath(path) {
+		path = "other"
+	}
 	group := "other"
 	switch state.CurveID {
 	case 0:
@@ -85,9 +91,13 @@ func (s *Service) TLSConnState(path string) func(net.Conn, http.ConnState) {
 	}
 }
 
-// AdminTLSObservation connects the admin listener to the service metrics.
+// AdminTLSObservation connects the admin listener to the service metrics and
+// gives its certificate manager the outbound ACME and DNS policies.
 func (s *Service) AdminTLSObservation() AdminPlaneOption {
-	return func(p *AdminPlane) { p.connState = s.TLSConnState("admin") }
+	return func(p *AdminPlane) {
+		p.connState = s.TLSConnState(tlsPathAdmin)
+		p.managerOptions = append(p.managerOptions, s.outboundTLS.managerOption())
+	}
 }
 
 // An active transport survives config reload until restart. Enforce HTTPS even
@@ -104,7 +114,7 @@ func (t *providerTLSTransport) RoundTrip(req *http.Request) (*http.Response, err
 	return t.Transport.RoundTrip(req)
 }
 
-func observeUpstreamTLS(cfg *tls.Config, h *tlsHandshakes) {
+func observeOutboundTLS(cfg *tls.Config, h *tlsHandshakes, path string) {
 	verify := cfg.VerifyConnection
 	cfg.VerifyConnection = func(state tls.ConnectionState) error {
 		if verify != nil {
@@ -112,7 +122,7 @@ func observeUpstreamTLS(cfg *tls.Config, h *tlsHandshakes) {
 				return err
 			}
 		}
-		h.observe("upstream", state)
+		h.observe(path, state)
 		return nil
 	}
 }

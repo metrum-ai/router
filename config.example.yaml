@@ -171,6 +171,23 @@ server:
   write_timeout_ms: 660000      # absolute response deadline; default = upstream + 60s
   idle_timeout_ms: 120000       # keep-alive idle connection
   stream_idle_timeout_ms: 120000  # event-stream progress deadline (no data for this long ends the stream)
+  # Key exchange policy for connections the router opens to services other than
+  # model providers. "required" also refuses plaintext HTTP. Each override
+  # accepts preferred or required; an unset override follows post_quantum.
+  # Changes need a restart.
+  # outbound:
+  #   tls:
+  #     post_quantum: preferred
+  #     overrides:
+  #       identity: required    # OIDC, token exchange and admin JWT issuers
+  #       policy: required      # external_policy and its feedback URL
+  #       detector: required
+  #       mcp: required
+  #       webhook: required     # security event webhook
+  #       provider_usage: preferred
+  #       hierarchy: required   # parent router
+  #       acme: preferred       # certificate authority
+  #       dns: preferred        # DNS-01 provider API
   upstream:
     # tls:
     #   post_quantum: preferred

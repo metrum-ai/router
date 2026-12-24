@@ -239,7 +239,56 @@ Classical-only probes and clients are refused. A reverse proxy that terminates T
 controls the client-facing hop. Apply policy changes by restarting each replica.
 To restore classical compatibility, set the affected path to preferred and restart.
 
-The Security console shows the latest negotiated group on each path for the
-current replica. The counter `router_tls_handshakes_total{path,group}` resets
-on restart. Outbound identity, database and certificate-issuance connections
-use their own transport settings.
+The Security console shows the latest negotiated group on the serving, admin
+and upstream paths for the current replica. The counter
+`router_tls_handshakes_total{path,group}` covers every path and resets on
+restart.
+
+### Other outbound connections
+
+`server.outbound.tls` applies the same two values to connections the router
+opens to services other than model providers. Database connections keep their
+own transport settings.
+
+```yaml
+server:
+  outbound:
+    tls:
+      post_quantum: required
+      overrides:
+        dns: preferred
+        provider_usage: preferred
+```
+
+`post_quantum` defaults to `preferred`. An override replaces it for one
+destination type:
+
+| Override | Connections |
+| --- | --- |
+| `identity` | OIDC sign-in, token exchange and admin JWT issuers, including discovery and signing keys |
+| `policy` | External routing policy and its feedback URL |
+| `detector` | External detectors |
+| `mcp` | MCP servers |
+| `webhook` | Security event webhook |
+| `provider_usage` | Provider usage and cost APIs, including AWS |
+| `hierarchy` | Parent router |
+| `acme` | Certificate authority, including renewal information |
+| `dns` | DNS-01 provider API: Route 53, Cloudflare or DigitalOcean |
+
+With `required`, the router refuses classical-only servers and plaintext HTTP,
+including redirects to HTTP. This applies to loopback sidecars and overrides
+`allow_http`. Startup fails when a configured URL for that destination uses
+HTTP. Host allowlists, address checks and redirect limits still apply.
+
+One exception applies to `dns` with Route 53 ambient credentials. AWS serves
+instance, task and pod credentials over HTTP on fixed link-local addresses. The
+router still reads them there, without a proxy. All other plaintext requests by
+that client are refused.
+
+Before you require a destination, keep it on `preferred` and check that
+`router_tls_handshakes_total` reports `X25519MLKEM768` for it. The `path` label
+is `serving`, `admin`, `upstream` or an override name from the table.
+
+Policy changes take effect after a restart. A configuration reload keeps the
+policy from startup. To roll back, set the destination to `preferred` and
+restart. Unknown keys under `server.outbound` are rejected.

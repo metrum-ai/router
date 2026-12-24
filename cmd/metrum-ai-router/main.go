@@ -59,6 +59,7 @@ func main() {
 		return effective(policy)
 	}
 	log.Printf("TLS post_quantum serving=%s admin=%s upstream=%s", listenerPolicy(cfg.Server.TLS.Enabled(), cfg.Server.TLS.PostQuantum), listenerPolicy(cfg.Admin.Enabled && cfg.Admin.TLS.Mode == "router", cfg.Admin.TLS.PostQuantum), effective(cfg.Server.Upstream.TLS.PostQuantum))
+	log.Printf("TLS post_quantum outbound %s", cfg.Server.Outbound.TLS.Summary())
 
 	// The admin control plane gets its own listener, deadlines and drain
 	// (#809). It starts on loopback by default; set admin.enabled: false to keep

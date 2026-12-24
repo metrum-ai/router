@@ -24,7 +24,7 @@ type externalDetector struct {
 	client *http.Client
 }
 
-func newExternalDetector(endpoint string, allowHosts []string, allowHTTP bool, timeout time.Duration) (*externalDetector, error) {
+func newExternalDetector(endpoint string, allowHosts []string, allowHTTP bool, timeout time.Duration, policy outboundTLSPolicy) (*externalDetector, error) {
 	u, err := url.Parse(endpoint)
 	if err != nil || u == nil || u.Path != "/v1/detect" {
 		return nil, errors.New("invalid detector URL")
@@ -35,7 +35,7 @@ func newExternalDetector(endpoint string, allowHosts []string, allowHTTP bool, t
 	if timeout <= 0 {
 		timeout = externalDetectorDefaultTimeout
 	}
-	return &externalDetector{url: u.String(), client: newEgressHTTPClient(timeout, allowHosts, allowHTTP, "detector")}, nil
+	return &externalDetector{url: u.String(), client: newEgressHTTPClient(timeout, allowHosts, allowHTTP, "detector", policy)}, nil
 }
 
 func (d *externalDetector) Detect(ctx context.Context, event detector.Event) ([]detector.Signal, error) {

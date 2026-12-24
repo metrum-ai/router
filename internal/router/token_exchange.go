@@ -53,18 +53,19 @@ type tokenExchangeIssuer struct {
 }
 
 type tokenExchangeRuntime struct {
-	key      []byte
-	ttl      time.Duration
-	quota    *quotaStore
-	client   *http.Client
-	issuers  map[string]*tokenExchangeIssuer
-	grants   map[string]tokenExchangeGrant
-	mu       sync.RWMutex
-	budgetMu sync.Mutex
-	budgets  map[string]*missionBudget
-	rateMu   sync.Mutex
-	rates    map[string][]time.Time
-	callers  map[string]*callerRuntime
+	outboundTLS outboundTLSPolicy
+	key         []byte
+	ttl         time.Duration
+	quota       *quotaStore
+	client      *http.Client
+	issuers     map[string]*tokenExchangeIssuer
+	grants      map[string]tokenExchangeGrant
+	mu          sync.RWMutex
+	budgetMu    sync.Mutex
+	budgets     map[string]*missionBudget
+	rateMu      sync.Mutex
+	rates       map[string][]time.Time
+	callers     map[string]*callerRuntime
 }
 
 type missionBudget struct {
@@ -208,7 +209,7 @@ func finitePositive(value float64) bool {
 	return value > 0 && !math.IsNaN(value) && !math.IsInf(value, 0)
 }
 
-func newTokenExchangeRuntime(cfg TokenExchangeConfig, callers map[string]*callerRuntime, lookupEnv func(string) (string, bool), client *http.Client) (*tokenExchangeRuntime, error) {
+func newTokenExchangeRuntime(cfg TokenExchangeConfig, callers map[string]*callerRuntime, lookupEnv func(string) (string, bool), client *http.Client, policy outboundTLSPolicy) (*tokenExchangeRuntime, error) {
 	if !cfg.Enabled {
 		return nil, nil
 	}
@@ -220,7 +221,7 @@ func newTokenExchangeRuntime(cfg TokenExchangeConfig, callers map[string]*caller
 	if err != nil {
 		return nil, errors.New("token exchange TTL invalid")
 	}
-	runtime := &tokenExchangeRuntime{key: []byte(key), ttl: ttl, issuers: make(map[string]*tokenExchangeIssuer), grants: make(map[string]tokenExchangeGrant), budgets: make(map[string]*missionBudget), rates: make(map[string][]time.Time), callers: callers, client: client}
+	runtime := &tokenExchangeRuntime{key: []byte(key), ttl: ttl, issuers: make(map[string]*tokenExchangeIssuer), grants: make(map[string]tokenExchangeGrant), budgets: make(map[string]*missionBudget), rates: make(map[string][]time.Time), callers: callers, client: client, outboundTLS: policy}
 	runtime.installIssuerConfig(cfg)
 	return runtime, nil
 }
@@ -248,7 +249,7 @@ func (rt *tokenExchangeRuntime) installIssuerConfig(cfg TokenExchangeConfig) {
 				}
 				continue
 			}
-			profile := adminMachineJWTConfig{Issuer: configured.IssuerURL, Audience: configured.Audience, Kind: "federated", Algorithms: append([]string(nil), configured.Algorithms...), AllowedJWKSHosts: append([]string(nil), configured.AllowedJWKSHosts...), AllowPrivateNetwork: configured.AllowPrivateNetwork, AllowLegacyTokenType: true}
+			profile := adminMachineJWTConfig{Issuer: configured.IssuerURL, Audience: configured.Audience, Kind: "federated", Algorithms: append([]string(nil), configured.Algorithms...), AllowedJWKSHosts: append([]string(nil), configured.AllowedJWKSHosts...), AllowPrivateNetwork: configured.AllowPrivateNetwork, AllowLegacyTokenType: true, outboundTLS: rt.outboundTLS}
 			issuer := &tokenExchangeIssuer{config: cloneTokenExchangeIssuerConfig(configured), profile: profile, taskClaim: configured.TaskClaim, client: rt.client, grants: make(map[string]tokenExchangeGrant)}
 			for _, subject := range configured.Subjects {
 				credentialKey := subject.Claim + "\x00" + subject.Value

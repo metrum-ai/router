@@ -81,6 +81,8 @@ func newMachineJWTHTTPClient(cfg adminMachineJWTConfig, provided *http.Client) (
 		transport.DialTLS = nil
 		transport.DialTLSContext = nil
 		transport.DialContext = (&net.Dialer{Timeout: cfg.JWKSRequestTimeout, KeepAlive: 30 * time.Second, Control: machineJWTDialControl(cfg.AllowPrivateNetwork)}).DialContext
+		// Applied last: clearing Proxy above also clears a plaintext refusal.
+		cfg.outboundTLS.apply(transport)
 		client.Transport = transport
 	} else if !cfg.allowInsecureLoopback {
 		// Nonstandard transports are permitted only by the private test hook. The

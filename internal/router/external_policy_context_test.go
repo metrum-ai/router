@@ -59,7 +59,7 @@ func TestConversationKeyPolicyPayloadOmitsTurnTextForAllDialects(t *testing.T) {
 				URL: policy.URL + "/route", AllowHosts: []string{policyURL.Hostname()},
 				TimeoutMS: 500, MaxResponseBytes: 4096,
 				ConversationKey: ExternalPolicyConversationKeyConfig{Salt: "unit-salt"},
-			})
+			}, outboundTLSPolicy{})
 			defer strat.Close()
 			req := conversationFixtureRequest(t, dialect, "", "secret first turn prompt")
 			targets := []Target{{Provider: "mock", Model: "cheap-model", Weight: 1}}
@@ -249,7 +249,7 @@ func TestExternalPolicyVerifierHintsAuthorizedMetadataOnly(t *testing.T) {
 				URL: policy.URL + "/route", AllowHosts: []string{policyURL.Hostname()},
 				TimeoutMS: 500, MaxResponseBytes: 4096,
 				VerifierHints: ExternalPolicyVerifierHintsConfig{Enabled: true, MaxSpecBytes: 1024},
-			})
+			}, outboundTLSPolicy{})
 			defer strat.Close()
 			req := conversationFixtureRequest(t, dialect, "thread-1", "2+2?")
 			req.Raw["metadata"].(map[string]any)[externalPolicyVerifierHintMetaKey] = hint

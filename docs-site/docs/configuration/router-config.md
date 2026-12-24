@@ -235,3 +235,8 @@ Each of `server.tls.post_quantum`, `admin.tls.post_quantum` and
 `server.upstream.tls.post_quantum` accepts `preferred` (default) or
 `required`. See [Post-quantum TLS](tls.md#post-quantum-tls) for compatibility,
 metrics and restart behavior.
+
+`server.outbound.tls.post_quantum` sets the same policy for identity, policy,
+detector, MCP, webhook, provider usage, parent router, certificate authority and
+DNS connections. `server.outbound.tls.overrides` changes it for one destination
+type. See [Other outbound connections](tls.md#other-outbound-connections).

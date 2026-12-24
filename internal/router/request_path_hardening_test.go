@@ -23,7 +23,7 @@ func TestHP2ExternalPolicyTimeoutFailsClosedWithStableClass(t *testing.T) {
 		AllowHosts: []string{"localhost"},
 		TimeoutMS:  10,
 	}
-	strategy := newExternalPolicyStrategy(cfg)
+	strategy := newExternalPolicyStrategy(cfg, outboundTLSPolicy{})
 	strategy.client.Transport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		<-req.Context().Done()
 		return nil, req.Context().Err()

@@ -256,6 +256,7 @@ type ServerConfig struct {
 	ProviderUsageReconciliation ProviderUsageReconciliationConfig `yaml:"provider_usage_reconciliation" json:"providerUsageReconciliation,omitempty"`
 	ConfigSource                ConfigSourceConfig                `yaml:"config_source" json:"config_source"`
 	Upstream                    UpstreamConfig                    `yaml:"upstream"`
+	Outbound                    OutboundConfig                    `yaml:"outbound,omitempty" json:"outbound,omitempty"`
 	Diagnostics                 DiagnosticsConfig                 `yaml:"diagnostics"`
 	ContentCapture              ContentCaptureConfig              `yaml:"content_capture"`
 	Retention                   RetentionConfig                   `yaml:"retention"`
@@ -2278,6 +2279,9 @@ func (c *Config) validate(requireAdminKeyEnv bool) error {
 				return fmt.Errorf("providers.%s.base_url requires HTTPS with server.upstream.tls.post_quantum required", name)
 			}
 		}
+	}
+	if err := c.validateOutboundTLS(); err != nil {
+		return err
 	}
 	if err := validateDetectorConfigs(c.Server.Detectors); err != nil {
 		return err

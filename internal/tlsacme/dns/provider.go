@@ -74,8 +74,11 @@ type Options struct {
 	// PropagationNameservers, when set, are queried instead of the system
 	// resolver (split-horizon and test setups).
 	PropagationNameservers []string
-	// HTTPClient overrides the provider HTTP client (tests).
+	// HTTPClient is the Cloudflare and DigitalOcean HTTP client. Route 53 keeps
+	// the AWS SDK client and takes ConfigureTransport instead.
 	HTTPClient HTTPDoer
+	// ConfigureTransport adjusts the Route 53 client's transport before use.
+	ConfigureTransport func(*http.Transport)
 	// Endpoint overrides the provider API base URL (tests).
 	Endpoint string
 	// Logger receives provider diagnostics. Credentials are never logged.

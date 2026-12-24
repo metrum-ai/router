@@ -67,7 +67,7 @@ func (s *Service) startProviderUsageReconciliation() {
 			if runtime == nil || !runtime.Server.ProviderUsageReconciliation.Enabled {
 				continue
 			}
-			client := newProviderUsageClient(runtime.Server.ProviderUsageReconciliation, runtime.Provider, nil)
+			client := newProviderUsageClient(runtime.Server.ProviderUsageReconciliation, runtime.Provider, nil, s.outboundTLS.forPath(tlsPathProviderUsage))
 			s.runProviderUsageReconciliationScheduled(ctx, client, time.Now().UTC())
 		}
 	}()
